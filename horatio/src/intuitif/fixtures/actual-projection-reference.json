@@ -1,0 +1,571 @@
+{
+  "schema": 1,
+  "projectionSha256": "2af9e71b3f39511606c61d4cdc09ad4e68427e5b57cca06f6c8480bf079dff5a",
+  "emittedSha256": "61edf74081baad49cc7edd595d96632678fb50e5c19f72a4b1d8b643bc6bc850",
+  "emittedBytes": 12054898,
+  "instances": 112,
+  "contracts": 405,
+  "summary": [
+    {
+      "instance": 0,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 1,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 2,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 3,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 4,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 5,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 6,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 7,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 8,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 9,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 10,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 11,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 12,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 13,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 14,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 15,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 16,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 17,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 18,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 19,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 20,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 21,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 22,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 23,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 24,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 25,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 26,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 27,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 28,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 29,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 30,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 31,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 32,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 33,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 34,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 35,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 36,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 37,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 38,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 39,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 40,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 41,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 42,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 43,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 44,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 45,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 46,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 47,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 48,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 49,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 50,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 51,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 52,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 53,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 54,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 55,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 56,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 57,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 58,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 59,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 60,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 61,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 62,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 63,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 64,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 65,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 66,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 67,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 68,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 69,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 70,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 71,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 72,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 73,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 74,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 75,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 76,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 77,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 78,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 79,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 80,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 81,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 82,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 83,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 84,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 85,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 86,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 87,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 88,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 89,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 90,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 91,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 92,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 93,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 94,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 95,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 96,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 97,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 98,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 99,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 100,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 101,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 102,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 103,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 104,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 105,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 106,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 107,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 108,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 109,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 110,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    },
+    {
+      "instance": 111,
+      "phase": "reusePreparation",
+      "mayEnter": false
+    }
+  ],
+  "source": "same retained normal-replay whole LLBC; compact JSON fixture; temporary old JavaScript oracle"
+}

@@ -1,0 +1,7 @@
+# Exact axiom guards for the poset recognition test of gate-defined antimatroids.
+PosetRecognition.lean	41
+PosetRecognitionQueries.lean	132
+PosetRecognitionCertificates.lean	136
+PosetRecognitionAcceptance.lean	36
+PosetRecognitionLeast.lean	55
+PosetRecognitionMembership.lean	36

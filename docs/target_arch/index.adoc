@@ -1,0 +1,51 @@
+= Target Architecture
+:toc: macro
+:toclevels: 2
+
+This directory defines Minerva's target architecture. It states the invariants
+for each layer. It also distinguishes shipped behavior from planned behavior.
+See the xref:../glossary.adoc[glossary] for project terms. See the
+horizons map (`docs/miscellany/horizons.adoc`, local, untracked) for gated growth paths.
+
+toc::[]
+
+== Thesis
+
+Minerva supplies composable, `no_std`-first materials for causal concurrency.
+It orders events across distributed actors. A caller-defined _kairotic_ tag is
+part of the ordering primitive and the event's ordered `Kairos` identity. It is
+not additional metadata.
+
+Minerva is a library, not a framework. The application owns control flow,
+threads, transport, and I/O. Capability seams isolate time and backoff from the
+total deterministic core.
+
+The machine does not select application policy. Each capability is a fold or a
+read. Examples include joins, meets, bounds, and one fixed linearization. When
+the application must make a choice, Minerva returns the required material.
+This material includes `frontier()`, causal evidence from
+`pop_ready_event`, typed refusals, and the stability watermark. The caller then
+selects a conflict, give-up, skew, or reclamation policy. See
+xref:../prd/0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008] for the
+held resolution charter.
+
+== The parts
+
+Read the architecture in this order:
+
+. xref:layers.adoc[The layers] defines the dependency graph, the shipped
+  primitives, and their planned extensions.
+. xref:core-invariant.adoc[The core invariant] defines the packed `Kairos`
+  layout and the five invariants that each layer must preserve. Machine checks
+  cover the total order.
+. xref:boundaries.adoc[Boundaries and models] defines capability boundaries,
+  effects, resource bounds, concurrency, resilience, and layered errors.
+. xref:non-goals.adoc[Non-goals] defines excluded behavior and the boundary that
+  each exclusion protects.
+. xref:imagined-primitives.adoc[Imagined primitives] records possible primitive
+  families that have no current firing signal. An item moves to the
+  horizons map (`docs/miscellany/horizons.adoc`, local, untracked) after it gets a
+  signal.
+. xref:certified-islands.adoc[Certified islands in a monotone sea] states the
+  unimplemented direction for local nonmonotone computation, persistent scoped
+  publications, and checked passages between computations.

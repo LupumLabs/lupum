@@ -1,0 +1,458 @@
+= Crate: intuit
+
+Finite intuitionistic forcing over borrowed immutable presentations.
+
+`intuit` is a standalone `no_std` workspace crate with no dependency on
+`minerva`. Its Lean proofs share the repository proof workspace and semantic
+theories. The public Rust API is re-exported by `intuit`; core entry points are
+`Frame`, `Model`, `Formula`, `Query`, and `Completion`. Completion queries,
+refutations, presentations, reachability types, and errors share that root.
+`LimitKind` identifies the resource counted by each bound. This replaces the
+public name `Resource`, whose generated discriminant instance collided with
+Kripke's when importing both lanes. Variants and refusal behavior are unchanged;
+pinned generated files remain unpatched.
+
+`Rows` validates borrowed flat row storage. `RowPrefix.end` partitions slots
+contiguously, with nondecreasing ends and no trailing entries. Every `Some`
+target belongs to the row carrier; `None` retains a disabled position. Empty
+rows, duplicate targets, and distinct cyclic worlds survive validation.
+The caller's `exhausted` flags are preserved declarations, not evidence of an
+external end marker. Construction costs one iteration per prefix and slot;
+`worlds` bounds prefixes and `cells` bounds all slots.
+
+`Frame` validates a square reflexive, transitive accessibility relation.
+`Model` adds a correctly shaped persistent atomic valuation. `Formula`
+validates every node of a nonempty expression DAG; operands strictly precede
+their users, atom slots belong to the declared vocabulary, and the final node
+is the root. These types expose no mutation or unchecked construction.
+
+`Model::query` binds a compatible formula and an in-range world. `Query` retains
+that immutable subject and a checked scratch-cell product, available through
+`required_cells`. It carries no execution limits or scratch borrow and can be
+reused with fresh resources. Vocabulary compatibility checks the declared
+size; assigning meaning to atom positions remains the caller's responsibility.
+
+`Query::evaluate` fills a caller-owned node-major table from earlier rows, then
+classifies the selected world's formula and intuitionistic negation. Cycles
+retain distinct world identities. Implication scans every world, including
+the current one. Accessibility must already contain the complete preorder;
+`Frame::new` validates rather than computes transitive closure.
+
+`Rows::reachability` constructs exact recorded accessibility and returns
+a `Reachability` retaining both the source rows and an immutable borrow of the
+computed matrix. `Rows::required_cells` exposes the overflow-checked square;
+construction applies its own limits. `Reachability::closed_cone` returns a
+`ClosedCone` bound to that same presentation and world only when all reachable
+rows declare exhaustion. `None` denotes a reachable pending row, separately
+from resource refusal. No arbitrary frame can be paired with unrelated flags.
+
+`Reachability::with_valuation` constructs a `Presentation` with a persistent
+valuation over exactly its recorded accessibility. It retains reachability,
+atom count, and values; the model accessor cannot select another frame. Its
+validation, limits, and work are those of `Model::new`. The returned value
+borrows both the row presentation and its model storage immutably.
+
+`Completion::new` binds two presentations and an immutable known-world
+embedding. It checks mapping length, target bounds, injectivity, every known
+atomic value, preserved immediate edges, and exact closed observed rows.
+Disabled slots, duplicate targets, and slot order are extensionally irrelevant
+to admissibility but retain their scan cost. Candidate exhaustion flags have
+no effect on this relation.
+
+`Completion::query` selects an observed world and binds evaluation at its
+candidate image. `CompletionQuery::refute` evaluates one candidate against
+`Claim::Forced`, `NotForced`, or `NegationForced`. `Some(Refutation)` retains
+that subject and the actual judgement; `None` establishes only that this
+candidate satisfies the requested claim. It establishes no universal answer,
+search exhaustion, or external provenance. All evidence retains borrowed inputs.
+
+`FrontierQuery::dense_layout` returns private-field `DenseLayout` dimensions
+retaining the exact observation, formula, and selected world. It counts the
+complete atom vocabulary, every explicit implication occurrence, and every
+non-exhausted row. Shared operands keep their positions; repeated implication
+nodes remain separate coordinates. Signature and assignment spaces therefore
+have `2^(a+h)` and `2^(r*h)` slots, including one slot for an empty coordinate
+space. Per-call input limits precede scans, and each proposed table is bounded
+separately. Successful sizing charges `nodes + worlds + a + h + r*h` with one
+owned budget; a doubling checks work before overflow before cells. No storage
+is allocated or mutated. The layout proves capacity only; raw certificate
+admission, checking, and the logical result remain separate operations.
+
+The runnable link:../ASSURANCE.md#dense-reference[dense reference] retains an actual
+saturation return, recovers from storage and work refusal, and rechecks returned
+coverage. It also reconstructs an actual counterassignment without treating
+that candidate as a validated completion. The owning
+link:../../proofs/Minerva/Minerva/Verification/Intuit/DenseProduction/README.md[producer correspondence]
+proves total generated outcomes and compatible countercompletion existence
+from actual saturated construction; native translation adequacy remains explicit.
+
+`DenseLayout::signature` and `DenseLayout::assignment` validate a raw word and
+return distinct private-field handles retaining the complete layout. Atoms use
+the least significant signature bits, followed by every explicit implication
+in DAG order. Assignment bits use pending-world order, then implication order.
+The implication accessors accept raw positions and derive compact ordinals by
+counting selected entries in preceding storage. Every preceding node costs one
+unit; assignments first charge preceding row headers from the same budget.
+Input limits precede absence checks; absent coordinates consume no scan work.
+An absent coordinate, a false bit, and a work refusal remain distinct outcomes.
+These immutable reads establish no realizability or certificate validity.
+
+`DenseSignature::decode` reconstructs every raw node into caller-owned Boolean
+scratch, charging one work unit per node. The validated DAG supplies earlier
+operand bounds. Each explicit implication uses an independent bit, without a
+local-law premise. `DenseValues` retains the exact signature, including unused
+atomic coordinates, and the immutable initialized node prefix. Input and
+storage refusals preserve scratch; work exhaustion writes only the completed
+prefix and returns no view. Excess scratch remains untouched. Generated proofs
+identify the returned prefix with semantic signature values and derive exact
+acceptance from input limits, node capacity, and work.
+
+`DenseValues::validate_local` checks local implication laws without allocation
+or mutation. `Some(DenseLocalValues)` retains the complete decoded view and
+signature; `None` identifies the first violated law. Input limits precede the
+scan, and each raw node costs one work unit before inspection. A work refusal
+provides no verdict. Success visits all nodes and reports exactly that count
+through `work()`, excluding decoding. Early rejection can use less work. The
+receipt establishes local validity, with realizability and logical exclusion
+checking remaining separate obligations.
+
+`DenseLayout::certificate` retains complete immutable exclusion and reason
+slices. Dense positions supply keys; positive ranks and raw explicit implication
+positions are checked in every present exclusion, including nonlocal rows.
+Reason worlds range over the complete observation. Input and per-table cell
+limits precede exact lengths; one shared budget charges exclusions before
+reasons, one unit before each row. `DenseCertificate` records the exact layout,
+tables, and combined admission work. `DenseError` separates structural rejection
+from refusal. Semantic construction preserves each admitted row without claiming
+logical reason validity, exclusion soundness, or realization from `None`.
+
+`DenseCertificate::validate_exclusions` returns a private-field `DenseExclusions`
+receipt retaining that exact certificate. A local source's reason bit must be
+false, and each containing local witness must have a strictly lower-rank record.
+Nonlocal rows supply no obligation. `None` rejects these laws; resource refusal
+supplies no verdict. Missing records imply no realization, and case reasons
+remain unchecked.
+
+The checker reuses one caller-owned decode buffer and one owned work budget.
+It charges source slots, target candidates, decoded nodes and local-law nodes
+before inspection or writing. Missing source records and noncontaining targets
+skip decoding. Input and exclusion-cell limits precede scanning; every reached
+decode checks storage before writes. Excess scratch survives every result.
+Successful `work()` counts the complete logical check, excluding admission.
+Generated proofs establish totality, semantic acceptance and rejection, a
+sufficient work bound, scratch preservation and soundness from actual admitted
+rows through the returned receipt. The case/root checker is the next boundary.
+
+`DenseAssignment::reconstruct` writes the complete node-major observed table
+into caller-owned scratch. Pending implications read assigned bits; exhausted
+implications require both no known counterexample and true bits at every
+reachable pending future. Constants and Boolean connectives reuse earlier DAG
+operands. Private-field `DenseRows` retains the exact assignment and immutable
+initialized prefix, with bounded world/node reads and successful work.
+
+One owned budget charges exactly `N + N*W + H*C*W`, where `C` counts exhausted
+rows. All future scans complete even after failure. Input and table-cell limits
+precede storage and work; short storage leaves scratch unchanged, and every
+result preserves excess scratch. Work refusal returns no view. Generated proofs
+connect actual constructors and getters to arbitrary `BoundaryAssignment.rows`,
+without granting locality, realizability or a root result.
+
+`DenseRows::profile` encodes the complete atom vocabulary followed by explicit
+implication values at one observed world. Repeated implications retain their
+stored DAG coordinates. Input and row-table cell limits precede world selection;
+absent worlds return None without work. An in-range world costs exactly `A + N`
+from one owned allowance. Refusal returns no partial signature. The immutable
+snapshot retains its layout and word independently of the reconstruction scratch.
+Generated proofs establish exact word bounds, refusal precedence, work and
+selection, semantic profile numbering, and complete decode round trips through
+actual constructors. Locality and realizability are separate obligations.
+
+== Boundary formula
+
+`FrontierQuery::boundary_layout` sizes one classical formula over the boundary
+bits of a subject: `pending_worlds * implications` atoms and
+`2 + N*W*(4W+1) + H*W*4 + W*W*H*3 + W*D*(2H+2) + 8` nodes for `N` formula nodes,
+`W` observed worlds, `H` explicit implications, and `D` present exclusion records.
+`DenseSaturation::boundary_layout` and `DenseExclusions::boundary_layout` size
+the same formula over a settled or validated table. The empty layout needs no
+dense table and no representable case count.
+
+`boundary_formula` writes the node list into caller storage. The root is true
+exactly at the assignments with the wrong root value, all local profiles, all
+accessible pairs included, and no present record. The numbering is the one in
+`MinervaOrder.IntuitionisticBoundaryCircuit`. Admission covers input limits, the
+node count against `nodes` and `cells`, the bit count against `atoms`, storage,
+and the complete work before any write. Work is the sizing scans, one atom scan
+per world, one table slot per world, and one unit per node. Every refusal
+preserves storage. The returned `Formula` is valid by construction and retains
+the exact written prefix.
+
+`BoundaryFormula::certify` takes untrusted hinted refutation tables, an all-false
+assumption row, and caller-owned encoding and replay scratch. It encodes the
+retained formula, admits the proof, replays it, and returns a
+`BoundaryConclusion` with the subject, claim, and record count. One allowance
+pays the assumption scan, encoding, admission, and replay in order. Rejection or
+refusal returns no receipt and grants no opposite claim. A satisfiable formula
+yields no countermodel from this operation: without a complete table a
+satisfying assignment can be unrealizable.
+
+== Symbolic certificates
+
+`Formula::check_symbolic` accepts borrowed weighted-acquisition evidence for
+the complete positional vocabulary and every stored DAG node. The original
+demand menu must be nonempty, positive and strictly increasing; weights must
+be positive and have exactly one entry per atom. The checker derives the gcd
+`Q` and least normalized demand `delta`, validates a nonempty phase interval
+with constant acquisition levels for every mask, and checks neutral minima,
+attaining parents, every original-menu edge, and complete cutoff equations.
+Minima and parents have `delta` entries; cutoffs have
+`nodes * 2^atoms * delta` cells. An empty vocabulary has one mask. Unused nodes
+and multiple missing atoms are still checked.
+
+`SymbolicArtifact` immutably retains the exact validated `Formula`, weights,
+original menu, copied phase and all evidence slices. Its getters cannot rebind
+that subject. `query` checks node/mask bounds and potential phase before the
+selected row lookup, using overflow-safe modular addition for
+`(credit + mask_weight) mod Q`. Credit normalization uses `credit / Q`.
+`SymbolicAnswer` retains the accepted artifact and selected coordinates. False
+means nonforcing only; it supplies no intuitionistic-negation classification.
+A phase miss is a typed rejection and never a fallback answer.
+
+All input-dependent constructor loops consume the same moving `Budget`;
+success reports initial work minus remaining work. Query independently charges
+every atom in its mask-weight scan and one row lookup, hence `atoms + 1` on
+success. Input/dimension checks precede scans, and refusal grants no receipt or
+remaining-work value. No input is mutated and no memory is allocated. Every
+word, mask, product and exact finite arithmetic operation must fit `usize` and
+the supplied bounds. Finite `usize::MAX` and infinity are distinct; overflowing
+finite arithmetic refuses even for a nonwinning candidate. Zero normalized
+acquisition costs remain part of the equations. Limits count individual tables
+and work, rather than aggregate bytes or wall-clock time; `worlds` is unused.
+
+The nineteen thin extraction roots delegate to the actual public checker,
+query and getters. Pinned-backend source adaptations keep fallible preflight
+before charged helper loops, copy enum values before matching, use explicit
+Option matches, and avoid private binder names that shadow generated modules.
+Query reuses the existing cutoff comparison. Bounded native preservation
+campaigns compare actual results, errors, borrowed identities and work; they
+are regression evidence rather than universal adaptation proofs.
+
+Strict capture and warning-as-error kernel compilation preserve the existing
+canonical output without a new external model or axiom. The separate
+`Minerva.Intuit.SymbolicForcing` mathematical acceptance layer has no native
+checker correspondence yet. Such a proof must connect the admitted formula,
+machine masks/flat tables, arithmetic/phase checks, all-node equations and
+actual returned owners to its exact semantic artifact. Certificate production,
+serialization, all-phase answers and external atom/source association remain
+outside this API.
+
+== Resource and evidence boundary
+
+`Limits` bounds worlds, atoms, nodes, individual matrices or slot tables, and work
+per construction or evaluation call. Query binding performs constant-time
+subject checks and checked multiplication before execution limits are applied.
+Frame validation costs at most `w + w² + w³` iterations;
+model validation costs at most `w + w² + w²a`; formula validation costs one
+iteration per node. Evaluation charges one per node, one per world per node,
+and one per world per implication scan. A false root adds one all-world scan
+for negation. Implication scans charge all worlds even after finding a failing future.
+All required products use checked arithmetic before indexed evaluation.
+Reachability initializes `w²` cells, then charges `w + slots` to seed identity
+and recorded edges. Its in-place pivot scans charge `w + w² + w³`. The total is
+`w³ + 2w² + 2w + slots`, independent of duplicate or disabled entries and edge
+contents. Cone checking charges exactly `w`, including inaccessible rows.
+Both operations recheck their own world, slot, and matrix limits.
+
+Completion validation checks both presentations against the call's world,
+atom, matrix, valuation, and slot limits. For `k` known worlds and `a` atoms,
+successful work is `2k + k(k-1)/2 + ka` plus the row comparisons. For known row
+`w`, let `o` and `c` be its observed and mapped candidate slot counts, and
+`oe` and `ce` their enabled-slot counts, including duplicates. Recorded-edge
+checking costs `o + oe*c`; a closed observed row additionally costs `c + ce*o`.
+Membership scans finish the whole row, including after finding a match.
+The validator mutates nothing. Binding a completion query performs constant-time
+checks; refutation has exactly the existing evaluator's resource and scratch
+contract. Refusal never yields a completion or refutation. Construction returns
+no consumed-work receipt, and non-refuting evaluation returns no judgement;
+cumulative candidate-search accounting remains a separate API obligation.
+
+Operations allocate nothing and invoke no callbacks. Time, scheduling,
+cancellation between calls, and existing input allocation belong to the caller.
+A refused reachability construction may leave a partial matrix prefix; retry
+initializes it again. Both success and refusal preserve excess storage. The
+caller can split off that excess before construction to use it independently
+while the returned accessibility retains its borrow.
+A refused evaluation can leave a partial scratch prefix and returns no
+`Judgement`; the excess suffix is untouched. A judgement retains its exact
+`Query`, truth classification, and consumed work, but borrows no scratch.
+Execution returns only `Refusal`; malformed subjects cannot reach it through
+the public API. Construction still returns `Error`, distinguishing rejection
+from resource refusal. Resource helpers return `Refusal`, with explicit
+conversion at the combined error boundary. Completion validation adds typed
+embedding, atom-agreement, recorded-edge, and closed-row rejections. These new
+public variants intentionally require exhaustive error matches to be updated;
+existing operation behavior and diagnostic priority remain unchanged.
+
+This intentionally replaces the free `evaluate` function and the judgement's
+separate model/formula/world accessors. Use `model.query(formula, world)?`,
+then `query.evaluate(scratch, limits)` and `judgement.query()`.
+
+`Forced`, `Neither`, and `NegationForced` are exact outcomes in the supplied
+finite model. The latter two entail non-forcing of the formula. Refusal is
+separate from all three. A finite judgement does not establish coverage of an
+external transition system, soundness across partial-exploration completions,
+or validity across all intuitionistic models.
+
+== Verification and continuation
+
+`tests.rs` compares random finite preorders, persistent valuations, and formula
+DAGs with a recursive evaluator at every node and world. Named cases cover
+cycles, delayed truth, nested classical principles, validation, overflow,
+exact resource thresholds, and scratch/evidence ownership.
+Generated query cases check subject acceptance, exact scratch sizing, and
+execution using that reported size, including empty carriers and vocabularies.
+`reachability/tests.rs` compares exact closure and cone declarations with an
+independent graph traversal, including cycles and duplicate or disabled slots.
+Regressions cover exact work, capacity refusal before writes, partial-write
+retry, empty frames, unrelated pending rows, and scratch-suffix preservation.
+A compile-fail example protects the retained matrix borrow.
+`rows/tests.rs` checks arbitrary partition acceptance and recovery of generated
+valid rows, with regressions for invalid targets, decreasing ends, trailing
+slots, disabled-slot work, and unverified exhaustion declarations.
+
+`completion/tests.rs` compares admissibility with an independent extensional
+edge-set oracle. Regressions cover nonidentity embeddings, false facts outside
+the query, immediate edges versus reachability, exact work and one-short
+refusal, empty observations, and all nine truth/claim combinations. A
+compile-fail example protects the retained embedding borrow.
+
+The pinned production extraction is in `proofs/MinervaExtract/Intuit`.
+Constructor acceptance, typed formula decoding, and finite semantic adapters
+are proved against the generated functions. Generated row and table proofs
+establish completed operand values, exact work, and scratch suffix preservation.
+Public evaluation terminates normally on validated inputs, succeeds exactly
+when its subject and resources permit it, and returns the semantic forcing
+classification bound to that subject. This correspondence assumes translation
+adequacy and does not establish coverage of an external exploration.
+Completion semantics and evidence sound in every admissible completion are
+formalized in MinervaOrder. The finite presentation ties row prefixes to exact
+recorded reachability. `Intuit.Completion` transfers generated judgements over
+closed cones, and positive forcing/non-forcing before closure.
+`Kripke.FiniteRows` binds finite slots, identities, and closure to actual callback
+rows, then transfers the generated judgement to the intended model under step
+and atom agreement. The generated `Rows` validator establishes structural
+acceptance and decodes into the same finite semantic rows without changing
+slot order or exhaustion declarations. The mathematical reachability theory
+constructs the exact finite presentation and proves the in-place pivot
+invariant. The generated cone scanner proves subject identity, exact acceptance
+and closure of all accessible exhaustion declarations under matching carrier
+and square-matrix premises. Generated initialization and closure now compose
+into a total constructor theorem with exact capacity and work acceptance,
+prefix contents, and excess-storage preservation. Successful construction
+supplies a valid frame and finite presentation; the generated cone agrees with
+that presentation's closure predicate. Generated `with_valuation` construction
+now retains those rows and a validated persistent model in one presentation.
+The semantic finite-admissibility relation constructs a completion from an
+injective map preserving all known atoms and immediate edges, with exact
+closed observed rows. One candidate failure refutes its universal claim
+without a finite search bound. Generated query and completion-query construction
+retain the exact subject. The candidate validator derives admissibility from
+successful construction, with totality, exact acceptance, and work accounting.
+`Refutation.sound_of_construction` composes validation, query binding, and
+refutation without a separate admissibility premise. The
+xref:../../proofs/MinervaExtract/Intuit/mod.adoc[proof boundary] owns these
+guarantees and their verification commands. Snapshot capture, external callback
+and exhaustion evidence remain separate. The frontier theorem now
+characterizes universal negation through compatible pending profiles and sealed
+terminal cones, with a `known + 1` bound on a semantic countercompletion to that
+claim. `Intuit.Frontier` interprets those constraints on the generated tables and
+binds them to actual query construction. `Presentation::frontier_query` retains
+that exact subject. `FrontierQuery::check` validates a complete proposed profile
+and checks classical truth through the existing singleton evaluator. A returned
+`FrontierWitness` refutes universal negation, retains its source and profile,
+and borrows no scratch. Rejection and resource refusal provide no universal
+answer. Generated-code proofs establish exact acceptance, charged work, scratch
+preservation, and semantic soundness.
+
+`FrontierWitness::layout` checks candidate sizes and total copy work; `materialize`
+admits four buffers before writing. Pending sources append one sink and edge;
+sealed sources keep the carrier. `FrontierTables` retains the witness and exact
+borrowed prefixes, preserving known values and slot order. Named storage errors
+preserve every buffer; success preserves tails. Generated proofs establish these
+writes, structural `Rows` validity, and composition with separately budgeted
+validators and refutation. Candidate exhaustion adds no external provenance.
+`Formula::cnf_layout` computes exact classical CNF dimensions from the validated,
+nonempty DAG. `Formula::encode_cnf` admits two caller-owned buffers before writing;
+`Cnf` immutably retains the formula and exact initialized ends/literal prefixes.
+`CnfLayout` reports variables, clauses, literals, and full encoding work.
+`CnfBuffer` and `EncodingError` identify short storage separately from resource
+refusal. Every error preserves both buffers; success preserves unused tails.
+Atoms use `0..atoms`, node `i` uses `atoms + i`, and the final root is asserted.
+Exclusive ends strictly increase to the literal count. All clauses have one to
+three literals; shared operands and duplicate occurrences retain their order.
+
+For `n` nodes, `c` clause ends, and `l` literal occurrences, complete encoding work
+is `2n + c + l`. Standalone sizing admits only its `n` scan visits while checking
+that complete work is representable. Layout success does not admit encoding work.
+`cells` separately bounds variables, ends, and literal occurrences; `worlds` is
+unused. The generated proofs establish exact output and storage preservation,
+assignment extension, SAT projection, and full-atom frontier correspondence.
+Functional hinted-RUP replay now composes with complete frontier obligations and
+the actual generated encoder return. `Cnf::rup_proof` admits complete borrowed
+step, literal, and hint tables before replay. `RupProof::check` uses caller-owned
+assignments and a rollback trail; accepted additions become visible only after
+restoring the positive baseline. Its `RupRefutation` retains the exact CNF and
+assumption slice and borrows no scratch. False assumption cells are unconstrained.
+An immediate seed contradiction is accepted only with no hints. Work refusal or
+semantic rejection may dirty the active scratch prefix; every return preserves
+tails, and preflight failure preserves all scratch. Admission and replay have
+separate budgets. Generated proofs establish constructor admission, contextual
+soundness, strict replay conformance, normal return, and sufficient-resource
+acceptance from arbitrary stale scratch.
+
+`Cnf::check_negation` now combines direct sealed evaluation and ordered source
+coverage under one allowance, including admission and false evaluation work.
+`FrontierProofs` borrows flat tables whose named source entries select checked
+ranges. Offsets and IDs are local to each selected proof. Overlap can reuse
+evidence bytes; every source still initializes and replays independently.
+Preflight bounds all tables and scratch before mutation. Universal success
+requires exact source-entry consumption; a checked sealed witness may return
+early. Generated proofs establish source eligibility, exact selected evidence,
+ordered coverage, bounded returned work, and all-return scratch frames. The
+actual public return establishes universal negation or a sealed counterexample
+for the retained observation, formula, and root. Independent evidence and
+capacity conditions with a conservative uniform per-source reserve establish
+whole-query acceptance, witnessed by a constructed pending `Bottom` example
+from arbitrary stale scratch. Public errors carry no logical result or remaining
+work receipt; the proof does not classify every later diagnostic.
+
+`Presentation::check_cover` admits a complete dense map of pending sources to
+pending representatives whose positives are included in the source positives.
+Nonpending cells are `None`; every representative maps to itself. The private
+`FrontierCover` retains the exact observation, root, map, and admission work,
+without any mutable scratch. Successful admission costs one unit per observed
+world plus one unit per atom per pending source. `CoverError` separates invalid
+maps from resource refusal. This formula-independent admission phase grants no
+refutation and has its own explicit allowance. Generated proofs establish exact
+admission, totality, coverage, work, and useful public acceptance, and compose
+with actual contextual RUP returns.
+
+`Cnf::check_covered_negation` checks only an admitted cover's fixed representatives,
+in increasing world order and under their original positive assumptions. Other
+pending visits defer for one work unit. Refutations transfer after complete
+traversal and exact representative-entry consumption; strict hint traces are
+never replayed at covered sources. Original sealed checks remain in world order,
+and a checked sealed witness can return before later evidence is inspected.
+
+A fresh allowance bounds all read tables, scratch, dispatch, representative
+admission/replay, and sealed scans/evaluation. Cover admission has its own receipt.
+Preflight preserves all scratch; every return preserves tails. Later failures
+may leave partial active prefixes and grant no logical result or remaining-work
+receipt. Retries pay fresh initialization and traversal. The result retains the
+cover's observation and root and the encoding's formula, without retaining the
+map or evidence tables. Generated proofs establish totality, universal and
+witness soundness, representative coverage, and sufficient-resource acceptance.
+
+Rust syntax
+contains only intuitionistic connectives; co-Heyting subtraction requires a
+separately justified past scan and transport law.

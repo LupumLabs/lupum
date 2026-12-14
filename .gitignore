@@ -1,0 +1,46 @@
+**/.venv/
+*.db
+*.sqllite3
+
+debug/
+target/
+
+*.pdb
+
+.cargo/
+
+**/*.rs.bk
+
+.DS_Store
+.vscode/
+.idea/
+.aider*
+
+.terraform/
+*.log
+
+.env
+
+# Helen local review cache + machine-local reviewer config (absolute paths)
+.helen/
+
+# Local research, integration, and review notes
+docs/code-review/
+docs/lit-review/
+docs/miscellany/
+docs/working/
+docs/papers/
+
+# Local cargo configuration
+.cargo
+
+# Large files
+corpus/
+assets/
+archive/
+
+# Machine-local proof caches
+proofs/MinervaCubical/.cache/
+proofs/MinervaCubical/*.agdai
+proofs/MinervaOrder/__pycache__/
+vendor/

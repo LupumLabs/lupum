@@ -1,0 +1,24 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_mint": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_mint_one": {
+        "tactic": "compute_specified",
+        "children": [
+          {
+            "tactic": "split_vc",
+            "children": [
+              { "prover": "alt-ergo", "time": 0.012 },
+              { "prover": "alt-ergo", "time": 0.016 },
+              { "prover": "alt-ergo", "time": 0.226 },
+              { "prover": "alt-ergo", "time": 0.01 },
+              { "prover": "alt-ergo", "time": 0.01 }
+            ]
+          }
+        ]
+      },
+      "vc_push_tup2_u32_u64": { "prover": "alt-ergo", "time": 0.01 }
+    }
+  }
+}

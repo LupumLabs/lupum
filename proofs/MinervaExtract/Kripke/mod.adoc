@@ -1,0 +1,115 @@
+= Module: MinervaExtract.Kripke
+
+`Types.lean` and `Funs.lean` are the pinned extraction of the shipped bounded
+explorer, selected through `kripke_check_extraction_root`. The same invocation
+extracts the lock-program model of `minerva/src/deadlock.rs` through four `deadlock`
+roots. The generated search
+is generic: the `Model`, `Invariant`, and `Final` instances are explicit
+parameters of the generated search. `TypesExternal.lean` and `FunsExternal.lean`
+model the reservation error, `try_reserve`, `try_reserve_exact`, and
+`swap_remove` over the list carrier. A model reservation always succeeds, so the generated
+`Stop::Allocation` branch is unreachable in the model.
+
+`Semantics.lean` defines what an instance presents to the search: `enumerated`,
+the steps read before a row's first end marker; `Root`, an initial slot read
+before the first `None`; `Reachable`, `Holds`, and `Accepts`; `Exhausted` (every
+slot before the end marker is disabled) with `Exhausted.terminal`; the premises
+`Total` (every model and invariant call answers), `Answers` (every designation
+call answers), and `EqSound` (an equality answer of `true` is a literal
+equality); `TraceSound` and `StuckSound`; `AllSettled`; and `ClosedTable`, which
+retains root coverage and exhaustion of each stored row. `Search.lean` proves one
+lemma per generated operation. Loops go through `loop.spec_decr_nat` with the charged work, the
+scanned prefix, or the parent cursor as the decreasing measure. `Proofs.lean`
+states the contract: `check_total`, `complete_sound`, `violation_sound`,
+`complete_final`, `stuck_sound`, the spine readings `complete_interior`,
+`complete_deadlock_free`, `violation_path`, and `stuck_path`, and the
+extraction-root forms. `complete_table` preserves the closed-table witness
+from the generated search. No `sorryAx` or external-model axiom is reached.
+
+`Exact.lean` packages exact roots and steps for a fixed model/callback instance,
+then transfers complete runs and concrete violation traces to that declared
+system. `Designated` extends it with a declared final predicate that the actual
+designation decides exactly; `Designated.complete` and `Designated.stuck`
+transfer terminal acceptance and stuck traces to the declared system.
+`Minerva.Verification.KripkeDeadlock` reads both as `DeadlockFree` and `Stuck`
+from `Minerva.Process.Deadlock.Basic`. `Generator.lean` binds finite enabled/disabled choice rows to those
+callbacks. Its length bounds leave an addressable end slot, and its exact
+enumerator is shared with `Spine.Checked`. `Certificate.lean` derives single-root
+safety from independent graph acceptance and invariant rechecking. `Examples.lean`
+separates executable semantics from declarative adequacy, preserves ledger
+identity, and rejects omitted roots, transitions, and post-end evidence.
+
+`Completion.lean` turns read prefixes and certified end markers into admissible
+completions. Stored state values are world identities; duplicate records share
+one world. `Presents` requires step agreement only, supplied directly by
+`Exact.steps` when full root/step adequacy is available. Persistent valuations
+pull back from the intended system. Semantic evidence transfers before global
+closure, while closed reachable cones preserve arbitrary forcing.
+`complete_forcing` obtains those cones from the generated complete-run witness.
+`CompletionExamples.lean` covers disabled slots, first-end semantics, omitted
+futures, duplicate identities, cycles, and rooted tables.
+`FiniteRows` binds a finite presentation to `ReadRows` using a bijection of known
+state values, exact prefix lengths, per-slot callback agreement, and end-marker
+closure. It composes directly with `Intuit.Completion` to transfer the actual
+generated judgement, including its subject, work, and scratch guarantee.
+`FiniteRowsExamples` constructs a binding with duplicate records and disabled
+slots, rejects reordered slots and premature closure, and permits uncertified
+end markers to remain pending.
+
+`Locks.lean` reads the generated lock-program model. Derived state equality is
+exact (`eq_sound`), every callback answers (`callbacks_total`, `final_answers`),
+and the only root has every thread at position zero and every lock free
+(`root_iff`). Over well-shaped states of valid programs, one enumerated step is
+one thread move (`step_iff`), and `moves_exists` builds the target of an enabled
+move. The designation accepts exactly the states where every thread is at its
+end (`accepts_iff`). `scan_along` states the held-set scan: each operation
+passes the rule at the held set of its prefix and the scan returns the final
+held set, or the scan returns the first refusal. `new_spec` and
+`check_order_spec` read `Programs::new` and `check_order` through it. These are
+facts about the generated model only. `Minerva.Verification.KripkeLocks` reads
+them as theorems about `Minerva.Process.Deadlock.Locks.system`.
+
+`LocksDiagnosis.lean` proves `diagnose` at the generated code (`diagnose_spec`).
+It answers on every state of a program set with at most 64 threads. A returned
+cycle is a closed chain of wait edges (`Closed`): each waiter is at an acquire of
+its edge's lock, whose recorded holder is the next waiter, and the last lock is
+held by the first waiter. A returned leak names a waiter at an acquire of a lock
+whose recorded holder is finished. When some thread is unfinished, no thread has
+an enabled operation, and every unfinished thread waits for a thread of the
+program set, `diagnose` returns a diagnosis: the walk visits each thread at most
+once (`walk_spec`). `Minerva.Verification.KripkeLocksDiagnosis` reads these
+results against `Minerva.Process.Deadlock.Locks.system`. The thirteen handwritten modules have 206 public theorem
+guards and one finite-instance guard.
+
+== Boundary
+
+The generic run theorems quantify over enumerated rows. `Exact` transfers them
+only with proved root and step agreement; it does not prove arbitrary Rust
+callbacks adequate. The generator and examples are authored in Lean at the
+extracted interface, not translated Rust implementations. Finite rows do not
+imply finite reachability or bound generator construction. The certificate lemma
+adds neither a Rust decoder nor work-budgeted verification.
+
+The row adapter is semantic. Its closed-table row indices use noncomputable
+choice. `FiniteRows` supplies the correspondence contract for a finite-indexed
+presentation, but neither constructs a Rust snapshot nor validates one at runtime.
+Root coverage and selected-world future coverage remain separate. A Rust
+certificate format and bounded checker still need correspondence proofs.
+
+`Total` excludes instances whose calls fail or diverge, on every
+input, including slots the search never reads. In the generated model every
+call is a pure function of its arguments, so the cancellation probe is one
+Boolean for the whole run; interior mutability in a consumer's probe is outside
+the model. `Answers` likewise excludes a designation whose call fails or
+diverges. Not proved here: reservation failure, the shortest-path property of
+a trace, the exactness of the dedup scan, the certified `expanded` and
+`terminals` counts, and the order between a violation and a stuck state across
+states. The designation is the caller's; its adequacy for intended success is
+not checked. Livelock and endless disabled rows are outside the stuck verdict.
+Translation adequacy remains assumed.
+
+== Verification
+
+From `proofs/`, run `./verify-lean.sh MinervaOrder Kripke`. The lane's
+`extract.sh` regenerates the two generated files from the shipped source and
+fails on any byte of drift.

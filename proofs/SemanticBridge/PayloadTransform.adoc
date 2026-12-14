@@ -1,0 +1,378 @@
+= Checked payload transformation continuation
+:revdate: 2026-09-10
+
+== Invariants
+
+The pipeline composes the two generated pack calls with the generated bounded
+affine transform. The transform consumes the actual second record and its
+actual remaining work. Pack refusals short-circuit before buffer access.
+Transform refusals retain their kind, written counts, complete returned buffers,
+and remainder. A refusal may contain atoms from an unfinished clause.
+
+The source fixture, extraction pins, generated definitions, and Rust behavior
+are unchanged. This is a Lean composition of existing extracted calls, not an
+extracted Rust pipeline wrapper. The harness runs the corresponding Rust calls.
+
+== Proof boundary
+
+`DependentPayload/Budget.lean` proves nonincreasing work for clauses, regions,
+and packs on every branch. `PayloadClient.returned_bound` transfers that result
+to the actual two-call client return, including early work and name refusals.
+
+`SemanticBridge/PayloadTransform.lean` distinguishes pack errors from transform
+refusals by constructors. Every return contains the three buffers and remainder.
+Its totality theorem excludes outer Aeneas failure and divergence for these
+calls. The frame theorem applies without a success or admission premise: buffer
+lengths are unchanged, written counts are bounded, untouched suffixes remain
+unchanged, and final work cannot exceed the original pipeline allowance.
+
+Accepted complete client packets bind the transformation to the actual second
+return. The continuation witness retains the checked client and actual return
+equation alongside the output. Success and refusal eliminators recover the exact generated transform
+equation, including output buffers and remaining work. Success consumes exactly
+
+[source,text]
+----
+original budget = final remainder + 2 * pack work + transform work
+transform work = 2 + extension clause count
+                 + output clause count + output atom occurrences + payload bit count
+----
+
+Completion requires capacity for all output clauses, atom occurrences, and bits,
+plus sufficient work in the actual second-pack remainder. It does not compare
+transform cost with a replenished or original allowance.
+
+`SemanticBridge/PayloadTransformNative.lean` connects a successful pipeline
+return to the semantic transformation of `PayloadClient.nativeRecord`. The
+decoded output and flipped bit prefix refer to the actual generated value.
+Layout length and world agreement refer to the replacement world; scope is
+explicit. The native theorem retains the actual pipeline return as a premise,
+so callers can also use its frame and accounting laws. Here native denotes
+the existing semantic interpretation, not compiled machine-code preservation.
+
+== Independent Cubical evaluator and checked encoding
+
+`PayloadTransform.agda` implements the transformation independently. A buffer
+is indexed by its original list and consists of a written prefix followed by
+an untouched original suffix. Its constructors establish unchanged length,
+bounded written counts, and suffix preservation. The evaluator retains these
+buffers on both success and refusal; its step type carries nonincreasing work.
+It charges before testing capacity, publishes clause ends only after all atoms
+are copied, charges empty product rows, and retains writes on final-charge failure.
+
+`Continuation` is indexed by the actual checked two-call history and original
+buffers. Its execution path binds the complete observation to that client's
+actual second result. `continuation-exact`, `continuation-frame`, and
+`continuation-bound` apply to both successes and refusals. This model uses
+mathematical naturals and structural recursion; its physical allocation and
+traversal costs are not native implementation guarantees.
+
+`PayloadTransformEncoding.agda` reconstructs initial buffers and checks a full
+output packet against the evaluator. Pack and transform errors have different
+stage tags. Success includes the retained world, both index regions, and seal.
+Every packet includes all three full buffers, three written counts, and remaining
+work. The decoder has a universal round-trip proof, giving injectivity; the
+checker has completeness and an accepted-output theorem. The typed certificate
+retains its client and initial-buffer indices. The source payload input and bits
+remain in that checked history; they are not fields of the returned transform
+value. The output packet alone is not an authenticated execution receipt.
+Parsing a packet alone does not certify its execution or bounds.
+
+The Lean `PayloadTransformEncoding` encodes actual returned output. Its
+`encode_ofTransform` law uses the source identity theorem to connect that
+encoding to the existing generated evaluator's observation. `EncodedAt` binds
+the complete initial-buffer packet to the actual source arguments and retains
+the actual return equation. The harness compares the same complete literal in
+both kernels and against the Rust fixture. This is checked correspondence for
+the corpus, not a universal cross-kernel interpretation or byte protocol.
+
+== Successful materialization and work
+
+`PayloadTransformModel.agda` specifies the output independently as the lower
+clauses followed by the extension-major Cartesian product of extension and
+input clauses. It retains order, duplicates, and empty clauses. The written
+ends are cumulative atom counts; atoms are flattened in clause order; payload
+bits are negated pointwise. The evaluator uses the model's unchanged list
+append and Boolean negation definitions.
+
+`PayloadTransformLaws.agda` proves successful effects and exact charges for
+atom copying, clause emission, lower clauses, product rows, the product, and
+bit copying. The laws allow arbitrary existing written prefixes. Composition
+uses the actual intermediate state and remaining work; it does not identify
+different bound proofs or replenish the allowance.
+
+`initial-laws` specializes to empty written prefixes. `transform-success` gives
+the exact successful origin, all three full buffers, and all three counts.
+Each full buffer is its specified written prefix followed by the original
+suffix after that prefix's length. Existing frame laws still cover every
+refusal, including unfinished clauses and final-charge failure.
+
+For materialized clause list `M`, exact successful transform work is
+`2 + length extension + length M + length (flatten M) + length bits`.
+The extension term charges each outer row even when the input region is empty.
+These are logical charges, not physical traversal or allocation bounds.
+
+`continuation-success` adds the exact work of both pack calls. Its dependent
+index retains the actual second record, including the input region and bits
+omitted from the transform's origin descriptor. `encoded-success` transfers
+the same laws to the decoded actual output packet through its checked
+continuation. Neither a matching origin nor an independently decoded packet
+supplies this certificate.
+
+The success predicates make no new refusal-accounting claim. Their resource
+preconditions are characterized independently by the completion laws below.
+
+== Exact completion resources
+
+`PayloadTransformCompletion.agda` proves completion for arbitrary existing
+written prefixes. `Fits` compares the final specified prefix lengths with
+the three original buffer lengths. The forward proof derives room for each
+write from those final bounds. Sequential composition uses the preceding
+materialization and exact work laws to discharge the next stage's capacity
+and allowance requirements.
+
+For source subject `x`, initial state `s`, original buffers `o`, and budget `b`:
+
+[source,text]
+----
+Completes (transform source s b)
+  iff Fits (fill x (view s)) o and transformWork x <= b
+----
+
+`transform-completes` proves sufficiency; `transform-required` proves necessity.
+`Completes` is empty on every refusal. The bounds include existing written
+prefixes and all extension-row charges, even when a row emits no clause.
+`transform-complete` specializes to initially unwritten buffers and combines
+completion with `CompletedOutput`: exact origin, full storage including untouched
+suffixes, written counts, and logical work.
+
+`Resources` retains the actual source record, original buffers, and available
+budget. `Ready` demands those resources at the actual second-pack return and
+is empty on a pack refusal. `continuation-complete` and `encoded-complete`
+produce `PipelineOutput` from that readiness evidence. It retains the complete
+output contract, including both pack calls' work, and the equation from the
+actual second-pack remainder to transform cost plus final remainder. The raw
+packet remains dependent on its checked history; matching an origin descriptor does not establish readiness.
+
+This matches the resource contract of the existing Lean `fill_complete` theorem
+for its independent evaluator. The full-state corpus connects each model to
+actual generated returns on those inputs. It does not prove universal agreement
+between foundations or compiled Rust preservation. No Rust API, runtime behavior,
+extraction, packet grammar, or dependency changes in this slice.
+
+== Verification and review
+
+`verify_payload_transform.py` compares the composed generated calls and a
+deterministic reference against the Rust fixture. It checks complete returned
+buffers, written counts, errors, remainders, and successful source identities.
+The corpus spans work budgets, capacity boundaries, replacement worlds,
+duplicate occurrences, empty clauses, hidden invalid names, unfinished clauses,
+and final-charge refusal after all output writes.
+
+Negative checks alter successful and refused state, suffixes, refusal kind,
+and work. Typed controls reject replenished work, a stale record, mismatched
+buffers, stale world agreement, wrong scope, and success evidence from refusal.
+Rejection must originate at the intended assertion with a type-mismatch
+diagnostic. Kernel import or elaboration failures are not accepted as rejection.
+
+The focused native example build passes all 1,859 jobs. Twenty-two exact axiom
+guards cover the added proof boundary, including its examples; none includes
+`sorryAx`. The corpus contains 841 pipelines: 586 pack refusals, 121 transform
+work refusals, 27 clause-capacity refusals, 21 atom-capacity refusals, 24 bit-capacity
+refusals, and 62 successes. Three atom-capacity cases retain unfinished clauses.
+All sixteen corrupted-state and origin checks reject in both kernels at the
+intended assertions. Three Cubical typed-history controls and twelve malformed
+packets also reject. The six source controls additionally cover semantic and
+actual-return premises; three new source controls reject mismatched buffer codes. Forty active marcellus checks and eighteen proof-hygiene checks pass;
+marcellus retains four existing ignores. Python parsing and whitespace checks pass.
+
+The read-only audit found no evaluation or output-checking defect. Its proposed
+source/target contract parity improvement was implemented: the source certificate
+now carries initial-buffer code equality, matching the Cubical certificate.
+Three dedicated controls check that this relation cannot be reused for different
+buffer codes. The Cubical continuation now carries the checked history; raw output data
+alone does not supply an execution witness.
+
+The complete `python3 proofs/SemanticBridge/verify.py` run passes. It checks the
+873 pack calls, 436 two-call clients, reservation suites, and 841 transform
+pipelines in both kernels, together with their corruption, codec, witness, and
+diagnostic-provenance controls and Rust tests at optimization levels zero and
+three. Pinned dependent-payload regeneration remains byte-identical.
+
+After strengthening source input binding, the complete transform suite passes
+again: 841 pipelines in both kernels, sixteen corruptions, nine source and three
+Cubical typed controls, twelve malformed packets, pinned regeneration, and Rust
+tests at optimization levels zero and three. Its standalone command is
+`python3 proofs/SemanticBridge/verify_payload_transform.py` with the same pinned
+`AENEAS_ROOT` environment.
+
+The source-facing slice passed Helen as `1d02dd52`. The Cubical extension passed
+Helen as `50047d27`; both reviews found no actionable defect. The latter review
+confirmed evaluator ordering, retained refusal state, encoding, and certificate
+binding. It independently checked Python syntax and corpus/corruption generation;
+it did not rerun the kernel checks. Helen's formatting, clippy, and full workspace
+all-features tests passed without risk overrides.
+
+The Cubical extension passes the full 4,359-job Lean build, including after the
+input-binding change. Its two added Lean axiom guards exclude `sorryAx`, and its
+Agda closure checks under `--safe --cubical --warning=error`. Final Python parsing
+passes. Helen first stopped before review on a trailing blank line in the new
+Agda evaluator; it was removed, the safe Agda closure was rechecked, and staged
+diff hygiene passed. The reviewed implementation used:
+
+[source,sh]
+----
+helen elenchus "feat(proofs): check complete Cubical transform outcomes"
+----
+
+The materialization slice adds universal safe Cubical laws alongside the
+existing finite correspondence checks. Every generated Agda case now invokes
+both `continuation-success` and `encoded-success`. Named theorem-use controls
+reject incorrect clause ends, atom values or order, unflipped bits, identity
+counts in place of occurrence counts, a missing charge, omitted empty-row
+charges, and successful-output evidence from a capacity refusal. Two additional
+controls change only the source input clauses or payload bits while preserving
+the complete transform origin; their stale laws are rejected.
+
+The focused safe Agda closure, forty-eight generated cases, and all ten new
+controls pass. The final aggregate bridge run passes all reservation suites,
+873 pack calls, 436 two-call clients, and 841 transform pipelines in both
+kernels, including the ten new controls and all prior corruption, codec,
+witness, and diagnostic checks. Pinned extraction is byte-identical; every
+Rust comparison passes at optimization levels zero and three. The full Lean
+build passes all 4,359 jobs. Forty active marcellus and eighteen proof-hygiene
+checks pass, with four existing marcellus ignores. Python parsing and staged
+diff hygiene pass.
+
+Both verification runners snapshot the new model and law files, and the
+transform runner copies them into its isolated Agda input closure. The
+read-only audit confirmed the materialization and actual-record indices. Its
+missing-signature concerns were disproved by strict Agda checking: inferred
+bindings are accepted, and the refusal control produced the required
+`UnequalTerms` diagnostic at the assertion. That control now also states its
+equality target explicitly. The public transfer names include `success` to
+make their conditional scope visible.
+
+The materialization slice passed Helen as `e19a8747` without actionable findings,
+using:
+
+[source,sh]
+----
+helen elenchus "feat(proofs): prove Cubical transform materialization and work"
+----
+
+== Completion verification
+
+Every generated Agda case invokes the checked completion transfer. All successful
+cases additionally construct `Ready` from their actual capacities and second-pack
+remainder and obtain `PipelineOutput`. Named controls exercise exact and surplus
+resources, empty product rows, and extension from existing written prefixes.
+Eleven rejection controls cover each insufficient resource, a pack refusal,
+stale readiness allowance, different buffers, changed payload bits, a changed
+decoded remainder, relabeling a completed result with a different second-pack
+remainder, and failure to include the existing prefix in a capacity bound.
+Rejection must be `UnequalTerms` at the intended assertion.
+
+The read-only audit confirmed the characterization and actual-source readiness.
+Its P2 finding identified a valid receipt gap: the first result family discarded
+the packed remainder after consuming readiness. `PipelineOutput` now retains
+that remainder with its exact work equation, and the new control for relabeling
+a result protects the output boundary. The follow-up audit confirmed the repair
+and found no remaining issue. The earlier aggregate run was stopped for this
+correction; verification results below concern the corrected tree.
+
+The safe Agda closure and all eleven completion controls pass. The full Lean
+build passes all 4,359 jobs. The pinned Cubical boundary replay, forty active
+marcellus checks, eighteen proof-hygiene checks, Python parsing, and diff hygiene
+pass; four existing marcellus cases remain ignored.
+
+The final aggregate run passes all reservation suites, 873 pack calls, 436
+two-call clients, and 841 transform pipelines in both kernels. It includes all
+eleven completion controls, ten materialization/work controls, and every prior
+corruption, codec, witness, and diagnostic check. Pinned extraction remains
+byte-identical, and all Rust comparisons pass at optimization levels zero and
+three. Both source snapshots are unchanged across the completed run.
+
+The completion module is included in both source snapshots and in the isolated
+Agda input closure. The review subject for this slice is:
+
+[source,sh]
+----
+helen elenchus "feat(proofs): characterize Cubical transform completion resources"
+----
+
+== Next boundary
+
+The exact capacity/work characterization and complete-output transfer are
+implemented. `PayloadPrefix.adoc` records the new cache-free normal form with
+exact natural counts: the first invalid name and its paid ordinal, or complete
+name validity and the final packaging charge. It covers refusal precedence and
+exact remainders, strengthening `SuccessfulCost` and `ReturnedCost`, whose
+refusal cases are vacuous. `PayloadCapped.adoc` records the capped target
+refinement with bounded budgets and guarded counters. `SourcePrefix.adoc`
+now supplies the all-outcome prefix law against the generated source pack
+model and binds it to actual returned records and allowances. `SourceCapped.adoc`
+now implements direct capped source refinement with bounded remainders.
+The full-state comparison with generated source returns covers the finite
+corpus; universal
+cross-kernel agreement requires a common interpretation and a proof in each
+kernel, not additional example counts.
+
+A dCBPV connection still requires an implemented evaluator and state judgment.
+No universal cross-foundation interpretation, byte decoder, host capability
+delivery, native compiler preservation, or general dependent-bind theorem is
+claimed by this pipeline.
+
+== assessment
+
+The report in the dev checkout,
+`docs/lit-review/2026-09-10-exact_reuse_research/report.adoc`, gives a useful
+next optimization proof target. Its charged-prefix normal form records the
+first invalid name and its paid ordinal, or complete name validity and total
+work. This separates structural validation and normative charges from physical
+truth evaluation. False-occurrence and true-clause counters then support
+arbitrary admitted Boolean updates while recomputing canonical packaging at
+the actual new subject. These are paper proofs with an executable experiment,
+not new kernel proofs or extracted optimized code.
+
+The report's recorded test counts were reproduced from a temporary copy,
+including 1,115,520 updated-outcome comparisons and 55,902 two-call comparisons.
+The published Python timings were not rerun and are not Rust performance
+evidence. The structural-summary plus fresh-truth alternative remains an
+unmeasured baseline worth testing before a persistent counter representation.
+
+A separate context control exposed a prototype integration gap:
+`src/validator.py:493` does not pass a naming/revision context through `two_fast`.
+A cache built under `("naming-v1", "validator-v1")` returns under `()` after
+two calls. Its outcome still matches the reference, but checking its exported
+certificate under the original context fails. The default-context test corpus
+does not cover this. Thread the context through that client before porting the
+prototype; the supplied research artifact remains unchanged. This does not
+refute the paper's fixed-context normal form or affect the implemented pipeline.
+The Python `Subject` annotations also assume the declared mathematical input
+domain; native admission and bounded serialization require their own boundary.
+
+For this pipeline, exact pack refinement has a direct compositional payoff:
+preserving the entire second record and remainder supplies the identical
+transform input and work. Preserving admission alone would not establish that.
+The first-invalid-name summary does not itself summarize a transform refusal's
+partially written buffers; any optimization of that stage needs its own
+complete-state refinement.
+
+Vav already retains exact source, arity, indexed syntax, bytes, and generated
+call equations in `CheckedLowering`, with complete-outcome erasure in
+`Certified`. suggests an additional boundary for evidence maintained
+across admitted changes, indexed by both actual endpoints. That boundary is
+different from transporting a witness between encodings of the same subject.
+The current Cubical contract transport and path-independence theorems do not
+equate distinct canonical records after a world change.
+
+The exact prefix normal form is now proved against both reference evaluators;
+`SourceCapped.adoc` implements direct source capped-count refinement. `PayloadReuse.adoc` now records the Rust comparison and selects structural
+reuse as the first extraction candidate. Repeated expensive negative truth
+checks remain a measured reason to consider counters.
+Preserve the actual-return bridge and independent
+Cubical reconstruction as acceptance obligations. Real prover receipts,
+timeouts, cancellation, imported artifacts, and arbitrary dCBPV effects require
+their own observation and trust boundaries; this finite validator theorem does
+not discharge them.

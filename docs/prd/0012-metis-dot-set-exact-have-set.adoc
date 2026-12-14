@@ -1,0 +1,231 @@
+= PRD 0012: Mētis Exact Have-Set (the `DotSet`)
+:toc: macro
+:toclevels: 2
+:status: Implemented (S83) under owner ruling R-7 (`owner-comments.adoc`), with first field adoption in Polis S2 (`45b17aa`, Minerva S241 intake). Polis derives exact fact possession from its causal context, serves `difference`, pages `holes_for`, and bounds sparse receipt before merge without changing the lattice surface. Basis mapping, transport, capacity policy, and every reporting decision stay caller-side. The canonical run-length wire frame landed as xref:0016-metis-have-set-wire-frame.adoc[PRD 0016] (S98); Polis S3 (`5d10141`) embeds v1 in its authenticated possession protocol, S242 supplies the typed expansion budget, and S243 records the R-8 protocol pin and composed coverage.
+
+Specifies the fifth `metis` primitive: the *exact have-set* `DotSet`, a per-station record
+of exactly which *dots* (1-based event indexes) have been received, however disordered the
+arrival, exposing the two cuts that bracket it. `floor()` is the greatest gap-free prefix
+contained in the set, a *genuine cut by construction* and therefore the honest
+xref:0011-metis-causal-stability-watermark.adoc[PRD 0011] report; `high_water()` is the
+per-station maximum, the liveness horizon; `holes()` names the missing dots between them,
+the repair read; `merge` is the union, the join of the have-set lattice. The
+order-theoretic foundation is xref:../cut-lattice-and-frontier.adoc[the cut-lattice note]
+(the interior/closure section, added with this PRD).
+
+toc::[]
+
+== The problem: R8's precondition is stated but not constructible
+
+The retention face (xref:0011-metis-causal-stability-watermark.adoc[PRD 0011]) reads "safe
+to forget" off reported cuts, and its R8 makes every report a *cut claim*, a gap-free
+per-station prefix the tracker cannot verify. Both field consumers satisfy the claim by
+construction today: `ethos` reports a `CausalIdeal`'s `delivered()` (gate contiguity), and
+`pinax`'s per-source-FIFO contract keeps its high-water exact. But both also name the
+falsifier that breaks the construction, receipt that runs *out of order within a source*
+(a reordering transport, multipath to one peer, a gossip mesh, selective subscription),
+and the moment it fires, the natural report is the per-station maximum the replica already
+gossips, which can run past holes: an *upper bound* of a cut, not a cut. A meet over upper
+bounds over-claims stability, and reclamation below an over-claimed watermark destroys the
+last fillable copy of an event some member still has a hole for. "Data loss, not a
+liveness leak" (`pinax` `owner-comments.adoc` R-6, accepting minerva's S80 finding).
+
+The trap is type-shaped: the upper bound and the cut are the same type
+(`VersionVector`), indistinguishable at any boundary. What removes it is not verification
+(the claim is not in the type) but *constructibility*: a structure from which the honest
+cut is a read and the over-claim is inexpressible. That structure is a lattice object, and
+lattice law lives here. This is minerva's half of the division `pinax`'s R9 names
+verbatim: "minerva owns the dotted-vector *type* and lattice; `pinax` owns the *basis*."
+
+== The object: an arbitrary receipt set, bracketed by two cuts
+
+A cut (a `VersionVector` read as a down-set) can only say "everything below here." A
+disordered receipt stream produces something a cut cannot represent: an arbitrary subset
+`S` of the dot space. The `DotSet` represents `S` exactly and exposes the two down-sets
+that bracket it:
+
+[horizontal]
+`floor()`:: the *interior* of `S` in the down-set (Alexandrov) topology: the greatest
+  down-set contained in `S`. Per station, the longest gap-free prefix `1..=n`. Gap-free
+  *by construction*, so it discharges only R8's shape obligation and cannot cross a
+  receipt hole. Reporting additionally requires durable application delivery and provenance.
+`high_water()`:: the cover of the *down-closure* of `S`: the least down-set containing
+  `S`. Per station, the maximum received dot. This is the liveness quantity `pinax`'s
+  `Horizon` carries (fail-open for anti-entropy joins, fail-unsafe for meets).
+`holes()`:: exactly the difference, the dots in the closure and not in `S`: what a repair
+  protocol must fetch before the floor can rise to the high water.
+
+The bracket `floor <= S <= high_water` is the single-replica analogue of the roster
+bracket `(meet, join)` in PRD 0011: the gap between the two vectors is this replica's
+*reorder window*, as the roster's gap is the system's replication-lag window. The two
+reads obey asymmetric laws, both load-bearing and both property-tested: `high_water`
+commutes with `merge` (the closure is a join homomorphism), while `floor` is only *lax*
+(`merge(a, b).floor() >= a.floor().merge(&b.floor())`, strictly greater when the two
+sides fill each other's holes). The strictness is the whole point of exchanging have-sets
+rather than floors: union first, then take the interior, and holes neither side could
+close alone are closed.
+
+The representation is the standard compact form (`pinax` R9 calls it "the standard
+compact dotted version vector"): per station, the floor plus a sparse exceptions set of
+dots received above it, with insertion folding the prefix forward whenever the next dot
+arrives. In-order arrival keeps the exceptions empty, so the structure costs what a bare
+counter costs until a source is actually mid-reorder.
+
+== The basis: 1-based dots, meaning caller-owned
+
+A dot is `(station_id, k)` with `k >= 1`: "the `k`-th event from that station," the
+`metis` convention throughout (a producer-minted event's own dot is `deps.get(sender) >=
+1`; the `Causal` gate calls a self-dot of `0` malformed). `0` is not a dot:
+`insert(station, 0)` is a refused no-op, mirroring `VersionVector::observe(station, 0)`.
+A consumer whose native index is 0-based maps `dot = sequence + 1`, the same interlock
+rule its `FifoIdeal` recipe already documents.
+
+What a dot *means*, received, applied, persisted, is the caller's, the standing
+vector-meaning hazard unchanged. In particular a `Stability` report must be an
+*application-delivery* have-set's floor, not a receipt-level one, exactly as PRD 0011's
+hazard 2 demands of plain vectors.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | `DotSet` is an exact set of dots under `insert` / `contains`: insertion is
+      idempotent, order-independent, and canonical (any insertion history of the same dot
+      set yields structurally equal values, so `Eq` / `Hash` are honest). | Implemented
+| R2 | `merge` is the join of the have-set lattice (set union): commutative,
+      associative, idempotent, total; membership in the union is membership in either
+      side. | Implemented
+| R3 | `floor()` is the interior: the greatest genuine cut (gap-free per-station prefix)
+      contained in the set, monotone non-decreasing under `insert` and `merge`, and *lax*
+      under union (`merge(a, b).floor() >= a.floor().merge(&b.floor())`, equality not
+      guaranteed). | Implemented
+| R4 | `high_water()` is the closure's cover: the per-station maximum, a join
+      homomorphism (`merge(a, b).high_water() == a.high_water().merge(&b.high_water())`),
+      with `floor() <= high_water()` always. | Implemented
+| R5 | `holes()` names exactly the missing dots below the high water: `(station, k)` with
+      `1 <= k <= high_water(station)` and `contains(station, k) == false`; lazy and
+      allocation-free. | Implemented
+| R6 | Totality and no policy: `insert` / `contains` and every read are total and
+      panic-free (saturating at the `u64` ceiling like the rest of the crate); dot `0` is
+      a refused non-dot; the type carries no capacity bound, no reclamation, no transport.
+      The original no-wire-frame constraint was superseded by
+      xref:0016-metis-have-set-wire-frame.adoc[PRD 0016]'s checked `encode_v1` /
+      frame `as_bytes` / `from_bytes` contract; end-to-end transport stays the caller's.
+      | Fixed (constraint); wire superseded (PRD 0016, S98)
+| R7 | First consumer contact reviews the additive surface without weakening
+      R1-R5. Polis S2 adopted exact possession and repair reads without a shape
+      change; the bounded-insertion question was re-pointed to measured
+      merge-side need. | Satisfied (S241 intake)
+| R8 | `from_cut` embeds a genuine cut as the gap-free have-set: `from_cut(&v).floor() ==
+      v`, `high_water() == v`, no holes. The inverse direction is `floor()` itself.
+      | Implemented
+|===
+
+== Non-goals
+
+* *Not the sibling-tagging DVV.* The production-side dotted version vector (per-write
+  dots tagging siblings for resolver-side causal contexts) is the *other* half of the
+  charter and stays gated on its own falsifier, a `station_id` hosting genuinely
+  concurrent writes; the consumer guide's condition is unchanged. This PRD is the
+  delivery-side receipt tracker only.
+* *Wire frame: delivered as PRD 0016 (originally a non-goal).* This PRD first scoped the
+  have-set as local state whose cuts travel as PRD 0007 `VersionVector` frames, leaving a
+  boundary-crossing consumer to ship the set on its own codec. The run-length interval frame
+  this section named as "the obvious shape" landed as
+  xref:0016-metis-have-set-wire-frame.adoc[PRD 0016] (S98): a canonical v1 `encode_v1` /
+  frame `as_bytes` / `from_bytes` / `from_prefix` contract that compresses each station's
+  exceptions as maximal runs
+  and inherits PRD 0007's canonical-form-validating, input-length-bounded decode, with an added
+  dot budget against the run frame's own decompression-bomb hazard (a compact run names
+  arbitrarily many dots). Adoption stays consumer-gated; who ships the bytes to whom, over what
+  transport, is still caller-side.
+* *No capacity bound.* The exceptions set is unbounded by hole count (the consumer's own
+  I5-shaped concern); `exceptions_len()` is the observability read a bounding caller
+  watches, and a `try_insert`-shaped refusal follows the S30 sequence (mechanism's
+  read first, bounded variant on a capacity caller).
+* *No gap-filling protocol.* `holes()` names what to fetch; who serves it (`pinax`'s
+  `delta`), when, and how often is transport and policy.
+* *No `Stability` coupling.* The tracker keeps accepting attributed plain vectors;
+  `have.floor()` proves only the gap-free shape of that vector. It is reportable only
+  when `have` records durably retained application delivery. A verifying `report` is
+  impossible over either a bare vector or an arbitrary `DotSet`, because delivery,
+  durability, and provenance are not carried by those types.
+
+== Alternatives considered
+
+[horizontal]
+Contiguity-enforced receive:: Refuse a non-contiguous dot at admission, so the high-water
+  stays exact and no new type is needed. Rejected *here*: that is admission policy over a
+  consumer's apply path (it narrows an order-free merge posture to prefix-order), and the
+  named consumer has already ruled it as *its own* first discharge (`pinax`
+  `owner-comments.adoc` R-6). Minerva shipping it would own a consumer's admission
+  semantics, the R-4 participation logic again.
+Bare `BTreeMap<u32, BTreeSet<u64>>`:: The naive exact set, no compact form. Rejected: the
+  floor read becomes an `O(dots)` scan with an off-by-one trap at every call site, and
+  the memory cost is paid in the steady state rather than only mid-reorder. The compact
+  form's absorbed representation is also what makes equality path-independent (R1), the
+  same canonical-form doctrine as the vector's absent-equals-zero.
+A `Horizon`-style newtype over `VersionVector`:: A marker type asserting "this vector is
+  a genuine cut." Rejected: an assertion is not a construction; the newtype moves the
+  trap to its constructor instead of removing it. (`pinax`'s `Horizon` newtype is the
+  *opposite* discipline, marking the *unsafe* basis so it cannot masquerade as
+  knowledge; both repos' newtypes mark bases, not proofs.)
+Run-length interval list instead of floor-plus-exceptions:: Semantically equivalent, and
+  the natural *wire* shape. Rejected for the in-memory form: the chosen form makes the
+  steady state (empty exceptions) structurally obvious and the absorb step a set removal
+  loop; a future frame can still choose intervals independently.
+
+== Invariants and their tests
+
+Tests live in `minerva/src/metis/tests/dot_set/` (examples and properties), all `no_std`-clean.
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| Exact set semantics: idempotent, order- and path-independent construction (R1)
+| `prop_dot_set_is_an_exact_set`, `test_duplicate_insert_is_idempotent`,
+  `test_dot_zero_is_not_a_dot`
+
+| `merge` is the union join: commutative, associative, idempotent, membership-exact (R2)
+| `prop_merge_is_the_union_join`
+
+| `floor` is the greatest contained cut: gap-free, maximal, monotone (R3)
+| `prop_floor_is_the_greatest_contained_cut`,
+  `prop_floor_and_high_water_bracket_and_never_regress`,
+  `test_floor_is_gap_free_and_maximal`, `test_out_of_order_arrival_converges`
+
+| `high_water` is a join homomorphism; `floor` is lax, strictly when holes cross-fill
+  (R3, R4)
+| `prop_high_water_is_a_join_homomorphism_and_floor_is_lax`,
+  `test_merge_fills_each_others_holes`
+
+| `holes` are exactly the missing dots below the high water (R5)
+| `prop_holes_are_exactly_the_missing_dots`, `test_hole_fill_absorbs_the_parked_run`
+
+| A cut embeds losslessly; the floor of a cut is the cut (R8)
+| `prop_from_cut_embeds_the_cut`, `test_from_cut_round_trips`
+
+| The floor never crosses a receipt hole; it becomes an honest `Stability` report only
+  for a durably retained application-delivery set
+| `test_floor_never_crosses_a_receipt_hole`, `test_high_water_matches_the_horizon_shape`
+|===
+
+== Open questions
+
+* *Do have-sets themselves want to gossip?* Two replicas exchanging `DotSet`s (union,
+  then interior) close holes strictly faster than exchanging floors; that is the lax law
+  paying rent. The wire frame this once deferred now exists
+  (xref:0016-metis-have-set-wire-frame.adoc[PRD 0016]), so the signal is *adoption* (a
+  consumer that gossips have-sets), not existence. Polis S3 (`5d10141`) is the
+  first such landed frame call and fixes the typed decode-budget shape. Its
+  possession protocol v1 now pins the inner `DotSet` v1 bytes under ruling R-8.
+* *Per-station reads: shipped as PRD 0016.* `floor` / `high_water` / `holes` were
+  whole-set reads; a repair loop wanting one station's view got `holes_for(station)` in
+  xref:0016-metis-have-set-wire-frame.adoc[PRD 0016] (S98), the additive accessor R7
+  anticipated (equal to `holes()` filtered to that station, lazy and allocation-free).
+* *A `hole_count()` scalar: shipped as PRD 0016.* The repair-debt norm (total missing dots)
+  landed alongside, computed in `O(stations + exceptions)` without enumerating a gap and
+  saturating at the `u64` ceiling.

@@ -1,0 +1,6 @@
+# Strict constructors/membership and separate exact legacy compatibility controls.
+Extract.ScalarLiterals.lean	5
+Order.FiniteSupportConstructors.lean	7
+Order.FiniteSupportMembership.lean	12
+Order.FiniteSupportCompatibility.lean	5
+Verification.StationSupportCompatibility.lean	6

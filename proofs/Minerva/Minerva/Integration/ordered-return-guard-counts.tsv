@@ -1,0 +1,9 @@
+# Exact guard inventory for the opt-in ordered displayed-return comparison.
+DependentCodeOrderedReturn.lean	30
+DependentCodeOrderedReturnExamples.lean	6
+DependentCodeOrderedReturnRewrites.lean	7
+DependentCodeOrderedReturnRewriteExamples.lean	7
+DependentCodeOrderedReturnRewriteSubstitution.lean	2
+DependentCodeOrderedReturnRewriteSubstitutionExamples.lean	9
+OrderedReturnKernel.lean	30
+OrderedReturnKernelExamples.lean	10

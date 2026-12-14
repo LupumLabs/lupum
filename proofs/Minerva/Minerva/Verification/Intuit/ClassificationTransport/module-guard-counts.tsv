@@ -1,0 +1,8 @@
+# Exact foundation-only public named-value guards for static classification transport.
+Model.lean	12
+Semantics.lean	4
+Scans.lean	7
+Checks.lean	4
+Preflight.lean	4
+Lifts.lean	3
+Contract.lean	10

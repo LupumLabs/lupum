@@ -1,0 +1,250 @@
+= minerva-proofs: the deductive rung
+:toc: macro
+
+The Creusot home for minerva's *dual-homed pure cores* (owner ruling R-18,
+`owner-comments.adoc`; the shape is horizons axis 5's never-in-place
+discipline, S94). A pure core is a source file inside minerva written in
+Creusot 0.12's supported subset, carrying its pearlite contracts under
+`#[cfg_attr(creusot, ...)]`: a normal minerva build strips every proof
+attribute before resolution (no proof dependency, no build cost), while this
+crate includes the *same file* by `#[path]` and compiles it under
+`cargo creusot`, where the contracts come alive and Why3 discharges the
+verification conditions. The shared source eliminates mirrored-shadow
+drift. Creusot's translation and solver path remain in the
+guarantee-relative trusted computing base.
+
+This crate is its own Cargo workspace root, like `fuzz/`, so
+minerva's own `cargo` invocations never compile it and `creusot-std` stays
+out of the shipped dependency graph.
+
+toc::[]
+
+== Lean proof package
+
+`proofs/` is the `Lupum` Lake package for the Lean development.
+The `Lupum` library contains reusable mathematics and is loaded by
+`import Lupum`. See link:Lupum/README.md[the mathematics library guide].
+The public `Minerva.Order`, `Minerva.Affect`, `Minerva.Intuit`, and
+`Minerva.Integration` entry points curate existing semantic foundations;
+`Minerva.Verification` provides a separate implementation-proof entry point.
+See link:README.md[the public module guide] for ownership and migration rules.
+The legacy `MinervaOrder` library remains compatible; the extracted
+libraries under `MinervaExtract` build on that layer and on the pinned Aeneas
+backend. The default `Desc` target builds the fixed description interpreter's
+generated model, allocation preservation, bounded evaluator/store/force
+totality, pure-coordinate substitution through store execution, and exact
+Cargo-client linkage to those same generated types and functions; its
+client constructor and cursor inspector retain the source primitive and actual
+dependent return coordinate through checked public-type reuse. The
+separate regeneration check and remaining obligations are in
+link:MinervaExtract/Desc/README.md[the description lane guide].
+The root `lean-toolchain`, `lakefile.toml`, and `lake-manifest.json`
+are authoritative so every theorem elaborates under one Lean kernel and one
+dependency graph. The dependency direction is one way: semantic foundations
+must not import extraction artifacts or `Minerva.Verification`. The import
+check in `verify-lean.sh` covers both the legacy tree and every semantic
+`Minerva` module; run it from `proofs/` with `./verify-lean.sh
+--check-imports-only`. The pinned extraction replay,
+`MinervaExtract/verify.sh`, also runs that command and stops if it fails. The
+separate `Minerva.Experiments`
+research tree may import foundations, but foundations may not import it, and
+neither may import extraction artifacts.
+`MinervaOrder.FiniteSupport` is the first
+shared semantic boundary consumed by extracted canonical-row proofs.
+The script is written to materialize the manifest and source enumerations
+before walking them, so that a failing producer stops it instead of leaving an empty set to
+check.
+
+`challenges/` contains focused specifications and checked adapters. See
+link:challenges/README.md[the challenge guide] for the distinction between a
+stated obligation and a supplied construction. The dCBPV challenge libraries
+are default build targets; the standalone matroid challenge is checked directly.
+The checked research library is documented separately in
+link:Minerva/Minerva/Experiments/README.md[`Minerva.Experiments`].
+
+The xref:Vav/mod.adoc[`Vav` sibling library] shares this package and imports
+Minerva's proof helpers. Its default build target proves the generated Boolean
+lowerer; `Vav/verify.sh` also checks pinned regeneration from the crate's actual
+semantic core. It introduces no separate Lake dependency graph or kernel pin.
+
+The `EpochBasis` extraction contact follows the production consignment constructor
+and retains the actual returned bases and seal in its certified result. It imports
+the existing Station have-set model after exact declaration comparison. The
+xref:MinervaExtract/EpochBasis/mod.adoc[module boundary] distinguishes this contact
+from full consignment validation and native Rust adequacy.
+
+The pinned Lean axiom provider has its own executable conformance lane.
+`verify-axiom-provider.sh` checks exact local and imported results for
+axiom-free declarations, accepted logical axioms, explicit `sorryAx`, axioms
+in axiom types, private-helper chains, erased imported bodies, opaque
+declarations, aliases, generated declarations, and duplicate uses. A
+target-local qualification provider recomputes each visible closure with fresh
+recursion state and repairs all exercised single, mutual, reordered, and
+generated-structure cycles. The same fixtures retain Lean 4.31's six imported
+under-counts as negative controls. The qualification provider is not release
+authority: a bad serialized closure paired with an unavailable body still
+requires an export-time repair or a qualified toolchain. Existing source-local
+`#guard_msgs in #print axioms` checks remain authoritative until adds
+structured budgets and an omission-resistant public-surface audit.
+
+[source,shell]
+----
+# From proofs/, with Elan and jq on PATH:
+elan toolchain install "$(cat lean-toolchain)"
+elan run "$(cat lean-toolchain)" lake env true
+elan run "$(cat lean-toolchain)" lake exe cache get
+./verify-lean.sh
+----
+
+For the two publication reproduction routes and fresh-checkout tests, see
+link:MinervaExtract/README.md#build[the extraction build instructions].
+
+== Proof inventory
+
+[cols="2,3,1",options="header"]
+|===
+| Core | Contracts | Status
+
+| `minerva/src/metis/dot_set/wire/pure.rs` (the have-set frame's decode core,
+  PRD 0016; shipped `DotSet::from_prefix` is a thin fold over its output)
+| Total correctness under `#[check(terminates)]`: termination (loop
+  variants), panic-freedom (every index, subtraction, and overflow VC),
+  and the acceptance shape (`consumed <= input`, stations strictly
+  ascending, every run non-empty). 29 goals, 6 modules.
+| proved
+
+| `minerva/src/metis/rhapsody/wire/snapshot/pure.rs` (the snapshot frame's decode
+  core, PRD 0023; shipped `Rhapsody::from_snapshot_prefix` is a thin fold
+  over its output)
+| Total correctness under `#[check(terminates)]` across all five phases
+  (run table, rank-step columns, free section, merged-order walk, prefix
+  driver): termination, panic-freedom, `consumed <= input`, and the
+  run-shape contracts threaded between phases (`len >= 2`, non-zero base,
+  `base + len` within the dot space). 74 prover certificates, 13 modules.
+| proved
+
+| `minerva/src/metis/rhapsody/refound/pure.rs` (the epoch re-foundation fold's
+  re-mint core, PRD 0024 R2; shipped `Rhapsody::refound` spells loci and
+  folds stores over its output)
+| Total correctness under `#[check(terminates)]`: termination,
+  panic-freedom (every index and tally increment), index-aligned totality,
+  station preservation, per-station order preservation, injectivity (the
+  live-content bijection), same-station consecutiveness (licensing the
+  fold's inline chain step), and floor-perfection in predecessor form
+  (counters predecessor-closed, tallies attained, coverage bounded:
+  exactly `(s, 1..=n_s)` by descending induction). A private
+  `BTreeMap<u32, usize>` keeps station lookup logarithmic; its exact tally-
+  vector transition is the core's narrow trusted collection contract. 53 prover
+  certificates, 2 functions.
+| proved
+|===
+
+Owed contracts are recorded in ruling R-18 for the have-set core
+(same-station run separation, the no-empty-station cross-condition, and the
+universal decode/encode bijection). S433 adds the accepted value's canonical
+encoder and exact semantic cost under `cfg(not(creusot))`: the runtime
+property suite checks them, and the Aeneas lane translates them. Creusot 0.12
+lacks contracts for the iterator, endian, and Vec-extension operations they
+use, so its reading remains the validated decoder rather than acquiring
+impossible external preconditions. The separate Aeneas lane now selects the
+production `DotSet::from_prefix_with_budget` adapter and relates every returned
+result to the exact decoder origin, concrete map/set fold, budget, tail, and
+public error lift. It does not use a handwritten adapter or rewrite production.
+The remaining obligations in PRD 0023's open questions for the
+snapshot core (the ascending merged order, the maximal-chain factoring
+law, the bijection through an encoder core); the shaped property tests in
+`minerva/src/metis/tests/wire/` keep pinning them, and property tests are never
+deleted when a proof lands (the specs' cross-check). The re-mint core's
+one induction-shaped gap is stated on its face: the `1..=n_s` expansion
+of the predecessor form is a two-line descending induction no SMT solver
+performs, so the expanded form stays sampled in `tests/refound.rs`'s
+`assert_fold_laws`.
+
+The re-mint core's `StationTallies` is a deliberate standard-library trust
+boundary: Creusot 0.12 has no `alloc::collections::BTreeMap` model, while a
+flat scan makes the public fold quadratic for many distinct stations. Its
+private type owns both the index and tally vector; its explicit opaque type
+invariant denotes their bijection and is established by `new`, required and
+preserved by `mint`. That method is the only map operation exposed to the
+proof and its contract states the complete old/new tally-vector relation. The
+verified loop owns every arithmetic and sequence law above that seam; the
+16,384-distinct-station regression test guards the production complexity and
+the sampled law bundle cross-checks the contract's meaning.
+
+== Running the proofs
+
+The stack is local (nothing here runs in the normal gate):
+
+[source,shell]
+----
+# One-time per checkout: build the translator against the pinned nightly
+# (the binary lands in minerva's external target dir).
+cargo +nightly-2026-04-21 build --manifest-path ~/creusot/Cargo.toml -p creusot-rustc
+
+export CREUSOT_RUSTC=$SCRATCH_ROOT/rs-tgt/minerva/debug/creusot-rustc
+export PATH="$HOME/Library/Application Support/creusot.creusot/bin:$PATH"  # why3 + solvers
+
+cd proofs
+cargo creusot              # translate + prove (why3find; alt-ergo/z3/cvc4/cvc5)
+cargo creusot --only=coma  # translate only
+----
+
+`verif/` holds the translated coma and the `proof.json` session baselines
+and is tracked: a proof that stops verifying (or stops terminating in its
+accustomed time) is a finding, not an inconvenience (the R-9 posture,
+inherited).
+
+== Adding a core to the rung
+
+One line in `src/lib.rs` (`#[path] pub mod ...;`) plus the subset
+discipline in the core itself. The rules that made the first core prove in
+seconds, learned the hard way across S94 and R-18:
+
+* *Index cursors, no slice patterns* (array destructuring ICEs the 0.12
+  translator) and *unrolled big-endian assembly* (constant-bounded
+  overflow obligations, no loop invariants about partial values).
+* *Hand-rolled comparison guards* instead of `checked_*` (no library
+  specs needed) and *plain error enums* (no `thiserror` mask).
+* *Derives gated* `#[cfg_attr(not(creusot), derive(...))]` (a derived
+  `Eq` pulls a `DeepModel` obligation).
+* *Flat `Vec` output* (no map model; any `BTreeMap`/`BTreeSet` fold stays
+  on the shipped side of the adapter).
+* *Loop specs lead with `#[cfg_attr(creusot, variant(...))]`* then the
+  invariants, all as bare idents: the desugaring pass collects sibling
+  loop attributes by single ident only, and one collected pass keeps the
+  variant closure in the first-statement slot the termination checker
+  reads. Import only `variant` (`#[cfg(creusot)] use
+  ::creusot_std::macros::variant;`): the first attribute is the one that
+  expands; the rest are consumed as tokens.
+* *No `?` inside `#[check(terminates)]` code*: the try operator desugars
+  through `Try::branch`, which upstream specs without a termination
+  contract. Internal fallible helpers return a domain verdict enum
+  instead of `Result` (see `RunBlock`), which also keeps the crate's
+  `question_mark` lint satisfied on the same source.
+* Function-level contracts stay fully qualified
+  (`#[cfg_attr(creusot, ::creusot_std::macros::requires(...))]`), so the
+  core needs no prelude glob; pearlite's `Int` rides one gated import.
+
+Three more, learned on the third core (S217), where the obligations are
+quantified invariants over two evolving vectors rather than a cursor over
+bytes:
+
+* *Anchor every quantified variable in a sequence read.* A hypothesis of
+  the shape `forall k. 1 <= k <= tally ==> exists j ...` is
+  unprovable-in-practice: `k` occurs only in arithmetic atoms, so
+  E-matching has no term to instantiate it with, and no time budget
+  cures that. State the same law in *predecessor form* (`every counter
+  >= 2 has its predecessor minted, every tally is attained`), where each
+  variable rides a `seq[j]` term and each preservation step is a
+  one-witness transfer; recover the direct form by a documented
+  induction and keep it sampled in the shaped property tests.
+* *Give a mutation-heavy step its own function and state its whole
+  effect as contracts* (see `mint_one`). Why3 then discharges the
+  witness transfers in a small local task instead of one giant unrolled
+  loop VC where the same obligations time out; the caller's loop
+  invariants re-establish from the callee's postconditions alone.
+* *Bridge sequence extension with a `snapshot!` and one `proof_assert!`*
+  (prefix unedited, new element ground-named). Both are
+  `#[cfg(creusot)]`-gated statements, invisible to a normal build; the
+  ground equalities save the solvers from chasing `snoc`/`set` axioms
+  through quantifiers.

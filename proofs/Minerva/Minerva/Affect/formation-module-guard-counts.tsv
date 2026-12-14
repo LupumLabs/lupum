@@ -1,0 +1,5 @@
+# Exact guard inventory for Formation-prefixed Affect leaves.
+Formation.lean	34
+FormationExamples.lean	17
+FormationSubstitution.lean	34
+FormationSubstitutionExamples.lean	11

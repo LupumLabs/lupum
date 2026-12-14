@@ -1,0 +1,87 @@
+= Module: MinervaExtract.Pure.Prefix
+:toc: macro
+:toclevels: 2
+
+Semantic closure of the have-set prefix decoder.
+
+toc::[]
+
+== Purview
+
+`State.lean` defines `ActiveFrameState`: a refusal-aware decoder state tied to one
+initial budget and a canonical accumulated frame. `ActiveFrameState.advance` admits
+exactly one canonical station block while preserving order, cost, and erasure.
+
+`Loop.lean` defines `AcceptedFrameState` and proves
+`decode_prefix_with_budget_loop_frame`, the induction connecting generated loop steps
+to a completed canonical frame with exact allowance accounting. Its private forward
+adapter composes the generated header and run byte windows before advancing semantic
+and exact-wire state; refusal and ordering guards remain in the generated branches.
+
+`Decoder.lean` packages the public postcondition as `CanonicalDecoded` and proves
+`decode_prefix_with_budget_frame`: every successful generated decode has canonical
+meaning, consumes no more than its input, and returns the exact unused allowance.
+`CanonicalDecoded.fits` connects that equality to the consuming-prefix-codec algebra;
+`CanonicalDecoded.admissionCost` proves the generated cost helper returns the same
+canonical charge and therefore conserves the initial allowance with the stored
+remainder.
+
+`Bytes.lean` identifies the five-byte V1 frame header exactly with the version-byte and
+station-count-window observations made by the generated decoder, and proves that every
+accepted generated run consumes its canonical two-word spelling. Its counted
+station-run loop invariant accumulates those spellings exactly, including the accepted
+prefix retained when a later run refuses.
+
+`WireState.lean` makes station segmentation and strict order structural for the byte
+proof. Its `CountAdmissible` invariant requires the frame's station count and every
+station-local run count to have exact v1 `u32` spellings. `Loop.lean` advances this
+wire witness beside the semantic frame only while no refusal is present.
+`Decoder.lean` proves that every success consumes exactly
+`encodedFrameBytes`, splits the input into that prefix and an untouched suffix, and
+re-encodes the accepted prefix byte for byte. Successful decoding carries count
+admissibility into `CanonicalDecoded`; canonical shape alone cannot authorize a
+saturating count spelling.
+
+`BoundedCodec.lean` defines the consuming-prefix laws on the executable domain:
+inputs are `Slice`s and allowances are `U64`s, so overlarge values are not representable.
+Admission is monotone in the bounded allowance. The larger of two successful caller
+allowances therefore admits both values. Joint admission makes canonical slices
+prefix-free and injective, and makes whole-input decoding functional across caller
+allowances. The prefix-free law is confined to the generic encoding algebra; it does
+not extend the generated adapter's governed prefix-result contract. At the same generic
+boundary, two successful decodes of one bounded input have the same value and tail;
+their residual allowances remain budget-dependent but satisfy one subtraction-free
+balance equation over their natural-number projections.
+`Codec.lean` normalizes the generated result into that interface, exposes the exact
+generated-success bridge, and proves the three success-side laws: canonical
+decomposition, static canonicality, and exact allowance conservation.
+`Completeness.lean` proves reverse acceptance for one canonical run, an
+exact counted station block, the generated outer station loop, and the public decoder
+before an arbitrary suffix. The outer induction partitions one prescribed `WireFrame`
+into consumed and pending blocks while retaining exact vectors, cursor, previous
+station, allowance, capacities, refusal state, and suffix. The entry theorem checks
+the exact V1 header through the shared observation equivalence and returns a successful
+`PureDecodeSuccess`. Every successful generated station branch constructs its next
+complete-frame state through one explicit accepted-transition theorem; refusal,
+ordering, and zero-value guards remain at their generated control-flow sites. The run-spelling
+bridge derives its two bounded word windows and delegates all decoder control flow to
+the local run-completeness theorem.
+`Laws.lean` uses that reverse theorem to close the bounded adapter's `roundTrip`
+field and assembles the complete `SliceConsumingPrefixCodec.Laws` witness. Its static
+domain includes the structural count witness, so arbitrary mathematical frames beyond
+the v1 count domain are not representable as round-trippable codec values.
+`Conversation.lean` threads successful calls of that exact codec through their returned
+slice tails and `u64` remainders. Semantic frame costs plus the final remainder recover
+the initial allowance, and the R-170 session interface yields the shipped conversation
+equality and its work and release bounds without placing byte lengths in the ledger.
+`HaveSetAdapter/Completeness.lean` connects that success to the materialized value:
+exact decoded vectors refine the encoder's canonical frame, frame faithfulness
+identifies the output map, and whole-frame tail enforcement accepts it without residue.
+
+== Invariants
+
+Refusal is sticky and carries no invented successor state. Acceptance preserves one
+initial allowance across all blocks. The final theorem exposes typed canonical rows;
+callers do not need to replay local run checks. Inner station refusal may retain raw
+records while rewinding the outer cursor, so whole-frame byte equality is deliberately
+acceptance-only.

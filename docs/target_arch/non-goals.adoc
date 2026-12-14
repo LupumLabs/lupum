@@ -1,0 +1,28 @@
+= Target architecture: non-goals
+
+Part of xref:index.adoc[the target architecture]. What the crate deliberately
+does not do, each with the boundary it protects. This document states the
+resulting boundaries.
+
+== Non-goals
+
+* Minerva does not synchronize physical clocks (no NTP, no PTP). It tolerates and
+  reports skew; it does not correct it. This is benign for honest peers but, once a
+  transport admits *untrusted* stamps, `Clock::observe` advancing past a far-future
+  remote becomes an unbounded-forward-skew attack surface. The additive
+  `Clock::try_observe` rejects a remote whose forward skew exceeds the caller's bound;
+  authentication and the reject/drop/quarantine policy stay with the caller. A clamp
+  variant remains deferred until a different consumer wants advance-but-cap.
+* Minerva does not provide transport, persistence, or message framing. It does
+  provide stable, versioned on-the-wire _encodings_ of its values. The `Kairos`
+  stamp encoding (xref:../prd/0002-kairos-serialization.adoc[PRD 0002], implemented in
+  S11): `to_bytes` / `from_bytes`, a fixed big-endian frame that sorts causally. The
+  `metis` envelope encoding (xref:../prd/0007-metis-event-wire-encoding.adoc[PRD 0007],
+  implemented in S16b): a length-prefixed, canonical-form-validating `VersionVector` frame
+  (`to_bytes` / `from_bytes` / `from_prefix`, with bounded allocation on decode and a
+  `cargo-fuzz` target) plus the `Event` `(stamp, deps)` envelope as composition over the
+  stamp frame. The in-memory layouts remain private and are not themselves wire formats;
+  wrapping an encoded value, or framing the opaque event payload, in a transport or store
+  is the caller's concern.
+* Minerva does not guarantee global `station_id` uniqueness. That is a
+  deployment concern the caller owns.

@@ -1,0 +1,28 @@
+[package]
+name = "wills-py"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "CPython bindings for the Wills verification orchestrator"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+exclude = ["/dist", "/.venv", "/target", "**/__pycache__", "*.so", "*.pyd"]
+
+[lib]
+crate-type = ["cdylib"]
+# The extension is tested from CPython.
+test = false
+doctest = false
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
+wills = { path = "..", version = "0.1.1" }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+# Maturin builds this extension separately from the Rust workspace gates.
+[workspace]
+resolver = "3"

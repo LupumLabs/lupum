@@ -1,0 +1,66 @@
+= Module: MinervaExtract.HaveSetSession
+
+== Purview
+
+This module closes production provenance under the source-linked `DotSet`
+constructor, default, all four decoders, clone, point insertion, restriction,
+merge, and intersection contacts, plus witnessed-cut embedding. Its operational
+ledger assigns every independently owned value a fresh handle. Drop preserves
+multiplicity through `List.Sublist`, reorder preserves it through `List.Perm`,
+and only explicit producers allocate handles. Point insertion updates its held
+receiver in place; borrowed algebra operands remain held. Every retained value
+has a concrete `WholeCanonical` carrier and an exact canonical-frame
+representative.
+
+`HeldRef` is the observation capability: it couples one `HeldValue` to its
+membership proof in this ledger. Every reachable session supplies exact generated
+`contains`, `floor`, and `high_water` observations for each such reference. The
+owned contacts return the original `DotSet`; floor is the contiguous received
+prefix, high water is the represented maximum, and a missing station reads zero.
+On the checked encoder domain, the same capability exposes the exact codec round
+trip and identifies every accepted whole frame with the held value's canonical bytes.
+If one whole frame is accepted for two held values, those values are equal regardless
+of the accepting budgets; this conclusion needs no session-reachability premise.
+
+Aeneas translates `Cut` as a reducible `VersionVector` alias. `WitnessedCut`
+therefore reifies possession of the nominal Rust capability with a private
+ghost constructor and carries the ordered-positive vector invariant needed by
+the embedding proof. The selected Rust contact returns the same owned `Cut`
+beside its `DotSet`; the proof constructs exactly one gap-free, exception-free
+prefix row for each cut coordinate. A bare translated vector is not a session
+producer.
+
+The admitted surface is intentionally narrower than the complete Rust API. A
+syntax census classifies every direct producer, direct mutation, and owned
+wrapper return under `minerva/src/metis`; additions fail until classified. Classification
+does not grant provenance. A successful generic `restrict` return is modeled by
+the finite schedule of station identifiers yielded by its caller iterator. The
+model does not claim iterator termination, purity, panic behavior, or allocation
+behavior. External derived producers and store-role mutations remain outside
+this session until their exact contacts or composition proofs land.
+
+== Invariants
+
+* Decoder-only origin remains branded as `HaveSetAdapter.DecodedReachable`.
+* Non-decoder values enter only through exact generated-result equations.
+* Witnessed embedding requires the retained abstract `Cut` capability.
+* Recursive producers require provenance for every operand.
+* Restriction requires an admitted source and an exact finite schedule result.
+* Wrapper refusals never acquire decoder provenance.
+* Every operation operand carries membership in the pre-state ledger.
+* Fresh handles are unique, monotonically allocated, and never reused.
+* Selection can drop entries and permutation can reorder them; neither can
+  duplicate an owned value.
+* Clone retains its source and allocates a fresh result; point insertion keeps
+  its receiver handle and replaces only that value.
+* Restriction, merge, and intersection retain borrowed operands and allocate a
+  fresh result handle.
+* Every admitted result refines a canonical station-tagged frame.
+* Every observation requires a `HeldRef` tied to the session ledger.
+* Membership, floor, and high water are exact and preserve the owned receiver.
+* Canonical-byte and round-trip conclusions require the held value's
+  `WholeCanonical` witness and the encoder's explicit `Admissible` capacity witness.
+* Whole-frame acceptance at any sufficient public budget has exactly the canonical
+  V1 bytes; allowance changes no spelling.
+* One whole frame cannot successfully decode to two distinct held values, even across
+  different caller budgets.

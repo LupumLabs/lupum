@@ -1,0 +1,9 @@
+{
+  "inputs_sha256": "9abe65cfc70f0cd02e63175c14b02f077c4f636a4075efa759992fb3fb9379b1",
+  "installation_sha256": "82d65cc9abf5f301fcaa69352057aafbcda9cb74190350cc36f39570e7394d1d",
+  "packet_sha256": "6d4398981452082426a3770b1461010c3c1b3a0386f912742da003dbcf0a9408",
+  "propositions_sha256": "511b99f7cb71772adf86ef29128ed85254d58666c2eb89eb1e4402acbafc932e",
+  "scope": "explicit local process contact; not native or historical attestation",
+  "settings_sha256": "8d41ba5bde4247a7be2c2d4a01be721987827746412e67e8ed6fc1b5e7cc89bf",
+  "version": "Isabelle2025-2"
+}

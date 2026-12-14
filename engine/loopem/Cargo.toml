@@ -1,0 +1,24 @@
+[package]
+name = "loopem"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Deterministic closed-loop controller with lease fencing, spend ceilings, and oscillation detection"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+keywords = ["autopilot", "agents", "no-std", "rlvr", "deterministic"]
+categories = ["no-std", "algorithms"]
+
+[dependencies]
+hce = { path = "../../hce", version = "0.1.1" }
+loup = { path = "../loup", version = "0.1.0" }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"

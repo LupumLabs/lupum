@@ -1,0 +1,25 @@
+= Module: MinervaExtract.Dot
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of dot construction and raw-parts identity.
+
+toc::[]
+
+== Purview
+
+Generated `Types.lean` and `Funs.lean` compose the shipped `Dot::from_parts` path with
+conversion to `RawDot`. The external files reuse the shared nonzero-`u64` model.
+
+`Proofs.lean` establishes the complete policy:
+
+* a zero counter is refused with the modeled `InvalidDot`;
+* every nonzero counter is accepted for any station; and
+* accepted construction followed by `raw` preserves station and counter exactly.
+
+The nonzero counter subtype carries the validity invariant. The module makes no claim
+about Rust niche layout; it proves the extracted constructor behavior under the shared
+nonzero model.
+
+The domain meaning of a dot and the distinct station-zero policies of `Kairos` and
+`metis` are specified in xref:../../../docs/glossary.adoc[the project glossary].

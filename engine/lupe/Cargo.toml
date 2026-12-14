@@ -1,0 +1,24 @@
+[package]
+name = "lupe"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Pre-commit metered step executor with work budgets and cooperative cancellation"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+keywords = ["executor", "metering", "no-std", "agents", "work-budget"]
+categories = ["no-std", "algorithms"]
+
+[dependencies]
+hce = { path = "../../hce", version = "0.1.1" }
+loup = { path = "../loup", version = "0.1.0" }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"

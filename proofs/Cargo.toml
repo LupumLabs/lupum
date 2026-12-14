@@ -1,0 +1,24 @@
+[package]
+name = "minerva-proofs"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+# The deductive rung's home (ruling R-18): this crate `#[path]`-includes
+# minerva's dual-homed pure-core sources and compiles them under
+# `cargo creusot`, where their `#[cfg_attr(creusot, ...)]` pearlite contracts
+# come alive and the verification conditions are discharged. Minerva itself
+# never depends on `creusot-std`: a normal build strips every proof attribute
+# before resolution, so the proof stack stays out of the crate's dependency
+# graph entirely (the `fuzz/` and `bench/` detachment posture, applied to
+# proofs). Run with the recipe in `proofs/README.adoc`.
+[dependencies]
+creusot-std = "0.12.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+
+# The proofs crate is its own workspace root, so the parent crate's `cargo`
+# invocations never compile it and the `creusot-std` dependency stays out of
+# minerva's own dependency graph (and its `clippy::cargo` gate).
+[workspace]

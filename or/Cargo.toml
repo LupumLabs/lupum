@@ -1,0 +1,28 @@
+[package]
+name = "or"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Bounded modal logic over finite labelled transition systems"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["logic", "modal", "bisimulation", "no-std"]
+categories = ["mathematics", "no-std", "no-std::no-alloc"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+issy = ["dep:issy"]
+
+[dependencies]
+issy = { path = "../issy", version = "0.2.0", default-features = false, optional = true }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"

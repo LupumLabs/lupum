@@ -1,0 +1,14 @@
+# Exact axiom guards for the once-eta reference machine, its premise pins, the root-entry law, the run lemmas, and the soundness and completeness of the view tree.
+OnceClean.lean	17
+OnceErase.lean	5
+OnceEta.lean	65
+OnceEtaExamples.lean	66
+OncePatch.lean	12
+OnceRootEntry.lean	66
+OnceRun.lean	26
+OnceTree.lean	8
+OnceView.lean	29
+OnceViewCtx.lean	1
+OnceViewProbe.lean	9
+OnceViewSeg.lean	8
+OnceViewSound.lean	4

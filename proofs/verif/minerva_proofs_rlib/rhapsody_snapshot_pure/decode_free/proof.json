@@ -1,0 +1,14 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_be_u16": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_be_u32": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_be_u64": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_decode_free": { "prover": "z3", "time": 0.015 },
+      "vc_expected_at": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_len_u8": { "prover": "alt-ergo", "time": 0.011 },
+      "vc_push_PureLocus": { "prover": "alt-ergo", "time": 0.01 }
+    }
+  }
+}

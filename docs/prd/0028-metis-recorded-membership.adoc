@@ -1,0 +1,723 @@
+= PRD 0028: recorded membership: the admission rides the seal
+:toc: macro
+
+*Status: implemented.* The machine, fleet carriage, nonzero-dot domain,
+endorsement frame, and membership schedule audit landed in S342–S347.
+The joint registry review closed at S380 against Alma `3606566c`; this
+specification has no remaining Minerva implementation step.
+
+Alma's recorded-membership profile binds generation-local membership to its
+checkpoint and selects kinds 11–13 through Hello v6. Earlier crash-only Hello
+v3 and fixed-roster Byzantine Hello v4 remain separate profiles. Source
+availability does not activate a wire sibling: the joint registry controls
+that transition, while legacy bytes retain their declared meaning. Current
+restore and migration requirements are in
+xref:../metis-epoch-entry-doors.adoc[epoch entry boundaries] and
+xref:../consumer-guide.adoc[the consumer guide].
+
+*R-89 amends R2, R3, R6, and R7 in place.* The admission rides the winning
+declaration rather than the per-member reports; assent rides each member's
+adopt door against machine-held round state; the racing-departure gate is
+closed structurally (no substituted slot enters the admission's path); and
+identity is settled as a fresh station per incarnation, the record itself
+serving as the incarnation ledger. The R-88 text is in git history.
+
+xref:0027-metis-membership-arrival-round.adoc[PRD 0027] specified the
+arrival round, and this charter divides its authority precisely rather than
+inheriting it wholesale. *Ports unchanged*: the round's structure (one
+round over one boundary, R1/R3b), the joiner refusals (`SelfArrival`,
+`UnknownStation`), the incumbency's family scope, the
+at-most-one-round-per-base duty, and the round-door half of the
+twenty-eight pins. *Superseded here*: the endorsement's payload (R7 adds
+the record commitment beside the address, and the concord refuses
+commitment discord and address discord); the no-wire-frame non-goal
+(the endorsement gains this program's first spelling, R7); the machine
+door and its refusal ladder (`Epochs::admit` and crate-private
+`Stability::admit`, PRD 0027 R3/R4, replaced by the machine-held round and
+the winner's carriage, R1/R2 here, their pins are superseded by
+round-door and assent pins); and the no-state-on-`Epochs` non-goal (the
+machine-held arrival round is exactly such state, R3). What this charter replaces above all is
+the clause PRD 0027 fails on, R5's endorsement fence, and the shape
+of the replacement is the one R-87's own convergence argument pointed at:
+*the agreement moves into the only object in the crate whose lifetime is a
+boundary.* The sealed record.
+
+The 2026-07-27 letter, "Arrival belongs in the record"
+(`docs/miscellany/2026-07-27-letter-arrival-belongs-in-the-record.adoc`,
+local and untracked per that directory's convention, its load-bearing
+claims are restated here rather than cited),
+argued this design and asked for two audits.
+Both are in this charter, and one of them *changed the design*: the letter's
+decisive argument read `EpochShadow::consign` as comparing records, and it
+compares addresses (`minerva/src/metis/epoch/shadow.rs:622`). The record alone is
+therefore reports-grade, late, and caller-side, so the admission must be
+carried by something the machine already agrees before a seal completes.
+R-88's answer was the report rounds; R-89 replaces it with the *winner
+latch itself* (R2): the admission rides the winning declaration, which is
+prevents-grade with no new agreement machinery at all, because the seal
+already refuses to complete without the latched winner's full adoption
+round. The letter's own "why not the declaration" section refused
+declarations that name rosters freely; R2 narrows that refusal rather than
+overruling it, a declaration here can carry only a boundary the
+machine-held round completed, so the winner rule decides *when* the agreed
+admission takes effect, never *what* it is.
+
+toc::[]
+
+== The problem, restated once
+
+R-87 established, by seven review rounds, that six additive arrival designs
+each diverge and that every cure moved the agreement into state that survives
+longer: from the application, to the attestation, to the endorsement, to the
+machine. The limit of that sequence is state that survives a seal. The
+blocking defect was always the same schedule: a replica endorses, opens the
+successor window, seals it over the narrow roster, retains the seal, and
+only then, if ever, is refused. The refusal reports; nothing prevents.
+
+The fence design closes that by blocking the successor window until the
+arrival settles. It trades the safety hole for a liveness cliff: a fence must
+be released, release needs agreement, and the same crashed member that stalls
+the arrival can stall the release round, the design recurses into the
+problem it is part of (the letter's "why not the fence", which this charter
+adopts as ruled).
+
+This charter closes it from the other side. The admission becomes part of
+what the window *agrees*, so a seal over a divergent admission cannot
+complete, and the sealed record then carries the admission, so the successor
+roster is a total function of state every honest holder has bit-identically.
+
+== R1. The record carries the admission
+
+`SealedEpoch` gains an admission: the set of stations joining at the
+successor generation, or nothing. The roster is then defined per generation:
+
+  roster(g + 1) = roster(g) ∪ admission(g)
+
+An admission enters a record only through a completed arrival round, PRD
+0027's `Arrived`, carrying the joiner set, the sealed base, and the
+incumbency that agreed it. The round is ported from the archive branch
+into the machine (R2/R3); what changes is its outlet: a declaration
+carries the completed round's boundary, and the seal carries the winner's.
+There is no `Epochs::admit` and no
+`Stability::admit` in this design: nothing widens either family directly,
+because widening is what *sealing an admission-bearing record* means.
+
+Growth is thereby atomic by construction rather than by door discipline. The
+shipped recipe already rebuilds the tracker wholesale at every seal and
+re-declares its departures (`carry_departures`,
+`minerva/src/metis/tests/fleet/replica/lifecycle.rs:256`); under this charter the
+rebuild reads the roster from the record just sealed, and the entire
+two-call defect class S340 measured, cancellation, panic, replay stopping
+at `AlreadyPresent`, stops existing rather than being guarded against.
+
+A failed or unfinished round is free: an arrival whose round does not
+complete before the seal is simply absent from that record, and costs the
+boundary it missed. No fence, no cancellation round, no residue.
+
+*Latency is the honest price.* The joiners named by the record sealed at
+generation `g` are members from `g + 1`, at least one boundary later
+than PRD 0027's machine door. A round is pinned to its base, so a window
+that seals plain supersedes the round outright, and the arrival re-agrees
+over the new base (PRD 0027's `Elapsed` semantics, kept deliberately:
+supersession is what makes a stale endorsement structurally unspendable,
+so no freshness check is ever needed). Boundaries of latency and re-run
+cost buy the removal of the fence, its release round, and both admit
+doors, and the price is paid by the arrival alone, no window among
+honest members ever waits; this charter prices that as cheap and rules it
+acceptable.
+
+== R2. The admission rides the winner, and assent rides the adoption
+
+This is the requirement the letter did not have; the audit forced its first
+shape (R-88, the report rounds) and R-89 replaced it with a stricter one.
+The R-88 text survives in git history; what follows is the ruled design.
+
+*What the record alone buys, exactly.* Two replicas that seal generation `g`
+with and without the admission hold different `SealedEpoch`s at the same
+address. No shipped door compares the records: `EpochShadow::consign`
+compares its shadow's address against the seal's
+(`ForeignSeal`, address-grade), `recognize` reads the join, and the concord
+compares addresses. The divergence becomes *byte-visible*: checkpoint
+digests differ, so the caller's certificate layer (alma's B-arc) can catch
+it, but that is reports-grade, cross-member, caller-side, and after
+retention. Better than R-87's silent fork by one generation and one layer;
+not prevention.
+
+*The carrier rule that decides the design.* Content that must be agreed at
+a seal has exactly two lawful carriers in this machine: a value the rounds
+*force* (the join, R-86's substitution is safe because disagreement is
+impossible in every schedule where both replicas seal), or a value whose
+absence *blocks* (the winner, a window does not seal without the
+latched winner's complete adoption round, so disagreement stalls instead
+of splitting). R-88's per-member tag did neither: a spoken `none`
+completes a round, so a racing departure attestation, applied at one
+replica, not yet at another, could put a substituted slot in one fold
+and a spoken word in the other and split the record rule's answer. A
+joiner set admits no forcing argument (there is no lattice a boundary
+folds in), so the winner is the only carrier left:
+
+* *The round lives in the machine.* PRD 0027's arrival round ports from
+  the archive branch, the boundary-valued endorsement, the concord, the
+  refusals, as `Epochs` state rather than a caller-side object: opened
+  on a boundary, endorsed by this station, folded from `Vouched` peer
+  endorsements, complete when every family slot holds. The family is
+  fixed at opening (the tracker's surviving family, PRD 0027's scope) and
+  the round deliberately has **no substitution**: a departure attestation
+  landing while a round is open freezes that round permanently, and the
+  arrival re-runs over a later base, substituting a tag would re-import
+  the racing-departure gate this design closes. The freeze is enforced,
+  not stated: the folding door refuses an attested identity's word
+  (`AttestedDeparture`, the `Departure::admits` posture, a departed
+  identity's words are not spendable), so the frozen slot can never fill
+  late. At most one round per
+  base; a discordant second boundary is refused as fork evidence exactly
+  as PRD 0027 R2 specifies.
+* *The declaration carries the boundary.* `Epochs::declare` tags its
+  declaration with the round's boundary exactly when the machine holds
+  that round *complete*: a precondition the machine evaluates on its
+  own state, not a duty a drive loop can break by working normally. A
+  delivered tagged declaration is validated on agreed inputs only: its
+  base must be the record this machine sealed at the predecessor
+  generation, and its joiners must be off the roster, both derived
+  from the lineage, so every honest replica refuses an invalid candidate
+  identically, at the door.
+* *Assent rides the adoption.* `Epochs::adopt` refuses a tagged winner
+  unless this machine's own round state holds an endorsement of the same
+  boundary. The endorsement is each member's authenticated word, held as
+  durable machine state (R3), so an admission seals only over every
+  speaking member's own assent, attested departures excepted, whose
+  adoption slots the rounds already substitute (R-86) and whose assent
+  the survivors' attestation replaces. Honest fleets never stall on the
+  check: a tag requires the complete round, and a complete round *is*
+  every family member's endorsement.
+* *The seal carries the winner's boundary.* A sealed record's admission
+  is exactly what its winning declaration carried, or nothing. There is
+  no record rule to evaluate and no per-replica predicate: the admission
+  rides iff the tagged winner's window seals, and the seal's own
+  conditions, latch, full adoption round, watermark cover, are the
+  agreement.
+
+The convergence argument is structural and inherited. Among crash-only
+honest peers, replicas that seal one generation fold one winner (the
+latch's completeness argument, plus one-adoption-per-member exclusivity),
+and one dot names one declaration content, so the record, admission
+included, is a total function of inputs the machine already agrees.
+**Prevents, among crash-only honest peers, full stop**: the
+stationary-family caveat R-88 carried is deleted, not discharged, because
+no family quantifier remains in the admission's path.
+`Round::join_when_complete` and its substitution are byte-untouched.
+
+*That scope is the machine's own, and a liar is priced rather than
+ignored.* The epoch module trusts crash-only honest peers and says so
+(`minerva/src/metis/epoch/mod.rs`: `Vouched` closes misattribution, deliberately
+not equivocation). An equivocating declarer that ships two contents under
+one winning dot, one tagged, one plain, buys *exactly the
+seal-record fork an equivocated declaration already buys*, caught in the
+same place: byte-visible record divergence at the caller's certificate
+layer, located by R7's commitment. A liar that fabricates a tag no round
+completed cannot ride it into an agreed record: honest members never
+endorsed, so their adopt doors refuse, and the window wedges *before any
+seal exists*, loudly, identically, at every honest member. That power
+is not new either: under the chosen N-of-N posture (R-83) any member
+already owns the stall by withholding. The split-tag and fabricated-tag
+schedules are pre-registered below as the falsifiers that keep both
+sentences honest.
+
+Three consequences are worth naming because they are better than the fence
+in exactly the places the fence was worst:
+
+* *No window among honest members ever waits.* A declaration tags only a
+  completed round, so every assent it will need already exists; an
+  arrival whose round has not completed costs itself the boundary, not
+  the fleet a window. Arrival's liveness price is paid by the *arrival*,
+  never by the epoch machinery, where the fence design paid it out of
+  every member's progress, held by the slowest.
+* *The uninformed sealer cannot exist for an honest admission, and
+  converges anyway.* A completed round contains every family member's
+  endorsement, so "never heard of the arrival" and "the admission rides"
+  are jointly unreachable among honest members. A replica behind on
+  gossip learns the boundary from the tagged declaration itself,
+  delivery precedes confirmation precedes adoption, and its assent
+  check reads its own round state, not the network.
+* *The two-rounds-per-base schedule loses its teeth.* The concord refuses
+  a second boundary at every member's own round, so two competing
+  admissions cannot both complete, no window carries either until one
+  does, and the discord is loudly visible in round state, a livelock
+  the operator can see instead of a fork the fleet cannot.
+
+The endorsement's promise, open no window on the base until the round
+settles, is thereby not enforced but *deleted*. There is nothing left
+for the promise to protect: windows open and seal freely, and what a seal
+may carry is fixed by the winner of the window it closes.
+
+== R3. Durability: the third durable pre-commitment
+
+The crate holds this shape twice already: a departure proposal is minted
+durably and replayed at its recorded value (`Departure::reinstate`, R-86's
+third review finding), and an adoption report carries the same duty. The
+admission is the third instance, and the charter names the shape so the
+build slice lifts it deliberately: *mint durably, then act, and let replay
+reconstruct the intent.*
+
+Concretely, three durable facts (R-89 deleted R-88's fourth, the
+per-member spoken-tag latch: no member speaks a tag, and the confirmation
+and adoption report paths are byte-untouched):
+
+* An endorsement is journaled before it travels (the mint-then-act shape,
+  verbatim).
+* The machine-held arrival round, the boundary, this station's own
+  endorsement, and every folded peer slot, is machine state beside the
+  window and rides the checkpoint as one v2 section (the snapshot already
+  serializes the open window whole, candidates, rounds, latch,
+  adoption, `minerva/src/metis/epoch/snapshot/encode.rs`; the round sits beside
+  it, opened before the window and living exactly until a seal consumes
+  its boundary or supersedes its base).
+* The *declarer's* tagged declaration is durable before it is emitted and
+  is restored exactly on replay, one mint-then-act latch at one member,
+  not a latch at N. The fleet persistence contract re-derives reports
+  after restart rather than journaling them
+  (`minerva/src/metis/tests/fleet/replica/mod.rs`, the journal's own note), and a
+  re-derived *declaration* that changed its tag under the same dot would
+  be self-equivocation by crash. A declarer that tagged, crashed, and
+  restored must re-derive the same tagged content for that dot; the round
+  state the previous bullet makes durable is what replay reconstructs it
+  from, and the falsifier below holds it to that.
+
+R-87 demanded "durable epoch-machine state carried in the checkpoint and
+re-proved at rehydration". The selected profile-specific restore door performs
+that installation. This is the state, one section riding the
+checkpoint the machine already serializes whole, plus one pre-emission
+duty at the declarer, not a blocking object with a release protocol.
+
+== R4. The roster becomes per-generation, and the lineage heterogeneous
+
+Once the record carries admissions, "is this station on the roster" is only
+answerable *at a generation*, and every site that asks it against one
+caller-configured set is touched:
+
+* `Epochs::bootstrap` re-proves containment per retained entry
+  (`minerva/src/metis/epoch/bootstrap.rs:204,218,235`), against the roster at
+  that entry's generation, evolved along the proof.
+* The checkpoint decoder validates candidates, joins, and protocol dots
+  against the snapshot's roster (`minerva/src/metis/epoch/snapshot/decode.rs`),
+  against the generation each validated object belongs to.
+* `Epochs::rehydrate_crash_only` and `Epochs::rehydrate_recorded` share the
+  whole-set `RosterMismatch` check, and the live doors
+  (`declare`/`deliver`/`Round::over`) read the *newest* roster, which is now
+  a derived quantity: the construction roster plus every retained
+  admission.
+* `recognize` grants verdicts off the join alone and is unchanged, the
+  reason bootstrap must keep proving containment, now per generation.
+
+*The joiner's configuration inverts.* Today a joiner supplies the roster and
+the machine checks the proof against it; a mismatch is
+`RosterMismatch`/`ForeignStation`, a misconfiguration class. Under this
+charter the roster *comes from* the proof: the checkpoint's snapshot carries
+the roster at its own generation (the one place the wire already spells it),
+the lineage's admissions evolve it forward, and the certificate a consumer
+binds over the checkpoint tuple then covers membership itself. What the
+caller configures is trust in the checkpoint, not a parallel copy of its
+contents. The `RosterMismatch` class dissolves into the certificate's
+existing scope.
+
+This is the charter's expensive half, and the reason it is a program rather
+than a slice: it changes what a seal record *is* for every reader.
+
+== R5. Membership becomes provable from the lineage
+
+The capability half, stated as a requirement so it is built rather than
+implied: "who was on the roster at generation `g`" must be answerable from a
+retained lineage proof, because the admissions are in the records a
+certificate already binds over. Today membership is invisible to a
+certificate, a real gap for any consumer with a trust boundary, and
+the B-arc correction R-82 returned (releasing a checkpoint body must not
+release its seal record) composes: seal records outlive their bodies, so
+the membership history outlives retention exactly as far as the proofs do.
+
+Departures are deliberately *not* in the record (see non-goals): the record
+carries what must be agreed at an instant, and R-84/R-86 measured that a
+departure is safe whenever it lands. A certificate over the meet's family is
+therefore not offered; a certificate over the roster is.
+
+== R6. Identity: the Dot domain and the incarnation coordinate
+
+The program is the identity conversation's one table, per the letter and
+R-88, and this requirement fixes what is settled and names what is not.
+
+*Settled: the `Dot` newtype, alma's model 2.* A validated event identity
+(nonzero station, nonzero counter) with a separately named raw coordinate
+type keeping the codec-bearing payload seats, `TryFrom<(u32, u64)>`
+centralizing the crossing, wire bytes and decoder acceptance unchanged
+(alma's consumer assessment, 2026-07-19, adopted by R-88). It is
+API-breaking and wire-neutral, so it rides this program's release rather
+than 0.2.0, the fired import cure does not wait on an unbuilt type
+(R-2: an import gap is not solved with a feature, in either direction).
+Alma's two boundary warnings bind the build slice: the newtype must not
+migrate into the vector/floor/high-water domain (measures, not identities),
+and zero-refusal must not be pushed into codec decode (kind 9 must never
+refuse a legally retained store).
+
+*Amended at S345 (ruling R-91): the domain is refined to the crate's own
+law.* The build slice's seat survey found model 2's clauses jointly
+unsatisfiable: no minerva codec refuses station zero at any seat, so a
+nonzero-station `Dot` either narrows byte-frozen v1 acceptance or forks
+every store into raw/validated twins. The shipped domain is
+`station: u32, counter: NonZeroU64`, the non-dot counter law the
+codecs already enforce totally, carried by the type, and the
+nonzero-station rule stays the consumer's authenticated-boundary law,
+where alma enforces and tests it today. Both boundary warnings then hold
+by construction. `RawDot` is the named raw coordinate for the
+zero-capable payload seats. The refinement is owed to alma explicitly at
+the joint registry act.
+
+*Settled at R-89: incarnation is a fresh station, and the record is the
+incarnation ledger.* R-87 made re-admission structural: a departed station
+never leaves the roster, so an admission door refuses it as
+`AlreadyPresent`, and a returning member needs a distinguishable identity.
+R-89 rules the minimal discharge: a returning member is a *fresh station
+id*, the wire dot stays `(u32, u64)`, `WIRE_DOT_LEN` does not move, and
+the admission's identity field is the station id. The grounds, verified in
+alma's live tree rather than taken from the letter: the configuration
+fence (`ConfigurationId` digests station, incarnation, and key per member;
+the signing ledger is keyed per configuration) held everywhere it was
+tested, with the caveat named honestly that no alma test varies the
+fence's incarnation input, which is why the ruling leans on *foreclosure*
+instead: station reuse is the only capability a dot-level coordinate buys,
+alma's own record scopes reuse out for want of that coordinate
+(`alma/src/collab/view.rs:45-47`), and this program refuses reuse
+structurally, forever, at the roster. The recorded amnesia gap moves
+nothing: a rolled-back node re-opens under its own configuration *and* its
+own incarnation, so the coordinate detects nothing the fence misses,
+rollback detection needs an external continuity anchor whatever the
+identity carries. What incarnation tracking is actually for, the recorded
+lineage now supplies at the membership layer: a re-admitted member is a
+new station whose membership interval the lineage proves per generation
+(R4/R5). The incarnation posture alma files under "deliberately later"
+(`alma/docs/target_arch/byzantium-crossing.adoc:745-749`) stays exactly
+there.
+
+With the representation decided, the freeze rule is satisfied: v2 byte
+layouts may freeze in their build slices (the R-67 pattern), and the
+registry act no longer waits on an identity conversation. Reopen clause:
+a consumer that must reuse a station id under one identity, id-space
+exhaustion under churn is the plausible route, at 2^32 admissions,
+reopens this gate *before* the registry act; after it, the question is
+another wire program.
+
+== R7. The concord upgrades to a commitment, and the wire follows
+
+An `EpochAddress` is a generation and a winning declaration dot, not a
+digest, so PRD 0027's concord catches a forked winner and passes a forked
+record under one winner. Binding the endorsement to the record buys the
+stronger reading, and the mechanism is already in the house: the lineage
+proof's 32-byte opaque node is caller-minted, minerva-compared. A v2
+endorsement carries `(address, commitment)` where the commitment is a
+caller-supplied 32-byte value over the exact seal frame; minerva compares
+equality and refuses discord, and what the commitment is a hash *of* stays
+the caller's, like every digest in the trust seam. No cryptography enters
+the crate. Landed with the machine half (S342, the review gate's freeze
+audit): the round and the endorsement carry the commitment, both doors
+refuse `CommitmentDiscord`, and the checkpoint persists it. The endorsement's
+canonical frame landed at S346 (ruling R-92): version `0x01` in its own
+namespace, the admission section's field order (base, count, joiners
+ascending) followed by the commitment, shape-only proof with the base
+located at the fold door, and joiner-set station validity left as the
+consumer's boundary law, the R-91 division extended to membership
+claims, pinned from this side by the frame's station-zero acceptance
+test.
+
+*The audit the letter asked for*: every place a caller can compare
+addresses and believe it compared records, with each site's honest grade:
+
+[cols="3,2,4"]
+|===
+| Site | Grade | Note
+
+| `EpochShadow::consign` foreign-seal check (`shadow.rs:622`)
+| address
+| The letter's argument (3) read this as record-grade; it is not. Same
+  winner, different records passes. The coverage and beyond checks then
+  compare *contents* against the local shadow, which narrows but does not
+  close it.
+
+| `Epochs::recognize` / codec latch / `deliver`'s candidate checks
+| address
+| Verdicts read the join or the candidate set keyed by address.
+
+| `EpochGate::deliverable` / `stale`, `Ideal::adopt_epoch`
+| address
+| Correct at this seam: the gate orders *progress*, not records.
+
+| `Epochs::bootstrap` per-entry proofs
+| contents
+| The one door that walks a record's fields (its winner-in-candidates
+  check is still address-equality, inside one record), and the model
+  for R4.
+
+| Caller reads of `newest_sealed()` / `Consigned::record()`
+| whatever the caller compares
+| The consumer-guide owes one sentence: comparing addresses across members
+  is not comparing records; the commitment (this requirement) is how a
+  record is compared.
+|===
+
+*The frames.* R-89 shrinks the v2 family by two: the confirmation and
+adoption report frames stay v1, byte-untouched, because no member speaks a
+tag. The v2 family is the declaration (which gains the admission slot,
+R2), the seal (which gains the admission, R1), the lineage entry (which
+embeds the v2 seal), the epoch-ledger snapshot (which gains the
+machine-held round beside the window, R3), and the endorsement, new,
+the round's first wire spelling, carrying the boundary and the
+commitment. Per the registry discipline each kind bumps in its own
+namespace, and the joint act's new Hello profile names the exact tuple.
+Frame *shapes* are fixed by this charter; exact byte layouts freeze in
+each frame's build slice (the R-67 pattern, R6's identity decision is
+made, so nothing waits on it), in one joint registry act with alma (a new
+Hello profile naming the v2 tuple, the R-63 discipline). Until that act,
+everything in this program is dormant sibling code beside live v1, and
+the v1 snapshot codec *fails closed*: a machine holding v2 state (an open
+arrival round, a tagged candidate) refuses v1 encode rather than shed the
+tag silently.
+
+== Non-goals
+
+* *No detector, no policy.* Whom to admit and whom to abandon stay caller
+  decisions; there is still no liveness signal and no capacity check. The
+  seam of axis 4, evidence authority, never transition semantics,
+  holds: what moves into the record is the *carriage* of a caller decision,
+  so that its taking-effect is agreed; the decision itself never enters the
+  crate.
+* *No departures in the record --- superseded by R-113 for the recorded
+  profile, retained for the crash-only profile.* The original ground
+  stands where it was proved: among crash-only peers a departure needs
+  no instant for the *watermark* (R-84, R-86: applying one late is
+  safe), recording it would add agreement burden where none is needed,
+  and the attested bound stays tracker state carried in the caller's
+  checkpoint. What R-88/R-89 could not see is what alma's MODEL-10
+  exhibited and S394 pinned: under vouch equivocation the "agreed"
+  bound forks lawfully across honest replicas, so at Byzantine posture
+  the pair of departed station and agreed bound must ride the winning
+  declaration and the sealed record after all.
+  xref:0029-metis-recorded-eviction.adoc[PRD 0029] is that charter; the
+  regimes are protocol profiles (never per-message choices), and this
+  non-goal remains the crash-only profile's contract verbatim.
+* *No cryptography.* Commitments are caller-minted opaque bytes, compared
+  for equality, exactly like the lineage node.
+* *No in-place wire evolution.* v1 frames are byte-frozen protocol contract
+  (R-8, R-58, R-63) and stay decodable; v2 is a sibling family activated by
+  the registry act. A machine that never stages an admission seals records
+  whose v1 spelling is unchanged.
+* *No activation outside the joint act.* Amended by R-92 (the owner's
+  2026-07-29 inclusive-cut directive): the 0.2.0 cut carries this
+  program's *source* whole, the newtype, the frames, the record field,
+ as dormant code beside live v1. What survives of the original
+  non-goal (R-88's "nothing in 0.2.0") is its substance: no wire byte
+  moves without the joint registry act. An admissionless machine spells
+  v1 exactly, and the registry act is the only activation authority.
+
+== Pre-registered falsifiers
+
+In R-35's tradition: written before the mechanism, expected to draw blood,
+and three already have: the review gate refused three successive
+drafts of this charter on the second, third, and seventh schedules below,
+before any mechanism existed to fail them. The letter's six, amended where
+the audit and those refusals moved the ground, plus the inherited two.
+R-89 re-derived the first five and the seventh for the winner carrier;
+each keeps its killing schedule, restated over the carrier that now
+exists.
+
+. *The unassenting member.* A replica whose machine holds no endorsement
+  of a tagged winner's boundary must refuse to adopt it, loudly, typed,
+  before any seal exists, and a replica that *has* endorsed must adopt
+  without consulting the network. Among honest members the refusal is
+  unreachable for a lawfully tagged winner (a tag requires the complete
+  round, which is every family member's endorsement); the falsifier
+  demonstrates both halves: the honest fleet seals the admission with no
+  stall, and a tag no round completed wedges pre-seal at every honest
+  member identically. If a fabricated tag can reach any honest replica's
+  *record*, R2's assent claim is wrong and the design has an agreed wrong
+  record, worse than the fork it replaced.
+. *The late-completing round* (the schedule that killed R-88's first
+  draft, re-derived for the winner carrier). A window's winner declares
+  plain; the arrival round then completes. No schedule from that point
+  may put the admission into any replica's record *for that generation*,
+ declarations are dot-identified and latched, and the plain seal
+  supersedes the round's base, so the late completion is spent state the
+  next base's re-agreed round replaces. If any re-declaration,
+  superseding, or fetch-and-recompute path lets the late round catch the
+  sealed window, the design has the fork it was built to remove.
+. *The split tag* (the review gate's second schedule, re-derived). An
+  equivocating *declarer* ships two contents under one winning dot,
+  one tagged, one plain. The two sides seal different records at one
+  address. The falsifier must demonstrate that this is *exactly* the
+  divergence an equivocated declaration already buys (same reach, same
+  detection surface, no privilege the admission adds), and that both
+  records are byte-distinct under R7's commitment. If the admission gives
+  an equivocator any power the existing exhibit does not show, R2's scope
+  sentence is wrong and the charter must say more than "the machine's own
+  scope".
+. *The crash between agreements.* A replica that crashes after the
+  arrival round completes and before the epoch seals must, on replay,
+  reproduce the same round state from its journal and checkpoint, and
+  a *declarer* that crashes after tagging must re-derive the same tagged
+  content under the same dot (R3's mint-then-act duty; a tag that changed
+  under a retained dot is self-equivocation by crash). If either is not
+  reconstructible, R3 has the fence's durability hole in new clothes.
+  Discharged at fleet grade (S343, R-90): the crashed declarer re-derives
+  the identical tagged content from its journal and the fleet seals the
+  admission.
+. *The incomplete round.* An arrival whose round has not completed when a
+  window's winner declares is absent from that record, no stall of the
+  window it missed, and no *seal* residue in the next: the plain seal
+  supersedes the round's base, the round dies with it, and the arrival
+  re-agrees over the new base. What the falsifier pins is that the cost,
+ the missed generation plus one round re-run per miss, falls on
+  the arrival alone and that absence is total (no partial admission, no
+  half-carried state in the record, no round surviving its base).
+. *The heterogeneous lineage.* A joiner bootstrapping from a proof whose
+  generations carry different rosters must have containment checked per
+  generation, including a station's dots appearing at a generation
+  before its admission, which must refuse. Discharged at S342 (the
+  review gate forced it ahead of its slice): both the checkpoint decoder
+  and `bootstrap` reconstruct the per-generation roster and prove each
+  entry against its own, the pre-admission-dot frame refuses at both
+  doors, and the joiner's end-to-end admission, bootstrap from the
+  admitting proof, then co-seal the next window, is pinned.
+. *The admission and the departure, composed* (the review gate's third and
+  fourth schedules; R-89 closed the gate and this falsifier is its
+  acceptance test). A fleet that has attested a departure must still be
+  able to admit, the departed slot in the *window* rounds is
+  substituted, not awaited (liveness), and a round opened over the
+  surviving family completes without it. A departure attestation applied
+  mid-window at one replica and not yet at another must not change either
+  replica's record: the admission reads only the winner, so the exhibit
+  drives the exact schedule the fourth review round named, attestation
+  applied at one honest replica while a tagged window is open, spoken
+  word still folded at the other, and pins byte-identical records. The
+  third half is the round freeze: a departure attestation landing while
+  an arrival round is *open* freezes that round permanently (no
+  substitution into the arrival round, deliberately), and the arrival
+  re-runs over a later base, pinned as a cost, not cured. All three
+  halves discharged at fleet grade (S343, R-90).
+. *The departure at the boundary.* An arrival and a departure agreed over
+  one base. S340 re-keyed `Departed::refounded` over the new plane's family
+  for this; the build slice must check whether riding the record makes that
+  cure unnecessary or merely relocates it, and pin whichever is true.
+  Verdict (S343, R-90): *relocated*, exactly as S340 shaped it, and the
+  exhibit found the shipped carry unsound beneath it: re-declaring at
+  bottom understates a surviving evictee's compacted coordinate and
+  wedges the second post-attestation seal at the consignment door, with
+  no arrival machinery involved. The cure re-keys over the new family
+  *at the consigned base's own prefix*; both directions pinned, plus the
+  minimal shipped-recipe reproduction.
+. *The certificate that spans growth.* A consumer certificate bound over a
+  lineage in which the roster grew must verify and must *show*
+  the roster grew (R5). If it cannot, the capability is imaginary.
+. *R-35 falsifier 5 and 6* (partition-heal wrong-family with the delayed
+  cross-epoch replay, and join-during-window, in R-35's own words) are
+  inherited by the arrival port. Discharged at fleet grade (S343, R-90):
+  the admitting window's sealed join carries no joiner entry, a
+  partitioned incumbent re-derives the widened family from the record it
+  seals, and a pre-admission replay at the joiner reads against the
+  retained record of its own generation.
+. *The stated-limitation tests.* For every limitation this charter states,
+ the concord without commitments passes a forked record; the record
+  without R2's assent admits a fabricated tag; the liar-wedge (a
+  fabricated tagged winner latches monotonically and its window can never
+  seal); the round frozen by a racing attestation, the build slice
+  writes the test that *demonstrates* it, in the letter's method: a
+  limitation that cannot be exhibited in ten lines is not yet understood.
+
+== Sequencing
+
+Steps two through seven gate each other in order; none fires by
+calendar. Publication stands apart since R-92: R-88's "publishes
+first" assumed the excluded cut, and the completed source steps below
+landed ahead of it instead. The package carries whatever the tip holds
+when the owner cuts, and only the registry act (step seven) activates
+wire content.
+
+. *0.2.0 publishes* (owner's action; R-88, regime amended by R-92):
+  the cut is prepared from the dev tip and includes this program's
+  source whole, dormant beside v1, source inclusion, not wire
+  activation. This program never blocks the fired import cure, and
+  publication gates nothing below except the end of the sibling-path
+  era for consumers.
+. *The machine half* (begun at S342, R-89): the machine-held arrival
+  round and its doors, the declaration's admission slot, the adopt
+  assent, the record field, the seal's roster widening, in-tree,
+  dormant beside v1, verified at unit and fleet grade. The round and most
+  of its pins port from the archive branch with their outlet re-pointed
+  at the machine.
+. *The per-generation roster* (R4), done (S342, R-89): the checkpoint
+  decoder and bootstrap door prove each retained entry against that
+  generation's roster. `bootstrap` takes only the oldest retained
+  generation's roster as the independent ground and derives the current
+  roster by walking admissions; it does not compare the proof against a
+  configured current-roster copy. Falsifier 6 is discharged at both doors.
+. *The fleet carriage*: done (S343, R-90). The retirement round widens
+  with the roster (R-87's question, answered by exhibit: the meet only
+  ever lowers, and the exhibit drives the converse gate), the joiner's
+  allocator opens at its own plane coordinate (bottom for a fresh
+  station), and the checkpoint re-stamps for a station that never held
+  one, carrying the attested departures as the seat's world. The build
+  also caught and cured a latent S339 defect: the attestation carry
+  re-declared at bottom, which understates a surviving evictee's
+  compacted coordinate and wedges the second post-attestation seal;
+  the re-key now speaks the consigned base's own prefix
+  (`Departed::refounded`, ruling R-90).
+. *The `Dot` newtype* (R6's settled half), done (S345, ruling R-91):
+  under the R-91 domain refinement (`station: u32`,
+  `counter: NonZeroU64`), both boundary warnings hold by construction
+  and every codec's acceptance is byte-identical. The lifecycle generators
+  include station zero, and
+  `test_station_zero_round_trips_through_every_lifecycle_codec` plus
+  `station_zero_round_trips_through_the_epoch_ledger` pin decode, identical
+  re-encode, and durable rehydration directly. The incarnation decision was
+  already made (R-89).
+. *The endorsement frame*: done (S346): the frame carries the complete
+  boundary and R7's record commitment, with typed length, canonical-order,
+  and budget refusals. Golden, station-zero, property, end-to-end transport,
+  and `endorsement_from_bytes` fuzz coverage pin the local contract.
+. *The coverage-guided membership tape*: done (S347, ruling R-93): a
+  sibling of the byte-stable epoch tape drives partial arrival rounds,
+  addressed endorsement delivery, admitted-joiner bootstrap, crashes, and
+  departure-attestation races through the shipped fleet recipe. Its seeded
+  and addressed proptest twins hold the same convergence, quiescence, roster,
+  and attestation laws in the always-on suite.
+. *The registry act*: DONE AT S380/R-100 against Alma `3606566c`. Alma's
+  `RecordedMembership` carrier selects the complete Hello v6 tuple only from a
+  stable configuration and restart-verifiable installed ground. The active
+  roster and quorum derive from the exact checkpoint branch; durable arrival
+  publication, historical-roster collection, freshness-gated certified
+  installation, cross-carrier quorum, and restart re-verification remain
+  owner-mediated. Kinds 11 through 13 enter only that profile. Hello v3 and v4
+  keep their frozen tuples. No Minerva wire byte or source behavior changes,
+  and publication remains an owner action.
+
+== Method, carried from the letter
+
+Two conventions bind every slice of this program:
+
+* *Prevents or reports, in two words, on every refusal, and prevention
+  names its scope.* `Ragged` prevents. `FenceBroken` reports. The winner
+  carriage prevents among crash-only honest peers and says so; the
+  commitment discord reports. S340's worst error survived six rounds because the
+  vocabulary let a report read as a prevention, and this charter's second
+  review refusal was a prevention claimed without its scope; the convention
+  costs a line of rustdoc and targets exactly those blind spots.
+* *Pin the counterweights.* Every limitation stated in this charter gets
+  the executable exhibit that demonstrates it (falsifier 8), catalogued
+  beside the guards, so the limitation is maintained under mutation like
+  everything else.
+
+== Where the authority is
+
+R-88 remains the active release precedent. Historical ruling R-89 closed both
+design gates and amended R2, R3, R6, and R7. The argument this charter builds
+on is xref:../metis-membership-arrival.adoc[the fifteenth
+foundations note] and the 2026-07-27 letter; the round's specification is
+xref:0027-metis-membership-arrival-round.adoc[PRD 0027]; the archived
+implementation is `archive/s340-arrival-unshipped` (`c7d6a2c`), evidence
+and not a merge candidate. The registry discipline this program inherits is
+xref:0025-metis-joint-epoch-transport-registry.adoc[PRD 0025].

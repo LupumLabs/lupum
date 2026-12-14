@@ -1,0 +1,86 @@
+= Module: MinervaExtract.Affectus
+:toc: macro
+
+Production cube substitutions and their contextual geometry.
+
+toc::[]
+
+== Invariant and correspondence
+
+`affectus::CubeMap<SOURCE, TARGET>` stores one endpoint or source axis for
+each target coordinate. Its private array is admitted only when every axis is
+less than `SOURCE`. Evaluation and composition rely on that invariant; identity
+constructs it. Zero dimensions, repeated axes, and unused axes are admitted.
+The extracted raw record has no private-field construction discipline, so
+`AdmittedCube` pairs it with the exact axis-bound predicate. `new_success_iff`
+proves that successful construction yields this predicate and preserves the
+input array. `new_exact` also specifies rejection and rules out panic or
+divergence for malformed inputs.
+
+`Types.lean` and `Funs.lean` are unpatched output from one production-crate
+Charon/Aeneas invocation selecting `new`, `coordinates`, `apply`, `then`, and
+`identity`. All operations share the same translated carrier. `Model.lean`
+identifies admitted records with finite endpoint/axis syntax. `Operations.lean`
+proves total evaluation, forward composition, and identity for all representable
+source and target dimensions. Loop proofs use a processed prefix and a decreasing
+remaining length; checked indexing and counter addition are discharged.
+
+`Minerva.Verification.Cube.mapEquiv` identifies these admitted records with
+`Minerva.Affect.Geometry.Cube.Map`. Its operation equations connect the actual
+translation to geometric evaluation, composition, and identity. Every admitted
+record is recovered by the equivalence. Consequently the existing contextual
+face, pullback, cut, and finite-gluing results describe these coordinate maps.
+They remain predicate laws under pure substitution. This does not establish
+effectful dependent substitution, aggregate existence, Kan filling, or a finite
+arity presentation of the whole profile monad.
+
+`Minerva.Verification.CubeSubstitution` copies the admitted record's actual
+coordinates into Desc's existing pure substitution table, in target-axis order.
+Endpoints, repeated axes, and zero dimensions retain their meanings at every
+representable `Usize` dimension. Actual cube application supplies the Desc
+environment; generated program reindexing and re-admission preserve complete
+evaluator and store results. Identity and forward composition agree with table
+substitution. `CubeOwnedSubstitution` gives the lossless `U8` specialization
+for existing `Desc.Source.Checked` programs, retaining the public source bound
+of eight and deriving the checked target's bound. Both stages see the substituted
+inputs; the continuation uses the actual returned cursor. Independent readiness transports
+the complete dependent execution result. The opt-in `CubeSubstitutionExamples`
+exercise order, malformed axes, width refusals, first refusal, and later fault
+with retained private state. These are proof interpretations of separately
+generated interfaces; no Rust adapter or whole-program denotation is added.
+
+== Source adaptation
+
+The pinned backend cannot translate the former array callbacks completely.
+The production methods now use initialized arrays and bounded loops. Copying a
+coordinate before matching also keeps enum borrowing inside the backend's
+supported fragment. Public signatures, axis validation, errors, and Boolean
+results are preserved. There is no allocation, unsafe code, new dependency,
+connection operation, or interval reversal. Construction, evaluation,
+composition, and identity perform linear work in their traversed array length.
+
+The source claim remains conditional on translation adequacy. The exact guards contain only the standard foundational axioms
+`propext`, `Classical.choice`, and `Quot.sound` (or subsets); no foreign model
+assumption is added. Native execution and binary
+preservation are outside the claim. `affectio` uses the public cube map for its
+sealed substitution boundary; this cube extraction does not translate its
+effectful callback implementation. The `cubical` Agda frontend and Affectus simplex/nerve
+operations remain separate extraction targets. Historical constructor probes
+under `docs/lit-review` retain their original source hashes.
+
+== Reproduction
+
+From the repository root, run `cargo test --locked -p affectus -p affectio`.
+The existing geometry tests cover invalid axes, zero dimensions, endpoints,
+exchange, contraction, and exhaustive small-dimensional category laws.
+
+Set `AENEAS_ROOT` to the pinned checkout and run
+`proofs/MinervaExtract/extract-affectus.sh`. It checks clean pinned tool sources,
+binary hashes and the Rust toolchain, rejects additional generated support,
+and requires byte-identical output. `--write` adopts an intentional change;
+`--source-built` retains source/toolchain checks and compares output from an
+independently built binary. No generated Lean is patched.
+
+From `proofs/`, run `./verify-lean.sh Affectus Minerva MinervaOrder`. Every
+handwritten public declaration and generated operation has an exact axiom guard.
+The proof-hygiene test enrolls both the extracted lane and geometric adapter.

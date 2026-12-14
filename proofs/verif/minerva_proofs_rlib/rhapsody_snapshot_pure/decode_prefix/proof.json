@@ -1,0 +1,21 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_be_u32": { "prover": "alt-ergo", "time": 0.011 },
+      "vc_check_merged_order": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_decode_columns": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_decode_free": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_decode_prefix": { "prover": "alt-ergo", "time": 0.049 },
+      "vc_decode_rows": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_deref_Vec_PureLocus_Global": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_deref_Vec_RunRow_Global": { "prover": "alt-ergo", "time": 0.011 },
+      "vc_elim_Advanced": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_elim_Refused": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_elim_Some": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_len_u8": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_new_PureLocus": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_new_RunRow": { "prover": "alt-ergo", "time": 0.01 }
+    }
+  }
+}

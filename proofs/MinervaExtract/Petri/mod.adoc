@@ -1,0 +1,233 @@
+= Module: Petri
+
+The generated definitions select the production scalar token operations,
+dense availability/preparation loops, and concrete owned execution caller.
+Extraction uses the pinned Cargo configuration in `extract.sh`,
+with no Petri external templates or translation repairs.
+
+`ClientSelection.lean` connects the actual Vave selector to checked unary code,
+its actual vector index and complete borrowed capture. Equal complete field
+actions preserve selection of the same realized code without identifying the
+retained capture representations. Seven exact guards cover these equations.
+
+`Client.lean` interprets every generated finite-client return as zero, one or
+two complete primitive records. The second return is indexed by the first
+return's actual target. First refusal/cancellation stops; a continuation bounds
+failure retains its committed producer. The final report retains the prepared
+source and both commit choices. Seven exact guards cover body and wrapper return, the
+reverse result characterization, history retention, record bounds and budget
+accounting. `Run.history` supplies the existing physical path and fused token
+projections. The record bound is not an operational invocation-count theorem.
+
+`ClientTransport.lean` lifts complete captured-source agreement to the entire
+generated return. Only the retained source representation changes; requests,
+commit choices, selections, records and every returned owner remain equal.
+Transport preserves the same indexed history and obeys identity and composition.
+Seven exact guards cover these laws. `Vav.VectorView.capture_composition`
+supplies the source agreement from actual admitted telescope composition and
+capture calls. This is transport of the existing finite client, with successful
+resource admission explicit, rather than a general effectful binder theorem.
+
+The client imports the canonical Kripke and Vav definitions through the
+production Vave extraction. Its explicit representation premises admit the
+four configured requests and the checked source. Native capability lineage,
+absence of hidden calls and a general effectful source grammar remain separate
+obligations. Functional return equations do not observe discarded invocations.
+
+`ClientCalls.lean` decorates those same return witnesses with source sites.
+`CallFrames` indexes each successor by its predecessor's actual target. Erasing
+the site labels recovers the existing history exactly; cancellation and refusal
+retain their first call entry. The finite client's labels are unique within one
+invocation, and complete capture transport preserves the same frames. A cancelled
+call retains its record while its physical labels are empty. Nine exact guards
+cover these laws. This logical decoration does not independently
+establish which calls a native execution performs.
+
+The Horatio Rust admission gate checks the selected fresh LLBC against the
+finite client contract. It resolves original declaration paths and nominal
+inherent-implementation identities. It checks the wrapper, `run_state`, four
+normal paths and direct-call/helper census; source spans, request and commit
+provenance, moves, live storage and normal returns; safe nonvariadic call
+signatures and instantiated argument and result types; and the exact
+`core::marker::Destruct` implementation and method against the dropped
+annotation's instantiated `Self`. It validates Option shape and consumed
+singleton tags. It binds ordered field names and types and exact variant
+identities for interpreted constructors. Consumed struct projections have
+unique names.
+`Desc/Vave/PetriCallFrame.json` retains the admitted sites and path summary.
+Region erasure does not prove lifetimes. This gate checks only its admitted
+finite subset; it is not a theorem of general LLBC typing or operational
+correspondence. Opaque callees, drop glue, native execution and cross-invocation
+occurrence freshness remain separate boundaries. No generated Lean body is
+rewritten to add events.
+
+`CallFrameProfile.lean` gives the reflected finite instruction profile its own
+symbolic execution relation and a total normalizer. Calls append their actual
+symbolic arguments and result identity at the instruction. Moves invalidate
+overlapping places, storage must be live before assignment or drop, and moves through
+references are rejected. Two exact guards prove normalization characterizes
+every admitted profile path and excludes dereference moves.
+
+`ClientCallProfile.lean` independently normalizes the wrapper, client body and
+all four value-producing local helpers. Eight exact guards retain their calls,
+arguments, branch conditions and complete returns. The body has zero, one, one
+or two primitive calls across its four paths. The selector's Boolean branch,
+retired-content index, application projection and optional selection are checked
+alongside owner flow. No native-decide axiom is used.
+
+The Horatio projection emits `Desc/Vave/PetriCallProfile.lean` from the
+admitted instruction tree. It walks actual instructions without consuming a
+normal-flow certificate or expected-path output. Assignments, copies, moves,
+references, all reachable direct calls, branches, storage operations and drops
+remain in the reflected tree. A block suffix after return is rejected, and
+a returned branch skips its enclosing continuation. The extraction producer
+checks artifact identity, builds the profile proofs and runs kernel mutation
+controls over fresh LLBC.
+
+LLBC decoding, compiler correspondence, source projection and cleanup
+correspondence remain trusted boundaries. The admission gate checks only its
+bounded type and field subset. The profile is
+type-erased; it does not establish copy legality or general reference
+semantics. Opaque callees remain explicit boundaries.
+Named local calls have separately checked profiles. Their canonical generated
+interpretation and recursive helper expansion are connected below. Actual
+instruction rewriting, Rust-to-LLBC and native adequacy remain separate.
+
+`CallFrameMeaning.lean` decodes symbolic values into a closed tagged carrier
+with complete generated payloads. A fixed signature table invokes the canonical
+generated functions. Unknown shapes fail decoding; generated failure and
+divergence remain inside `Result`. `Calls` checks each invocation against only
+its preceding results. Six exact guards cover result availability, call/result
+length, prefix determinism, branch agreement and unique interpretation.
+
+`ClientCallMeaning.lean` interprets the reflected body and wrapper through the
+same `Run` witnesses. Every call argument, actual intermediate owner, record,
+option discriminant and complete returned constructor agrees. The reverse
+bridge uses deterministic common call prefixes and incompatible branch gates
+to identify the exact path and return. It does not infer path agreement from
+equal endpoints. Ordered primitive owner/record pairs equal the existing
+`CallFrames` projection, including cancellation and refusal. Eleven exact guards
+cover both directions and the complete generated wrapper return.
+
+These equations concern successful canonical generated calls. They do not
+construct Rust authority, certify general reference semantics, count native
+invocations, inspect hidden opaque work or return an owner after nonreturn.
+The registered helper profiles are connected below. LLBC decoding and source
+reflection remain assumed.
+
+`HelperCallMeaning.lean` registers the four typed local helper signatures.
+Every successful canonical helper call admits its reflected frame with the
+same arguments and return. The callee starts its own empty result scope.
+Selection may return `none`; a selected `false` remains a present value.
+No totality or in-bounds premise is added to a successful raw call. Fourteen
+exact guards cover these frames, signature recovery and the strict helper rank.
+
+`CallExpansion.lean` recursively expands every registered helper under its
+actual caller argument and return equations. Child frames keep their own inputs
+and result indices. The helper rank proves termination; no runtime fuel or
+additional resource admission is assumed. Seven exact guards establish root
+erasure, expansion existence and equality between recursive primitive traversal
+and the original ordered direct returns. Unregistered callee bodies remain
+boundary nodes, including the internals of `CapturedView.apply`.
+
+`ClientExpansion.lean` supplies the expanded forest for each finite `Run` and
+each admitted generated wrapper return. Primitive entries retain complete owners
+and records with paths `[0, 2]` and `[0, 7]` under the wrapper's body call. The
+paths are unique within one invocation; refusal and cancellation retain their
+entry. Seven exact guards preserve exact entries and projections and the bound
+of two registered primitive entries. This bound does not count native calls
+inside boundary nodes. Expansion does not rewrite instructions, establish
+cross-invocation freshness or add a general effectful source grammar.
+
+`Tokens.lean` proves total scalar consumption and production, including their
+exact refusal cases. `Sacrum.lean` lifts those equations pointwise to ordinary
+and coupled firing and discharges representability from reachable capacity.
+
+`Firing.lean` proves total dense traversal under equal input and scratch widths.
+Availability is independent of budget and output capacity. Preparation refuses
+disabled rows before exhausted budgets and reports the first overflowing place.
+`WrittenPrefix` describes scratch precisely: completed coordinates hold their
+natural-number balances, and the remaining suffix retains its original values.
+Successful preparation overwrites the whole candidate.
+
+`Dense.lean` relates the generated calls to `PetriNet.system` and `coupled`.
+The net, selected action, and row agreement are explicit premises. Success is
+equivalent to an ordinary firing with remaining budget and representable target
+counts. The coupled statement additionally requires the provider's agreement
+with the supplied total update on the pre-firing state.
+
+`Cycle.lean` binds the concrete permit/obligation callbacks to the generated
+explorer and constructs the resource certificate. `Hybrid.lean` interprets
+successful dense preparation as a hybrid action under explicit physical
+validity, guard, and reset premises.
+
+`Affine.lean` proves the complete public exact-rational check: normal return on
+all raw requests, ordered validation and refusal, Euclidean termination,
+canonical normalization, exact representability, and whole-segment soundness
+for unit velocity in the closed unit interval. Thirteen guards pin the theorem
+footprints. The checked source and duration retain their raw rational values.
+
+The generated definitions are canonical Kripke declarations, imported by the
+Petri facades. No affine external model or translation repair is introduced.
+`Positive` erases to `U64`; constructor equations establish positivity. These
+affine results do not grant authority to mutate an execution.
+
+`Execution.lean` proves normal return and the complete returned-state relation
+for `handoff.execute` under the explicit `Shape` width invariant. Ordered
+selection refusals, cancellation, and provider failure preserve committed
+fields while permitting precisely described scratch writes. Commit returns
+the retired local value, swaps markings, and charges one successful firing.
+The returned execution preserves its net and widths; two generated calls can
+compose with the second decision depending on the actual first returned state.
+
+`ExecutionHybrid.lean` constructs conditional hybrid action evidence whose
+type binds its target to the actual returned marking and decoded local value.
+The model uses a fixed place domain. Physical validity, guard, and reset
+agreement remain explicit premises. Eleven exact guards pin these caller and
+bridge declarations to the standard axioms.
+
+The pure replacement contact covers its concrete decision under `Shape`, not
+arbitrary provider effects, unwind or destructor behavior, net construction,
+live delay commitment, general numerical integration, a dCBPV interpretation,
+or compiled-code adequacy. The generated state relation does not certify the
+replacement's physical meaning.
+
+`AffineExecution.lean` separately binds exact unit-flow delays and contact
+resets to the live generated owner. `AffineSupport.lean` retains the actual
+committed or interrupted return and its fixed token interpretation; its contact
+selection uses the first committed call's returned content.
+
+`AffineHistory.lean` composes those records through their actual intermediate
+owners. Append/split laws retain the full committed prefix and any final typed
+interruption. History length counts commits; execution attempts count represented
+generated calls, including a final interruption. Neither bounds machine work.
+
+`AffineContact.lean` connects the committed-first contact caller to those finite
+histories without erasing its selector. Separate equations retain the generated
+subtraction and duration construction, then compose the two actual calls. A cut
+after the first commit recovers its exact owner and continuation. There are two
+represented calls: return has two committed labels and reaches one; cancellation
+retains one committed label and the actual stopped owner. Nine exact guards
+cover this adapter. No separately extracted driver, recovery policy, source
+interpreter, world transport, or native adequacy follows.
+
+`AffineResult.lean` reversibly maps each generated `(owner, Handoff)` into the
+existing `ResultModel.State` carrier. A commit carries its retired value; typed
+refusal and cancellation retain their actual owner. Outer failure and divergence
+retain no owner. Eight guards cover the inverse and branch equations.
+`AffineContact.state_sequence` agrees with the existing success-selective chain.
+That equation projects the final return; the complete contact record remains
+necessary for the first handoff and selected duration.
+
+`AffineCaller.lean` binds the private Rust `hybrid::contact::execute` to these
+records through its actual Charon/Aeneas lowering. A first refusal/cancellation
+stops immediately. A first commit at contact returns the typed zero-duration
+selection refusal. Otherwise the caller retains the intermediate content,
+selected numerator/duration and second handoff, and returns the actual final
+execution. The initial request and both commit choices remain in the record.
+An indexed `Run` retains the internal intermediate owner and generated-call
+equations; the content snapshot alone does not reconstruct that owner.
+Every valid generated return has such a witness and its exact physical path.
+Ten guards cover these equations, totality, the zero-only selection refusal,
+and one or two represented affine calls. The bound does not measure machine
+work, elapsed time or an iterative scheduler. No native capability is copied.

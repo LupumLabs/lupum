@@ -1,0 +1,24 @@
+#lang rzk-1
+
+-- Checked after the module emitted from fixtures/meet.rs.
+#define generated-meet-commute (x y : VavBool)
+  : vav-implementation x y =_{VavBool} vav-implementation y x
+  := match x
+    (vav-false ⇒ match y (vav-false ⇒ refl | vav-true ⇒ refl)
+    | vav-true ⇒ match y (vav-false ⇒ refl | vav-true ⇒ refl))
+
+#define generated-meet-exchange (s t : vav-endpoint)
+  : vav-on-endpoints s t =_{VavBool} vav-on-endpoints t s
+  := generated-meet-commute (vav-endpoint-bool s) (vav-endpoint-bool t)
+
+#define generated-meet-zero-face (t : vav-endpoint)
+  : vav-on-endpoints 0₂ t =_{VavBool} vav-false
+  := refl
+
+#define generated-meet-one-face (t : vav-endpoint)
+  : vav-on-endpoints 1₂ t =_{VavBool} vav-endpoint-bool t
+  := refl
+
+#define generated-meet-diagonal (t : vav-endpoint)
+  : vav-on-endpoints t t =_{VavBool} vav-endpoint-bool t
+  := recOR(t ≡ 0₂ ↦ refl , t ≡ 1₂ ↦ refl)

@@ -1,0 +1,63 @@
+src/metis/attest/views.rs::impl Cut::to_have_set	derived	Witness-preserving embedding through the admitted cut constructor; no raw vector enters publicly.
+src/metis/causal_store/store.rs::impl DotStore for DotSet::causal_merge	derived	Survivor fold composed from intersection, difference reads, and insertion.
+src/metis/causal_store/store.rs::impl DotStore for DotSet::causal_merge_from	store-mutation	Store-role survivor update; may remove held dots and is not a receipt-side producer.
+src/metis/causal_store/store.rs::impl DotStore for DotSet::novel_to	derived	Selection fold composed from empty construction, difference reads, and insertion.
+src/metis/causal_store/store.rs::impl DotStore for DotSet::restrict	derived	Trait forwarding edge to the inherent roster restriction.
+src/metis/causal_store/store.rs::impl DotStore for DotSet::support	derived	Compact support clone of an existing DotSet.
+src/metis/causal_store/store.rs::trait DotStore::support	derived	Generic support fold composed from empty construction, dot enumeration, and insertion.
+src/metis/dot_fun/mod.rs::fn dot_fun_observed_extraction_root	transport	Owned scalar proof selector returns the unchanged payload store and actual observed support.
+src/metis/dot_fun/mod.rs::impl DotFun::observed	derived	Exact support fold composed from empty construction and insertion.
+src/metis/dot_set/algebra.rs::fn dot_set_intersect_extraction_root	transport	Proof selector delegates to the public intersection and only transports its owned result.
+src/metis/dot_set/algebra.rs::fn dot_set_merge_extraction_root	transport	Proof selector delegates to the public merge and only transports its owned result.
+src/metis/dot_set/algebra.rs::fn dot_set_merge_from_extraction_root	transport	Owned proof selector delegates to the in-place union and returns its updated left owner.
+src/metis/dot_set/algebra.rs::fn dot_set_restrict_step_extraction_root	transport	Proof selector exposes one owned source-linked lookup, clone, and ordered-map insertion step.
+src/metis/dot_set/algebra.rs::impl DotSet::intersect	primitive	Public whole-set meet requiring direct source-linked provenance.
+src/metis/dot_set/algebra.rs::impl DotSet::merge	primitive	Public whole-set join requiring direct source-linked provenance.
+src/metis/dot_set/algebra.rs::impl DotSet::merge_from	store-mutation	Crate-private in-place union used by store internals; not an external introduction.
+src/metis/dot_set/algebra.rs::impl DotSet::restrict	primitive	Public generic roster selection modeled on normal return by an exact finite iterator schedule.
+src/metis/dot_set/mod.rs::derive Clone::clone for DotSet	derived	Owned duplication preserves the source value exactly.
+src/metis/dot_set/mod.rs::derive Clone::clone_from for DotSet	derived	In-place owned duplication preserves the source value exactly.
+src/metis/dot_set/mod.rs::derive Default::default for DotSet	primitive	Source-free derived constructor requiring exact empty-state provenance.
+src/metis/dot_set/mod.rs::fn dot_set_clone_extraction_root	transport	Proof selector retains the actual derived Clone call and transports its result.
+src/metis/dot_set/mod.rs::fn dot_set_contains_extraction_root	transport	Owned proof selector delegates to public membership and returns its unchanged receiver.
+src/metis/dot_set/mod.rs::fn dot_set_default_extraction_root	transport	Proof selector retains the actual derived Default call and transports its result.
+src/metis/dot_set/mod.rs::fn dot_set_floor_extraction_root	transport	Owned proof selector delegates to public floor and returns its unchanged receiver.
+src/metis/dot_set/mod.rs::fn dot_set_from_witnessed_extraction_root	transport	Proof selector borrows the witnessed Cut and returns both retained capability and embedded result.
+src/metis/dot_set/mod.rs::fn dot_set_high_water_extraction_root	transport	Owned proof selector delegates to public high water and returns its unchanged receiver.
+src/metis/dot_set/mod.rs::fn dot_set_insert_extraction_root	transport	Proof selector makes the by-value post-mutation state explicit.
+src/metis/dot_set/mod.rs::fn dot_set_new_extraction_root	transport	Proof selector delegates to the public empty constructor.
+src/metis/dot_set/mod.rs::fn dot_set_remove_extraction_root	transport	Proof selector exposes the internal store-role post-mutation state.
+src/metis/dot_set/mod.rs::impl DotSet::from_cut	out-of-scope	Crate-private bare-vector embedding; callers cross the public boundary through Cut-bearing constructors.
+src/metis/dot_set/mod.rs::impl DotSet::from_witnessed	primitive	Public witnessed cut embedding requiring direct Cut-retaining provenance.
+src/metis/dot_set/mod.rs::impl DotSet::insert	primitive	Public point mutation requiring direct provenance for the retained post-state.
+src/metis/dot_set/mod.rs::impl DotSet::insert_run	store-mutation	Crate-private bulk-ingest mutation used by validated internal folds.
+src/metis/dot_set/mod.rs::impl DotSet::new	primitive	Source-free empty constructor requiring direct provenance.
+src/metis/dot_set/mod.rs::impl DotSet::remove	store-mutation	Crate-private store-role removal; receipt-side clients cannot call it.
+src/metis/dot_set/mod.rs::impl DotSet::remove_at	store-mutation	Private canonical removal kernel beneath the store-role mutation.
+src/metis/dot_set/reads.rs::fn dot_set_exceptions_len_extraction_root	transport	Owned proof selector delegates to actual exceptions_len and returns its unchanged context receiver alongside the scalar count.
+src/metis/dot_set/reads.rs::fn dot_set_next_dot_extraction_root	transport	Owned proof selector delegates to actual next_dot and returns its unchanged context receiver alongside the emitted dot.
+src/metis/dot_set/reads.rs::fn dot_set_station_count_extraction_root	transport	Owned proof selector delegates to actual station_count and returns its unchanged context receiver alongside the scalar count.
+src/metis/dot_set/reads.rs::fn dot_set_station_summary_extraction_root	transport	Owned proof selector delegates to actual station and returns its unchanged context receiver alongside the optional scalar summary.
+src/metis/dot_set/wire/mod.rs::fn dot_set_encode_v1_extraction_root	transport	Owned proof selector delegates to checked v1 encoding and returns its unchanged receiver beside the typed result.
+src/metis/dot_set/wire/mod.rs::fn dot_set_from_bytes_extraction_root	transport	Proof selector retains the input-length-budget whole-frame wrapper call.
+src/metis/dot_set/wire/mod.rs::fn dot_set_from_bytes_with_budget_extraction_root	transport	Proof selector retains the caller-budget whole-frame wrapper call.
+src/metis/dot_set/wire/mod.rs::fn dot_set_from_prefix_extraction_root	transport	Proof selector retains the input-length-budget prefix wrapper call.
+src/metis/dot_set/wire/mod.rs::fn dot_set_from_prefix_with_budget_extraction_root	transport	Proof selector delegates to the budgeted prefix decoder and transports its result.
+src/metis/dot_set/wire/mod.rs::impl DotSet::from_bytes	derived	Default-budget whole-frame wrapper around the budgeted prefix decoder with empty-tail enforcement.
+src/metis/dot_set/wire/mod.rs::impl DotSet::from_bytes_with_budget	derived	Caller-budget whole-frame wrapper around the budgeted prefix decoder with empty-tail enforcement.
+src/metis/dot_set/wire/mod.rs::impl DotSet::from_prefix	derived	Input-length-budget prefix wrapper around the admitted budgeted decoder.
+src/metis/dot_set/wire/mod.rs::impl DotSet::from_prefix_with_budget	primitive	Validated wire introduction requiring direct decoder provenance.
+src/metis/epoch/shadow/consignment.rs::impl EpochShadow::translate_context	derived	Private identity translation composed from witnessed embedding and point insertion.
+src/metis/metathesis/mod.rs::impl Metatheses::moves_of	derived	Filtered testimony-dot fold composed from empty construction and insertion.
+src/metis/metathesis/mod.rs::impl Metatheses::targets	derived	Validated target-dot fold composed from empty construction and insertion.
+src/metis/purview/mod.rs::impl Purview::common	derived	Empty construction or finite intersection fold over cloned admitted rows.
+src/metis/rhapsody/store.rs::impl DotStore for Rhapsody::support	derived	Compact clone of the maintained visible DotSet.
+src/metis/scholia/mod.rs::fn scholia_anchor_dots_extraction_root	transport	Owned proof selector delegates to the borrowing anchor read and returns its unchanged receiver.
+src/metis/scholia/mod.rs::impl Scholia::anchor_dots	derived	Source-refined anchor finite-image fold composed from empty construction and insertion.
+src/metis/scholia/mod.rs::impl Scholia::observed	derived	Delegation to the DotFun support producer.
+src/metis/scope/mod.rs::impl Scope::restrict_dots	derived	Branded ownership wrapper around the inherent roster restriction.
+src/metis/scope/scoped/dot_set.rs::impl Scoped::forget	transport	Consumes the brand wrapper and returns the already-held DotSet unchanged.
+src/metis/scope/scoped/dot_set.rs::impl Scoped::intersect	derived	Branded wrapper around intersection of two already-restricted values.
+src/metis/scope/scoped/dot_set.rs::impl Scoped::merge	derived	Branded wrapper around merge of two already-restricted values.
+src/metis/scope/scoped/dot_set.rs::impl Scoped::peek	out-of-scope	Borrow-only display wrapper; it cannot yield or mutate the inner DotSet.
+src/metis/spot/mod.rs::impl Spot::observed	derived	Exact recursive support fold composed from empty construction and insertion.

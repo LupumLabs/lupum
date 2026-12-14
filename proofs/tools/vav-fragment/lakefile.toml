@@ -1,0 +1,9 @@
+# Isolated on purpose: a tool-side model, not a Minerva subject, built by Lake alone.
+name = "VavFragment"
+version = "0.1.0"
+defaultTargets = ["VavFragment"]
+
+[[lean_lib]]
+name = "VavFragment"
+roots = ["Fragment", "Sound", "Complete", "Theorems", "Fuel", "Frames", "Bounds", "Scan",
+  "Prefix", "Steps", "Final", "Search"]

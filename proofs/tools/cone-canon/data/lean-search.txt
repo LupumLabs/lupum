@@ -1,0 +1,50 @@
+== 3 2 2
+documents with 1..3 declared slots: 17778
+B1 encoding is not a numbering of the reachable part: 0
+B2 renumbered or padded documents with another encoding: 0 of 123632
+B3 equal encoding, different isoKey: 0; equal isoKey, different encoding: 0
+B4 equal quotient encoding, not bisimilar: 0; bisimilar, different quotient encoding: 0
+B4 encoding finer than quotient encoding, violations: 0
+B4 unstable partitions: 0
+classes: isomorphism 3966, bisimilarity 3010
+B5 documents with empty slots: 19170, refused: 844, refusal differs from non-closure: 0
+== 4 1 2
+N=4 L=1 D=2: documents with 1..4 declared slots: 196730
+B1 encoding is not a numbering of the reachable part: 0
+B2 renumbered or padded documents with another encoding: 0 of 4877557
+B3 equal encoding, different isoKey: 0; equal isoKey, different encoding: 0
+B4 equal quotient encoding, not bisimilar: 0; bisimilar, different quotient encoding: 0
+B4 encoding finer than quotient encoding, violations: 0
+B4 unstable partitions: 0
+classes: isomorphism 12020, bisimilarity 4851
+B5 documents with empty slots: 226215, refused: 18686, refusal differs from non-closure: 0
+== 4 2 1
+N=4 L=2 D=1: documents with 1..4 declared slots: 10552
+B1 encoding is not a numbering of the reachable part: 0
+B2 renumbered or padded documents with another encoding: 0 of 253700
+B3 equal encoding, different isoKey: 0; equal isoKey, different encoding: 0
+B4 equal quotient encoding, not bisimilar: 0; bisimilar, different quotient encoding: 0
+B4 encoding finer than quotient encoding, violations: 0
+B4 unstable partitions: 0
+classes: isomorphism 128, bisimilarity 78
+B5 documents with empty slots: 14004, refused: 1084, refusal differs from non-closure: 0
+== 5 1 1
+N=5 L=1 D=1: documents with 1..5 declared slots: 8476
+B1 encoding is not a numbering of the reachable part: 0
+B2 renumbered or padded documents with another encoding: 0 of 957000
+B3 equal encoding, different isoKey: 0; equal isoKey, different encoding: 0
+B4 equal quotient encoding, not bisimilar: 0; bisimilar, different quotient encoding: 0
+B4 encoding finer than quotient encoding, violations: 0
+B4 unstable partitions: 0
+classes: isomorphism 20, bisimilarity 6
+B5 documents with empty slots: 15600, refused: 2315, refusal differs from non-closure: 0
+== 5 2 1
+N=5 L=2 D=1: documents with 1..5 declared slots: 259384
+B1 encoding is not a numbering of the reachable part: 0
+B2 renumbered or padded documents with another encoding: 0 of 30362372
+B3 equal encoding, different isoKey: 0; equal isoKey, different encoding: 0
+B4 equal quotient encoding, not bisimilar: 0; bisimilar, different quotient encoding: 0
+B4 encoding finer than quotient encoding, violations: 0
+B4 unstable partitions: 0
+classes: isomorphism 320, bisimilarity 188
+B5 documents with empty slots: 356736, refused: 29652, refusal differs from non-closure: 0

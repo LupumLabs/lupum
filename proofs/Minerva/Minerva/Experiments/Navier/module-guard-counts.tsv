@@ -1,0 +1,6 @@
+# Exact axiom-guard counts for Navier experimental mathematics.
+ClosedDescription.lean	2
+ModeEvolution.lean	4
+ObservationClosure.lean	6
+OperationalOutcome.lean	14
+SupportedEvolution.lean	5

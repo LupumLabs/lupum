@@ -1,0 +1,431 @@
+= PRD 0017: Mētis Rhapsody, the Sequence Store of the Causal Axis
+:toc: macro
+:toclevels: 2
+:status: Implemented (S101) under the PRD 0015 R12 provisional-additive review: the first in-tree sequence-shaped instance of the open `DotStore` axis, landing the editor interlock PRD 0015's open questions anticipated (element ids as dots, `Kairos` as the sibling discriminator, the sequence store as a `DotStore` impl). No text buffer, no cursor model, no undo, no interleaving-anomaly cure beyond rank order; those stay the caller's, permanently. A canonical fallible wire frame (`to_bytes` / `from_bytes`) landed later in S117, superseding the store's original no-encoding non-goal, though end-to-end transport stays the caller's. The interleaving non-goal was superseded in S127 by the sided anchor (`Anchor`, the Fugue placement rule, the v2 frame; xref:0018-metis-rhapsody-sided-anchor.adoc[PRD 0018], ruling R-13). Surface provisional-additive until first consumer contact.
+
+Specifies the *sequence store*: `Rhapsody`, a `DotStore` whose content is a
+collaborative sequence. An element's identity is a dot (the PRD 0015 kernel
+supplies identity, causality, and removal); the Rhapsody supplies *order*. It splits
+into two coordinates, a grow-only ordering *skeleton* (a `Locus` per dot ever
+woven, retained as an *order tombstone* after deletion) and a survivor-law
+*visible* set (the live elements). `order()` reads a document order out of the
+two by an iterative walk of the skeleton from the origin, each anchor's children
+in rank-descending order, yielding the visible dots and descending through the
+invisible. Deletion is causal invisibility, so a deleted element's followers
+stay exactly where they were, and a stale peer cannot resurrect it. The kernel
+this instance implements is xref:0015-metis-causal-store-algebra.adoc[PRD 0015];
+the receipt-side have-set is xref:0012-metis-dot-set-exact-have-set.adoc[PRD
+0012].
+
+toc::[]
+
+== The problem: a collaborative sequence needs order that outlives its elements
+
+A replicated register (PRD 0015's foreign store) answers "what value survives";
+a sequence must additionally answer "in what order", and the order has to be
+stable under concurrent editing and under deletion. Two facts make that hard.
+
+First, *deletion cannot remove the ordering information*. If a user deletes a
+character in the middle of a paragraph, every character after it must keep its
+place. In an anchor-based sequence each element is positioned relative to
+another (it "comes after" some earlier element), so deleting the earlier element
+would strand the later ones if the ordering structure were discarded with the
+value. The ordering skeleton has to persist past the element's liveness: a
+deleted element becomes an *order tombstone*, invisible but still anchoring its
+descendants.
+
+Second, *liveness and order are governed by different laws*. Whether an element
+is visible is a causal question, the survivor law (a removal both sides saw wins
+over a stale re-merge; an unseen concurrent write survives). Where an element
+sits is an ordering question, decided once at weave time by its anchor and its
+rank and never revised. Conflating the two, a single map with a tombstone flag,
+puts visibility outside the survivor law's reach: a boolean "deleted" field
+merges by some ad-hoc rule the causal split exists to make unnecessary, and
+resurrection creeps back in. The two questions want two coordinates.
+
+== The object: the skeleton/visible split as the pair's asymmetry applied to order
+
+[horizontal]
+`Locus`:: Where one element hangs and how it ranks. As specified here the
+  anchor was `anchor: Option<(u32, u64)>`, the dot it comes after (`None` the
+  origin); since S127 the anchor is the three-armed `Anchor` algebra (`Origin` /
+  `After(dot)` / `Before(dot)`, xref:0018-metis-rhapsody-sided-anchor.adoc[PRD
+  0018]), which gives insert-before the subtree structure insert-after always
+  had. `rank: Kairos` orders it against the elements sharing that anchor and
+  side. Siblings order by rank *descending* in the bucket (the RGA rule: the
+  newest write lands nearest its anchor; a `Before` bucket traverses reversed so
+  the same rule holds on both shoulders), and because `Kairos` is a total order
+  the sibling order is deterministic, with the kairotic tag riding inside the
+  rank for the caller that wants a tie discipline of its own.
+`Rhapsody`:: The sequence store, two private coordinates. The *skeleton*
+  (`BTreeMap<(u32, u64), Locus>`) is grow-only: `weave` adds a locus,
+  `causal_merge` unions skeletons, and nothing ever removes one. The *visible*
+  set (`DotSet`) is the live elements, and it is exactly the store's `dots()`,
+  the causal coordinate the survivor law governs. This is the pair's own
+  asymmetry (survivors versus everything-ever-seen) applied to sequencing:
+  survivors ride the visible set, the ordering skeleton is the "never forgets"
+  side.
+`weave`:: Records one element: its locus enters the skeleton, its dot becomes
+  visible. It refuses a dot already woven (a dot names one write, trait law
+  3) and the non-dot `0`. It *accepts* a dangling anchor (one not yet woven
+  here): the element stays unreachable in `order()` until the anchor's locus
+  arrives in a later merge, which is how out-of-order delta arrival is
+  tolerated; the holdback discipline that avoids showing a gap lives one layer
+  down in the caller.
+`weave_run`:: The bulk-ingest write (S211, ruling R-33, fired by the S210
+  paste number under R-19's run door): a whole chain run in one call, the
+  head at the caller's anchor carrying a `KairosRun` reservation's first
+  rank, each interior anchored `After` its predecessor with the successor
+  rank, exactly the loci that many `weave` calls over the same reservation
+  would record (the agreement law, property-pinned per read). All-or
+  -nothing: it refuses the non-dot `0`, a run past the `u64::MAX` dot
+  ceiling, and any occupied dot, whole; a dangling anchor parks the whole
+  run exactly as `weave` parks one element. The bulk path writes every
+  plane at run grade (identity pages filled slot-wise, one sibling-bucket
+  insert for the head only since each interior is its predecessor's
+  derivable chain child, the thread's slots as whole fragments, the region
+  plane's one segment, the have-sets and occupancy masks as range
+  writes); the one contested corner, a parked dot already waiting on one
+  of the run's own dots, degrades to the per-dot path so the repair
+  protocol runs unchanged. The in-place merge's skeleton fold groups an
+  incoming enumeration into maximal novel chain runs and absorbs each
+  through the same machinery, so a shipped paste delta lands at run grade
+  on the receive side too.
+`order`:: The document order: a depth-first walk from the origin, each anchor's
+  children in rank-descending order so a child chain reads immediately after its
+  anchor, yielding the visible dots and descending through the invisible
+  skeleton. It is *iterative over an explicit stack, never recursive*, because
+  skeleton depth is attacker-controllable. It returns a `Vec` and is `O(n)`: it
+  walks a *maintained* child index (S116), a derived coordinate every mutation
+  keeps current (`weave` inserts one dot at its sorted position, `O(log n)`), so
+  the grouping-and-sort is amortized onto the writes rather than paid per read.
+`order_walk` / `order_walk_after`:: The windowed order read (S183, crdt-vision
+  arc 9): the same walk, lazily, through the public fused `OrderWalk` iterator.
+  `order()` is exactly `order_walk().collect()` (one implementation, so the
+  eager and lazy reads cannot drift), and `order_walk_after(station, dot)`
+  resumes immediately after a placed element, live or order tombstone, so a
+  viewport consumer reads `resume + take(k)` in `O(log n + k)` instead of the
+  whole document. It refuses (`None`) a dot with no place in the current order
+  (never woven, or dangling before its repair), the `is_reachable` boundary;
+  fabricating an empty suffix would read an out-of-order delta as "at the
+  document end". The resume's placement verdict and `is_reachable` both read a
+  *maintained placement set* (`unplaced`, the fourth derived coordinate, S183:
+  the S116 maintenance move applied to reachability), because the anchor chain
+  of a forward-typed document is as deep as the document, and an `O(depth)`
+  verify would forfeit the windowed win. Ancestor levels above the resume
+  point are scheduled lazily, one level as the frames below run dry, so a
+  window inside the resume point's subtree never climbs at all.
+
+The write flow, concretely (the recipes the test suite exercises over
+`Dotted<Rhapsody>`, deliberately not shipped types):
+
+* *Insert* (after an anchor): `let d = live.next_dot(station)`, mint the rank
+  from the replica's own `Clock` (`clock.now(tag)`), build a one-element `Rhapsody`
+  woven at `Locus { anchor, rank }`, wrap it `Dotted::from_store`, merge, ship.
+* *Paste / import* (S211): `let first = live.next_dot(station)`, reserve the
+  whole run in one commitment (`clock.now_run(len, tag)`), build one `Rhapsody`
+  with `weave_run(first, anchor, run)` (the reservation is consumed by
+  value: affine, spent at most once), wrap, merge, ship: one delta whose
+  members chain by construction, so it coalesces in every plane and on the
+  wire exactly as patient typing would (`Composer::compose` runs this flow
+  with both write disciplines structural; its rustdoc carries the run note).
+* *Delete*: build `Dotted::from_context` of just the victim dot (a pure removal
+  delta), merge, ship. The survivor law supersedes exactly that dot; its locus
+  stays in the skeleton as an order tombstone.
+* *Gossip*: merge a peer's full state. Skeletons union; visibility folds by the
+  survivor law under the two contexts.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | *Convergence to an order oracle.* Any history of inserts, deletes, and
+      gossip over multiple replicas converges, under any fold order, to one
+      rhapsody whose `order()` equals an independent naive reference built from the
+      recorded loci and the deleted set, with every replica absorbed by the
+      fold. | Implemented
+
+| R2 | *The skeleton is grow-only.* `weave` and `causal_merge` only add
+      loci; a deleted element keeps its locus (an order tombstone), so its
+      descendants stay anchored. The fold's skeleton holds every dot ever
+      woven. | Implemented
+
+| R3 | *Visibility is survivor-law governed.* `dots()` is exactly the visible
+      set; a delete supersedes only what its context observed, an unseen
+      concurrent write survives, and a stale peer cannot resurrect a deleted
+      element. `is_bottom()` is visible-empty AND skeleton-empty (a fully
+      deleted document is not bottom). | Implemented
+
+| R4 | *Sibling order is deterministic and rank-descending.* Elements sharing
+      an anchor order by `Kairos` rank descending, ties broken by dot, so any
+      two replicas that saw the same loci agree on the order regardless of
+      merge history. | Implemented
+
+| R5 | *Chains read contiguously.* A chain typed head-to-tail (each element
+      anchored to the previous) reads back in typing order and stays a
+      contiguous run when interleaved with a concurrent chain at the same
+      anchor (the RGA no-internal-interleaving fact for chains). | Implemented
+
+| R6 | *Dangling anchors are tolerated.* A woven element whose anchor is not
+      yet woven is accepted and stays unreachable in `order()`; when the
+      anchor's locus arrives by merge it becomes correctly placed. | Implemented
+
+| R7 | *`order()` is iterative.* The traversal uses an explicit stack, never
+      recursion, so an attacker-controlled skeleton depth cannot blow the call
+      stack; the read is `O(n)` over a maintained child index (S116), the sort
+      amortized onto the mutations. |
+      Implemented
+
+| R8 | *Base change* (PRD 0013 R2): `restrict` selects fibers on BOTH
+      coordinates and commutes with `causal_merge`; order verdicts on a
+      restriction are scoped to the roster (restriction can strand
+      descendants of a dropped anchor). `novel_to` selects coverage on the
+      *survivor* coordinate only and ships the skeleton whole (corrected
+      S190, the gate-review finding): a peer context covering a woven dot
+      proves supersession, never locus possession (a pure-context retract
+      delta conveys coverage bare and can outrun the weave), so recording
+      state has no sound coverage sub-selection, the S113 `delta_for`
+      correction one coordinate over. Pinned by
+      `test_owed_delta_heals_a_tombstone_the_retract_outran` and the
+      delta-transport arm of the node fleet-convergence property. What
+      coverage cannot license, *possession* can (S191, ruling R-21): the
+      witnessed read `novel_to_witnessed` selects the skeleton by the
+      peer's own recording claim (the residual `woven \ recording`), the
+      maintained `woven` coordinate (the fifth derived coordinate, kept
+      current by every mutation including `condense`) is that claim's
+      honest source, and the witnessed heal re-pins the same outrun
+      counterexample
+      (`test_witnessed_owed_delta_heals_the_outrun_and_ships_only_the_owed_loci`).
+      The bare read's whole-plane contract is unchanged. |
+      Implemented (corrected S190; witnessed sibling S191)
+
+| R9 | *DotStore conformance* (PRD 0015 R12 review): the Rhapsody honors the five
+      trait laws (support exactness, the survivor law, content-follows-the-dot
+      through the locus, semilattice on covered pairs, fiber-wise restriction),
+      checked by the shapes of the axis conformance harness. | Implemented
+
+| R10 | *No text, no cursors, no undo.* No character buffer, no
+       payload values (an element's content is caller-keyed by its dot), no
+       cursor or selection model, no undo history. The original wire-frame
+       non-goal was superseded by S117's canonical `to_bytes` / `from_bytes`
+       frame. Encoding now propagates `HaveSetEncodeError` from the visible
+       have-set; successful bytes are unchanged. End-to-end transport stays
+       the caller's.
+       | Fixed (constraint); wire superseded (S117)
+
+| R11 | The surface is provisional-additive until first consumer contact (the
+       PRD 0015 R12 posture); the two coordinates and the write flow are
+       stable. | Fixed (posture)
+
+| R12 | *The windowed read agrees with the order suffix* (S183, ruling R-15).
+       `order_walk()` yields exactly what `order()` collects, and for every
+       placed dot, visible or tombstone, `order_walk_after` yields exactly the
+       visible elements strictly after that dot's slot in the walk; a dot with
+       no place in the current order is refused (`None`), coinciding with
+       `is_reachable`. Resume is `O(log n)` off the maintained placement set;
+       the walk is iterative both down (the frame stack) and up (the lazy
+       climb), never recursive. | Implemented
+|===
+
+== Non-goals
+
+* *No text buffer and no character values.* The Rhapsody carries dots and their
+  loci; what an element *is* (a character, a rich span, an image) is the
+  caller's, keyed by the dot, the same value-opaque posture as an `Event`
+  payload and the PRD 0015 axis.
+* *No cursor, selection, or caret model.* Where a user's insertion point sits
+  and how it survives a concurrent edit is interaction state, not sequence
+  state.
+* *No undo.* An undo history is a second CRDT over the edit log, application
+  territory.
+* *Interleaving cure: delivered in S127 (originally a non-goal).* As first
+  scoped, the RGA rank rule was all this store promised, with the worst case
+  recorded as "adversarial rank orders". That scoping understated the
+  exposure: re-derivation showed backward runs (repeated insert-before at a
+  shared boundary) interleave under the *honest* monotone rank discipline,
+  because a single anchor collapses every insert-before into one sibling
+  bucket. The Fugue anchor scheme this non-goal deferred is now adopted as
+  the sided anchor (`Anchor::Before`, the in-order walk, the placement rule
+  behind the `anchor_for_visual_insert` seam), specified in
+  xref:0018-metis-rhapsody-sided-anchor.adoc[PRD 0018] under ruling R-13;
+  the store's two-coordinate shape is unchanged, as this bullet predicted.
+  The residual is Fugue's own conceded corner (concurrent forward and
+  backward insertion at one gap), recorded there as PRD 0018 R6.
+* *Wire frame: delivered in S117 (originally a non-goal).* PRD 0017 first scoped
+  the Rhapsody as local state that did not encode, leaving a consumer to ship the
+  store fragment on its own codec. S117 added a canonical v1 wire frame
+  (`to_bytes` / `from_bytes`): the skeleton loci plus the visible set's have-set
+  frame (PRD 0016), in its own version space alongside the vector (PRD 0007) and
+  `Kairos` (PRD 0002) frames. The surrounding context still rides the have-set
+  frame (PRD 0016), exactly as PRD 0015 R10 states for the pair, so end-to-end
+  transport stays the caller's.
+
+== Alternatives considered
+
+[horizontal]
+Two coordinates, skeleton and visible (chosen):: Visibility is the survivor
+  law's own coordinate (a bare `DotSet`), so no ad-hoc merge rule enters, and
+  the ordering skeleton is a plain grow-only map. The split is the pair's
+  asymmetry, so the trait laws carry straight over.
+A single map with a tombstone flag:: Rejected. Folding a boolean "deleted" field
+  is a merge rule outside the survivor law, so it re-opens the resurrection
+  hazard the causal split closes: a stale peer's "not deleted" would fight a
+  removal with no principled winner, and "visible" would no longer be a
+  survivor-law fact. The whole point of the axis is that visibility *is*
+  causal.
+Recursive traversal:: Rejected as an attacker-stack. Skeleton depth is the
+  length of an anchor chain, which a peer controls; a recursive `order()` would
+  let a crafted delta stream (a deep chain) overflow the call stack. The
+  iterative explicit-stack walk is a hard requirement, not a style choice.
+Storing children per anchor *in the skeleton*:: Rejected. The skeleton stores
+  each dot's `Locus` (the child-to-anchor edge); persisting the reverse
+  anchor-to-children edge as well would duplicate it, widening the grow-only
+  state and forcing every `weave` and merge to maintain both directions on the
+  wire. S116 took the middle path instead: a *derived* child index, maintained in
+  memory and rebuilt on decode (`from_parts`), never persisted, so `order()` is
+  the `O(n)` walk with the sort amortized onto the writes and the stored form
+  still minimal.
+
+== Invariants and their tests
+
+Tests live in `minerva/src/metis/tests/rhapsody/` (examples and properties), all
+`no_std`-clean.
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| Convergence to the independent order oracle, any fold order, every replica
+  absorbed (R1)
+| `prop_replicas_converge_to_the_order_oracle`
+
+| The chain-ambiguity invariant (S212): chains are layout, never identity;
+  no interior edit, split, undo, merge order, or spelling history loses or
+  alters a dot's locus or the survivors' relative order, and both codecs
+  stay byte-canonical over any split history (the ladder's other rungs,
+  Kani and Creusot, are tabled in the realization-discipline note's
+  chain-identity section)
+| `prop_chain_identity_survives_interior_ambiguity` (with the chain-law
+  harnesses in `wire/snapshot/proofs.rs` and the proven decode core's
+  split-chain refusal beneath it)
+
+| `order()` is a function of the loci, not the merge history (R1, R4)
+| `prop_order_is_fold_order_independent`
+
+| The skeleton is grow-only; the fold holds every woven dot (R2)
+| `prop_skeleton_is_grow_only`
+
+| The visible set is exactly woven-minus-expelled (R3)
+| `prop_visible_is_woven_minus_expelled`
+
+| Deletion keeps order; descendants stay in place; no resurrection through a
+  stale peer (R2, R3)
+| `test_deletion_keeps_order`
+
+| `is_bottom` distinguishes empty from fully deleted (R3)
+| `test_is_bottom_distinguishes_empty_from_fully_deleted`
+
+| Sibling determinism, higher rank nearer the anchor (R4)
+| `test_sibling_determinism`
+
+| A typed chain reads in typing order; concurrent chains stay contiguous (R5)
+| `test_chain_reads_in_typing_order`,
+  `test_two_chains_at_the_origin_stay_contiguous`
+
+| A dangling anchor is accepted but unreachable, then repaired by merge (R6)
+| `test_dangling_anchor_is_accepted_but_unreachable`,
+  `test_dangling_then_repaired`
+
+| `weave` refuses a duplicate dot and the non-dot 0 (weave contract)
+| `test_weave_refuses_duplicate_and_zero`
+
+| The five trait laws over the sequence store (R9)
+| `test_conformance_survivor_law_on_the_visible_coordinate`,
+  `test_conformance_merge_is_a_semilattice_join`,
+  `test_conformance_restriction_is_fiber_selection`,
+  `test_conformance_novel_to_selects_uncovered_dots`
+
+| Base change commutes with the merge on both coordinates (R8)
+| `prop_restrict_commutes_with_merge`
+
+| The windowed walk yields the order suffix at every placed dot, refuses every
+  unplaced one, and coincides with `is_reachable` (R12)
+| `prop_order_walk_after_agrees_with_order_suffix`,
+  `test_walk_after_yields_the_order_suffix_at_every_slot`,
+  `test_walk_resumes_through_before_anchors`,
+  `test_walk_resumes_after_an_order_tombstone`,
+  `test_walk_refuses_a_dot_with_no_place`, and the 65,536-char window
+  assertion in the editor-scale probe
+|===
+
+== Open questions
+
+* *Skeleton compaction below a stability watermark.* The skeleton is grow-only
+  by construction (order tombstones never leave), so a long-lived document's
+  skeleton is unbounded in principle. Whether anything above the `Stability`
+  watermark (PRD 0011) wants to compact a run of contiguous tombstones (collapse
+  a deleted span into a single "gap" locus once every replica has passed it) is
+  a first-contact question, the sequence analog of PRD 0015's context-compaction
+  question and beside it.
++
+_Answered (S107): removal deltas mint no dot, so "removed and applied everywhere"
+is not derivable from the mint-based `Stability` watermark; it is application
+evidence only the deployment can gather (an ack round, an app-level epoch, a
+quorum sweep). `Rhapsody::condense` therefore follows the standing-claims posture
+(PRD 0011 R8's unverifiable cut): the caller supplies a `retired` claim and
+minerva excises only dots that are invisible here, named by the claim, and
+sterile (no locus anchors to them), leaf-first up a dead unbranched chain, with
+a visible-here belt that declines a mis-claimed live dot. An over-claim strands a
+laggard's future anchor (the unrecoverable direction); under-claiming merely
+retains skeleton. Path compression of a run of still-anchored tombstones
+(collapsing a deleted span into one gap locus) stays open._
+* *Left/right dual anchors.* This store anchors each element after exactly one
+  predecessor (a right-growing tree). Some sequence CRDTs carry both a left and
+  a right anchor (the element sits between two neighbors), which changes the
+  interleaving behavior at a boundary. Whether a dual-anchor `Locus` is worth
+  the doubled ordering state is an open question tied to the Fugue non-goal
+  above.
++
+_Answered (S127): the sided anchor, not the dual anchor. One anchor plus a
+side (the Fugue tree) reaches the non-interleaving grade the dual-anchor
+designs buy, without the doubled ordering state and without giving up the
+`O(n)` maintained-index walk; the YATA-style dual anchor is rejected in
+xref:0018-metis-rhapsody-sided-anchor.adoc[PRD 0018]'s alternatives, and the
+FugueMax corner is that PRD's recorded residual._
+* *The windowed read's residuals* (S183, ruling R-15).
++
+_Retired (S200, ruling R-27): the maintained in-order thread R-15 named as
+the cure shipped as the monoid-annotated order thread (crdt-vision arc 11
+phase three), and all three residuals close in the one structure the arc
+charter predicted. The positional index is `order_at` / `offset_of` /
+`order_len` (offsets forward and back in `O(log)`, length `O(1)`); the
+reverse walk is `order_walk_rev` / `order_walk_rev_before`; and the
+terminal drain dissolves by arithmetic (a caller reads its visible length
+in `O(1)` and never polls past it, or takes the reverse walk from the
+end). The `order_window_tail_drain` bench point stays as the forward
+walk's recorded behavior; the walk itself is unchanged and remains the
+order's contract form._
+* *The rank tag scheme.* `rank` is a `Kairos`, and the kairotic tag inside it is
+  currently unused by the store (siblings order by the whole `Kairos`). When a
+  consumer brings a nonzero kairotic meaning (a per-write discriminator, a
+  priority band), the question of how the tag participates in the sibling order
+  (a lexicographic refinement, a separate axis) gets its ruling; the store's
+  shape does not change, only how the caller mints the rank.
+* *The representation program* (S189; crdt-vision arcs 10 and 11, the realization
+  discipline note). Two watched costs live in the current layout, not the
+  semantics: the ordering state's measured ~128-byte-per-character floor
+  (skeleton entry plus child-index share), and the owed-delta read (arc 10;
+  cured for witnessed exchanges by S191's `novel_to_witnessed` residual
+  selection, while the bare-context read stays O(document) by its own
+  corrected R8 law). The
+  chartered cures are facade-preserving layout realizations: paged fiber vectors
+  and interned handles for the identity plane, the run-coalesced skeleton
+  and a monoid-annotated run tree for the order plane (the latter re-costs
+  this PRD's three windowed-read residuals as one O(log runs) structure).
+  Every law in this PRD's invariants table is unchanged by construction;
+  the arcs enter on their instruments' numbers, and the type rules
+  (logical equality, ascending enumeration, byte-identity differentials,
+  branded non-`Ord` handles) are fixed in the realization discipline note rather
+  than re-derived per slice.

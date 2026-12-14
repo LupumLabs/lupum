@@ -1,0 +1,28 @@
+{
+  "format": "reservation-literals-v1",
+  "cases": [
+    {
+      "name": "allocation",
+      "input": {"occupied": [true, false, true], "attempts": 254},
+      "outcome": {"kind": "allocated", "index": 1,
+        "state": {"occupied": [true, true, true], "attempts": 255}}
+    },
+    {
+      "name": "refusal",
+      "input": {"occupied": [true, true], "attempts": 7},
+      "outcome": {"kind": "full", "capacity": 2, "attempt": 8,
+        "state": {"occupied": [true, true], "attempts": 8}}
+    },
+    {
+      "name": "overflow",
+      "input": {"occupied": [true, true, true], "attempts": 255},
+      "outcome": {"kind": "panic"}
+    },
+    {
+      "name": "empty",
+      "input": {"occupied": [], "attempts": 0},
+      "outcome": {"kind": "full", "capacity": 0, "attempt": 1,
+        "state": {"occupied": [], "attempts": 1}}
+    }
+  ]
+}

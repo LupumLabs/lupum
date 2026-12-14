@@ -1,0 +1,84 @@
+{
+  "recorded_on": "2026-09-22",
+  "scope": "local compiler lifecycle evidence; no shared publication or adoption",
+  "compiler": {
+    "upstream": "https://github.com/AeneasVerif/aeneas",
+    "commit": "81ef3220df28fa50f9640813a3ac925851d76bcd",
+    "parent": "daa85d7e89400fa978be83fedbc7e475a83f0889",
+    "tree": "0ba58fb2026ae45176ef4846e62cfb13802c4aee",
+    "subject": "fix(interpreter): erase regions at runtime value boundaries",
+    "changed_files": [
+      "src/interp/InterpStatements.ml",
+      "src/llbc/Substitute.ml",
+      "tests/lean/StaticOpaqueOwner.lean",
+      "tests/lean/StaticOpaqueOwnerChecks.lean",
+      "tests/lean/lakefile.lean",
+      "tests/src/static-opaque-owner.rs"
+    ],
+    "binary_sha256": "f22cb9922adba3a8e1f4d963ff584f7c7c83220a4557ae724612f771f7afbdb4"
+  },
+  "canonical": {
+    "commit": "daa85d7e89400fa978be83fedbc7e475a83f0889",
+    "binary_sha256": "7aeaec510f3a5406c75e42433184e14b1c9932332fd93ab58e6263132be5970f"
+  },
+  "tool_tuple": {
+    "charon_commit": "340b1af4df92608d0911fc2ba26eef3fd3a30ab4",
+    "charon_binary_sha256": "01fcfbd1992682f9630481f1197f347c9807dc0793002b6a6506754962ff4803",
+    "charon_driver_sha256": "e67ae13134fe4910773fad87282538addcb1bec62161fb32eb75a11beb0c832c",
+    "rust": "nightly-2026-06-01",
+    "lean": "4.31.0",
+    "ocamlformat": "0.27.0"
+  },
+  "recorded_results": {
+    "full_suite_binary_sha256": "acd14a250a0e5f83c01df35309eb0bc96a3cc557e989d80337e5b4dbb49eab8d",
+    "single_file_targets": 98,
+    "crate_targets": [
+      "avl",
+      "bst",
+      "tutorial"
+    ],
+    "lean_modules": 113,
+    "final_focused_commands": 13,
+    "final_focused_report": "aeneas/review-al_y6gk6/report.json",
+    "consumer_report": "navier/local-compiler-report.json",
+    "consumer_compiled_modules": 32,
+    "consumer_canonical_renewal": false,
+    "baseline_inventory_files": 15,
+    "current_baseline_byte_matches": 12,
+    "current_baseline_whitespace_differences": [
+      "tests/lean/AdtBorrows.lean",
+      "tests/lean/LoopSharedLoanInJoin.lean",
+      "tests/lean/LoopsIssues.lean"
+    ]
+  },
+  "compiler_gate": {
+    "run": "20260922T185418Z",
+    "reused_review": "20260922T181105Z",
+    "status": "committed after explicit local risk acceptance; no actionable findings"
+  },
+  "local_custody": {
+    "directory": "/Volumes/helio/verifications/minerva-worktree-integration-20260930/horatio/custody",
+    "source_directory": "/Users/alp/.codex/worktrees/navier-checked-lowering/aeneas",
+    "artifacts": {
+      "aeneas-81ef3220.bundle": {
+        "sha256": "c77a17cb5f5c386715e5736f1b5958070cfa5e206e1233eef5f12e9eb1515305",
+        "bytes": 3016
+      },
+      "runtime-region-erasure.patch": {
+        "sha256": "551971f00e909a68ecb52a57992e29e8d177d6416e74c75263c4dd58b5fa77d5",
+        "bytes": 9612
+      },
+      "evidence.tar.gz": {
+        "sha256": "a39bcf55c2ca72b9ee5cd0a0a140cc30d7a3f76b4ab02cf88b76abab58e4f7fc",
+        "bytes": 190110
+      },
+      "evidence-index.json": {
+        "sha256": "0b25f25cff30d3eb42fc6bdaca9fa8a9880dc15b4965c62e128d2b20eb3dfcb1",
+        "bytes": 29279
+      }
+    },
+    "evidence_members": 198,
+    "bundle_prerequisite": "daa85d7e89400fa978be83fedbc7e475a83f0889",
+    "public_artifact_location": null
+  }
+}

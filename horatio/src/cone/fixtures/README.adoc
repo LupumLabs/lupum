@@ -1,0 +1,256 @@
+= Cone fixtures
+
+Charon LLBC documents the cone tests read, each extracted with the pinned
+Charon 0.1.232 (`charon` SHA-256
+`01fcfbd1992682f9630481f1197f347c9807dc0793002b6a6506754962ff4803`, the
+repository pin). Each document is its capture with six members of
+`translated` removed: `options`, `files`, `target_information`, `short_names`,
+`assoc_item_names` and `ordered_decls`. None holds a shared-node definition and
+the cone code reads none; `options` carries the absolute output path and
+`short_names` comes in nondeterministic order, so removing them lets identical
+extractions share one document. Everything else, spans, comments, local names,
+statement identifiers and `item_names` included, is Charon's output re-encoded
+as compact JSON.
+
+== Cone-canonicity lab pairs
+
+`cone-canon-lab.json` holds documents under `documents`, one per line, keyed
+`<case>/<side>`. They come from the cone-canonicity lab in `proofs/tools/cone-canon/`
+(`README.md` and `data/pairs.tsv`). Each side is a library `app`, edition 2021,
+with `subject: fn(u8) -> u8` edited between sides `a` and `b`, extracted by
+
+[source,sh]
+----
+charon cargo --preset=aeneas --dest-file out.llbc -- --lib --offline
+----
+
+in the crate directory, with a private `CARGO_HOME`, `CARGO_NET_OFFLINE=true`
+and `CARGO_BUILD_JOBS=1`. The lab driver and the raw captures stay outside the
+tree, in `$SCRATCH_ROOT/tmp/cone-canon-lab/` (`driver/pairs.py`,
+`pairs/<case>/<side>/out.llbc`). The lab ran each side's binary on stable
+1.98.0; the observable difference is quoted from `data/pairs.tsv`.
+
+[cols="2,4,3"]
+|===
+| Document | Library source | Observable difference
+
+| `h4_assert_parens/a`, `b` | `pub fn subject(x: u8) -> u8 { assert!(x < 200); x }`, and `assert!((x < 200))` in `b` | panic message `assertion failed: x < 200` against `(x < 200)`
+| `h4_span_overflow/a`, `b` | `pub fn subject(x: u8) -> u8 { x + 1 }`, after a blank line in `b` | overflow panic at `src/lib.rs:1:31` against `2:31`
+| `h4_static_writer_outside/a`, `b` | `static mut C: u8 = 0;`, `pub fn bump() { unsafe { C = 7 } }` (`9` in `b`), `pub fn subject(x: u8) -> u8 { let c = unsafe { C }; c + x / 2 }` | after `bump`, `subject` returns `x / 2 + 7` against `x / 2 + 9`
+| `h4_track_caller/a`, `b` | `pub fn subject(x: u8) -> u8 { helper(x) }` and `fn helper(x: u8) -> u8 { x + 1 }` under `#[cfg_attr(any(), track_caller)]`, `all()` in `b` | overflow panic at `src/lib.rs:3:26` against `1:31`
+| `h7_match_int_arms/a`, `b` | `pub fn subject(x: u8) -> u8 { match x { 1 => 10, 2 => 20, _ => 0 } }`, arms `2` and `1` swapped in `b` | none
+| `h7_match_int_two_arms/a` | `pub fn subject(x: u8) -> u8 { match x { 1 => 10, _ => 0 } }` | none
+| `h8_foreign_default_generic/a` | `pub struct S; impl d::T for S {}`, `fn g<X: d::T>(x: &X) -> u8 { x.v() }`, `pub fn subject(x: u8) -> u8 { g(&S) + x / 2 }`, with the path dependency `d` holding `pub trait T { fn v(&self) -> u8 { 1 } }` | side `b` returns `2` from `v`; not retained
+|===
+
+SHA-256 of each capture, in table order:
+
+[cols="1,3"]
+|===
+| Document | SHA-256
+
+| `h4_assert_parens/a` | `65c67ea143ed81a7fd6f9254527e8ab87583dbfb26d0490c44adb5d963c23f3b`
+| `h4_assert_parens/b` | `73e2478bd1ef1bdc86b5a307d72e8f155380a8150c9d29ecb648d98611e266bb`
+| `h4_span_overflow/a` | `35c9894a22b57ab5d54bfeffe8115544a7e83037dd61d34ead4be1f174edeff6`
+| `h4_span_overflow/b` | `cdcf30d211a7e18fb8e82670470ff22825e3bd9118275d4e510756e196db2ebd`
+| `h4_static_writer_outside/a` | `2b7423531bd15feaf28301178dcceab2f9ff641522de6cfbfc604f4ff0ba3252`
+| `h4_static_writer_outside/b` | `a45bd78bc943a1cf797e2347930fe2b3fee11a1d39beb043969f5ec0e22e9674`
+| `h4_track_caller/a` | `9f51ba880565f800f62c6b8fa459c6e1beb126b10bf68eba48dfa227323ff895`
+| `h4_track_caller/b` | `8cc4ac2b6ab7575f611dba4eb62e2eff3951553070ce6ce33e585aa3eaf7b58b`
+| `h7_match_int_arms/a` | `bb99aaf634f6fa837a15a5b78f4d11edb041a84b38b4ac66d3ec50d0eacce061`
+| `h7_match_int_arms/b` | `2f9835a840c90e55b90aaf3d051803e649ff1e315a0166e2f871bafa5f011c46`
+| `h7_match_int_two_arms/a` | `43cdf341f61dc17c6bcebc6d13b1b0faa7a4463851c4a6602acfac9390b02506`
+| `h8_foreign_default_generic/a` | `1d8249f88e8e31d5fe276cf1b61d5d1c80248339e3487753c182a3a9e4c3051d`
+|===
+
+The file's SHA-256 is
+`9b3663eef8fa2b42f849a446033d6330ec884e301f5b7cc33c3bcef0ad669594`.
+
+== Hash-cons positions crate
+
+`positions.json` holds documents under `documents`, one per line: one library
+captured twice, `dedup` with Charon's default serialization and `nodedup` with
+`--no-dedup-serialized-ast`, the serialization the repository's extraction
+scripts use, which writes every type and trait reference inline as `Untagged`. The crate (`app`, edition 2021, no
+dependencies; `Cargo.toml` SHA-256
+`9ddc5ea15ab853f9fdd7a2faa903ff113ad91ec1093a4101fa0e4aa5cbb009ef`) puts types
+and trait references in the common positions; it was written for this fixture
+and captured in `$SCRATCH_ROOT/tmp/issy-cone-digest/captures/positions/` by
+
+[source,sh]
+----
+charon cargo --preset=aeneas --dest-file dedup.llbc -- --lib --offline
+charon cargo --preset=aeneas --no-dedup-serialized-ast --dest-file nodedup.llbc -- --lib --offline
+----
+
+with a private `CARGO_HOME`, `CARGO_NET_OFFLINE=true` and `CARGO_BUILD_JOBS=1`
+(capture SHA-256
+`b7c53d94334196d9c0ce5b8e5a3db28326f27c4e5116c61e15c3bd6c2e4970bd` for `dedup`,
+`6d75897db2cf2a5969ef4fe627c7a59f291e7c8eabf8cffdafde56c8bd77d87e` for
+`nodedup`). Its
+`src/lib.rs` (SHA-256
+`9f4b18ff9b65eb4483f5d0ed3d08f8242c01338dbb1aafc8d414d8b8551bbc2d`):
+
+[source,rust]
+----
+//! Cone fixture crate: types and trait references in every common position.
+pub trait Shape {
+    const SIDES: u8;
+    type Unit;
+    fn area(&self) -> u8;
+    fn double(&self) -> u8 {
+        self.area() * 2
+    }
+}
+
+pub struct Square(pub u8);
+
+pub struct Pair<T> {
+    pub left: T,
+    pub right: T,
+}
+
+pub enum Choice {
+    Left(u8),
+    Right { value: u8 },
+    Neither,
+}
+
+impl Shape for Square {
+    const SIDES: u8 = 4;
+    type Unit = u8;
+    fn area(&self) -> u8 {
+        self.0 * self.0
+    }
+}
+
+pub const LIMIT: u8 = 200;
+
+pub fn sides<S: Shape>(_shape: &S) -> u8 {
+    S::SIDES
+}
+
+pub fn doubled<S: Shape>(shape: &S) -> u8 {
+    shape.double()
+}
+
+pub fn unit<S: Shape>(value: S::Unit) -> S::Unit {
+    value
+}
+
+pub fn square_area(x: u8) -> u8 {
+    Square(x).area()
+}
+
+pub fn square_sides(x: u8) -> u8 {
+    sides(&Square(x)) + doubled(&Square(x))
+}
+
+pub fn first(pair: &Pair<u8>) -> u8 {
+    pair.left
+}
+
+pub fn swap<T: Copy>(pair: Pair<T>) -> Pair<T> {
+    Pair { left: pair.right, right: pair.left }
+}
+
+pub fn choose(choice: &Choice) -> u8 {
+    match choice {
+        Choice::Left(value) => *value,
+        Choice::Right { value } => *value,
+        Choice::Neither => 0,
+    }
+}
+
+pub fn classify(x: u8) -> u8 {
+    match x {
+        0 => 1,
+        1 => 2,
+        _ => 3,
+    }
+}
+
+pub fn sum(values: &[u8; 4]) -> u8 {
+    let mut total = 0;
+    let mut index = 0;
+    while index < 4 {
+        total += values[index];
+        index += 1;
+    }
+    total
+}
+
+pub fn head(values: &[u8; 4]) -> u8 {
+    let slice: &[u8] = values;
+    slice[0]
+}
+
+pub fn raw(x: &u8) -> *const u8 {
+    x as *const u8
+}
+
+pub fn limited(x: u8) -> bool {
+    x < LIMIT
+}
+
+pub fn apply(x: u8) -> u8 {
+    let add = |y: u8| y + x;
+    add(1)
+}
+
+pub fn pointer() -> fn(u8) -> u8 {
+    square_area
+}
+
+pub trait Area {
+    fn measure(&self) -> u8;
+}
+
+impl Area for Square {
+    fn measure(&self) -> u8 {
+        self.0
+    }
+}
+
+pub fn dynamic(shape: &dyn Area) -> u8 {
+    shape.measure()
+}
+----
+
+The file's SHA-256 is
+`ab133cc53a73c0a6a434b8381fab10539bf5b51c56da4ef37ab4406c4577d719`.
+
+== crate pairs
+
+`cone-pairs.json` holds 23 documents under `documents`, keyed by name. They
+are the corpus intake, an untracked research note
+(`docs/lit-review/2026-12-04-what-identity-should-bind-a-proof-receipt-to-a-rust-function-intake.typ`):
+17 crate pairs, each a three-function library (`other`, `subject`, `helper`)
+edited in one way between sides `a` and `b`. Each side was extracted by
+
+[source,sh]
+----
+charon cargo --preset=aeneas --dest-file out.llbc -- --lib --offline
+----
+
+in the crate directory, with `--features flip` added for D1 side `b`,
+`_PM` or `_FLAG` set per side for D3e and D7, a private `CARGO_HOME`,
+`CARGO_NET_OFFLINE=true` and `CARGO_BUILD_JOBS=1`. The intake driver and the
+raw captures stay outside the tree, in `$SCRATCH_ROOT/tmp/intake/`
+(`driver/cx.py`, `cx/<case>/<side>/out.llbc`).
+
+[cols="1,3"]
+|===
+| Document | Captures
+
+| `s-base` | side `a` of S1, S1b, S2, S3, S4 and S6; both sides of S5
+| `s1-comment-above`, `s1b-comment-inside`, `s2-reformat`, `s3-rename-elsewhere`, `s4-reorder`, `s6-edit-earlier-fn` | side `b` of the named case
+| `d2` | both sides of D2 and of D8
+| `d6` | both sides of D6
+| `d1-a`, `d1-b`, `d3-a`, `d3-b`, `d3e-a`, `d3e-b`, `d4-a`, `d4-b`, `d4b-a`, `d4b-b`, `d5-a`, `d5-b`, `d7-a`, `d7-b` | the named case and side
+|===
+
+The file's SHA-256 is
+`9142ae3d20a044643e133ba2c5b0e961a76a9c0fc8688e1643a08dd6082c2390`.
+These documents show the canonicalizer on real Charon spans, statement counters
+and shared-node layout; the property tests use generated documents instead.

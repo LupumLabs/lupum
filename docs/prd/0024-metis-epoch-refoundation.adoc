@@ -1,0 +1,760 @@
+= PRD 0024: The epoch re-foundation
+:toc: macro
+
+*Status: implemented.* The lifecycle and re-foundation stages landed in
+S215–S219; document-plane consignment landed in S263 and Alma adopted the
+payload transition in COLLAB-17/18. The staged requirements below preserve
+the design record. For current APIs, membership profiles, and recovery,
+use xref:../metis-epoch-entry-doors.adoc[epoch entry boundaries] and
+xref:../consumer-guide.adoc[the consumer guide].
+
+The long-lived document's footprint is the crate's last unbounded axis. The
+longevity instrument (S210) made the claim a curve: at one million events of
+fixed-live churn the live document held 56 to 65 elements while the snapshot
+grew to 13,239,562 bytes, retained skeleton identity the dominant term, with
+47,318 retired dots pinned by live move or mark records that `condense`
+structurally cannot touch and 70.58 percent of all retired dots mechanically
+reclaimable even under `condense`'s own sterility rules. Attiya et al.'s
+metadata lower bound (as reported by the math-correspondences intake,
+`docs/lit-review/math-correspondences-for-the-replicated-family.adoc`, local
+and untracked, whose citations are transcribed, not verified at source) says
+this is not an implementation defect: any push-based protocol meeting even
+the weak list specification carries worst-case metadata linear in deletions.
+The only lawful exit is a *seal*: a point below which the state is
+provably shared by every roster member, so that a fixed public deterministic
+rule can re-found it without negotiation. The crate already ships the seal's
+witness: `Stability::watermark_cut` (S114) returns the all-witnessed `Cut`
+exactly when every member's delivered cut is on record.
+
+This charter specifies the re-foundation built on that witness: what an
+epoch is, the fold that re-founds, the boundary semantics that keeps the
+crate's exact-agreement discipline across the boundary, the refusal
+vocabulary, the honest costs, and the staged path. It inherits the epoch
+scoping note and its addenda (`docs/miscellany/2026-07-10-fable-epoch-refound-scoping.adoc`,
+local and untracked) and the executable verdict of the S213 commutation
+harness (`minerva/src/metis/tests/epoch_refound/`), which this document treats as
+its ground truth for what cannot work.
+
+toc::[]
+
+== The problem, in the crate's own terms
+
+Minerva is state-based: there is no operation log to truncate. What grows
+without bound is *identity-bearing metadata whose only remaining function is
+to be referenceable*: order tombstones (anchor waypoints the fertile interior
+keeps alive), superseded and refused movement testimonies (the retention
+question xref:0022-metis-metathesis-move-machine.adoc[PRD 0022] left open),
+tombstoned mark verges, and the run fragmentation all three inflict on every
+coalesced plane. `condense` (S107) excises only sterile tombstones under a
+`Retired` witness; the S210 run shows the mechanically unreachable remainder
+is the balloon.
+
+The invariant that governs everything here is the one the realization-discipline
+note states at two scales (xref:../metis-realization-discipline.adoc[the
+realization-discipline note], chain-identity section): *an identity may be
+forgotten only when nothing can still anchor through it, and a topology may
+be re-founded only when nothing can still be judged against it.* Both
+"nothing can still" clauses are stability facts, and the watermark is the
+crate's stability witness. The epoch is that invariant made operational.
+
+== The objects
+
+The declaration:: A tiny replicated record, "epoch `e + 1` re-founds at cut
+  `C`", carried in its own causal pair beside the document (the movement
+  record's shape). It is licensed by `Stability::watermark_cut` and by
+  nothing else: an unwitnessed or under-witnessed cut is the typed refusal
+  `EpochUnwitnessed`, never a trusted claim, and a witnessed cut that has
+  not risen to the caller-declared epoch basis is the typed refusal
+  `EpochUnrisen` (requirement R1, its risen half amended by ruling R-40).
+  The epoch's
+  *address is `(lineage generation, winning declaration dot)`*, never a
+  bare ordinal or reusable bare dot, so two concurrent declarations or a
+  tuple reused after horizon eviction can never be confused for
+  one epoch; how the winner becomes irrevocable before anyone mints
+  against it is the confirmation round below (requirement R5). Minerva
+  ships the mechanism; the caller owns *when* (cadence is
+  bytes-reclaimable, wall time, or an operator action, all caller-side).
+
+The sealed stratum:: The state at or below `C`. Because the declaration is
+  licensed by the witnessed cut, this stratum is *complete and identical at
+  every member before the declaration can exist*: no at-or-below-`C` delta
+  can arrive later anywhere (its arrival would contradict the witness that
+  licensed the cut). Everything deterministic below builds on this.
+
+The fold:: `refound(state_at_C) -> (state', map)`, a pure function of the
+  sealed stratum by a fixed public rule. Same input, same fold, same output
+  at every replica: determinism substitutes for consensus exactly as the
+  recension's replay rule substitutes a fixed public order for conflict
+  negotiation. Its rule, per term:
+  * *Live elements re-mint per original station, in walk order.* Station
+    `s`'s live elements become `(s, 1..=n_s)` in walk sequence, so the new
+    epoch is born coalesced (maximal chains re-form wherever the walk stays
+    on one station) and its causal context is born floor-perfect (gap-free
+    by construction).
+  * *The recension-at-`C` bakes into placement.* Surviving moves become
+    birth loci; the at-or-below-`C` movement record sweeps to zero; refused
+    and superseded testimonies vanish; marks translate their verge dots.
+  * *Ranks re-mint minimally*, preserving the baked order (ranks are sibling
+    discriminators and replay keys, never externally referenced values).
+  * *The dot map is closed-form per station*: live-at-`C` dots compact into
+    `1..=n_s` by walk order; dots above `C_s` (the window-born content
+    below) shift by the affine rule `new = n_s + (dot - C_s)`, which is
+    collision-free, order-preserving, and keeps consecutive dots
+    consecutive, so window-born chains survive translation intact.
+
+The shadow:: The old epoch's judgment context (its skeleton edge relation
+  and movement record), retained for exactly one window. It exists because
+  of what S213 proved (next section): old-addressed traffic must be *judged*
+  in the old world, not merely re-addressed. The shadow subsumes the
+  tombstone annex from the scoping note's addendum: a swept anchor is
+  answerable because the whole old topology is answerable. It may be held
+  condensed (the xref:0023-metis-rhapsody-snapshot-frame.adoc[PRD 0023]
+  codec is the natural at-rest form, rehydrated on the rare old-addressed
+  arrival); the representation is a cost decision for the mechanism slice,
+  not a semantic one.
+
+The confirmation round (irrevocability before any native mint):: A
+  declaration a member delivers is *provisional*: the member keeps minting
+  old-addressed and emits a *confirmation report* (its own cut at delivery,
+  riding the existing `Stability` report machinery). Any declaration
+  concurrent with the delivered one was necessarily minted before its
+  minter's confirmation cut, so once the watermark covers the join of every
+  member's confirmation cut, the *candidate set is complete and delivered
+  everywhere*; every member then computes the same winner by the fixed
+  public rule the move replay already uses (rank, then dot), losers are
+  surfaced (never silently dropped), and the winner's cut and map are
+  *irrevocable* before any replica has minted a single native delta. No
+  delta minted against a losing map can ever exist, by construction rather
+  than by repair.
+
+The window and the seal:: A member *adopts* the irrevocable winner when it
+  locally observes the confirmation watermark; its mints before adoption
+  are old-addressed (epoch `e`), its mints after adoption are native
+  (addressed by the winning declaration's identity), and adoption is
+  instantaneous on that observation, so there is no quiescent gap and
+  editing never pauses. At adoption a member reports its own-station cut
+  (the adoption report). The *seal* fires when every member's adoption
+  report is delivered everywhere and the watermark covers their join: at
+  that point no old-addressed delta can lawfully remain in flight, the
+  shadow drops, and the translation map retires to a consumer-facing read.
+  One window is open at a time: minting a new declaration causally after
+  a delivered one and before the seal is the typed refusal
+  `EpochWindowOpen`; declarations genuinely concurrent with the
+  provisional one are not refusals but candidates, resolved by the
+  confirmation round (requirement R5).
+
+== The boundary semantics: what S213 forced, and what is chosen
+
+The S213 harness (`minerva/src/metis/tests/epoch_refound/`, both fold orders, both
+anchor fates, with and without the annex, movement replay in the production
+`(rank, testimony dot)` order) falsified the annex-only exact law twice
+over. First, position-only translation fails even in its strongest sided
+form: mapping `After(dead)` to `Before(successor)` preserves one record's
+gap but reverses two records sharing the old `After` bucket under the
+production `Before` walk; the annex cures exactly this by preserving the
+swept shoulder. Second, and decisively, the annex cannot cure the topology:
+walk-order re-chaining changes the incumbent edge relation itself, so two
+live root siblings `a, b` re-founded as the chain `a -> b` turn the
+in-flight move "`a` after `b`" (lawful and read as `b, a` on the old
+skeleton) into a refused cycle-former (read as `a, b`) after translation,
+with or without the annex. An anchor-identity map cannot preserve a replay
+whose refusals depend on the whole incumbent edge relation.
+
+The charter therefore had three shapes on the table, and chooses the first:
+
+. *The sealed-stratum shadow (chosen).* Old-addressed traffic arriving at a
+  re-founded replica is folded into the *shadow* and judged there, by the
+  old epoch's own replay rules over the old epoch's own topology; only the
+  deterministic *outcome* (the effective placement, or the surfaced
+  refusal) crosses into the new epoch, projected through the dot map. The
+  judgment is a pure function of the shadow's delta *set* (old-space merge
+  is order-free and the replay is order-fixed), so the projection is
+  path-independent, and the exact law survives: every read at every replica
+  is a pure function of its delivered set, across the boundary as within an
+  epoch. The S213 falsifiers both pass through this shape by construction:
+  the two-record bucket order is judged on the old shoulder, and the
+  "`a` after `b`" move is judged against the old root-sibling relation,
+  where it is lawful, before its outcome is baked.
+. *Delayed re-chaining (incorporated, not chosen alone).* Deferring all
+  topology change to the seal cannot stand alone: it merely renames the
+  in-flight set (a member cannot mint against a re-foundation that does not
+  exist yet, so window traffic still needs old addresses and old
+  judgment). Its sound kernel is kept in two places: window-born content
+  crosses the boundary by the affine identity shift, *not* by re-chaining
+  (it keeps its anchors verbatim under translation and is not re-coalesced
+  until it is itself below a later witnessed cut), and the final state of
+  the projection is only frozen at the seal, when the shadow's delta set is
+  complete.
++
+_Amended (S263, ruling R-50):_ the kernel's verbatim-anchor clause fell to
+a third S213-class falsifier when stage four's document-plane half was
+carved. Re-founding re-bases a cut-live sibling's rank to the fixed base,
+so a window birth whose honest rank lost its old bucket's contest wins the
+translated bucket, and verbatim anchors flip the reading against the
+projection
+(`a_verbatim_anchor_carry_flips_a_rank_contest_the_consignment_preserves`,
+`minerva/src/metis/tests/epoch_shadow/`). The kernel therefore narrows to the
+*identity* half, which the falsifier does not touch: window identities
+shift affinely and are never re-minted at their own boundary. Placement
+crosses as the judged *outcome*, re-spelled at the seal from the shadow's
+complete final reading (the consignment, stage four below), exactly as the
+chosen shape's first sentence always said: only the deterministic outcome
+crosses.
+. *Quiescent equivalence (rejected).* Weakening the boundary contract to
+  eventual agreement after traffic drains would be the crate's first
+  surface whose reads are not a pure function of the delivered set. Nothing
+  forces it: the shadow shape restores exactness at a bounded, stated cost,
+  and the exact-agreement discipline (every realization and every collation in
+  the crate owes exact agreement, never eventual) applies one level up
+  unchanged.
+
+Two structural consequences are worth stating because they dissolve
+problems the scoping note carried:
+
+* *The tombstone annex disappears as a separate object.* Its one-window
+  lifetime, its dead-anchor answering, and its subtree-grouping guarantee
+  are all properties of the shadow, which carries strictly more (the
+  topology, hence the refusal semantics). The intake's synthesis solved
+  anchor addressability; the shadow solves anchor *context*.
+* *No walk-order identity instability exists.* The re-mint is computed from
+  the sealed stratum only, which the first watermark froze; late
+  at-or-below-`C` arrivals are impossible by the witness, so the map never
+  shifts under an in-flight delta. The seal falsifier from the retention
+  intake (a delayed at-or-below-`C` tombstone from a non-contributing
+  replica changing the post-epoch state) is exactly the scenario the R1
+  refusal makes unrepresentable, and it is the mandatory pin that proves R1
+  is load-bearing rather than ceremonial (requirement R9).
+
+== Requirements
+
+R1, the witness license:: A declaration exists only over a
+  `Stability::watermark_cut` witness; the typed refusal is
+  `EpochUnwitnessed`. The mandatory pin: an unwitnessed cut admitted by
+  force in the harness produces a post-epoch state that a delayed
+  at-or-below-cut tombstone then changes, demonstrating the refusal is what
+  keeps the fold's input sealed.
+  _Amended (S222, ruling R-40, on the fleet's "witnessed is not risen"
+  record and the compaction-licenses intake):_ witnessed is necessary, not
+  sufficient. The license's *risen half* is coverage of the caller-declared
+  *epoch basis*, the generation's base frontier (bottom for a first epoch
+  born empty, the seal annex's gap-free floor thereafter; a deterministic
+  function of the sealed generation, identical at every honest member):
+  `declare` and `deliver` take the basis and refuse `EpochUnrisen`, with
+  the first uncovered station as evidence, when the witnessed cut (or a
+  delivered candidate's carried cut) does not cover it, coverage
+  inclusive. A fresh tracker witnesses the bottom cut, so a post-seal
+  declarer licensed on the witness alone would re-found at a stratum
+  covering none of the base and open a window no replica can adopt. The
+  closure half (causal self-support) deliberately stays outside this
+  refusal: it needs the delta log, so it remains the declarer's dry-run
+  duty with `EpochStratum`'s identical refusal as the adoption-side
+  backstop.
+R2, the pure fold:: `refound` is a pure `state -> (state, map)` by the
+  fixed public rule above. Its proof plan follows ruling R-9's division:
+  the dot map's closed-form arithmetic and the chain-preservation of the
+  affine shift are Kani-sized (heap-free); the fold core (live-content
+  bijection, order preservation as `order(new) == translate(order(old))`,
+  context floor-perfection, totality) is dual-homed Creusot territory in
+  the mold of the two shipped decode cores; the declaration, gate, and
+  refusal realization stays sampled, like every application machine.
+R3, the shadow:: One per open window, at most one window open. It answers
+  old-addressed deltas with old-world judgment; its outcome projection is
+  deterministic in the delta set; it drops at the seal. Representation
+  (live store versus condensed bytes rehydrated on arrival) is the
+  mechanism slice's cost decision; the semantic contract does not depend
+  on it.
+R4, projection agreement:: The maintained projection (folding outcomes
+  incrementally as old-addressed deltas arrive) owes *exact agreement*
+  with the eager contract form (recompute `refound` extended over the
+  shadow's current state), the S203 collation pattern applied at the
+  boundary. The pre-mechanism harness obligation: extend
+  `epoch_refound/` until both S213 falsifiers and generated
+  boundary-crossing histories (the boundary crossed at every point, every
+  delivery interleaving) hold reading-equality between the two squares
+  under the shadow shape.
+R5, irrevocability and the epoch gate:: No replica mints natively before
+  the confirmation watermark fixes the winner, and every native delta is
+  addressed by the winning `EpochAddress` (generation plus declaration dot), never a bare
+  ordinal, so deltas produced under competing declarations for "the same
+  epoch" are unrepresentable: competitors are distinct addresses, and only
+  the winner's address is ever minted against. Native deltas park behind
+  the confirmation witness at a not-yet-adopted replica: an `Ideal` whose
+  `Gate` has `Dep = declaration identity`, the deliberately-open gate
+  axis's second genuine named-peer instance. Minting a new declaration
+  causally after a delivered one and before the seal is the typed refusal
+  `EpochWindowOpen`; a declaration genuinely concurrent with the winner
+  is not a refusal but a candidate, surfaced as superseded by the fixed
+  rule. The gate chooses nothing: it holds what cannot fold yet and
+  releases on the witness, exactly the holdback contract. The mandatory
+  pin: a concurrent-declaration race in the harness (two declarers,
+  different cuts, every delivery interleaving) must produce one winner,
+  zero losing-map mints, and byte-identical post-seal states, beside a
+  deterministic pin for the causally-later `EpochWindowOpen` refusal.
+R6, the lawful window and the duplicate contract:: The seal proves every
+  old-addressed delta below the adoption join is delivered everywhere; it
+  does not stop gossip from redelivering copies, and the crate's
+  monotone-sea contract makes redelivery lawful everywhere else, so it
+  stays lawful here. The *sealed join* (the join of the adoption cuts, a
+  vector-class object, station-count-bound, retained past the shadow's
+  drop under the replay horizon below) is the recognizer: an old-addressed delta covered
+  by it is an already-delivered duplicate and absorbs as a no-op, before
+  and after the seal identically, so no read ever depends on which side of
+  the seal a duplicate landed. `EpochAddressMiss` is reserved for an old
+  dot *not* covered by the sealed join (a roster violation, a replay from
+  outside the lawful window): typed, evidence-carrying, never a guess and
+  never a positional re-anchor. Recognizers are *not* kept forever, or
+  the register would trade event-linear growth for epoch-linear growth:
+  the lineage retains the last `k` sealed recognizers, `k` a
+  caller-declared constructor argument (the S30 capacity and roster
+  precedent: the bound is mechanism, its value is the caller's transport
+  fact), and a delta addressed below the horizon is the typed refusal
+  `EpochBeyondHorizon`: the machine can no longer distinguish duplicate
+  from violation there and refuses to guess. The purity claim is scoped
+  accordingly: reads are a pure function of the delivered set for all
+  traffic within the declared horizon, and a transport replaying frames
+  older than `k` sealed epochs is outside the contract the caller
+  declared, refused loudly rather than absorbed wrongly. Two mandatory
+  pins: duplicate old deltas delivered before versus after the seal
+  produce identical reads and identical refusals, and a multi-epoch
+  retention test holds the register at `k` entries with the horizon
+  refusal exact at the boundary.
+R7, the address discontinuity:: The epoch id enters the document address;
+  external references (cursors, held mark ids, content hashes) re-translate
+  per epoch through the retired map, whose retention is caller policy. This
+  is a ruling R-8 event done lawfully: a new frame family with its own
+  version byte and a coordinated bump; no existing frame evolves in place.
+R8, liveness honesty:: A silent roster member freezes both watermarks; no
+  epoch fires; growth resumes. This is the watermark's own recorded hazard,
+  and it is safe (fail-stop freezes, never corrupts; crash-recovery
+  membership needs explicitly chosen extra assumptions, per the
+  accountability intake's Freiling-Mittal bound). Membership stays a
+  constructor argument: this charter ships a fold, a record, and a gate,
+  and deliberately *not* the "epoch manager" of the horizons anti-avenue,
+  which names membership epochs, view changes, and failure detection;
+  none of those appears here, and the axis 4 boundary is untouched. S336
+  qualifies only the *first* sentence: a member that withholds stability
+  reports while still confirming and adopting freezes one watermark and not
+  both, and `Stability::abandon` releases that one, which is enough to carry
+  a fleet through the seal. A member silent on these rounds still freezes
+  them, exactly as stated (ruling R-84).
+R9, the mandatory pins:: Before any mechanism ships: the R1 seal falsifier;
+  both S213 falsifiers (the swept-anchor two-record bucket order; the
+  cycle-refusal flip) passing exactly through the shadow shape; the R5
+  concurrent-declaration race; the R6 duplicate-across-the-seal law; and
+  the R4 generated boundary-crossing agreement law. The S213 harness is
+  the seed, kept and extended, never replaced.
+R10, the trust ceiling:: Under the crate's crash-only model the seal rests
+  on honest reports. The recorded upgrade path when a deployment turns the
+  adversary model on: because `refound` is deterministic from the sealed
+  cut, honest holders compute matching checkpoint digests, so a `2f + 1`
+  matching-digest certificate (`n > 3f`, leaderless, round-free) validates
+  agreement on the sealed stratum through the output, and laggards recover
+  from the checkpoint rather than from swept history. Not built; recorded
+  so the boundary is priced before it is crossed.
+
+== The costs, stated plainly
+
+* *Reclamation latency is one window, and the window is two watermark
+  rounds deep.* The sweep is pledged at declaration, fixed at the
+  confirmation watermark (the irrevocability round R5 buys; nothing is
+  ever minted against a losing map, and the round is its price), and
+  realized at the seal; the window's length is bounded by the slowest
+  member's delivery, the same liveness dependence the watermark already
+  carries.
+* *The first epoch's transient is the whole balloon for one window.* The
+  shadow of epoch one is the entire accumulated history (condensed at rest
+  if the mechanism takes that option). This is the lower bound's honest
+  price, paid once; from then on each shadow is one window's live-plus-churn.
+* *Steady state is `O(live + one window's churn + one shadow)`*, plus the
+  epoch lineage register (per retained sealed epoch, its declaration
+  identity and sealed join: one vector-class entry, station-count-bound),
+  which is itself bounded at the caller-declared `k` recognizers of the
+  R6 replay horizon: bounded by policy, which is the entire point, with
+  no term left epoch-linear. The S210 curve's per-term table in the
+  scoping note carries the order-of-magnitude arithmetic.
+  S268 measures the enumerated variable-size profile: 57,760 retained text-skeleton
+  entries at the first pre-consignment peak and a three-value steady cycle no
+  higher than 58,952 through seal forty-nine, with causal contexts, the
+  translation map, projection, testimonies, and the four-entry configured
+  lineage all bounded. The final profile includes the maintained decision
+  surface's refused/pending/play vectors and capacities, anchored and
+  dangling guards, folded record, woven and visible marks, and the complete
+  ancestry count/capacity profile. Helen's first review caught the original instrument
+  reporting only the frozen old plane under the shadow label; the corrected
+  evidence comes from the instrumentation-gated `EpochShadowProfile` and
+  separate accounting for the base, logs, native view, and lineage.
+* *During the window, growth continues normally* (the old machine runs
+  as-is at not-yet-adopted members; adopted members grow the projection).
+  No read degrades: the projection is exact for the delivered set at every
+  moment.
+* *The adoption stall is a schedule, not a tax* (S270, ruling R-54). The
+  boundary's wall cost decomposes as one fused stratum derivation plus the
+  batched replay of already-delivered window traffic, with the
+  generation-log re-merge schedulable across the declare-to-adopt gap
+  because the cut is pinned at declaration witness; measured on the S268
+  instrument, the stall falls from 0.71-2.70 s to about 39 ms at cadence
+  20,000 with every deterministic column unchanged (the closing report's
+  addendum). The re-merge work itself remains `O(window churn)` wherever
+  the consumer schedules it.
+* *The undo window becomes the epoch window* unless the caller archives old
+  epochs (caller-side policy, recorded, not solved here); a future revival
+  or undo testimony design must decide how it crosses boundaries before it
+  ships.
+
+== Non-goals
+
+* No membership change, join/leave, eviction, or failure detection (axis 4;
+  the roster stays a constructor argument). *Unchanged by S336*, and
+  deliberately: `Stability::abandon` (PRD 0011 R10) narrows the family the
+  *watermark* meets over, and this charter's two rounds keep ranging over the
+  whole roster. Narrowing them would seal a record whose join carries no
+  coordinate for the departed member while the survivors' shadows still hold
+  deltas it minted above the declared cut, so the consignment door refuses one
+  door after the lineage has advanced. R8's freeze is therefore still the
+  answer for a member silent on these channels, and closing it needs a carried
+  and enforced abandonment bound that is not chartered here (ruling R-84;
+  `docs/metis-membership-departure.adoc`).
++
+*Qualified in one respect by S339* (ruling R-86,
+xref:0026-metis-membership-departure-round.adoc[PRD 0026]), which builds that
+bound. The rounds still range over the whole roster and no roster changes;
+what changes is where one slot's *value* may come from. A station with an
+attested departure has its coordinate supplied by the attestation rather than
+by its own report, unconditionally, and the seal's condition is untouched, so
+the watermark must still cover the substituted join before anything retires.
+Every other clause of this non-goal stands: no join, no failure detection, no
+membership epoch, no view change.
+* No cadence policy: the caller declares, minerva refuses what the witness
+  cannot license.
+* No history retention inside minerva: archival of old epochs is caller
+  policy; the shadow is judgment state with a witness-bounded lifetime, not
+  an archive.
+* No compression claims: transport compression remains worthwhile and
+  insufficient, orthogonal to identity sweep.
+* No anchor rewriting within an epoch: trait law 3 ("a dot names one
+  write") holds per epoch and is never bent, only bounded; the new epoch is
+  a new dot space.
+* No Byzantine machinery under the current model (R10 records the path).
+
+== The staged path (nothing fires with this document)
+
+. *The fold core*: `refound` as a pure function with the R2 proof plan and
+  the R9 pins, harness-first (extend `epoch_refound/` to the shadow shape
+  and the generated boundary-crossing law before the production fold
+  exists). Gate: an owner directive on this charter, the vision's standard
+  for entry applied at carving time. *Status (S215, ruling R-35): the gate
+  fired and the harness half is landed*: the shadow shape, both S213
+  falsifiers commuting through it, the R1 seal falsifier, the record
+  re-decision pin, and the R4 generated law are green and
+  mutation-verified in `epoch_refound/`; the production fold under the
+  R2 proof plan is what remains in this stage. The R5 and R6 pins land
+  beside their stage-two machinery, deliberately not faked in a
+  machinery-free toy. *Status (S216): the production fold is landed*:
+  `Rhapsody::refound` ships the pure `state -> (state, map)` with the
+  walk-order re-mint, the baked recension, the frozen two-half dot map,
+  and the `UnsealedStratum` refusal; the R2 proof plan's Kani half is
+  proven (the affine arithmetic, in-module) and the sampled law bundle
+  is green (`tests/refound.rs`). *Status (S217): the Creusot half is
+  proven and the stage is complete*: the fold's identity arithmetic is
+  the third dual-homed pure core (`refound/pure.rs`, included by the
+  `proofs/` crate), discharging totality under `#[check(terminates)]`,
+  station preservation, per-station order preservation (the per-element
+  reading of `order(new) == translate(order(old))`, whose cross-station
+  half is index alignment by construction), injectivity, same-station
+  consecutiveness, and floor-perfection in predecessor form
+  (counters predecessor-closed, tallies attained, coverage bounded:
+  exactly `1..=n_s` by descending induction, with the expanded form
+  still sampled in `assert_fold_laws` and the head-grade fixed-rule
+  spelling pinned by a mutation-verified test). The proof-facing tally
+  vector is indexed by a private `BTreeMap`, preserving logarithmic
+  station lookup; its exact vector transition is the narrow trusted
+  collection seam, and a 16,384-distinct-station regression guards the
+  resource bound. Stage two's gate is open.
+. *The declaration, confirmation round, adoption report, and seal* over
+  the existing `Stability` machinery, with the R1/R5/R6 refusal
+  vocabulary and the R5 race pin. *Status (S218, ruling R-37): landed as
+  `metis::Epochs`* (`minerva/src/metis/epoch/mod.rs`): the licensed declaration
+  door (`EpochUnwitnessed`; the durable address qualifies the declaration dot
+  with the seal-advanced lineage generation), the
+  provisional window with the confirmation round (per-member delivered
+  cuts, completeness as watermark-covers-join, the winner latched by the
+  fixed public `(rank, dot)` rule, losers surfaced), the adoption guard
+  and reports (own-station cuts), the seal retiring the sealed join into
+  the caller-bounded lineage (`k` recognizers, the S30 idiom), the
+  recognizer (`AddressMiss`, `BeyondHorizon`, window traffic routed to
+  the shadow), and the `EpochWindowOpen` refusal on both the mint and
+  the post-completeness delivery doors. The R5 race pin (every decision-
+  phase interleaving, exhaustively) and the R6 stage-two pins (duplicate
+  recognizer, retention horizon) are green and mutation-verified in
+  `tests/epoch/`; the reads-across-the-seal half of R6 rides stage
+  three's shadow. Gate was: the fold core landed and its laws
+  green. _Since S222 (ruling R-40)_: both declaration doors carry the R1
+  risen half, `declare` and `deliver` taking the caller-declared epoch
+  basis and refusing `EpochUnrisen` below it (evidence: the first
+  uncovered station), with the three lone mutants (either door's check
+  dropped, inclusive coverage flipped strict) KILLED at their pins and
+  the legitimately-empty first epoch pinned lawful.
+. *The shadow and projection*, the maintained form owing R4 agreement, and
+  the epoch gate. Gate: stage two landed; the shadow representation
+  decision made on a measured number (the condensed-at-rest option priced
+  against a live store). *Status (S219, ruling R-38): landed*: `Epochs::adopt`
+  returns an opaque `Adopted` witness. It alone licenses `EpochStratum`, which
+  consumes and validates that the old pair contexts jointly cover the winning
+  declaration cut and neither carries identities above it; above-cut identities
+  enter as window traffic instead, while incomplete below-cut state refuses.
+  `EpochShadow` owns that cut-bounded state for exactly the open window, maintains
+  their `Recension`, and projects its effective order through the map frozen
+  by `refound`, with the affine ceilings bound to the adopted cut rather than
+  sparse woven high water. `SweptIdentity` rejects a novel live or testimony
+  identity below the cut before
+  mutation; a covered replay of a swept insertion still absorbs under the
+  pair's survivor law. The shadow is affine and has no evidence-free seal operation;
+  after `Epochs::try_seal`, the caller retains the final value projection and
+  drops the old judgment state. `EpochGate` is the named `Ideal` gate for
+  native traffic, opened by the adoption witness through
+  `EpochIdeal::adopt_epoch`, which also requires `Adopted`; losing addresses
+  become terminally stale. The
+  live representation won on the S210 measured fixture: its canonical
+  snapshot is already 13,239,562 bytes at one million events, so rehydrating
+  it per old-addressed arrival would replace delta-bounded merge and
+  maintained collation with a whole-history decode. The production R4, R6,
+  and both S213 pins live in `tests/epoch_shadow/`. Stage four's gate is
+  open only for an adopting consumer. Helen's boundary review also tightened
+  stage two: adoption rounds are candidate-indexed, only the winner's may
+  seal, and the local replica must itself have produced `Adopted`; sealed
+  lineage entries retain every retired candidate address so a
+  loser replay absorbs within the horizon rather than reopening a window.
+  Delivered candidates form a causally minimal antichain: declarations whose
+  cut covers an open candidate are later and refuse even before fixation;
+  a predecessor delivered in reverse order displaces provisional later records.
+  Declaration dots are fresh above their witnessed cut; reuse in a later
+  generation is a distinct durable address. Shadow text validation walks the woven recording
+  plane, including invisible loci. The translated vector is materialized
+  lazily from the maintained recension and cached until the next delivery.
+  Declaration minters are roster members, and a confirmation report counts
+  only when its cut covers the declaration address it names.
+  _Since S270 (ruling R-54)_: the stratum construction is *fused*. One
+  recension serves the re-foundation fold, the maintained decision
+  surface, and the frozen projection, and the stratum retains the
+  pristine refounded core (`EpochStratum::pristine`) so an adopter never
+  folds twice; `Rhapsody::refound` stays the contract form and delegates
+  to the same fold half. The shadow's `deliver_text_batch` /
+  `deliver_moves_batch` fold a batch with per-delta validation and one
+  maintenance refresh per plane, the per-delta doors' exact refusal
+  semantics preserved and pinned. Ground: the S268 instrument's S270
+  phase split attributed 57 to 74 percent of the adoption half (and the
+  whole declarer-position spread) to one collation per replayed window
+  delta; the closing report's addendum carries the before and after
+  (2,188 ms to 541 ms shipped, then 39 ms with the recipe's
+  declaration-scheduled assembly of the log re-merge).
+  _Since S272 (ruling R-56)_: the transition's ownership is structural
+  and the schedule's safety is typed. `EpochStratum::into_transition`
+  moves the native plane and the shadow out of one validated stratum
+  exactly once (`EpochTransition`; `EpochShadow::open` retired, so the
+  pristine core can no longer be silently discarded and re-derived), and
+  `EpochPreparation` owns the declaration-scheduled assembly's
+  correctness half: candidate pinned at `begin` from the witnessed
+  declaration, every absorbed entry classified against the pinned cut
+  (`Staged` / `Window`), and `finish` proving the exact adopted
+  winner-and-cut match before the full stratum validation, with losing
+  candidates and drifted cuts as typed misses whose cure, the full
+  rebuild, stays caller-side. Threads, clocks, chunk sizes, and
+  candidate choice in a contested window remain the caller's schedule.
+  _Since S273 (ruling R-57)_: the lifecycle machine has its canonical
+  checkpoint. `Epochs::snapshot()` captures the complete record
+  (generation, roster, horizon, the open window whole with both report
+  rounds, the winner latch and adoption bit, and the retained
+  recognizer lineage) as the inert `EpochLedgerSnapshot`; the budgeted
+  v1 frame re-proves the witnessable machine invariants at decode, so a
+  frame no run can produce refuses as `InvalidState` wherever the frame
+  witnesses the violation (the unproven residues are traced harmless in
+  R-57's counterweight); decoded bytes are never a
+  machine or an earned witness. The original `Epochs::rehydrate` door is now
+  split into `Epochs::rehydrate_crash_only` and
+  `Epochs::rehydrate_recorded`; both refuse a checkpoint whose profile,
+  roster, or horizon differs from the caller's configuration. Recorded
+  recovery also rebinds open candidate content from authenticated carrier
+  ground and clears local adoption authority. In-flight rounds
+  ride whole (bounded, idempotent, exact restarts; the diskless
+  recovery caveat is the second ground) while the affine `Adopted`
+  witness is re-earned through `adopt_recorded` by the departure owner;
+  crash-only recovery has no station-owned departure fence. When to checkpoint, fencing,
+  and atomic persistence stay the caller's crash-restart duties
+  (R-51); the frame's embedding registry entry waits for its named
+  first embedder's landed commit (R-8).
+  _Since S278 (ruling R-60)_: the re-foundation's dot map has its
+  canonical wire form. `RefoundMap::to_bytes` / `from_bytes` /
+  `from_bytes_with_budget` under `REFOUND_MAP_WIRE_V1` spell the map
+  as one row per ceiling station (station, cut ceiling, live count,
+  then the old-epoch indices whose one-based position is the new
+  index they compact onto), so a cross-station rename is
+  unrepresentable and entry order carries the walk-order permutation
+  as semantic content. Minted as the S274 lineage recipe's
+  minerva-owned precondition (the S275 intake: no published system
+  commits the old-to-new identity map at the cut, yet consumer
+  payload re-keys through it), on R-56's store-spelling ground; the
+  digest over these bytes, the preimage composition, and the
+  embedding pin remain the joint table's (R-8).
+. *The consumer payload translation read* (R7), a coordinated R-8 event with
+  the first adopting consumer. The durable `EpochAddress` primitive moved
+  into stage three because its native gate and bounded recognizer require a
+  generation-qualified identity; no consumer surface moved with it. Gate: a consumer actually
+  adopting epochs (alma's long-session profile, COLLAB-6, is the named
+  prospect; its 817 KB grow-only context against 247 KB under a retention
+  cadence is the recorded ask-shaped number). *Grounding (S220, ruling
+  R-39)*: the protocol's end-to-end assurance rung landed as the
+  deterministic fleet (`minerva/src/metis/tests/fleet/`), whose replica half is the
+  executable record of the consumer duties this stage must design against:
+  dotted deletes (an undotted retraction is unclassifiable at the boundary;
+  the named prospect's live source, verified the same day, carries three
+  live `Composer::retract` paths plus one recorded future obligation to
+  inventory at adoption: text deletes in `SharedText::apply_local` and the
+  orphaned-testimony retirement in `SharedText::condense` are live and
+  inside the two adopted planes, so both convert to marker-dot mints
+  (the S223/R-41 refinement below settles which is load-bearing);
+  the cursor leave/eviction retract is live but in the cursor pair, outside
+  the text and movement planes this charter's stratum adopts, and stays
+  sound unless a consumer chooses to epoch that plane too; and the
+  movement-undo retract of minted testimonies is a documented future undo
+  shape with no call site yet, owed dotted at birth),
+  event-dot have-sets, the declare-time stratum dry-run (whose vacuity
+  half, "witnessed is not risen": a fresh tracker witnesses the bottom
+  cut, moved into the mechanism as ruling R-40's `EpochUnrisen` refusal
+  over the caller-declared basis; the closure half, a per-station floor
+  need not be causally self-supporting, remains the dry-run duty), the
+  base-plus-covered-log stratum
+  rebuild, and the deterministic seal annex (retire window-deleted images,
+  inject window-dot images for gap-free next-generation floors). Since
+  S223 (ruling R-41) the recipe also carries the retirement round's
+  disciplines: acknowledgements ride the acker's floor and count only when
+  that cut is delivered; a condense claim is licensed for further writing
+  only once every replica has applied it (the visual-insert rule anchors
+  through tombstones by design, so a post-acknowledgement weave can
+  lawfully anchor a tombstone a peer already excised: the racing-weave
+  counterexample), which makes the epoch window the natural home for
+  compaction and is a named stage-four design input; surviving testimony
+  anchors are retention pins in the acknowledgement read; retirement
+  evidence is generation-scoped (the compacted plane recurs numerals);
+  orphanhood needs removal evidence, target-in-context beside locus-gone,
+  never locus absence alone (a testimony can outrun its target's weave;
+  the review-caught hazard, and a predicate the adopting consumer's own
+  orphan scan should carry); and
+  the R-39 retract inventory is refined: the condense-time
+  orphaned-testimony retirement is boundary-neutral (an invisible target
+  is swept wholesale either way), so the load-bearing marker conversions
+  are the text deletes and the future undo retracts, with the condense
+  hygiene converting for uniformity. The
+  old-plane birth/move carry into the next generation's native store was the
+  one duty the fleet deliberately did not perform: it is exactly this
+  stage's translation read. *Status (S263, ruling R-50): the
+  document-plane half is built.* The stage splits at the plane boundary:
+  the carry of minerva's own two planes is `EpochShadow::consign`, the
+  witnessed seal door that consumes the shadow and derives the next
+  generation's opening base pair as a pure function of the final delta set
+  and the frozen map (the final reading re-spelled in tombstone-inclusive
+  effective order; window-deleted cut-live images kept as order
+  tombstones; window-born dead identities context-only; the movement
+  record reborn empty; floors born gap-free; the retired map riding along
+  as R7's translation seam). The door checks everything the seal witness
+  implies rather than trusting anything beside it: the generation's
+  protocol-plane events come from the seal's own declaration record
+  (`SealedEpoch::declaration_dots`, the winner and every retired
+  candidate; nothing caller-claimed enters the check), `ForeignSeal`
+  refuses a mismatched epoch, `Incomplete` refuses a sealed-join delivery
+  the shadow never received (the review-caught hole: folding anyway would
+  drop content the recognizer then answers as a duplicate forever),
+  `BeyondSeal` refuses carried post-seal traffic, `Unfoldable` refuses
+  the reading a lawful seal cannot contain, and every refusal hands the
+  shadow back so a missing delivery is delivered and retried. The seal's
+  protocol record is the receipt ledger canonicalized against the
+  adoption join: every declaration dot received is recorded ahead of the
+  candidate verdict (a displaced provisional record would otherwise wedge
+  the coverage check with no cure, and both arrival orders must seal the
+  identical record), and receipts above the join are dropped at the seal
+  (they reached only some replicas and were never witnessed traffic). One recipe
+  duty rides the carry: *native movement testimonies wait for the seal*,
+  because movement acceptance depends on the whole incumbent topology and
+  the consignment re-spells exactly that, so a native move judged against the
+  pristine plane can flip verdict against the consigned base (the S213
+  exposure one plane over, pinned in the shadow suite); the window is
+  bounded at two watermark rounds, so movement intents queue caller-side
+  and mint against the settled base. Its design was forced by the frozen map plus the exact law,
+  proven by the rank-contest falsifier recorded in the amendment above;
+  the fleet now drives births and moves across open windows end to end
+  and pins every seal's opening read equal to the frozen projection. The
+  *consumer-payload half stays gated on the first adopting consumer*:
+  which external references are generation-qualified, the R7
+  address-discontinuity frame family and its coordinated R-8 bump, the
+  retired map's retention policy, and the adopter's marker-conversion
+  inventory remain that consumer's event. *Since S264 (ruling R-51, the
+  crash-restart arm)* the recipe also carries the durability duties: the
+  fleet replica models its durable store (a journal of one checkpoint per
+  seal plus fenced notes), every emission is fenced first
+  (stable-before-emit), mints and the seal checkpoint are the hard
+  durability points (the allocator, the compaction output, and a clock
+  high-water are not re-derivable from what peers hold; the re-foundation
+  re-bases ranks, so the sealed window's spoken stamps survive in no
+  walkable plane), rehydration is a pure replay through
+  the ordinary inbound door with the `Adopted` witness re-earned by
+  re-running `adopt` and the clock re-derived from the checkpoint
+  watermark, the journaled stamps, and the rebuilt planes, and the repair
+  lane re-serves logs under their original stamps and re-states the
+  idempotent rounds (a sealed window's adoption round reconstructed from
+  the lineage's sealed join, absences read as zero). The arm's finding sharpens R8's liveness
+  honesty: under the roster-meet gating, losing receipts is always a
+  wedge the repair lane cures, and only a replica's own unfenced testimony
+  corrupts (the identity fork, the stranded oath); the falsifiers, the
+  recipe, and the generated kill-restart law live in the fleet
+  (`minerva/src/metis/tests/fleet/`), and no shipped mechanism moved. *Since S267
+the consumer half's inventory is re-verified against the named
+prospect's live tree* (alma at `3afd6c4e`): all three retracts are
+confirmed undotted at their current sites (`shared_text.rs:310` the
+text delete, `:1029` the condense-time orphan retirement, `:936` the
+cursor-pair retract), exactly the R-39/R-41 inventory above with fresh
+line numbers: both adopted-plane retracts convert at adoption, the
+text delete load-bearing and the condense retirement for uniformity,
+while the cursor-pair retract stays outside the adopted planes and
+sound as-is. The translation classes reduce to the cursor registers'
+`After(dot)` anchors and the dot-keyed glyph map
+(`SharedText.glyphs`); marks are transient across one absorb and undo
+is byte-span arithmetic holding no identities, so neither crosses a
+boundary today. No `Stability` or epoch machinery is in use, no collab
+state is persisted, and the adopter's in-process value-passing
+transport means adoption requires no R-8 frame coordination. An
+adoption letter went out with the fleet replica named as the recipe,
+committing minerva to the closing measurement in return (the outreach
+color, letter text included, is
+`docs/miscellany/2026-07-16-fable-alma-adoption-outreach.adoc`, local
+and untracked; the load-bearing facts are the ones recorded here).
+*Since S269 (ruling R-53) that gate is closed by alma COLLAB-17/18.*
+The adopter converted its two in-plane retracts to marker-dot mints, kept
+the cursor-plane retract outside the boundary, translated glyph and cursor
+references, retained the retired map for zero generations, and consumed
+`EpochShadow::consign` without requesting a seam change. Its field profile
+reset 4,438 fertile tombstones to zero, swept 8,876 loci across two
+replicas, and reduced the late-joiner bootstrap from 820,323 to 60,547
+bytes over the same 1,440-character document.
+
+The adoption also corrects this charter's duty list additively: marker-dot
+conversion is not the only load-bearing conversion. Every adopted plane
+and protocol event must draw from one event space per station. Alma's former
+independent text and movement `Composer` instances minted colliding counters;
+the sealed join, affine map, and consigned context cannot distinguish those
+plane-local names. Alma now uses the movement pair's context as the allocation
+ledger and reserves every weave run, delete marker, movement testimony, and
+declaration there before use. Consequently the union context is a gap-free
+per-station prefix and `Cut::floor_of` witnesses that shape. A `Stability`
+report additionally requires durably retained application delivery. The
+translated own-station high water carries the allocator across the boundary.
+This remains a consumer construction. `Composer` owns one causal pair, so
+S269 declines hidden shared allocation inside it; an explicit station-scoped
+ledger or reservation capability above composers is the watched ergonomic
+shape if a caller needs to migrate away from the raw pair. The adoption now
+imports `Epochs`, `Adopted`, `SealedEpoch`, `EpochStratum`, `EpochShadow`,
+`EpochConsignment`, `Stability`, and `Cut`, so future renames on that surface
+have a field consumer.
+
+Each stage writes its own ruling against the vision's four-sentence
+standard; this charter is the design they cite, and the S213 harness plus
+its R4 extension (and, since S220, the fleet's scenarios and generated
+schedule law) is the evidence they must keep green.

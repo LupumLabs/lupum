@@ -1,0 +1,97 @@
+= Module: MinervaExtract.Ideal
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of the one-step FIFO release and its theorem-only bounded
+iteration: selection, removal, advance, witness minting, and exact drain traces.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated from the crate-private owned-result root over
+the shipped `Ideal::pop_ready_event` at `Ideal<u64, Fifo>`. The translated graph reaches
+the index chooser, `Ideal::is_deliverable`, `Kairos::station_id`, stamp comparison,
+`Vec::swap_remove`, the shipped `Fifo::advance` with its version-vector lookup and
+update, and `Released::new`. `TypesExternal.lean` reuses the shared ordered finite-map
+carrier; `FunsExternal.lean` models borrowed lookup, ordered seek and insertion, and the
+documented `swap_remove` transition over a list carrier.
+`Fifo/Semantics.lean` supplies the single pure FIFO ordered-map and transition model.
+This module keeps only the correspondence from its independently generated collection
+graph to that shared model.
+
+This is the first release-authority contact. The `Fifo` module proves the scalar gate
+alone; this module proves what one call of the production release authority does.
+
+== Recorded repairs
+
+Translation of this graph is conditional on the reviewed input-side erasure (R-172). The
+`horatio` workspace member reads the Charon LLBC document, proves the identity round trip
+byte for byte, matches the exact `Released` marker shape, rewrites its one arrow node to
+the brand type variable, and refuses every other spelling. The shipped Rust is unchanged:
+`PhantomData<fn(G) -> G>` keeps the brand invariant without inheriting `G`'s auto traits
+or implying ownership for drop checking, and those effects stay source facts that no
+theorem here restates. The brand survives translation as a nominal proof-level index, so
+distinct gates stay distinct types in Lean.
+
+The same recognition produces a scratch-only shadow input whose marker argument is
+`PhantomData<G>`. The pinned Aeneas translates both inputs. `horatio` then requires the
+four-file output sets to be byte-identical except for the one generated `_gate` type,
+which must change exactly from `PhantomData G` to `PhantomData (PhantomData G)`. The
+two inputs become visible together as one atomically published scratch bundle. The probe
+adds no tracked corpus and no second recognition rule. It detects pin or rewrite drift
+at this exact boundary; it does not prove universal argument erasure.
+
+The erasure establishes no reachability. The generated `Released` record is freely
+inhabitable in Lean; construction authority remains a named premise, carried by the
+shipped compile-fail suite in `minerva/src/metis/ideal/released.rs` (R-155, R-160).
+
+`extract.sh` applies one further anchored fail-closed patch, projecting the `Kairos`
+`PartialOrd::le` default method onto the instance's `partial_cmp` field. It is the same
+backend defect class as the recorded `Span` and `Epoch` patches.
+
+The shipped chooser is an index loop rather than an iterator adapter chain, because the
+pinned Aeneas fails on the adapter spelling with an internal borrow-interpreter error.
+The loop is production code on its own merits: same contract, same `O(pending)` work,
+and the first-minimal tie-break now stated in its doc comment. R-172's last clause
+governs the respelling.
+
+== Theorems
+
+`Proofs.lean` defines the canonical chooser as the exact pure spelling of the shipped
+scan: a candidate displaces the running best only on a strictly smaller stamp, so the
+earliest minimal index wins. `choose_none_iff` gives quiescence, `choose_spec` gives
+membership, deliverability, stamp minimality, and the tie rule. `swap_remove_perm`
+proves that the removed occurrence beside the survivors is a permutation of the input
+buffer, so exactly that occurrence left. `Fifo.advance_counter` gives the pointwise
+maximum at the released station with every other station preserved, and
+`release_advances_exactly_once` specializes it to the next sequence number.
+
+`release_step` composes them into the one-step contract over the owned extraction root:
+normal return on every state; exact quiescence with an unchanged machine and no witness;
+otherwise removal of the first stamp-minimal deliverable occurrence, one `Fifo`
+transition for that occurrence, and a witness carrying it. Every public theorem has an
+`#print axioms` guard.
+
+`Drain.lean` observes that root through `releaseObserved`, proves its commuting square
+with the handwritten `stepModel`, and iterates only that bridge. `drain_refines` gives
+exact equality with the fuel-indexed `drainModel`. `drain_contract` strengthens the
+equality into the ordered release chain with every intermediate state, exact final
+state, released-plus-pending multiplicity, and the stop boundary. Fuel is checked before
+probing: `quiescent` carries a final chooser certificate and fewer than `fuel` releases;
+`limitReached` carries exactly `fuel` releases and no final-eligibility claim.
+
+== Invariants
+
+The governed source claim remains one scalar release step. The bounded drain is a
+source-conditional theorem composition over that contact, not a translated Rust drain
+or a new ledger claim. It states no public batch or advisory result and covers neither
+the other gate instantiations nor the predicate door `pop_ready_event_where`.
+
+Translation adequacy, the two recorded repairs, `BTreeMap` and `Vec` conformance with
+the executable models, and client encapsulation of the witness are named assumptions,
+not results. Allocation, comparator implementation, complexity, drop, panic, unwind,
+aliasing, and source-to-binary behavior stay outside the lane.
+
+The meanings of gate, frontier, and the once-only release semantics of `Ideal` are
+fixed by xref:../../../docs/glossary.adoc[the project glossary].

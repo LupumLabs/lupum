@@ -1,0 +1,7 @@
+# Exact axiom-guard counts for handwritten public-writer correspondence modules.
+PublicWriterExecution.lean	51
+PublicWriterExamples.lean	9
+PublicWriterGrantedEntry.lean	31
+PublicWriterRepresentation.lean	21
+PublicWriterRounds.lean	41
+PublicWriterStorage.lean	57

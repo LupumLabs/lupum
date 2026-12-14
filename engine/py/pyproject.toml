@@ -1,0 +1,34 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "lupum"
+dynamic = ["version"]
+description = "Deterministic model-routing gateway with metered execution, verification, and replayable logs, plus its kernels and live monitor"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+keywords = ["gateway", "routing", "rlvr", "autopilot", "axum", "deterministic", "optimizer", "monitor"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/LupumLabs/lupum"
+
+[tool.maturin]
+module-name = "lupum._native"
+python-source = "python"
+compatibility = "pypi"
+locked = true
+exclude = [{ path = "/lupum-*/Cargo.toml", format = "sdist" }]

@@ -1,0 +1,454 @@
+= PRD 0006: Mētis Event Producer (the BSS Send Step)
+:toc: macro
+:toclevels: 2
+:status: Implemented (S15b); the `latest` high-water retired into `Clock::observe` (S21); the learn method renamed `deliver` -> `observe` (S32c: receipt, not application delivery); clock ownership generalized for `ethos`'s shared-clock station (S73) and now uses the sealed `ClockCarrier` over `Clock<TS>` (S291); the bounded receipt `try_observe` is unchanged. Contract signed off (S15a); see the tracker.
+
+Specifies the third `metis` primitive: a sender-side producer that mints
+stamped events. It is the *send* half of causal broadcast; the
+xref:0005-metis-causal-order-buffer.adoc[delivery buffer] (PRD 0005) is the *receive*
+half. Together they make causal broadcast usable end to end. Vocabulary is in
+xref:../glossary.adoc[the glossary]; the layer charter is in
+xref:0004-metis-causal-ordering.adoc[PRD 0004]; the stamp is specified in
+xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001].
+
+[NOTE]
+====
+The contract below was fixed in S15a (design only, held for sign-off, mirroring PRD 0004
+S10a and PRD 0005 S14a) and *implemented in S15b*. The producer's mechanics were not
+speculative: they were exactly the per-station logic of the S14b valid-history generator,
+already proven by the buffer's property suite. S15b promoted that logic to the public
+`Producer` and *retired the parallel generator*: the buffer suite's
+`build_history` now drives real `Producer`s, so there is one
+implementation of the send rule, exercised by both the producer and buffer property suites.
+The xref:#alternatives[alternatives] are retained as the rationale of record.
+====
+
+[NOTE]
+====
+*S21 retired the `latest` field.* When this PRD shipped (S15b) a `Producer` carried an
+`Option<Kairos>` high-water, folded into the next mint through `after(latest)`, because a
+`Clock` had no observe-without-mint. S20 added `Clock::observe` (the HLC receive rule) and
+S21 removed the field: `observe` now calls `clock.observe(event.stamp)` and `produce` mints
+through `now` alone, so the clock is the single high-water. This is _behavior-changing_: the
+receive rule ticks logical time once per delivery (even for an already-dominated stamp), so a
+produced stamp can land a logical step higher than `after(latest)` did, and a self-echo is no
+longer a literal no-op (it stays safe). The sections below describe the post-S21 design;
+`latest` is named only where a passage is explicitly recounting the pre-S21 history.
+====
+
+toc::[]
+
+== Problem
+
+The crate can now *receive* causally: `Ideal` (PRD 0005) accepts
+xref:0005-metis-causal-order-buffer.adoc#_types_and_api_as_implemented[`Event`]s out of
+order and releases them so no effect precedes its cause. But nothing *produces* a valid
+`Event`. The only code that does is the test-only `build_history` generator, which each
+caller would have to reinvent. The send step is the missing half: causal broadcast needs
+both.
+
+The send step is small and entirely determined by the two structures the crate already
+has. To emit an event, a station must:
+
+. *count its own event* in its observed-knowledge (advance its own version-vector
+  entry), so the event carries a per-sender sequence number;
+. *snapshot that knowledge* as the event's dependency vector, so a receiver knows the
+  exact causal past the event presumes; and
+. *mint a `Kairos`* after everything the station has observed, so the stamp respects
+  causality across stations (`a -> b` implies `a.stamp < b.stamp`).
+
+This is the Birman-Schiper-Stephenson (BSS) send rule. It is the inverse of the buffer's
+gate: the buffer advances its delivered vector `D := D.merge(&deps)` on release; the
+producer advances its own knowledge by one and *publishes* that knowledge as `deps`.
+The two halves meet at the `Event` type and the shared `station_id` space.
+
+[#contract]
+== The contract decision (sign-off)
+
+*A `Producer` owns a `Clock` and a `VersionVector`, and mints events with two
+operations: `produce` (the send step) and `observe` (learn from a received event). It
+does not own a receive buffer; it composes with `Ideal` rather than containing
+one.*
+
+A producer's state is exactly one station's send-side causal context:
+
+[horizontal]
+clock:: a `Clock` (PRD 0001). It is both the station's *identity*
+  (`clock.station_id()`) and its *stamp source*. Identity is single-sourced here: the
+  producer never stores a separate `station_id` that could disagree with the clock.
+  Held by value at sign-off; S73 generalized the carrier, and S291 names that
+  capability as sealed `ClockCarrier` (`Producer<C = DynClock>`, accepting
+  owned, `Arc<Clock<TS>>`, or `&Clock<TS>` forms), so a station shares one clock
+  with its other stamping sites without erasing a concrete source. Semantics are unchanged.
+knowledge:: a `VersionVector` (PRD 0004): the station's observed-knowledge.
+  `knowledge.get(self)` is how many events this station has produced (its own dot);
+  `knowledge.get(k)` is the greatest station-`k` index cited by an observed event.
+  A remote coordinate is not an exact received-object count; `DotSet` owns that role.
+high-water:: the highest stamp the station has observed, across its own mints and
+  received events, so a produced stamp exceeds every stamp it has seen. *Held in the
+  clock, not the producer* (S21): each `observe` folds a receipt in through `Clock::observe`
+  (S20, the HLC receive rule), and `produce` mints through `now`, which already dominates
+  everything the clock has observed. The producer once carried this as an explicit
+  `Option<Kairos>` field seeding `after(latest)`; S20 made that redundant and S21 removed
+  it, so there is one high-water, where time already lives.
+
+Two operations, the send rule and its dual:
+
+* `produce(kairotic, payload) -> Event`: advance `knowledge[self]` by one, snapshot
+  `knowledge` as `deps`, mint a `Kairos` with `now`, and return
+  `Event { stamp, deps, payload }`.
+* `observe(&Event)`: fold a received event's dependency claims into citation `knowledge` (`merge`) and
+  advance the clock past the event's stamp with `Clock::observe`. This is the only way a
+  producer learns another station's progress.
+
+The decision is a contract boundary because it fixes new public API: what a producer
+owns, what `produce` puts in an event, and what `observe` consumes. The
+xref:#alternatives[alternatives] (own the buffer; carry only a stamp in `observe`; a
+payload-typed `Producer<T>`) are weighed below.
+
+[#compose]
+== Composition: compose with the buffer, do not own it
+
+The producer is the send side; `Ideal` is the receive side. They share the
+conceptual vector clock but play *different roles*, so they stay separate materials and
+the application wires them. This honors the crate thesis (a library of *materials*, not
+a framework; xref:../target_arch/index.adoc#_thesis[target architecture]): a producer is
+useful without a buffer (a pure broadcast source, or a node whose transport already
+delivers in order), and a buffer is useful without a producer (replaying a recorded
+history). Bundling them would invent control flow neither needs.
+
+The canonical node loop wires the two with no new buffer API and no breaking change to
+PRD 0005:
+
+[source,rust]
+----
+// On receiving `event` from the transport:
+producer.observe(&event);              // update send-knowledge (see "order-robust" below)
+buffer.insert(event);                  // queue for in-order delivery to the application
+while let Some(payload) = buffer.pop_ready() {
+    application.handle(payload);        // causal-ordered payloads, exactly as today
+}
+
+// When the application emits `payload`:
+let event = producer.produce(kairotic, payload);
+transport.broadcast(event);            // self-counted; never looped back to our own buffer
+----
+
+[#order-robust]
+=== Why feeding the producer on arrival is correct
+
+`observe` does `knowledge = knowledge.merge(&event.deps)` and
+`clock.observe(event.stamp)`. `merge` is a *join* (commutative, associative, idempotent)
+over a *causally closed* `deps` (a real observed-knowledge snapshot; PRD 0005 R1), so
+folding events in any arrival order yields the same knowledge as folding them in causal
+order, and that knowledge is always a valid causal cut: `deps` already contains the event's
+entire causal past, so folding `e` never claims a count the producing station did not
+actually reach. The clock's receive rule (`observe`) is not a join (it ticks per call), so
+the clock's exact logical value depends on the number of receipts; but it only ever
+advances, so the property `produce` relies on, a stamp dominating every observed stamp,
+holds in any order.
+
+The consequence is the clean wiring above: a producer may be fed raw arrivals (before
+the buffer reorders them) and stays correct, so the buffer needs no change to release
+`Event`s instead of payloads. The buffer keeps doing its one job, delivering *payloads*
+to the application in causal order; the producer keeps doing its one job, accumulating
+send-knowledge. Order-robust learning is what lets one stand without the other.
+
+A node never loops its own events back through its own buffer (it already self-counted
+them in `produce`). If the transport echoes a node's own broadcast, `observe` of that
+echo is *safe* but no longer a literal no-op (S21): `merge` of one's own `deps` cannot
+raise `knowledge[self]` (already at that dot), but `clock.observe` ticks the clock once,
+like any receipt. The tick is harmless (every ordering invariant holds), so only the
+*buffer* must not be fed a node's own events, the same obligation that already holds in
+PRD 0005; the producer merely pays one logical tick.
+
+== The send step (`produce`) in detail
+
+Given current `knowledge` and an incoming `(kairotic, payload)`:
+
+. `let dot = knowledge.increment(self)` where `self = clock.station_id()`. The event's
+  own causal sequence number; `>= 1`, contiguous with the previous produce.
+. `let deps = knowledge.clone()`. The snapshot *after* the self-increment, so
+  `deps[self] == dot` and `deps[k]` is everything delivered from `k`. This is precisely
+  what the buffer's gate reads (PRD 0005: contiguity on `self`, completeness on `k`).
+. `let stamp = clock.now(kairotic)`. A plain mint: every prior `observe` already folded
+  its receipt into the clock through `observe`, so `now` already exceeds every stamp the
+  station has observed. (Before S21 this was `match latest { None => now, Some(prev) =>
+  after(prev) }` with an explicit high-water field; the clock now _is_ the high-water.)
+. return `Event { stamp, deps, payload }`.
+
+This is, field for field, what the S14b valid-history generator did inline; S15b promoted
+it to `Producer::produce` and rewrote the generator
+(`build_history`) to drive real `Producer`s, retiring the parallel
+re-implementation. S21 then dropped the high-water branch, minting through `now` alone.
+
+== The receive step (`observe`) in detail
+
+`observe(&Event)` is the dual, used when a received event arrives (receipt, not application
+delivery: the buffer's `pop_ready` is delivery):
+
+. `knowledge = knowledge.merge(&event.deps)`. Raises every entry to the event's view,
+  including `event.deps[sender]` (the sender's own dot for this event), so a later
+  `produce` correctly depends on it.
+. `clock.observe(event.stamp)`. The HLC receive rule: advances the clock past the event,
+  so the next `produce` (a plain `now`) carries cross-station causality into the stamp.
+
+`observe` reads only `event.stamp` and `event.deps`; it never touches `payload`. It
+takes the whole `&Event` for ergonomics (the caller has one in hand) and to keep the
+door open for richer use; carrying only `(Kairos, &VersionVector)` is the
+xref:#alternatives[alternative weighed below].
+
+Caller obligation: `observe` is for *remote, causally-deliverable* events. Order does
+not matter for correctness (xref:#order-robust[above]), but a producer must not observe
+its own produced events (it self-counts in `produce`). Observing a malformed event
+whose `deps` under-counts its own causes cannot be detected here and is the caller's
+responsibility, the same posture the buffer takes (PRD 0005: a malformed self-dot is
+dropped, not validated).
+
+== Relationship to the buffer, the vector, and `Kairos`
+
+The producer introduces no fourth notion of identity; it is the source of the values the
+other three primitives consume.
+
+[cols="1,2,2",options="header"]
+|===
+| | role | from
+
+| `Clock` | identity (`station_id`) and stamp minting | PRD 0001
+| `knowledge` vector | the dependency snapshot each event publishes as `deps` | PRD 0004
+| `Kairos` stamp | the event's totally ordered identity and frontier order | PRD 0001
+| `Event` | the unit produced here and consumed by the buffer | PRD 0005
+|===
+
+The bridge PRD 0004 named and PRD 0005 built is now closed on the send side: the
+producer is what *creates* the `(stamp, deps)` pairing the buffer relies on, so a real
+producer feeding a real buffer is the end-to-end causal-broadcast loop the layer was
+chartered for.
+
+== Requirements
+
+All Done (S15b).
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | A `Producer` holds a clock carrier (identity + stamp source + high-water) and a
+       `VersionVector` (observed-knowledge). Its station identity is `clock.station_id()`;
+       no separate, desyncable id is stored. The high-water lives in the clock (S21), not a
+       producer field. Clock ownership is a sealed `ClockCarrier` parameter (S73/S291): owned,
+       borrowed, or shared with `Arc`; a bare type annotation defaults to `DynClock`. | Done
+| R2 | *Send step.* `produce(kairotic, payload)` advances `knowledge[self]` by one,
+       snapshots `knowledge` as `deps` (so `deps[self] >= 1` is the event's own dot),
+       mints a `Kairos` with `now`, and returns the `Event`. | Done
+| R3 | *Learn step.* `observe(&Event)` folds the event's `deps` into `knowledge` and
+       advances the clock past the event's stamp through `Clock::observe`. It is the
+       producer's only source of cross-station knowledge. | Done
+| R4 | *Causal validity.* Events from a sequence of `produce`/`observe` form a valid
+       causal history: per-station contiguity, causally closed `deps`, and
+       `a -> b => a.stamp < b.stamp`. An `Ideal` fed a producer's output releases
+       it with causal safety and exactly-once. | Done
+| R5 | *Order-robust learning.* `observe` is invariant to arrival order (merge and max
+       are joins over causally closed deps), so a producer composes correctly with a
+       `Ideal` *or* a raw transport, with no buffer-side change. | Done
+| R6 | *Total and infallible.* `produce` and `observe` never return an error or panic;
+       `Producer::new(clock)` is infallible (the `Clock` already validated its
+       `station_id`). Matches the error model
+       (xref:../target_arch/boundaries.adoc#_error_model[the error model]). The one fallible addition
+       is the opt-in bounded receipt `try_observe` (S73), whose `SkewExceeded` rejection is
+       its point, the same `try_*` escape-hatch shape as `Clock::try_observe` (S41). | Done
+| R7 | *`no_std` (+ `alloc`).* Depends on `kairos` (`Clock`, `Kairos`, `ToU16`) and
+       `metis` (`VersionVector`, `Event`); the only effect is the `Clock`'s injected
+       `TimeSource`. | Done
+|===
+
+A small companion change in `kairos` (R1) shipped with this slice: `Clock::station_id(&self)
+-> u32`, a `const`, read-only getter over the existing field. It
+single-sources the producer's identity from its clock and is independently useful (a `Clock`
+holder previously could not read its own id without minting a stamp). Purely additive.
+
+== Design
+
+=== Types and API (as implemented)
+
+[source,rust]
+----
+// Sealed to the owned, borrowed, and Arc clock shapes.
+pub trait ClockCarrier: private::Sealed {
+    type Source: TimeSource;
+    fn clock(&self) -> &Clock<Self::Source>;
+}
+
+// Payload types live on operations because a producer holds no payload.
+pub struct Producer<C = DynClock> {
+    clock: C,
+    knowledge: VersionVector, // observed-knowledge; knowledge[self] is the sent count
+}
+
+impl<C: ClockCarrier> Producer<C> {
+    /// A producer for `clock`'s station: empty knowledge, no events yet. Infallible;
+    /// `clock` already validated its `station_id`.
+    #[must_use] pub const fn new(clock: C) -> Self;
+
+    /// The BSS send step: count this event, snapshot the dependency vector, mint a
+    /// stamp with `now` (the clock is the high-water), and return the event to broadcast.
+    pub fn produce<P>(&mut self, kairotic: impl ToU16, payload: P) -> Event<P>;
+
+    /// Learn from a received event: fold its deps into knowledge and advance the clock
+    /// past its stamp through `Clock::observe`. For remote events only.
+    pub fn observe<P>(&mut self, event: &Event<P>);
+
+    /// Reject excessive forward skew without changing the clock or knowledge.
+    pub fn try_observe<P>(
+        &mut self,
+        event: &Event<P>,
+        max_forward_skew: u64,
+    ) -> Result<(), SkewExceeded>;
+
+    #[must_use] pub fn station_id(&self) -> u32;                 // = clock.station_id()
+    #[must_use] pub const fn knowledge(&self) -> &VersionVector; // observed-knowledge, read-only
+}
+----
+
+`produce` and `observe` are generic over the payload `P`, not the struct, because the
+producer stores no payload: its state (clock, knowledge) is payload-agnostic. A
+payload-typed `Producer<T>` (matching `Event<T>` / `Ideal<T>`) is the
+xref:#alternatives[alternative weighed below]; it would carry a `PhantomData<T>` for a
+type it never holds. The carrier parameter abstracts ownership only: implementations
+exist for `Clock<TS>`, `&Clock<TS>`, and `Arc<Clock<TS>>`; sealing excludes substitute
+minting semantics.
+
+=== Layering
+
+`metis` already depends on `kairos`; the producer uses more of that surface (`Clock`,
+`ToU16`) but adds no new dependency and stays `no_std`. Nothing depends on `metis`. The
+DAG rooted at `kairos` is unchanged (xref:../target_arch/layers.adoc#_layered_architecture[the
+layered architecture]).
+
+== Invariants and their tests
+
+The producer's contract is operational, and the right test is the one the buffer already
+uses, now driven through the shipped API. S15b *retired `build_history`* (the parallel
+re-implementation) in favor of a simulation over real `Producer`s, so the buffer's
+existing property suite (PRD 0005) is now an end-to-end test of producer output, and
+producer-specific properties pin the send/learn contract directly.
+
+[cols="1,3,2",options="header"]
+|===
+| Invariant | Meaning | Guarding test
+
+| Contiguity (R2) | successive `produce` calls advance `deps[self]` by exactly one |
+  `prop_produce_is_self_contiguous`
+| Closed deps (R2) | a produced `deps` equals the join of the producer's knowledge after
+  the self-increment; it is causally closed | `prop_produce_deps_are_closed`
+| Stamp dominance (R2) | a produced stamp strictly exceeds every observed event's stamp
+  (the high-water, now in the clock) | `prop_produce_stamp_dominates`
+| Order-robust learning (R5) | observing a set of events in any permutation yields the
+  same `knowledge`, and a later produce dominates every observed stamp regardless of order
+  | `prop_observe_is_order_invariant`
+| Self-echo safety (R5) | observing a producer's own event back leaves knowledge unchanged
+  and breaks no ordering (it ticks the clock, S21) | `prop_self_echo_is_safe`
+| End-to-end validity (R4) | an `Ideal` fed a producer-simulation history releases
+  every event exactly once, in causal order (the PRD 0005 suite over the new generator) |
+  the migrated `prop_*` buffer properties
+| Named cases | successive produces are monotonic; a receipt carries cross-station
+  causality; a self-echo ticks the clock (S21); a concurrent pair; a producer chain fed to a
+  buffer | example tests
+|===
+
+The valid-history generator is now the spec-following one: each station is a real
+`Producer`, a step observes some peers' events then produces, and the emitted history
+feeds the buffer suite. This removes the standing risk that a test-only generator and
+the production code silently diverge: after S15b there is one implementation of the send
+step, exercised by both the producer and the buffer property suites.
+
+[#non-goals]
+== Non-goals (this slice)
+
+* *No unified `Station` endpoint.* A convenience type that owns a `Producer` *and* a
+  `Ideal` behind one shared knowledge vector (so `produce`/`receive`/`observe`
+  read as one object) is a natural follow-up, but it is a higher-level composition that
+  should be designed against a real usage, not bundled speculatively. Named here so the
+  deferral is conscious; `Station` is reserved for it (glossary: a station is a node).
+* *No concurrent production.* A `Producer` mutates `knowledge` and its `Clock` under
+  `&mut self`; it is a single-owner type, not internally synchronized. A node producing
+  from many threads wraps it (or owns one per thread); the thread-safe clock inside
+  already tolerates sharing; `Lockable<Clock<_>>` explicitly weakens its progress
+  guarantee where portability requires it. Matches "keep ownership obvious; avoid `Arc`/`Mutex` unless the ownership
+  model calls for it."
+* *No event wire encoding in this slice.* As with the vector (PRD 0004) and the
+  buffer (PRD 0005), the versioned `Event` envelope was a separate public-contract
+  slice. It later shipped in xref:0007-metis-event-wire-encoding.adoc[PRD 0007]
+  (S16b): the envelope `(stamp, deps)` is the byte concatenation of the PRD 0002
+  stamp frame and a length-prefixed `VersionVector` frame. Transport framing and
+  payload encoding stay out of scope.
+* *No transport, retransmission, or acknowledgement* (crate non-goal). The producer
+  mints events; moving them is the caller's concern.
+* *`Clock` observe-without-mint: deferred here, shipped in S20, adopted in S21.* Folding a
+  remote stamp into the clock without emitting one lets the producer drop its own `latest`
+  field. At this slice it was a `kairos`-layer change with no other caller, so it was
+  deferred. A second caller then appeared (the `plethos::kairos` convergence,
+  the reconciliation (`docs/miscellany/kairos-minerva-reconciliation.adoc`, local,
+  untracked)), so `Clock::observe`
+  landed in S20, and S21 rewired this producer onto it: the learn step calls `Clock::observe`,
+  `produce` mints through `now`, and the `latest` field is gone (see the S21 note at the top).
+
+[#alternatives]
+== Alternatives considered (the sign-off)
+
+[horizontal]
+Standalone producer, composed with the buffer (recommended):: Two orthogonal materials,
+  wired by the application; order-robust learning makes the wiring breakage-free.
+  xref:#compose[The composition above]. Smallest new surface that ships the send step,
+  retires the generator, and keeps the buffer untouched.
+Unified `Station` that owns the buffer:: One object, one shared vector, the most
+  convenient end-to-end API, and it makes the two-vector pair unrepresentable. But it
+  invents the control flow the thesis avoids, needs new buffer API for self-delivery and
+  for releasing `Event`s (so the clock can advance past them), and presumes a single usage
+  shape. A
+  better *second* slice, once a caller shows the shape. Deferred (xref:#non-goals[a
+  non-goal]).
+`observe` carries only `(Kairos, &VersionVector)`:: Payload-free and minimal, but the
+  caller must destructure an event it already holds, and the ergonomic win of
+  `observe(&event)` is lost for no real decoupling (the producer ignores the payload
+  regardless). Recommended signature takes `&Event<P>`.
+Payload-typed `Producer<T>`:: Surface symmetry with `Event<T>` / `Ideal<T>`, and
+  a node's payload type is usually fixed. But the producer holds no payload, so `T` is
+  pure `PhantomData`; encoding a type the struct never stores is a wart the recommended
+  non-generic producer avoids while staying just as usable (the payload rides on
+  `produce`/`observe`).
+
+Recommendation (adopted): *the standalone, non-generic `Producer`, composed with
+`Ideal`.* It is the smallest primitive that closes the send side, it leaves the
+buffer contract untouched, and it turned the test-only generator into shipped, tested code.
+_Implemented in S15b._
+
+[#open-questions]
+== Open questions
+
+*Resolved at build (S15b), reversed in S32c:*
+
+* *Name of the learn method:* `observe(&Event)`. S15b named it `deliver`, reasoning it "matched
+  BSS vocabulary" and that `pop_ready` was a different verb for a different role. A later review
+  (S32c) found that rationale *inverted*: in Birman-Schiper-Stephenson and the Hadzilacos-Toueg
+  framework, "deliver" is the ordered, once-only release to the application (a process may
+  _receive_ a message many times but _delivers_ it once), which is precisely the [`Ideal`]'s
+  `pop_ready`, not the producer's learn step. The learn step is *receipt*. So `deliver` was
+  renamed to `observe`: it is literally the clock operation it calls (`Clock::observe`, the HLC
+  receive step), it pairs with `VersionVector::observe`, and it frees "deliver" for the
+  application-release sense the buffer owns. A breaking rename, no behavior change, no external
+  consumers; the grounding is in
+  xref:../metis-production-recording-decision.adoc[the production-recording-decision note].
+* *Does `produce` borrow?* No: it returns an owned `Event` to hand to a transport. Closed.
+
+*Resolved after build (S21):*
+
+* *`Clock::observe(remote)` without minting.* Shipped in S20 and adopted in S21: it retired
+  the producer's `latest` field by folding the high-water into the clock. `observe` now
+  calls `clock.observe(event.stamp)` and `produce` mints through `now`.
+
+*Still open (deferred, see xref:#non-goals[non-goals]):*
+
+* *Producer-side observability.* Whether to expose counts (events produced, events
+  delivered) the way `ClockStats` carries skew. Deferred until a caller needs the signal;
+  `knowledge()` already exposes the underlying vector.

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2966953617c3994f49dfbff1e0ec89a87e9b55ffc8d0a2075fd6657554d92994 # shrinks to decomposition = Decomposition { vertices: 3, owner: [Some(1), Some(0), Some(0)], local_edges: [{(1, 2), (2, 1)}, {}], cross_edges: {} }

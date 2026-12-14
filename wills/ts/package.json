@@ -1,0 +1,59 @@
+{
+  "name": "wills",
+  "version": "0.1.0",
+  "description": "Claims, evidence, staleness, and declaration-graph orchestration for pinned projects",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LupumLabs/lupum.git",
+    "directory": "wills/ts"
+  },
+  "keywords": [
+    "formal-methods",
+    "verification",
+    "provenance",
+    "lean",
+    "kani",
+    "napi"
+  ],
+  "main": "index.js",
+  "types": "index.d.ts",
+  "engines": {
+    "node": ">= 18"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "README.md"
+  ],
+  "napi": {
+    "binaryName": "wills",
+    "packageName": "wills",
+    "targets": [
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "x86_64-pc-windows-msvc"
+    ]
+  },
+  "scripts": {
+    "artifacts": "napi artifacts",
+    "build": "napi build --platform --release --js index.js --dts index.d.ts",
+    "build:debug": "napi build --platform --js index.js --dts index.d.ts",
+    "prepublishOnly": "napi prepublish -t npm",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "version": "napi version"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.12.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  },
+  "optionalDependencies": {
+    "wills-darwin-arm64": "0.1.0"
+  }
+}

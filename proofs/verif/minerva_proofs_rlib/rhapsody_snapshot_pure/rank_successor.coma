@@ -1,0 +1,77 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 311 0 311 70 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 312 40 312 41
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 312 17 312 42
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 313 17 313 25
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 314 33 314 34
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 314 9 314 35
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 314 37 314 38
+let%span snum = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/num.rs" 325 20 326 51
+let%span snum'0 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/num.rs" 329 26 329 83
+let%span snum'1 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/num.rs" 330 26 330 83
+let%span snum'2 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/num.rs" 325 20 326 51
+let%span snum'3 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/num.rs" 329 26 329 83
+let%span snum'4 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/num.rs" 330 26 330 83
+
+use creusot.int.UInt16
+use creusot.int.UInt64
+use creusot.prelude.Any
+use int.Int
+
+constant const_MIN: UInt16.t = (0: UInt16.t)
+
+constant const_MAX: UInt16.t = (65535: UInt16.t)
+
+let saturating_add (self_: UInt16.t) (rhs: UInt16.t) (return (x: UInt16.t)) = any
+  [ return (result: UInt16.t) ->
+  {[@stop_split] [@expl:saturating_add ensures] ([@stop_split] [@expl:saturating_add ensures #0] [%#snum] UInt16.t'int self_
+            + UInt16.t'int rhs
+          >= UInt16.t'int const_MIN
+        /\ UInt16.t'int self_ + UInt16.t'int rhs <= UInt16.t'int const_MAX
+      -> UInt16.t'int result = UInt16.t'int self_ + UInt16.t'int rhs)
+    /\ ([@stop_split] [@expl:saturating_add ensures #1] [%#snum'0] UInt16.t'int self_ + UInt16.t'int rhs
+        < UInt16.t'int const_MIN -> UInt16.t'int result = UInt16.t'int const_MIN)
+    /\ ([@stop_split] [@expl:saturating_add ensures #2] [%#snum'1] UInt16.t'int self_ + UInt16.t'int rhs
+      > UInt16.t'int const_MAX -> UInt16.t'int result = UInt16.t'int const_MAX)}
+    (! return {result}) ]
+
+constant const_MIN'0: UInt64.t = (0: UInt64.t)
+
+constant const_MAX'0: UInt64.t = (18446744073709551615: UInt64.t)
+
+let saturating_add'0 (self_: UInt64.t) (rhs: UInt64.t) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) ->
+  {[@stop_split] [@expl:saturating_add ensures] ([@stop_split] [@expl:saturating_add ensures #0] [%#snum'2] UInt64.t'int self_
+            + UInt64.t'int rhs
+          >= UInt64.t'int const_MIN'0
+        /\ UInt64.t'int self_ + UInt64.t'int rhs <= UInt64.t'int const_MAX'0
+      -> UInt64.t'int result = UInt64.t'int self_ + UInt64.t'int rhs)
+    /\ ([@stop_split] [@expl:saturating_add ensures #1] [%#snum'3] UInt64.t'int self_ + UInt64.t'int rhs
+        < UInt64.t'int const_MIN'0 -> UInt64.t'int result = UInt64.t'int const_MIN'0)
+    /\ ([@stop_split] [@expl:saturating_add ensures #2] [%#snum'4] UInt64.t'int self_ + UInt64.t'int rhs
+      > UInt64.t'int const_MAX'0 -> UInt64.t'int result = UInt64.t'int const_MAX'0)}
+    (! return {result}) ]
+
+type tup2_u64_u16 = { f0: UInt64.t; f1: UInt16.t }
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let rank_successor [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 311 0 311 70]
+  (physical: UInt64.t) (logical: UInt16.t) (return (x: tup2_u64_u16)) = (! bb0
+  [ bb0 = s0
+    [ s0 = saturating_add [%#spure'0] {logical} {[%#spure] (1: UInt16.t)} (fun (_x: UInt16.t) -> [ &bumped <- _x ] s1)
+    | s1 = [ &_5 <- bumped = ([%#spure'1] const_MAX) ] s2
+    | s2 = any [ br0 -> {_5 = false} (! bb4) | br1 -> {_5} (! bb2) ] ]
+  | bb2 = s0
+    [ s0 = saturating_add'0 [%#spure'3] {physical} {[%#spure'2] (1: UInt64.t)} (fun (_x: UInt64.t) -> [ &_7 <- _x ] s1)
+    | s1 = [ &_ret <- { f0 = _7; f1 = ([%#spure'4] (0: UInt16.t)) } ] s2
+    | s2 = return {_ret} ]
+  | bb4 = s0 [ s0 = [ &_ret <- { f0 = physical; f1 = bumped } ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: tup2_u64_u16 = Any.any_l ()
+  | & physical: UInt64.t = physical
+  | & logical: UInt16.t = logical
+  | & bumped: UInt16.t = Any.any_l ()
+  | & _5: bool = Any.any_l ()
+  | & _7: UInt64.t = Any.any_l () ]) [ return (result: tup2_u64_u16) -> (! return {result}) ]

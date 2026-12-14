@@ -1,0 +1,119 @@
+= metis::ranked: checked unit execution
+:toc: macro
+
+`RankedProgram::check` validates an immutable borrowed program before it
+can execute. Each selection reads one state snapshot and increments at most
+one bounded coordinate. Completion means every demand is met.
+
+The flat Lean reference evaluator has a least-completion proof. Generated
+Rust expression evaluation agrees with that reference, including capped
+arithmetic and in-place scans. Demand refresh and completion comparison also
+have generated-model proofs. Production validation and selected mutation
+still need correspondence proofs. The
+xref:../../../../docs/metis-ranked-demand.adoc[ranked-demand note] gives the
+mathematical contract.
+
+toc::[]
+
+== Representation and validation
+
+`RankedSyntax` contains numeric nodes, guard nodes, coordinate rows, and a flat
+blocker slice. Rows supply exactly one owner per coordinate, inclusive `u64`
+heights, `u64` ranks, and expression roots. Empty domains and zero heights are
+valid. Numeric coordinate dependencies may cycle, since every read observes the
+same pre-step state. Expression edges must point backwards. Every node is used
+exactly once by a parent or a root, so the encoding is a forest of trees, with
+neither shared subexpressions nor unused nodes. Repeated coordinate reads use
+distinct leaves and still observe the same value.
+
+Numeric syntax contains constants, coordinate reads, min/max, and capped
+addition. Ordered clamps can be expressed using min/max and constants. Guards
+have numeric order/equality tests, negation, conjunction, and disjunction;
+they need not be monotone. Mathematical `min(cap, left + right)` is evaluated
+as `left.saturating_add(right).min(cap)`, which preserves the cap for every
+`u64` input, including an overflowing intermediate sum. Each row's demand is
+then clamped to its height.
+
+Blocker ranges partition the supplied slice in coordinate order, without gaps,
+overlap, or trailing storage. Each blocker names a row with strictly lower
+rank. Duplicate blocker occurrences are permitted, have the same conjunction
+meaning, and each count against the blocker limit. Numeric dependencies are
+independent of this strictly descending blocking graph.
+
+Validation borrows the syntax immutably. `RankedProgram` has private fields;
+copying it preserves the validated view. Each `RankedExecution` holds that view
+and owns private values and scratch. There is no API for replacing a program,
+changing a height, swapping in an unrelated state, or mutating a state through
+its read-only observation. A different seed requires `start` and fresh bounds
+validation. The source arrays cannot be mutated while their execution borrows
+are live.
+
+== Execution and failure
+
+`select` validates the coordinate before changing state. It evaluates numeric
+expressions, demands, and guards against the pre-step state. Release means the
+guard is true or every named blocker already meets its own globally resolved
+demand. If the selected demand is unmet and release holds, exactly that
+coordinate rises by one. Its strict deficit below a bounded `u64` demand makes
+the increment safe. Otherwise the selection stutters.
+
+`completion` recomputes all demands and reports `Complete` exactly when none
+exceeds the corresponding state value. It does not infer completion from an
+empty queue or a timeout. This observation is not a publication credential.
+
+`run` applies at most the minimum of word length and the explicit selection
+budget. The remaining suffix is uninspected. The returned count includes
+stutters, and completion is checked even after an empty prefix. An invalid
+selection returns its coordinate and the already applied prefix length;
+earlier progress remains inspectable and resumable. A refused `select` applies
+no step. Validation errors, seed errors, and selection errors are separate
+types. Resource refusals and malformed evidence make no convergence judgement.
+
+Execution is synchronous and performs no I/O or spawned work. Cancellation
+between calls retains the execution if the caller keeps it. No rollback,
+durable recovery, wall-clock fairness, or publication behavior is supplied.
+
+== Resource model
+
+Let `C`, `N`, `G`, and `B` count supplied coordinate rows, numeric nodes, guard
+nodes, and blocker occurrences. `RankedLimits` requires explicit maxima for
+all four, checked before traversal or scratch allocation. Typed input storage
+is `C * size_of::<RankedRow>() + N * size_of::<RankedNumeric>() +
+G * size_of::<RankedGuard>() + B * size_of::<usize>()` bytes, excluding the
+caller's allocation overhead. There is no wire parser or serialized-size claim.
+
+Validation takes `O(C + N + G + B)` work and requests `N + G` Boolean usage
+flags. Initialization validates the seed and reserves two `C`-element `u64`
+arrays, one `N`-element `u64` array, and `G` Boolean values. Allocation failures
+are returned; allocator metadata, rounding, and retained capacity are outside
+these payload counts. No allocation occurs during selection or completion.
+
+A selection costs `O(N + G + C + B_i)`, where `B_i` is that row's supplied
+blocker count. Completion costs `O(N + C)`. A run of at most `K` selections
+therefore costs at most `O(K * (N + G + C + B) + N + C)` work, including its
+final check. These bounds count machine operations on fixed-width operands.
+Neither validation nor selection enumerates the product box or unrolls heights;
+a completed execution may nevertheless require many selections.
+
+== Verification boundary
+
+`tests/ranked.rs` covers malformed forests and ranges, global rank failures,
+preflight limits, empty domains, zero heights, partial progress, budgeted
+resumption, all-seed parameterized repair, and arithmetic against `u128`.
+Generated three-coordinate Boolean programs receive exhaustive fixed-upper-bound
+and unit-step checks, plus least-endpoint checks from every seed. Generated
+reference/range mutations exercise the validation trust boundary.
+
+`Ranked/Nodes.lean` and `Ranked/Forest.lean` prove the expression correspondence
+against direct production extraction. The private helper boundaries give each
+node one immutable input snapshot and each table write a completed borrow.
+`Ranked/Demand.lean` and `Ranked/Completion.lean` prove the generated demand
+refresh and complete coordinate comparison. Successful numeric evaluation,
+lawful roots, and exact scratch/state dimensions remain explicit premises;
+refresh preserves the program, physical values, and guard scratch. Six guarded
+regressions cover stale scratch, a final deficit, capping, above-demand seeds,
+and empty input. The assurance ledger gives this boundary a separate claim.
+Next, connect Rust acceptance to the checked reference and bounded states,
+then compose release, unit mutation, and this terminal readout through
+`Envelope.Execution.Certificate` and `TerminalCertificate`. Allocation and
+refusal diagnostics remain outside these successful-execution proofs.

@@ -1,0 +1,5 @@
+name = "GatewayCore"
+defaultTargets = ["GatewayCore"]
+
+[[lean_lib]]
+name = "GatewayCore"

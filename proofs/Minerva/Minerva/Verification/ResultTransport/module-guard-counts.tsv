@@ -1,0 +1,4 @@
+# Exact axiom-guard counts for declared response domains and retained execution.
+Basic.lean	11
+Sequencing.lean	5
+Examples.lean	8

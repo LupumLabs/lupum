@@ -1,0 +1,4 @@
+# Exact axiom guards for canonical history insertion, its order adjunction, and controls.
+Canonical.lean	26
+Examples.lean	16
+Order.lean	4

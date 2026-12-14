@@ -1,0 +1,23 @@
+import MinervaOrder.RestrictedEvidenceSupportedLet
+import MinervaOrder.FutureEvidenceDependentExtension
+import MinervaOrder.FutureEvidenceNestedExtension
+import MinervaOrder.FutureEvidenceBaseExtension
+import MinervaOrder.FutureEvidenceAssignment
+import MinervaOrder.FutureEvidenceUniformAssignment
+import MinervaOrder.FutureEvidenceAssignmentSelectionFamily
+import MinervaOrder.FutureEvidenceControlledGraph
+import MinervaOrder.FutureEvidenceAssignmentBase
+import MinervaOrder.FutureEvidenceControlBase
+import MinervaOrder.FutureEvidenceRecordBase
+import MinervaOrder.FutureEvidenceGraphBase
+import MinervaOrder.FutureEvidenceSignedBase
+import MinervaOrder.FutureEvidenceExtensionBase
+import MinervaOrder.FutureEvidenceRecordKleisli
+import MinervaOrder.FutureEvidenceSuccessfulControl
+import MinervaOrder.FutureEvidenceCurrentWitness
+import MinervaOrder.FutureEvidencePreparation
+import Minerva.Affect.OrdinarySequencing
+import Minerva.Affect.SectionExtension
+import Minerva.Affect.Formation
+
+/-! Supported and dependent sequencing with the original family premises intact. -/

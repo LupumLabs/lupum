@@ -1,0 +1,12 @@
+# Exact guard inventory for stable-descriptor dependent append.
+Basic.lean	18
+PacketMap.lean	11
+PacketMapExamples.lean	6
+Vector.lean	11
+Examples.lean	6
+Positive.lean	20
+PositiveExamples.lean	6
+Substitution.lean	17
+SubstitutionExamples.lean	6
+NestedAssignment.lean	45
+NestedAssignmentExamples.lean	7

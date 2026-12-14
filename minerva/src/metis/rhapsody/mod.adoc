@@ -1,0 +1,526 @@
+= metis::rhapsody: sequence state and derived order
+:toc: macro
+:toclevels: 2
+
+`Rhapsody` stores element identities, anchor relations, and visibility.
+The causal pair supplies observed removal; the sequence supplies a
+deterministic order through concurrent edits and deletion.
+
+The public contract is in
+xref:../../../../docs/prd/0017-metis-rhapsody-sequence-store.adoc[PRD 0017],
+with xref:../../../../docs/prd/0018-metis-rhapsody-sided-anchor.adoc[sided
+anchors] and xref:../../../../docs/metis-rhapsody-anchoring.adoc[visual
+insertion] specifying placement. The parent
+xref:../mod.adoc[metis guide] explains causal stores and lifecycle evidence.
+
+toc::[]
+
+== State and invariants
+
+The semantic state is a pair `(L, V)`:
+
+----
+L : Dot -> Locus          recorded placements
+V subset dom(L)           visible identities
+----
+
+`Locus` contains an anchor and a `Kairos` rank. `Anchor` is `Origin`,
+`Before(RawDot)`, or `After(RawDot)`. Element identities use positive `Dot`s;
+raw anchor coordinates can name missing or malformed identities. There is
+no placement before the origin.
+
+Ordinary merge unions placements and applies the causal survivor law to
+visibility. A shared dot must carry the same locus on both sides. Removing
+visibility retains the locus so descendants still have an anchor. Only
+explicit condensation reclaims these structural tombstones.
+
+The `DotStore` support is `V`, not `dom(L)`. Bottom requires both coordinates
+to be empty. A fully deleted sequence can therefore remain nonbottom.
+`Eq` and `Hash` read semantic state only; derived indexes do not contribute.
+
+The implementation uses `alloc` under `no_std`. Paths below are relative
+to this directory. `maintenance/` updates state and its indexes;
+`store.rs` implements causal merge; `traversal.rs` and `extent.rs` expose
+reads; `recension/` derives movement decisions; `wire/` owns encoding.
+
+== Document order
+
+Traversal begins at `Origin`. At each reachable element it visits:
+
+----
+Before subtrees ; element slot ; After subtrees
+----
+
+Sibling buckets are stored by descending rank, then ascending dot. `After`
+visits that order; `Before` visits its reverse. Thus a new rank greater than
+every incumbent lands adjacent to the anchor on either side: first after,
+or last before. Tombstones keep their slots and subtrees; only their own
+visible emission is skipped.
+
+`order()` collects `order_walk()`. Both use an iterative stack, avoiding
+recursion through caller-controlled depth. A full traversal makes one visit
+and one emission decision per reachable skeleton slot, including invisible
+ones. Index lookups add their own cost. Visible length alone does not bound
+this work.
+
+`children_of(anchor)` returns the bucket in *stored* order on both sides,
+including tombstones. Its head is always the sibling rank to beat, even
+when traversal reverses the bucket.
+
+=== Windows and positions
+
+`order_walk_after(Dot)` resumes after a placed slot, including a tombstone.
+It returns `None` when the identity has no current place. An empty suffix
+would be a different claim: that a placed identity is at the end.
+
+The initial placement check uses maintained sets. Ancestor climbing is lazy,
+so a window ending inside the current subtree need not inspect its whole
+ancestry. Subsequent work depends on visited slots and exhausted ancestor
+regions; a short visible window can still cross many tombstones or climb a
+deep suffix. The reverse walks use the positional index, with a logarithmic
+descent per emitted element.
+
+`order_len`, `order_at`, and `offset_of` use the maintained order thread.
+`visible_len` counts visible identities, including unplaced ones; `order_len`
+counts those currently reachable in document order. `is_reachable(Dot)`
+checks recorded presence and placement, not visibility.
+
+=== Visual insertion
+
+`anchor_for_visual_insert(after)` supplies placement; the caller supplies a
+rank above every child of the returned anchor, including deleted children.
+A fresh clock mint alone need not outrank a concurrent sibling already held.
+
+The base is `After(a)` for a caret after `a`, otherwise `Origin`. If its
+bucket is empty, the base suffices. Otherwise the method finds the next
+in-order skeleton slot and returns `Before(successor)`. The sided choice
+keeps a backward-typed run in its own subtree, preventing concurrent
+backward runs from interleaving under the placement protocol.
+See xref:../../../../docs/metis-rhapsody-anchoring.adoc[the insertion rule].
+
+== Writes and merge
+
+`weave(dot, locus)` records a fresh identity and makes it visible. It returns
+`false` for an existing dot or a full identity plane. A `Dot` cannot carry
+counter zero. Anchor payloads remain raw: a missing anchor is accepted and
+leaves the new element unplaced until its chain becomes reachable.
+
+The internal write order matters: insert the locus before updating sibling
+buckets, whose comparator reads that locus; then update placement against
+the complete index. Repair uses an iterative worklist. Cyclic or otherwise
+unreachable anchor components remain unplaced; arrival does not guarantee
+repair.
+
+The pure causal merge unions skeletons and rebuilds indexes. The in-place
+merge adds novel loci and applies visibility residuals through maintained
+paths. Both must produce identical semantic state and reads. A store's
+surviving content cannot be rewritten under an existing dot.
+
+`restrict` selects station fibers from both coordinates. It can retain a
+descendant while dropping its anchor's station. Ordering the result therefore
+answers a question about the restricted state, not the original document.
+
+=== Runs
+
+`weave_run(first_dot, anchor, &KairosRun)` records a consecutive station run.
+The head uses the supplied anchor and first rank; interiors anchor after
+the preceding identity with ranks derived from the same chain law as the
+snapshot codec. Admission checks freshness, counter range, and plane capacity
+before mutation.
+
+The bulk path writes identity pages, have-set ranges, occupancy masks, and
+order fragments as runs. Only the head needs a sibling insertion: each
+interior is its predecessor's implicit chain child. The head determines
+placement for the run. If existing parked children require intermediate
+repair, the operation falls back to the per-dot path.
+
+In-place merge similarly groups incoming novel chain loci. It first records
+their structure, then applies the survivor visibility result. Bulk and
+per-dot paths must agree on every public read, including parking and repair.
+`../tests/rhapsody/properties/run_grade.rs` checks that equivalence.
+
+=== Delta transfer
+
+`novel_to(peer_context)` selects visible support but carries the skeleton
+whole. Context coverage alone does not prove possession of a locus: a
+pure-context retraction can arrive before the weave it removes. Omitting
+that locus can strand later children permanently.
+
+`woven()` returns the maintained set `dom(L)`. A peer can report it as a
+recording-possession claim to `novel_to_witnessed`, which sends only the
+missing skeleton. Condensation removes reclaimed identities from `woven`,
+so subsequent reports stop claiming possession. Underclaims resend data;
+overclaims can withhold needed structure from the claimant.
+
+The enclosing `Dotted` still frames removal context by
+`(context \ support) union selected_support`. Recording selection changes
+no part of that law. See
+xref:../../../../docs/metis-delta-context-law.adoc[delta contexts].
+
+== Derived indexes
+
+Every index below must agree with `(L, V)` after every mutation. None
+changes equality, hashing, or wire identity. Tests compare them with simpler
+representations because value equality alone cannot detect a stale cache.
+Reads use shared borrows; maintenance belongs on the mutation path.
+
+=== Identity pages (`identity/`)
+
+`IdentityPlane` represents the logical `BTreeMap<Dot, Locus>` as station
+fibers of 64-slot pages. Dense pages use a prefix vector; distant pages use
+exceptions. A four-byte slot holds either a private handle into the locus
+column or an inline 31-bit rank step for a chain interior.
+
+Memory and snapshot runs use the same `chain_step` / `apply_chain_step`
+derivation. Two invariants bound materialization:
+
+* A page's first slot is explicit, so reconstructing a locus crosses at most
+  63 predecessor steps.
+* Every stepped slot has an occupied predecessor. Removing that predecessor
+  first materializes the follower.
+
+Ascending enumeration carries the preceding locus and folds each step once.
+Handles expose neither ordering nor hashing and never escape the module;
+allocation order, free-list reuse, and explicit versus stepped spelling must
+not affect value semantics or encoded bytes. The live-entry ceiling is
+`2^31 - 2`.
+
+=== Children (`children/`)
+
+`ChildPlane` represents the logical map `Anchor -> sorted children`.
+It stores exceptional buckets: branches, non-chain singletons, and every
+`Origin` or `Before` bucket. A lone consecutive `After` child can be derived
+from the identity plane.
+
+An explicit bucket contains *all* children of its anchor. With no explicit
+bucket, the anchor has either no child or its one implicit chain child.
+Adding a sibling materializes the incumbent; removing back to a chain
+singleton can discard the bucket. `Bucket` exposes either representation
+through the same iteration interface. Successor probes use checked arithmetic
+at the dot ceiling.
+
+Sorted insertion includes moving entries in an explicit bucket; binary
+search alone is not its complete complexity. Chain compression reduces the
+common representation cost without changing the sibling rule.
+
+=== Placement and possession
+
+`unplaced` contains precisely the recorded identities whose anchor chains
+do not reach `Origin`. `record_locus` decides local placement from the
+anchor, then repairs any waiting descendants. `from_parts` derives the set
+with an iterative reachability traversal. A sterile condensation cannot
+change another identity's placement.
+
+`woven` is the compact key set of the skeleton. `OccupancyPlane` mirrors
+visible membership as one `u64` mask per station/page pair, omitting zero
+masks and empty stations. Station-local page insertion cannot shift another
+station's fiber.
+
+Collation compares occupancy pages by sorted merge and XOR. It pays
+`O(pages)` word comparisons plus enumeration of actual flips, independent
+of how the same set is fragmented into have-set exceptions. Exact masks,
+rather than counts or hashes, establish the difference.
+
+=== Positions (`thread/`)
+
+`OrderThread` is a counted arena tree with parent pointers and reusable node
+identifiers. Leaves hold walk-contiguous dot fragments of at most 64 slots;
+visibility masks distinguish slot count from visible count. Internal nodes
+aggregate the pair `(slots, visible)` by addition.
+
+Indexed reads descend those counts. Placement derives insertion positions
+from the traversal's region rules. Visibility residuals update the same
+thread; repaired regions enter in walk order. Full builds must agree with
+collecting the reference traversal.
+
+Dynamic region boundaries use link-cut forests. The end representation
+coalesces successor-shaped edges into segments; a stored edge targets a
+segment head. Splitting or joining a segment transfers its tail edge. The
+start representation allocates only where `Before` relations require it.
+These are representation invariants, not alternate ordering rules.
+
+Region moves extract and splice whole fragments, splitting boundary leaves
+and coalescing the two resulting joins. Interior dot-space edges remain
+valid. The slot-vector oracle checks splice behavior independently of the
+arena and region forests.
+
+== Spans (`Verge`, `Extent`)
+
+`Verge` names `Origin`, `Terminus`, or a raw identity's before/after slot
+edge. It has no `Ord`: boundary order depends on the current sequence.
+The side determines whether an insertion at that edge joins the span:
+
+[cols="1,1,2",options="header"]
+|===
+| Boundary role | Side | Effect of inserts at the adjacent gap
+| Start | `After(d)` | Included
+| Start | `Before(d)` | Excluded
+| End | `Before(d)` | Included
+| End | `After(d)` | Excluded
+|===
+
+`extent(start, end)` scans slots, including tombstones, and returns:
+
+* `Covered(Vec<Dot>)` for visible contents in order; empty is valid.
+* `Inverted` when the end precedes the start.
+* `Dangling` with causes for the start, end, or both.
+
+Causes state only present facts: `Malformed` for counter zero,
+`LocusUnavailable` for an absent locus, and `Unplaced` for an existing locus
+without a path to origin. An absent locus may never have arrived or may
+have been reclaimed; the read cannot distinguish those histories.
+Projection neither repairs state nor swaps inverted endpoints.
+
+Work follows inspected slots and any ancestry climb, not just returned
+visible dots. An inverted range may scan the suffix. Marks that retain
+boundary identities must participate in the caller's condensation policy.
+
+== Movement (`Recension`)
+
+A movement record stores alternative placements without replacing the
+birth record. `Rhapsody::recension(&Metatheses)` computes a derived view:
+copy births first, then replay participating moves in ascending `(rank,
+testimony_dot)` order. A later admissible move can replace an earlier
+placement. A cycle-forming move is refused, leaving the previous placement;
+a move whose target is not born here remains pending.
+
+Births are never refused by movement replay. Their visibility is preserved,
+including lawful unplaced input. Refused testimonies remain in the record
+and appear in replay order; pending testimonies are reported by dot.
+A concurrent insertion anchored to a moved identity follows that identity's
+subtree, because the identity itself is unchanged.
+
+`Recension` exposes sequence reads, not a `DotStore`, mergeable-state
+conversion, or recording-possession witness. Its equality compares the
+performed sequence and surfaced verdicts. Replay caches and ancestry are
+excluded. Choosing a placement does not authorize deleting other testimony.
+
+=== Incremental collation
+
+`collate(text, moves)` must equal a fresh eager recension of those inputs.
+It diffs births, visibility, and surviving testimonies, then unwinds and
+replays the affected suffix. Applied plays retain the displaced locus for
+restoration. Placed-to-placed moves splice regions; parking and repair use
+the placement protocol. A shrinking skeleton triggers a rebuild.
+
+Record sensitivity to unborn anchors when folding each locus. Recording it
+only during a cycle walk is incomplete: the walk guard can skip a query
+whose answer a later birth changes. The `dangling` map therefore stores the
+earliest potentially affected replay position. Stale entries may cause extra
+replay but must never suppress required replay.
+
+Incrementality does not make every call proportional to its delta. Calls
+still compare possession pages and recording marks, inspect movement state,
+and may replay a long suffix or rebuild. The eager fallback caps replay
+work; it does not remove the cost of the input scan. See
+xref:../../../../docs/metis-incremental-recension.adoc[collation] for its exact
+work terms and adversarial cases.
+
+=== Exact ancestry and movement batches
+
+`Recension` owns one exact side-free parent coordinate. Effective-locus
+replacement updates topology and ancestry together. Ready replay uses this
+coordinate; unplaced or unknown shapes retain bounded parent-walk behavior.
+`with_exact_ancestry` lends relation queries within a borrow and reports
+unavailable evidence explicitly. It does not export mutable ancestry state.
+See xref:../../../../docs/metis-exact-ancestry.adoc[the relation contract] and
+xref:../../../../docs/metis-exact-ancestry-representation.adoc[its representation].
+
+`with_movement_batch` couples a movement composer with the maintained view
+for strictly forward, placed-to-placed moves. Each successful write updates
+topology and ancestry immediately; positional materialization occurs once
+at finalization, including unwinding. A live batch therefore exposes
+placement queries but no full order or offset reads.
+
+Validation errors are inert, including station exhaustion and invalid
+supersession. `move_to` supersedes the target's held testimony;
+`move_to_superseding` selects a retained subset naming that same target.
+A cycle-former can still be a successful *record write* whose replay verdict
+is refusal. Delayed, retracting, out-of-rank, or pending external changes
+use general collation. A batch is not an atomic transaction over arbitrary
+movement history.
+
+== Condensation
+
+`condense(&Retired)` removes a locus exactly when it is invisible, named by
+the retirement claim, and sterile: no locus anchors to it on either side.
+It repeats transitively, removing a dead chain from the tip until a live,
+unretired, or still-anchored identity stops the process.
+
+An iterative worklist and anchor counts implement the process in
+`O(n log n)` time. All derived indexes lose the same identities. A visible
+identity is retained even if a report incorrectly names it as retired.
+
+The claim must cover every replica that can write again. Premature excision
+can strand a future child at a missing anchor. `Retirement` aggregates
+attributed applied-removal reports; `Retired::trust` asserts equivalent
+external evidence. The wrapper cannot verify those claims. A delivery
+watermark is insufficient because a removal need not mint a dot.
+
+Condensation is local reclamation. Merging an uncondensed peer can restore
+the locus, while the survivor law keeps it invisible; another condensation
+can reclaim it again. This cycle preserves order under the retirement and
+sterility premises. Cursors, marks, and other external anchor users need
+an additional retention policy.
+
+== Canonical wire frame
+
+`to_bytes` returns the version-2 frame, or `HaveSetEncodeError` if its visible
+set exceeds the have-set v1 count domain. Encoding uses ordinary allocation;
+the result type is not an allocation-failure guarantee.
+
+----
+version: u8 = 2
+locus_count: u32
+loci, ascending by dot:
+    dot: (station: u32, counter: u64)
+    anchor_tag: u8 = 0 origin | 1 after | 2 before
+    anchor_dot: (u32, u64) when tag != 0
+    rank: fixed 17-byte Kairos frame
+visible: canonical have-set v1 frame
+----
+
+Fields are big-endian. `from_prefix` returns the untouched tail;
+`from_bytes` requires an empty tail. The decoder checks dot positivity,
+strict locus order, tags, rank frames, visible-set canonicality, and
+`visible subset dom(skeleton)`. It also refuses counts beyond the identity
+plane ceiling. Record parsing is bounded by actual input bytes.
+
+Dangling anchors are accepted: they are representable state under reordered
+arrival. Visibility without a locus is rejected. Each accepted frame
+re-encodes identically. The old sideless v1 is refused; future shapes need
+separate versions. Byte identity can support content addressing, but bytes
+do not encode document order as a sort key.
+
+The visible suffix receives a semantic dot budget equal to the decoded
+skeleton cardinality. This permits a legal dense visible run above a hole
+without using arbitrary trailing bytes as a larger allowance. Both codecs
+check the same subset law after decoding.
+
+== Compressed snapshots
+
+`to_snapshot_bytes` and the snapshot decoders cover the same semantic state
+with a canonical maximal-chain representation. `snapshot_encoded_len`
+preflights its encoded length. The encoder can return `HaveSetEncodeError`
+for the visible suffix, as the ordinary codec does.
+
+A compressible chain has consecutive same-station dots, each interior
+anchored after its predecessor, constant kairotic and minting-station fields,
+and an admitted rank successor. One 46-byte run row plus six bytes per
+interior replaces 42 bytes per dot-anchored locus in the ordinary frame.
+Visibility remains a separate suffix, so deletion does not change chain
+factoring. Expansion is backed by at least six input bytes per element.
+
+`snapshot/pure.rs` validates run tables, rank steps, free loci, and merged
+order. `snapshot/encode.rs` uses the same chain predicate, making maximal
+factoring canonical. The adapter rebuilds the indexed store and checks
+visibility. Errors include split chains, noncanonical rank steps, short runs,
+and noncanonical origin anchors.
+
+The validating core is compiled both in production and in the detached
+Creusot proof crate. Its totality evidence covers that core; the map adapter,
+compiler, runtime, and binary are separate boundaries. Kani checks agreement
+between the chain rank successor and the clock fold. In-memory run compression
+uses that same derivation. See
+xref:../../../../docs/prd/0023-metis-rhapsody-snapshot-frame.adoc[the snapshot contract]
+and xref:../../../../docs/proof-architecture.adoc[the proof architecture].
+
+== Refoundation
+
+`refound(&Metatheses)` bakes the current recension into fresh sequence state.
+For each station, its visible identities receive consecutive counters in
+walk order. Fixed per-station rank bases make the result independent of a
+live clock: equal inputs produce equal bytes. `UnsealedStratum` rejects
+unplaced woven identities or pending movement.
+
+`Refounded` contains the new store and a `RefoundMap`. Per station, let `c`
+be the old ceiling and `l` the number of cut survivors:
+
+----
+old cut survivor d  -> its walk-order index in 1..=l
+old counter d > c   -> l + (d - c)
+other d <= c        -> no image
+----
+
+`crossing` distinguishes `Survivor`, `WindowBorn`, and `Unmapped`;
+`translate` projects the optional image. `Unmapped` proves no removal
+history: a sparse missing identity and a swept tombstone can have the same
+answer. The map changes identities; the lifecycle decides when that change
+is licensed.
+
+`compose_structural` chains maps with the same three-part shape. If the
+later ceiling covers the earlier survivor count, its composite ceiling is:
+
+----
+c_composite = c1 + (c2 - l1)
+----
+
+The composite live count is `l2`, and compacted images follow chained
+resolution. It refuses uncovered survivors or `u64` ceiling overflow.
+Composition is associative within the admitted representation and retains
+no-image results. Numerical compatibility establishes no common document,
+lineage, or authority; those checks belong to the caller.
+
+`RefoundMap` has a canonical v1 frame with one row per ceiling station.
+The ordered survivor list determines compacted indices by one-based position.
+Decode budgets bound station rows and cumulative entries. A composite uses
+the same format, so a caller can retain one composed map instead of an
+unbounded chain.
+
+=== Seal consignment and proof scope
+
+The epoch shadow's consignment applies a frozen map to its *final* recension
+in tombstone-inclusive slot order. Cut-live identities deleted during the
+window retain structural images needed by native anchors. Window-born-dead
+and already swept identities do not become live loci. Checked successor
+arithmetic admits chain compression only where translated neighbors remain
+consecutive.
+
+This internal conversion back to record state is available through
+`EpochShadow::consign`, with its seal and coverage checks. Ordinary
+`Recension` has no public store conversion. The
+xref:../mod.adoc[metis guide] describes the lifecycle witness.
+
+The production fold calls the Creusot-checked `refound/pure.rs` identity
+core. Its contracts cover termination, station and order preservation,
+injectivity, consecutiveness, and prefix coverage. A private station index
+avoids quadratic distinct-station scans; its collection contract is a
+stated trust boundary. Kani covers affine arithmetic. Lean map-composition
+theorems use natural counters; Rust refuses composites beyond `u64`.
+None of these results alone certifies the complete binary or protocol.
+
+== Maintenance rules
+
+* Update every index on every mutation path. Compare with independent map,
+  set, traversal, and slot-vector oracles; semantic equality omits indexes.
+* Keep skeleton traversal, repair, and reclamation iterative. Sequence depth
+  can be supplied by external data.
+* Keep birth loci immutable. Private replay re-placement changes a derived
+  view and must remain unreachable from ordinary record writes.
+* Keep support, recording possession, and derived order distinct. Each
+  answers a different question during anti-entropy and reclamation.
+* Record replay sensitivity at locus fold time. Later births can invalidate
+  decisions even when earlier cycle walks were skipped.
+* Preserve canonical byte identity independently of private layout, page
+  residency, free-list history, and run spelling.
+
+== Test map
+
+`../tests/rhapsody/` checks the representation against independent order
+and merge models. Its `examples/` cover dangling anchors, visibility,
+condensation, visual insertion, and backward runs. Its `properties/`
+cover convergence, restriction, cached order, child indexes, reachability,
+and visual reads.
+
+`../tests/rhapsody_convergence/` replays operation tapes against reference
+order and wire oracles. `../tests/wire/rhapsody/` covers canonical frames,
+parser totality, dangling anchors, and byte accounting. Refoundation has
+separate coverage in `../tests/refound/` and `../tests/epoch_refound/`.
+
+`../tests/studio/` and `../tests/fleet/` exercise composition with real
+causal deltas, movement records, retirement, and epoch transitions. These
+are the relevant regressions when an optimization changes maintenance order
+or the lifetime of anchors.
+
+Performance claims belong to reproducible measurements. Preserve semantic
+oracle agreement independently of the chosen representation.

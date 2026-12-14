@@ -1,0 +1,15 @@
+== 3 2
+N=3 D=2: 17778 call graphs
+refused: 0
+equal digest, not isomorphic: 0; isomorphic, different digest: 0
+equal digest, not bisimilar: 0
+classes: digest 3966, isomorphism 3966, bisimilarity 3010
+layout variants (slot permutations with a pad function, names, lines, statement ids, shared id): 423012, digest changed: 0
+issy spoiler oracle: 91204 sampled pairs, 2650 bisimilar by unfolding, 88554 certified apart, 0 certificates refused
+== 4 1
+N=4 D=1: 10552 call graphs
+refused: 0
+equal digest, not isomorphic: 0; isomorphic, different digest: 0
+equal digest, not bisimilar: 0
+classes: digest 128, isomorphism 128, bisimilarity 78
+issy spoiler oracle: 91204 sampled pairs, 7978 bisimilar by unfolding, 83226 certified apart, 0 certificates refused

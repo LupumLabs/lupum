@@ -1,0 +1,11 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_chainable": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_check_merged_order": { "prover": "z3", "time": 0.031 },
+      "vc_len_PureLocus": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_len_RunRow": { "prover": "alt-ergo", "time": 0.01 }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+#lang rzk-1
+#define false-commute (x y : Bool)
+  : false =_{Bool} false
+  := refl
+#define wrong-value
+  : Meet (\ x y → false)
+  := ((\ x y → refl) , false-commute)

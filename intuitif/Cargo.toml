@@ -1,0 +1,18 @@
+[package]
+name = "intuitif"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Bounded selection from caller-offered intuitionistic frontier probes"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["intuitionistic", "logic", "kripke", "formal-verification", "no-std"]
+categories = ["algorithms", "mathematics", "no-std", "no-std::no-alloc"]
+exclude = ["/ASSURANCE.md"]
+
+[dependencies]
+intuit = { path = "../intuit", version = "0.2.0" }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }

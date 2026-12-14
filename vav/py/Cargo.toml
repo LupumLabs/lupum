@@ -1,0 +1,29 @@
+[package]
+name = "vav-py"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "CPython bindings for Vav's Boolean evaluator"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+exclude = ["/dist", "/.venv", "**/__pycache__", "*.so", "*.pyd"]
+
+[lib]
+crate-type = ["cdylib"]
+# The extension is tested from CPython.
+test = false
+doctest = false
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
+vav = { path = "..", version = "0.2.0" }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+# Maturin builds the extension separately from the Rust workspace.
+[workspace]
+resolver = "3"

@@ -1,0 +1,33 @@
+[package]
+name = "lupum-ts"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Node-API bindings for lupum"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+# The extension is tested from Node.js.
+test = false
+doctest = false
+
+[dependencies]
+axum = "0.8"
+lupum = { path = "../host", version = "0.1.0" }
+napi = { version = "3", default-features = false, features = ["napi8", "async"] }
+napi-derive = "3"
+tokio = { version = "1", features = ["net", "rt-multi-thread", "sync"] }
+
+[build-dependencies]
+napi-build = "2"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+# NAPI-RS builds this extension separately from both the engine and root Rust workspaces.
+[workspace]
+resolver = "3"

@@ -1,0 +1,410 @@
+= PRD 0025: the joint epoch-transport registry (minerva's half)
+:toc: macro
+
+*Status: the S274 joint table, frozen (S281, ruling R-63). Both halves
+are landed and executable: alma's numeric registry, digest suite, and
+lineage recipes at alma `5aebe4d5` (with the movement adoption at
+`b150a2b8`), minerva's codecs, machine, and this record here. This PRD
+is minerva's tracked half of one jointly owned contract: the event
+alphabet and kind assignments, the inner codec tuple, the lineage
+tuple, the ownership split, and the obligations each side still owes.
+The charter half of this document (section 6) governed the five
+lifecycle record frames minerva owed; they landed whole as S284
+(ruling R-67) under the standing codec discipline, and their exact
+byte layouts are frozen in section 6's layout record. The kind 5
+through 7 embeddings landed at alma `4060ab6b` (their TRANSPORT-13).
+Kinds 8 and 9 joined Session Hello v3's exact tuple at alma
+`806d4ecf` (TRANSPORT-17), after the durable checkpoint and
+successor-installation chain landed at `f37c3245` and `d9dfe844`.
+Alma `1454e905` (BYZANTIUM-5) adds a second complete profile: crash-only
+retains Hello v3 and kinds 1 through 9 byte-for-byte, while Byzantine
+Hello v4 binds the exact configuration and admits kind 10 v1. Both
+profiles are protocol contract. S292 (ruling R-74) supplies the kind-9
+receiver's machine half, `Epochs::bootstrap`; S327/R-77 pins Alma's worked
+crash-only boundary rows on this side, and S328/R-78 records the
+Byzantine registry fork without importing its attestation domain. S329/R-79
+closes Alma's restored proof-to-ledger correspondence prerequisite without
+changing a pinned byte contract. S330/R-80 records TRANSPORT-20/21's
+`ALMAEW05` private-storage migration and completed process-restart schedule;
+the wire registry and every Minerva codec remain unchanged.*
+
+toc::[]
+
+== 1. What is frozen, and where each side's record lives
+
+The S274 session ran as the letter exchange the R-55/R-56 rulings
+chartered: alma's inventory and evidence commits, minerva's table
+letter (S280), alma's acknowledgement and executable registry
+(`5aebe4d5`, their TRANSPORT-5 ruling), and minerva's assent (S281,
+ruling R-63, which also resolved the one counter: presence stays out
+of document lineage). Alma's durable half is
+`docs/target_arch/epoch-transport.adoc` in their tree (the frozen kind
+table, the event inventory, the version discipline); minerva's is this
+document. The two must agree; the joint fixture (section 7) is the
+executable check that they do.
+
+== 2. The event alphabet and the frozen kind registry
+
+Nine base events plus one profile-gated event, with three deliberate
+non-events (no freeze event: the
+declaration opens the window; no separate resync: a state claim is the
+resync request; no lineage-proof object on ordinary deltas). Kind
+numbers live in alma's envelope namespace, frozen through `1454e905` as
+an executable enum (`wire::FrameKind`) whose `ProtocolProfile` selects
+one complete version registry:
+
+[cols="1,4,1,3",options="header"]
+|===
+| Kind | Event | Kind version | Implementation status at freeze
+
+| 1 | State claim / resync request | 1 | Landed (alma transport v1)
+| 2 | State delta | 3 | Landed (rhapsody v2 + snapshot v1 + metatheses v1)
+| 3 | Session hello | 3 / 4 | Crash-only v3; Byzantine v4 binds the exact `ConfigurationId`
+| 4 | Floor report | 1 | Landed (alma installed-view owner, Minerva cut bytes)
+| 5 | Declaration | 1 | Landed both sides (`DECLARATION_WIRE_V1`, S284; alma embedding `4060ab6b`)
+| 6 | Confirmation | 1 | Landed both sides (`CONFIRMATION_WIRE_V1`, S284; alma embedding `4060ab6b`)
+| 7 | Adoption report | 1 | Landed both sides (`ADOPTION_REPORT_WIRE_V1`, S284; alma embedding `4060ab6b`)
+| 8 | Seal notice | 1 | Landed both sides; negotiated and checkpoint-fenced at alma `806d4ecf`
+| 9 | Bootstrap checkpoint | 1 | Landed both sides; negotiated successor installation at alma `806d4ecf`, receiver door S292
+| 10 | Checkpoint attestation | 1 | Alma-owned Byzantine sibling at `1454e905`; fixed 205-byte claim verified through the exact session roster
+|===
+
+A registered kind without its landed codec refuses as alma's
+`UnsupportedKind`; an unknown byte as `UnknownKind`; a known kind at a
+wrong version as `UnknownKindVersion` (typed over `FrameKind`, so the
+error cannot claim an unregistered byte is known). All three poison
+the carrier; recovery is a fresh authenticated session.
+
+== 3. The inner codec tuple
+
+One session negotiates one exact tuple at hello, no silent downgrade,
+no fallback decode, no mid-session bump. The frozen tuple names:
+
+* alma: outer envelope v1; crash-only Hello v3 with kinds 1 through 9,
+  or Byzantine Hello v4 with kinds 1 through 10 and the exact certified
+  configuration; glyph v1, cursor-register v1, claim-binding v1, and
+  checkpoint-attestation v1 codecs; the digest suite id (section 5).
+* minerva: rhapsody v2, snapshot v1 (PRD 0023), have-set v1 (PRD
+  0016), `Kairos` v1 (PRD 0002), `VersionVector` v1 (PRD 0007),
+  metatheses v1 (S272), refound-map v1 (S278), and the five lifecycle
+  record frames (section 6), pinned through event kinds 5 through 9.
+  Each keeps its own version namespace; an inner bump never silently
+  follows a crate release and always rides a new event-kind version
+  plus a re-negotiated tuple.
+
+Registry state (the R-8 ledger; the consumer guide carries the prose
+row for each): rhapsody v2, snapshot v1, have-set v1, and `Kairos` v1
+fired at alma `83fb666c`/`764d8b03`; metatheses v1 fired at
+`b150a2b8` (deltas kind v3, alma's provisional parser retired, the
+duplicate length law replaced by `Metatheses::encoded_len`);
+refound-map v1 is tuple-pinned at `5aebe4d5` (named in the frozen
+tuple and the lineage recipe) with its first byte-level embedding
+arriving with the boundary-lineage code; the five lifecycle frames
+are landed minerva codec (S284, section 6): the kind 5 through 7
+pins fired at alma `4060ab6b` (TRANSPORT-13's durable window owner),
+and the kind 8 and 9 pins fired at alma `806d4ecf` when TRANSPORT-17
+admitted the checkpoint pair to Session Hello v3's exact tuple. The kind 10
+pin fired at `1454e905`: Byzantine carriage selects a distinct Hello v4
+registry and an ordered notice, attestation, checkpoint triple, while
+crash-only retains its prior tuple and ordered pair exactly. Kind 10 is
+Alma-owned: its 205-byte claim remains unverified after structural decode,
+then binds its station to the authenticated envelope and reaches evidence only
+through the carrier's exact `CertifiedRoster`. B4 verifies one station's claim
+against the locally durable checkpoint subject; it does not assemble a quorum
+certificate or supply freshness policy. Those remain Alma B5 and B6. The
+epoch-ledger v1 frame remains a local checkpoint form rather than a
+wire-tuple row, but its storage-contract pin fired at alma `f37c3245`:
+TRANSPORT-15 persists and restores Minerva's bounded canonical frame in
+Alma's private, atomically replaced owner record. When a checkpoint is
+pending, restore verifies its certificate-bearing payload, requires the
+checkpoint delta generation to equal the ledger generation, and binds the
+checkpoint lineage to the separately stored proof. The ledger bytes are not
+certificate-covered, so neither stored section is authority alone. Alma
+`a813c4ee` requires their bounded seal histories to correspond on every write
+and restore before outbox replay or owner authority escapes. Checkpointed and
+installed-successor states require exact equality. The pending-seal crash
+window permits one newest ledger seal beyond the proof only under the exact
+generation and horizon relation. Mismatch restores as
+`EpochWindowInstallError::LedgerProofMismatch`. Alma `9d035920` shares the
+relation classifier across encode and decode and falsifies both exact and
+pending canonical-section splices. This closes the correctness gap without
+changing epoch-ledger v1 bytes. Alma `a6b9e29d` subsequently replaces the two
+independent checkpoint fields with one closed lifecycle in `ALMAEW05`:
+`Open`, `PendingSeal`, `PredecessorPending`, or `SuccessorHandoff`. The last
+two states retain the exact local author, predecessor generation and lineage,
+checkpoint body, and optional attestation; the handoff additionally retains
+one binary receipt per installed-roster slot. Restore rejects noncanonical
+state combinations, including a wrong-sized receipt set, a missing author
+receipt, or a complete handoff that should already be open. The aggregate
+schema migration is Alma-owned and coordinated here because epoch-ledger v1
+remains a pinned inner storage frame. Any later change to either spelling
+requires its own deliberate migration, never a crate-release side effect.
+
+== 4. The shared laws minerva pins from its side
+
+Restated once from the joint inventory, with minerva's sharpenings
+(each already alma-acknowledged):
+
+* *Witnessed cuts on the wire* (claim basis, floor report,
+  confirmation, sealed join) ride as canonical gap-free have-set
+  embeddings. The receiver proves gap-freedom (floor equals high
+  water) before the value enters any `Cut`-shaped role; a gapped
+  report is a structural refusal, never a lax fold. Wire changes no
+  trust grade: a decoded cut is a peer claim in witnessed shape, and
+  only `Epochs::deliver` and the stability fold consume it. The latter
+  still requires caller-established durable application delivery; the
+  frame proves neither delivery nor durability.
+* *Decoded records are report records.* No frame decodes into
+  `Adopted`, `SealedEpoch`, or a live `Epochs`; authority is earned
+  at the lifecycle doors (the S273 wire-records rule).
+* *Budgets compose*: alma's outer byte cap, minerva's typed per-frame
+  budgets, and one aggregate expanded-dot budget across every nested
+  have-set in a frame (the allowance never restarts at section
+  boundaries).
+* *Idempotency*: `Epochs::deliver` absorbs known replays within the
+  lineage horizon by mechanism; transport dedup is an optimization.
+  Below the horizon, the bootstrap checkpoint is the only door.
+* *Persistence* is the R-51 column: stable before emit at every door,
+  the adoption witness re-earned through `adopt`, one durable
+  checkpoint per seal.
+* *Alma's nonzero-dot pass* is embedding policy applied after
+  minerva's exact decode; minerva's frames carry their full value
+  domains (the bijection is a digest preimage and is not negotiable).
+
+== 5. The lineage tuple
+
+The digest suite is `BLAKE3-256-TUPLE-V1` (suite id 1, output fixed
+at 32 bytes), with explicit tuple framing: one suite-id byte, a
+big-endian `u16` field count, then per field a big-endian `u64` byte
+length and the exact bytes; the ASCII domain tag is field zero. The
+suite id rides inside the protocol version tuple, inside the node
+preimage. Digests live in alma's layer; no cryptography enters
+minerva's `no_std` core. The frozen recipes:
+
+    S = H("minerva.store-state.v1", rhapsody_v2_bytes(successor_text))
+    P = H("minerva.predecessor-pair.v1",
+          rhapsody_v2_bytes(predecessor_text),
+          metatheses_v1_bytes(predecessor_moves))
+    M = H("minerva.refound-map.v1", refound_map_v1_bytes)
+    A = H("alma.glyph-state.v1", complete_alma_glyph_v1_bytes)
+    G = H("alma.document-genesis.v1", document_id)
+    N = H("alma.minerva.boundary-lineage.v1",
+          document_id, adopted_epoch_address,
+          sealed_join_have_set_v1_bytes, predecessor_node_or_G,
+          P, S, M, A, protocol_version_tuple)
+
+The settled semantics, each with its ground:
+
+* *Two names.* `S` is the *minerva store-state digest* (content and
+  order of the text store, nothing else; the name deliberately does
+  not claim glyph-bearing application state). `N` is the one
+  document-scoped boundary coordinate; it alone travels on the wire.
+  `S`, `P`, `M`, `A` are interior preimage fields, named separately
+  only in fixtures and diagnostics.
+* *The predecessor field digests the pre-compaction pair at the cut*
+  (`P`), spelled by the shipped canonical bijections: no third
+  canonicalization exists at the boundary, and replay determinism
+  makes the pair determine the judged reading exactly, so `P` detects
+  every divergence the judged-reading alternative would.
+* *Presence stays out of document identity* (ruling R-63, resolving
+  alma's one counter in alma's favor, which is also minerva's own
+  S275 scope: presence overlays stay out of state identity). Cursor
+  registers are presence and checkpoint state: their own causal pair,
+  no consignment at the boundary (anchors translate through the
+  `RefoundMap`), lawful lag repaired by ordinary exchange. Binding
+  them into `N` would make two replicas with identical document
+  history but different presence delivery timing compute different
+  lineages, a schedule-dependent fork no document-plane event could
+  reconcile. `A` is therefore the complete canonical *glyph* state
+  commitment only; cursor bytes live in the durable checkpoint object
+  beside `N`, never inside it. Alma's landed pin
+  (`cursor_presence_does_not_fork_document_lineage`) is the executable
+  half; minerva's fixture contribution must preserve it.
+* *`A` names its bytes* (the same rule that fixed `P`): the complete
+  glyph map as translated at the boundary, alma's successor-side
+  spelling under its own format identifier, symmetric with `S`. This
+  is the one clarification minerva's assent letter sends back for
+  alma's written confirmation; it changes no landed byte.
+* *Genesis*: `N`'s chain roots at `G`; alma migrated its landed
+  genesis coordinate to this recipe at `5aebe4d5` under a golden
+  32-byte vector, deliberately breaking pre-adoption builds (mixed
+  recipes refuse rather than alias).
+
+The pre-committed law (the S275 property, now fully preconditioned):
+equal nodes imply agreement (up to collision) on every framed field,
+and each field's variation varies the node. The joint fixture pins one
+complete worked boundary with every interior digest printed.
+
+== 6. The five lifecycle record frames (minerva's owed half; the charter)
+
+Alma accepted minerva's ownership of the lifecycle record bytes and
+will not spell provisional versions. Minerva therefore owes, in its
+own version namespaces, under the standing discipline (big-endian per
+R-58, canonical form with typed refusals, input-length secure default
+beside typed caller budgets, golden fixtures, shaped proptests, fuzz
+targets; the R-9 sampled-plus-fuzzed class, flat fixed-field rows in
+the metatheses shape, no new proof core without its own ruling):
+
+. `DECLARATION_WIRE_V1`: generation, declaration dot, `Kairos` rank,
+  witnessed cut (gap-free have-set embedding). Decodes to a report
+  record consumed by `Epochs::deliver`.
+. `CONFIRMATION_WIRE_V1`: candidate `EpochAddress`, the member's
+  delivered cut (gap-free have-set embedding). Reporter identity is
+  the envelope sender; the record carries no second spelling of it.
+. `ADOPTION_REPORT_WIRE_V1`: winner `EpochAddress`, the reporter's
+  own-station counter at adoption.
+. `SEAL_WIRE_V1`: winning `EpochAddress`, the sealed join (gap-free
+  have-set embedding), and the seal's *two distinct retained sets*,
+  each its own canonical candidate-budgeted field: the retired
+  candidate addresses (ascending by `(generation, declaration dot)`;
+  the losing-declaration replay absorbers) and the protocol
+  declaration-dot ledger (ascending; every declaration the window
+  accepted, displaced provisional records included). The sets are not
+  derivable from one another (a delivered-then-displaced declaration
+  sits in the ledger without being a candidate), and the retained
+  duplicate recognizer needs both, so the frame carries both. The
+  receiver derives its own seal and compares exact semantics; the
+  frame never constructs lifecycle truth (bootstrap installation is
+  the explicit `Epochs::bootstrap` admission door, S292).
+. `LINEAGE_PROOF_WIRE_V1`: the retained sealed-lineage proof within
+  the declared horizon for the bootstrap checkpoint (the sealed
+  records of consecutive generations, each in the `SEAL_WIRE_V1`
+  spelling with both retained sets preserved, plus the boundary-node
+  chain values), bounded by the horizon and every embedded budget. A
+  bootstrap receiver reconstructs the duplicate-recognizer horizon
+  from these records, so the candidate-versus-ledger distinction must
+  survive the round trip: a replayed losing declaration must still
+  absorb, and an off-lineage address must still refuse as an address
+  miss. The reconstruction door is `Epochs::bootstrap` (S292, ruling
+  R-74): the verified proof becomes a joiner's retained lineage and
+  next window generation, nothing else, with the sealed-entry machine
+  invariants re-proven at the door and the certificate trust decision
+  staying in the consumer's layer.
+
+Field lists above are structural and frozen; exact byte layouts
+freeze in each frame's build slice and are recorded here as they
+land. Every frame's decoded form is a report record (section 4).
+Requirements each build slice inherits: R1, the canonical bijection
+(accepted bytes re-encode identically; one value, one encoding); R2,
+`O(1)` impossible-count refusals against fixed minimums; R3, an
+`encoded_len` preflight (the R-59/R-62 shape) shipped with the frame;
+R4, cross-repository golden fixtures under the joint fixture's
+test-key MAC, and for the seal and lineage-proof frames specifically
+a fixture whose window carries an accepted-but-non-candidate
+declaration dot, proving the two retained sets survive encoding
+distinctly; R5, a fuzz target asserting the re-encode bijection.
+
+=== The frozen v1 byte layouts (S284, ruling R-67)
+
+All five frames landed as S284 (`minerva/src/metis/epoch/wire/`), all
+requirements discharged: R1 through R3 by codec and law suite, R4's
+minerva half by the golden fixtures in
+`minerva/src/metis/tests/wire/lifecycle/` (the displaced-declaration window
+drives the seal and lineage-proof goldens, so the
+accepted-but-non-candidate dot is pinned in bytes; the MAC'd composed
+suite remains alma's half of section 7), and R5 by five fuzz targets
+(`declaration_from_bytes` through `lineage_proof_from_bytes`).
+Big-endian throughout; each frame's leading byte is its own version
+tag, `0x01`; a dot is `[station: u32][index: u64]`, an address
+`[generation: u64][dot]`, and a *cut embedding* is a canonical
+gap-free have-set v1 frame (PRD 0016) whose gap-freedom the receiver
+proves under a zero expansion allowance (the section 4 aggregate dot
+budget, exactly zero for this family; a gapped embedding refuses as
+`WireCutError::Gapped`). Decoded cuts enter through `Cut::floor_of`,
+a peer claim in witnessed shape.
+
+* `DECLARATION_WIRE_V1` (decodes to `Declaration`):
+  `[0x01][generation: u64][dot][rank: KAIROS_V1 17B][cut embedding]`,
+  the embedding to the frame's end. No count in the frame's own unit,
+  so no budget door; input length bounds allocation.
+* `CONFIRMATION_WIRE_V1` (decodes to `ConfirmationRecord`):
+  `[0x01][candidate address][delivered-cut embedding]` to the end.
+* `ADOPTION_REPORT_WIRE_V1` (decodes to `AdoptionReportRecord`):
+  `[0x01][winner address][own_counter: u64]`, fixed 29 bytes.
+* `SEAL_WIRE_V1` (decodes to `SealRecord`, self-delimiting through
+  `from_prefix`): `[0x01][winner address][candidate_count: u32]` then
+  the candidate addresses strictly ascending,
+  `[ledger_count: u32]` then the ledger dots strictly ascending
+  (zero-index refused), then the sealed-join embedding.
+  `SealDecodeBudget` caps each retained set independently in the
+  candidate unit.
+* `LINEAGE_PROOF_WIRE_V1` (decodes to `LineageProofRecord`):
+  `[0x01][entry_count: u32]` then per entry
+  `[node: 32B][SEAL_WIRE_V1 frame]`, oldest first, winner generations
+  strictly consecutive ascending (`try_new` and decode share the
+  validator; the empty proof is the lawful fresh-fleet value). The
+  node value is the section 5 `N` digest, opaque here.
+  `LineageProofDecodeBudget` carries the generation ceiling plus the
+  per-seal candidate budget threaded into every embedded frame.
+
+The kind 5 through 7 registry pins (section 2's table) fired at alma
+`4060ab6b`, the standing waiting rule satisfied by landed embedding
+commits. Kinds 8 and 9 fired at `806d4ecf`, where the bilateral
+checkpoint fence admits the ordered pair to Session Hello v3 and
+retires the predecessor carrier. All five rows are protocol contract.
+Kind 10 is not a sixth Minerva lifecycle frame. It is the Alma-owned
+Byzantine-profile sibling pinned at `1454e905`.
+
+== 7. The joint fixture
+
+Minerva contributes canonical value bytes and typed refusal fixtures
+for every frame in section 3's minerva list; alma owns the
+authenticated envelope, event container, glyph and cursor formats,
+checkpoint wrapper, carrier behavior, and the composed suite (valid
+test-key MAC around generated and mutated inner payloads, exact
+decode, canonical re-encode, joint budgets, covered movement pairs,
+distinct authentication-versus-structural failures). The worked
+boundary fixture prints every interior digest of section 5 for a
+two-station document crossing one boundary. Alma owns the digest
+calculation and pins `P`, `S`, `M`, `A`, and `N` at `806d4ecf` in
+`tests/collab_boundary_fixture.rs`; Minerva checks in a provenance-stamped
+export at
+`minerva/src/metis/tests/wire/lifecycle/examples/alma-transport-17-boundary.fixture`,
+compares every labeled row to independent byte arrays, and proves `N` occupies
+the exact `LINEAGE_PROOF_WIRE_V1` offset by comparing the encoder with a
+manually assembled frame and decoding that frame (S327). Each side therefore
+guards its owned half without importing the other's domain.
+Alma `1454e905` leaves that crash-only fixture source byte-for-byte unchanged
+(SHA-256 `7149e5949f6f935802e460e6973e26f13eb2724b4ea3001b4358125df9262c30`).
+Its separate real-socket Byzantine window pins the profile-specific lineage,
+completed bilateral fence, persist-before-install transition, ordered triple,
+roster verification, and durable reopen. Minerva does not duplicate that
+Alma-owned attestation or carrier proof.
+
+Alma `a6b9e29d` and `728aa945` add the caller-owned stage-4 fixture. Successor
+preparation encodes the complete bounded `ALMAEW05` image before the installed
+view advances; direct installation and view-first reopen repair publish the
+same retained handoff. A fresh process then reopens two installed views and
+two epoch owners, obtains a move-only recovery value from each exact durable
+owner, and consumes it through the headless adapter. Hello alone releases no
+handoff. Authenticated successor state records the exact peer receipt before
+semantic admission; the completed roster opens both owners, after which one
+new edit from each recovered station converges with its dot above restored
+local history. These are aggregate persistence, capability, and carrier
+invariants in Alma. No additional Minerva fixture would exercise a Minerva
+boundary.
+
+== 8. What follows, in order
+
+The frozen sequence (the S280/S281 handshake, both sides
+acknowledged): Minerva shipped the section 6 frames and its fixture
+half (S284/S327); Alma embedded kinds 5 through 9, implemented hello
+and floor report, and ran the first non-empty transported epoch window
+through `49c11873` (TRANSPORT-18). Its reviewed record reports 72.291
+and 91.667 microsecond interaction-thread maxima, 37.014 and 34.944
+millisecond background boundaries, exact bytes by all nine kinds, one
+replayed duplicate, and zero crash/reconnect injections. That zero is
+scope disclosure. Alma `1454e905` subsequently lands B4's distinct Byzantine
+profile and attestation carriage; it does not change the TRANSPORT-18 field
+number or complete quorum-certified bootstrap. Alma's next crossing stages
+are B5 certificate/body retention and B6 freshness-gated installation. The
+separate RECEIPT-backed stage-4 schedule is complete. Its restored-history
+prerequisite closed at Alma `a813c4ee`, with the pending crash-shape falsifier
+and shared classifier following at `9d035920`. TRANSPORT-20 (`a6b9e29d`)
+retains the predecessor batch behind a closed, durable successor-handoff
+lifecycle; TRANSPORT-21 (`728aa945`) proves real process interruption,
+owner-authorized replica recovery, receipt-gated release, and ordinary
+bidirectional repair. It adds no event kind, Hello field, recovery tuple, or
+Minerva surface. Post-release membership, checkpoint-body availability, and
+bootstrap policy remain distinct B5-or-later work and reopen this registry
+only on a new named byte or invariant demand.

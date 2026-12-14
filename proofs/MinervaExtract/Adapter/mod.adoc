@@ -1,0 +1,775 @@
+= Module: MinervaExtract.Adapter
+:toc: macro
+
+Pinned extraction of the proof-local exact validator for one supplied
+finite adapter. Slice 1a gives the Rust, the tests, and a byte-stable
+translation. Slice 1b states their meaning in Lean, in the subject
+`Minerva.Verification.Adapter`. Slice 2 transfers an `Exact` verdict to
+Theorem V exactness through `Minerva.Transition.Exactness`.
+
+toc::[]
+
+== Purview
+
+`adapter.rs` decides whether a supplied deterministic transducer T makes the
+candidate plant C exact against the canonical plant H. `validate` is a free
+function and the only extraction root. `Types.lean` and `Funs.lean` are
+unpatched output from pinned Charon/Aeneas. `../Adapter.lean` imports both
+for the build. The subject `Minerva.Verification.Adapter` states the meaning
+of an instance over the generated types; see
+link:../../Minerva/Minerva/Verification/Adapter/README.md[its README].
+
+The validator never searches for T. It has no verdict for "no finite adapter
+exists". Theorem N shows that no computable memory cutoff exists, so that
+label belongs to a proof, not to this tool. This policy withholds a verdict and
+does not claim that a certificate of absence is impossible: the Σ⁰₁ bound on
+finite-adapter existence forbids a negative semidecision, not a proof of
+absence for one instance. Theorem N ranges over the unbounded generic family
+`Minerva.Transition.Adapter`, whose memories are natural numbers. The tables
+of this validator are a different universe. `Static` caps memories and
+product states at `MAX_STATES` = 64, so over the instances that pass `Static`
+a constant cutoff exists, and Theorem N does not apply. The validator realizes
+each representable instance of the generic family: `adapterExact_of_validate`
+carries an `Exact` verdict to `AdapterExact` for the generic reading. The two
+statements stay separate. `Minerva.Transition.AdapterCutoff` states Theorem N
+over the generic family as `NoComputableCutoff`, and
+`Minerva.Transition.AdapterHard` defines the hard family and states `TheoremN`.
+Theorem N is proved in `Minerva.Transition.AdapterWitness` for the hard family
+(`theoremN`). With a finite control type, `hardInstanceShape` proves the fragment
+fields `HardShape` for the hard family, and `noComputableCutoffOn_hardShape`
+proves Theorem N over the fragment. Theorem N holds with content:
+`theoremN_content` in `Minerva.Transition.AdapterSource` exhibits one fixed
+universal machine with a computable clock and a finite control, and nothing of
+the no-cutoff statement is owed. The envelope is a machine
+limit, and the `Resource::Envelope` outcome of the reset driver is never a
+negative. The module `reset` is a driver over `validate` for one strategy class,
+with a quotient pass, a census for the least reset adapter, and a contraction at
+a complete forced horizon; see Operation-reset synthesis.
+
+== Table schema
+
+An `Instance` contains these tables. Ids are `u16`; counts are `usize`.
+
+`Alphabet`:: `letters`, of which the first `inputs` are external inputs and the
+rest are observed events. `encodings` is the size of U, `privates` of Z,
+`views` of the predeadline choice views, `deliveries` of D, `receipts` of R.
+`initial_views` counts T's initial views.
+`Plant` (`canonical` is H, `candidate` is C):: `states`, `rows`, and one
+`endpoint: Option<Mark>` and one `rank: u32` per state. A `Row` is a `source`
+and a `Kind`. `Letter { letter, target }` is retained; several rows of one
+state can share a letter. `Silent { target }` is a demonic residual. Only C has
+`Observe { delivery, target }`, `Choose { view, private, targets }` with one
+target per encoding, and `Receipt { receipt, target }`. `Mark` is `Success`,
+`Deadlock`, or `BlockedPending`.
+`Anchor`:: `canonical`, `candidate`, and `initial_view`. At least one is
+necessary.
+`Transducer`:: `memories` (k). `init[initial_view]` gives the first memory, so
+two anchors with one initial view start in one memory. `observe[m * deliveries
++ d]` and `receipt[m * receipts + r]` give the next memory.
+`choose[(m * views + view) * privates + z]` is a `Pick { encoding, next }`.
+`budget`:: The most pairs that the search of one anchor queues, checked or
+not; the start pair counts. At least one is necessary.
+
+The product C x T has state `(c, m)` with id `c * memories + m`. Letter and
+Silent rows keep `m`. Observe, Choose, and Receipt rows change `m` through T.
+Only Letter rows are retained in words. `(c, m)` is terminal, with the mark of
+c, when c has no rows. The code reads H as its product with one memory.
+
+== Verdicts
+
+`validate` returns one `Verdict`:
+
+`Invalid(Defect)`:: The instance cannot be decided. The `Defect` names the
+rule and its location: side, row, state, anchor, or table entry. Nothing about
+exactness follows.
+`NonExact { anchor, word, mismatch }`:: `word` is a shortest retained word of
+both sides at that anchor. After it, `mismatch` gives a letter or a terminal
+mark that only one side has.
+`Exact`:: At every anchor, the open prefix languages and each marked endpoint
+language agree.
+`Exhausted { anchor, visited }`:: The search at `anchor` holds `visited`
+pairs, the budget, and finds one more new pair. Thus the budget is below the
+count at `anchor`, the number of pairs reachable there: the pairs of state
+sets that both sides reach on one word that both sides admit. Each earlier
+anchor has a completed search, which visits exactly its reachable pairs, so
+its count is at most the budget. Thus `anchor` is the least anchor whose count
+is above the budget. This verdict is inconclusive: it reports the limiting
+resource, and nothing about exactness follows. A larger budget can give
+another verdict.
+
+The static checks run first, in this order: letter count, inputs within
+letters, `memories > 0`, the envelope, at least one anchor; for each plant the
+`endpoint` and `rank` lengths, every row (ranges, adapter rows only in C,
+strict rank decrease along every non-Letter row, one target per encoding),
+Choose rows alone at their state, input Letter rows only at quiescent states,
+and "terminal if and only if marked"; then T's table lengths and entries; then
+the anchor ranges; then `budget > 0`, else `Invalid(Defect::Budget)`.
+
+A row defect is `Invalid(Defect::Row { side, row, fault })`:
+
+[cols="1,3",options="header"]
+|===
+| Fault | Rule that the row breaks
+
+| `Source`, `Target` | The source and every target are states.
+| `Letter`, `Delivery`, `View`, `Private`, `Receipt` | Each field is in its
+domain.
+| `Width` | A Choose row has one target per encoding.
+| `Adapter` | Only C has Observe, Choose, and Receipt rows.
+| `Rank` | A non-Letter row strictly decreases the rank.
+| `Shared` | A Choose row is the only row of its state.
+| `Cut` | An input Letter row is at a quiescent state: its state has no
+non-Letter row.
+|===
+
+Then each anchor in order gets a breadth-first search over pairs of silently
+closed state sets, `(S_H, S_C)`. At each pair the search checks:
+
+. Receptiveness. On each side, all quiescent states (no non-Letter row) enable
+  the same inputs. A failure is `Invalid(Defect::Enabling)` with the side,
+  the word, the input, and two product ids.
+. Letters. Each letter is enabled on both sides or on neither.
+. Marks. The terminal marks of the two sets are equal.
+
+Check 1 tests the premise that Theorem V uses and does not state: an H
+state that refuses a legal input makes an unmarked stop. The `Cut` rule gives
+the second part of that premise: inputs occur only at decision cuts. Without
+it, a state can enable an input and also move silently to a state that refuses
+the input. Under a context that calls the input, the run then stops without a
+mark, and language equality does not detect the stop. Checks 2 and 3 are the
+subset construction over the two epsilon-NFAs, so they decide marked
+open-language equality.
+
+The checks at a pair run before its expansion. The expansion adds a new pair
+only while the search holds fewer than `budget` pairs. A new pair that finds
+the search full stops it with `Exhausted`. The first failing or exhausted
+anchor decides, and the later anchors are not searched.
+
+== Envelope
+
+H has at most 64 states, and C x T has at most 64 product states, so a state
+set is one `u64`. `memories` is between 1 and 64; there are at most 65536
+letters. Rank decrease excludes silent cycles, so every silent run is finite.
+The visited pairs are distinct and reachable (`visited_length_le`), and a
+completed search visits all of them (`explored_count`). Their number is at
+most `(2^N_H - 1)(2^(N_C k) - 1)`, the closed form `widthBound` of the table
+header (`reachable_ncard_le_width`). Neither side reaches the empty set, so the
+count never reaches `2^(N_H + N_C k)`. The bound is sharp: the Lean example
+`decoupled` attains it with one memory, at count 49. With two or more memories
+or with a non-Letter row, the count is below it (`reachable_ncard_lt_width`).
+A budget of at least `widthBound` never gives `Exhausted`
+(`validate_not_exhausted_width`). A Rust default budget `min(widthBound, cap)`
+is one saturating u128 computation from the header; `adapter.rs` does not
+compute it. `widthBound` fits `usize` on a 64-bit platform when
+`N_H + N_C k <= 64`, and nothing is stated above `Usize.max`. Supplied-T
+checking is PSPACE-complete in this representation.
+The budget bounds each search to `budget` pairs. The search pushes a pair only
+while it holds fewer than `budget` pairs, and `budget` is at most
+`usize::MAX`. Thus no push fails, and `validate` gives a verdict on every
+instance.
+
+ also defines a width mode, which this module does not implement. Its
+memory cutoff has a support exponent: for width r, a profile holds a set of
+states of H and r sets of states of C. The public-window test is the regression
+for this exponent. There, each delivery is the public bit that C read, so the
+observation history has width one. C has 6n + 3 states for n >= 2, but T needs
+`2^n` memories. proves this bound for each n, and the test checks n = 1
+and n = 2. Thus a fixed width does not remove the exponent: for the width over
+observation histories and with fixed alphabets, no memory cutoff that is
+polynomial in the states of C is sound. The delayed echo is not a width family.
+C never discloses the fresh bits of its queue, so after t rounds `2^t` delivery
+histories agree with one retained word, and the width grows with t.
+
+The check is conservative in two places. A terminal state is quiescent with no
+input, so a set that mixes it with an input-enabled quiescent state is
+`Invalid`. Receptiveness is checked only at pairs that the search reaches
+before the first failure.
+
+== Operation-reset synthesis
+
+`reset::synthesize(instance, cap)` searches one strategy class: the
+operation-reset law report. It is a driver over `validate`, and
+`reset::minimize(instance)` is a quotient pass over an exact adapter.
+`reset::least(instance, cap)` computes the least memory count of an exact reset
+adapter, and `reset::contract(instance, cap)` applies Theorem 3 at a
+complete forced horizon. All four are Rust only: Charon starts from `validate`,
+so the module is not extracted, and no theorem is about it.
+
+The Choose rows of C are the operation boundaries. The reset law has one root
+memory, 0: each `Pick` has `next = 0`, and `init` maps each initial view to 0.
+Thus T's encoding at a Choose row is a function of the view, the private
+value, and the within-operation input word: the deliveries and receipts since
+the last Choose row or the anchor. Roots per view add nothing: the Choose row
+reads its view, and no cut before it can read that view. A T whose `init` gives
+another memory can treat the first operation differently from later ones; that
+T is outside the law.
+
+Gate:: No Observe or Receipt row of C is on a cycle of rows without a Choose
+row. The first such row is the witness: `Outside(Gate::Cycle { row })`. The
+gate reads all rows of C, also rows that no anchor reaches.
+Tree:: Let `d = deliveries + receipts`, and let L be the most Observe and
+Receipt rows on a path of C without a Choose row. The complete tree of input
+words has `K = d^0 + d^1 + ... + d^L` nodes: K = 1 for d = 0, and K = L + 1
+for d = 1. A tree is a transducer with K memories in breadth-first order. Node
+0 is the root. Cut x (a delivery, or `deliveries + receipt`) moves a node n
+above depth L to `n * d + 1 + x`, and a node at depth L to itself; no run
+leaves it by a cut. Each choose entry is `Pick { encoding, next: 0 }`.
+Cutoff:: L is the edge depth: it counts the Observe and Receipt edges of the
+input tree between two Choose rows. The cut rank of the longest path also
+counts the resetting Choose row, so it is L + 1. K is a complete cutoff for
+the reset law. A prefix-identification family with as many encodings as nodes
+attains K: there, each node is necessary. With a fixed interface of `a`
+encodings and `s = views * privates` Choose argument pairs, leaf folding
+gives, for L >= 1, the witness bound
+`B_leaf = d^0 + ... + d^(L-1) + min(d^L, a^s - 1)`. B_leaf is smaller than K
+exactly when d^L > a^s - 1. Thus, with a fixed interface, K can be attained
+only when d^L <= a^s - 1. A unary tree can attain K: for d = 1, L = 2, a = 2,
+and s = 1, an instance that requires the encodings 0, 0, 1 after zero, one,
+and two cuts needs all K = 3 memories. Folding keeps each internal node, maps
+the leaves with equal output rows to one memory, and adds one representative
+for each output row that no internal node carries. For d = 2, a = 2, and
+s = 1, L = 1 gives K = 3 and B_leaf = 2, and L = 2 gives K = 7 and B_leaf = 4.
+Folding is sound only because the gate and L forbid a further Observe or
+Receipt cut after a leaf at depth L before the resetting Choose row. Thus
+folding is relative to the plant; it is not an equivalence of total
+transductions. Folding shrinks the witnesses, so more witnesses fit the
+envelope. It does not decrease the number of trees that the driver enumerates.
+The driver folds; see Fold and Search.
+Count:: The encodings are the free entries, so there are
+`encodings^(K * views * privates)` trees. A `Pick` names at most 2^16
+encodings. Each `Pick` is lawful, so the legality filter of the report is
+empty.
+Order:: Tree t gives choose entry i the digit i of t in base `encodings`, least
+significant first.
+Fold:: For L >= 1, the first I = d^0 + ... + d^(L-1) nodes are internal, and
+the other nodes are leaves. The output row of a node is its encodings over
+each view and private value. The fold keeps each internal node and its
+entries. It maps each leaf to the lowest internal node with an equal output
+row, else to the representative of the row. The representatives take the ids
+I, I + 1, ... in leaf order. A representative has the row of its first leaf,
+and each of its Observe and Receipt entries is its own id. Thus a fold has at
+most B_leaf memories, and when no leaf merges, the fold is the tree. The map
+from tree nodes to memories is the certificate. On each fold, the driver
+checks that both adapters pass the table checks of `validate`, and that the
+map keeps `init`, the encodings and the mapped `next` entries of each node,
+and the mapped Observe and Receipt entries of each internal node. A leaf entry
+is free: no run makes a cut at a leaf. These checks are the hypotheses of
+ T4, so the fold code is not trusted. T4 itself is prose: no theorem
+states it.
+Search:: If K times the states of C is at most 64, `validate` sees each tree
+(`Search::Trees`). Else, if B_leaf times the states of C is at most 64 and K
+is at most 2^16, `validate` sees the fold of each tree (`Search::Folds`).
+Else the driver stops with `Envelope { nodes, bound }` before any tree.
+Folding changes neither the trees nor their order.
+
+Unrolling: the gate and L bound each input word by L cuts. On each run, a
+reset-conforming T with any number of memories then behaves as the tree whose
+encoding at each entry is T's encoding after that input word. The two products
+have the same languages and the same receptiveness. Thus, if no tree is exact,
+no reset-conforming adapter is exact.
+
+The driver runs these steps in order: the static checks of `validate` on the
+instance with the root-only adapter (one memory, each encoding 0); the gate;
+the search choice and the resource checks; then the trees in order, each
+through `validate`, or under `Search::Folds` the fold of each tree after a
+check of its certificate. The driver folds the exact tree and checks the
+certificate before it returns the fold. When the fold is not the adapter that
+`validate` saw, `validate` checks the fold again. Before it builds a
+transducer, the driver checks the size of its tables. The driver never reads
+the supplied adapter. The search checks of `validate` depend on T, so the
+driver runs them per tree. Each outcome is one verdict
+six-verdict contract:
+
+[cols="2,1,4",options="header"]
+|===
+| Outcome | Verdict | Meaning
+
+| `Exact { tree, adapter, map, reset }` | Exact witness | `adapter` is the fold
+of tree `tree`, `map` is its certificate, and `validate` gives `Exact` for
+`adapter`. The search stops.
+| `Invalid(defect)` | 1 | A static check of the instance fails.
+| `Outside(Gate::Cycle { row })` | 1 | The instance is outside the mode.
+Nothing follows for the instance in general.
+| `Unreceptive { tree, defect, reset }` | 1 | No tree is exact, and tree
+`tree` is the first that fails the receptiveness check: `defect` is its
+`Defect::Enabling`. Such a tree does not stop the search. Under
+`Search::Folds` the check is on the fold, and the ids are product ids of the
+fold.
+| `Absent { reset }` | 5, scoped to the reset law | Each tree is `NonExact`,
+or each fold under `Search::Folds`. An adapter outside the law can be exact.
+| `Resource(Tables { entries })` | 6 | The tables of the root-only adapter, or
+of a tree, need more than `MAX_TABLE` = 2^20 entries. The count saturates at
+`usize::MAX`.
+| `Resource(Envelope { nodes, bound })` | 6 | K times the states of C is
+above 64. Also, B_leaf times the states of C is above 64, or K is above 2^16.
+| `Resource(Trees { trees, cap })` | 6 | More than `cap` trees, before any
+search. A count that overflows saturates at `usize::MAX`.
+| `Resource(Exhausted { tree, anchor, visited })` | 6 | `validate` gives
+`Exhausted` for that tree, or for its fold. The search stops.
+| `Inconsistent { tree, inconsistency }` | none | A defect of the driver or of
+ T4, never a decision: the map of tree `tree` fails the certificate,
+`validate` gives a static defect for a generated tree or fold, or the tree is
+exact and `validate` gives another verdict for its fold. The tests pin that it
+does not occur.
+|===
+
+Trust basis: `Exact` rests on `validate_sound` for `adapter`, under each
+search. `Absent` rests on `reset_decision`, and under `Search::Folds` also on
+`reset_fold_sound`. `Unreceptive` states that no tree is exact and that
+`validate` gives `Defect::Enabling` for tree `tree`, or for its fold; under
+`Search::Folds`, the ids are product ids of the fold, and `reset_fold_sound`
+carries the failure to the tree, not the ids. No resource outcome is a
+negative answer. These obligations are owed and are not mechanized:
+
+`reset_gate_sound`:: If the gate accepts, each run of C has at most L Observe
+and Receipt rows between two Choose rows, and between the anchor and the first
+Choose row.
+`reset_decision`:: If each tree is `NonExact`, no reset-conforming adapter
+gives `Receptive` and `LanguagesEqual`. The proof rests on `validate_complete`
+and on the unrolling.
+`reset_fold_sound`:: If the gate accepts and the map passes the certificate,
+C x tree and C x fold have the same languages and the same receptiveness at
+each anchor.
+
+Minimization: `reset::minimize(instance)` merges the memories of the supplied
+adapter. If `validate` does not give `Exact` for the instance, the result is
+`Unexact(verdict)`. Else Moore refinement gives the coarsest
+output-respecting right congruence over the cut alphabet: the first blocks are
+the memories with equal output rows, and a memory then reads the blocks of
+each Observe, Receipt and Choose successor. Class ids follow the least member,
+so the class of memory 0 is 0, and the quotient of a reset-conforming adapter
+is reset-conforming. The pass checks the map as a certificate: it is onto, and
+it sends `init` and each entry of each memory to the entry of its class. Then
+`validate` runs on the quotient: `Exact` gives `Exact { adapter, map }`, and a
+failure gives `Inconsistent`. T7, proved for the generic model as
+`Minerva.Integration.AdapterQuotient.adapterExact_quotient_iff`, is the reason
+that the quotient of a well-formed exact adapter is exact. The Rust pass is not
+proved, and `validate` certifies each result, not T7. The quotient keeps
+unreachable classes, as the Lean quotient does. T7 also states that the
+quotient is minimal among the adapters with the same cut behavior; adds
+that this holds only after trimming, the removal of each memory that no cut
+word reaches from `init`. On the fold of the driver, each memory is reachable.
+Neither pass gives a smallest exact adapter.
+
+Minimum: `reset::least(instance, cap)` computes the least memory count of an
+exact reset adapter. It takes the fold of `synthesize`, its quotient by
+`minimize`, and the contraction of `contract` when it applies, and keeps the
+smallest as the witness, the first in this order on a tie. Then it validates
+every reset table with 1, 2, ... memories below the witness, in index order:
+the choose encodings are the low digits in base `encodings`, then the Observe
+and the Receipt entries are the high digits in base k, entry 0 first. This is
+the order of the test helper `conforming`. `NonExact` and `Defect::Enabling`
+refute a table, `Exact` stops the census, and `Exhausted` stops it. After `cap`
+validations, the census stops. Each memory count gives one `Census` entry with
+its table count, so a checker can repeat the census in the same order. `cap`
+also bounds the trees of `synthesize` and the tree nodes of `contract`; the
+tests use 2^17.
+
+[cols="2,4",options="header"]
+|===
+| Outcome | Meaning
+
+| `Exact { memories, adapter, tree, map, source, census, separation, reset }` |
+`validate` gives `Exact` for `adapter`, and each reset table with fewer
+memories is refuted; `census` holds one entry per memory count. `map` is the
+memory after each tree node, and `tree` is the tree of the policy of
+`adapter`. `source` names the pass: `Fold`, `Quotient`, `Contraction` or
+`Census`. `separation` is the separated set of `contract` when it has
+`memories` representatives.
+| `Bounded { lower, upper, adapter, .., stop }` | Verdict 6 with an interval:
+each reset table with fewer than `lower` memories is refuted, and `adapter`
+has `upper` memories. `stop` is `Cap { memories, tables, cap }` or
+`Exhausted { memories, table, anchor, visited }`. It is never a negative answer
+at `lower` or above.
+| `Synthesis(outcome)` | `synthesize` gives this outcome, not `Exact`. The
+census does not run.
+| `Inconsistent { stage, inconsistency }` | No verdict: a defect of the driver
+or of a statement that it rests on.
+|===
+
+Trust basis: the witness rests on `validate_sound`. The negative below
+`memories` rests on `validate_complete` for each table of the census and on the
+loop, which visits every reset table with fewer memories. Each table passes the
+static checks, so none gives `Receptive` and `LanguagesEqual`. The negative
+needs no cutoff, no unrolling and no fold soundness, because it reads tables,
+not trees. `Bounded` states the same below `lower` only. `Synthesis(outcome)`
+has the trust basis of `outcome`. The minimum is a statement within the reset
+law. The step from `Receptive` and `LanguagesEqual` to exactness needs a
+nonempty alphabet (`languages_of_exact`), so over a plant without letters the
+census refutes these two only. A contraction that `validate` does not accept
+contradicts the owed unrolling and gives `Inconsistent`; `Exhausted` on the
+contraction only removes it as a witness.
+
+Contraction: `reset::contract(instance, cap)` applies Theorem 3 at a
+complete forced horizon. The horizon is the L of the gate, and the driver never
+reads the supplied adapter. After the table checks, the gate and the size, each
+choose entry of each tree node needs a forced encoding. A path of C from an
+anchor with Silent, Observe and Receipt rows only spells the cut word of the
+node and reaches a Choose row on the entry. Encoding u is refused there when
+the Silent closure of its target holds a terminal state with a mark, or a
+Letter row with a letter, that the Silent closure of the H anchor does not
+hold. Exactly one encoding of each entry must stay; else the result is
+`Refused` at the first entry in order. The contraction visits the nodes in
+index order and maps each node to the first earlier representative with equal
+forced rows on each common suffix within depth L; else the node is a
+representative. The driver checks that the contraction gives the forced row at
+each node, and that one experiment separates each pair of representatives: the
+shortest common suffix, then the first argument, with different forced
+encodings. Then `validate` runs on the contraction.
+
+[cols="2,4",options="header"]
+|===
+| Outcome | Meaning
+
+| `Exact { adapter, map, profile, separation }` | `validate` gives `Exact` for
+the contraction `adapter` of the forced profile `profile`. `map` is its memory
+after each tree node, and `separation` holds the representatives and one
+`Experiment { first, second, suffix, argument, encodings }` per pair.
+| `Refused(Unread { entry })` | No Choose row reads the entry at the end of a
+path from an anchor without a Choose row and without a Letter row.
+| `Refused(Open { entry, allowed })` | `allowed` encodings, two or more, stay.
+| `Refused(Conflict { entry })` | Each encoding is refused. It is not reported
+as `Absent`.
+| `Unexact { adapter, verdict }` | `validate` gives `NonExact`, `Exhausted`,
+`Defect::Enabling` or `Defect::Envelope` for the contraction.
+| `Invalid(defect)`, `Outside(gate)` | As for `synthesize`.
+| `Resource(Nodes { nodes, cap })` | More than `cap` tree nodes, or more than
+2^16. `Resource(Tables { entries })` also bounds the forced table.
+| `Inconsistent(inconsistency)` | No verdict: a certificate fails, or
+`validate` gives a static defect for the contraction.
+|===
+
+Trust basis: the witness of `Exact` rests on `validate_sound`. Its separated
+set is the certificate By
+`Minerva.Transition.Adapter.SeparatedSet.card_le` in
+`Minerva.Transition.AdapterQuotient`, over the generic model, with the forcing
+lemmas `confined_of_marked` and `confined_of_open`, no exact adapter with
+well-formed sides has fewer memories than the set has representatives, over a
+nonempty alphabet. The bound holds within the reset law, and for every adapter
+when the anchors share one initial view. The driver does not invoke these
+theorems, and the Rust extraction of the refusals is not proved. No outcome of
+`contract` is a negative answer.
+
+== Lean theorems
+
+The subject `Minerva.Verification.Adapter` states what each verdict of the
+generated `validate` means; see
+link:../../Minerva/Minerva/Verification/Adapter/README.md[its README]. Its
+`Proofs` leaf gives `validate_sound` (`Exact` implies the static checks,
+receptiveness, and equal languages at every anchor), `validate_nonexact` (a
+common word and a one-sided letter or mark), `validate_nonexact_shortest` (no
+shorter word distinguishes the sides at that anchor), `validate_invalid` (the
+instance is not well formed), `validate_complete` (on a well-formed instance
+with equal languages, each `ok` result is `Exact` or `Exhausted`),
+`validate_exhausted` (an `Exhausted` verdict implies the static checks, an
+anchor in range, and `visited` equal to the budget),
+`validate_exhausted_count` (at an `Exhausted` verdict, the budget is below the
+number of pairs reachable at the anchor), `complete_budget` (a budget of at
+least that number at an anchor never gives `Exhausted` there),
+`validate_not_exhausted` (such a budget at every anchor in range never gives
+`Exhausted`), `validate_decides` (on a well-formed instance with equal
+languages, such a budget gives `Exact`), `budget_of_complete` (an `Exact`
+verdict bounds the count by the budget at every anchor in range),
+`validate_count_before` (every verdict bounds it at each anchor before its
+anchor), `validate_exact_iff` and `validate_exhausted_iff` (on a well-formed
+instance with equal languages, `Exact` exactly when the budget is at least
+every count, and `Exhausted` exactly at the least anchor whose count is above
+the budget), `validate_not_exhausted_width` and `validate_decides_width` (the
+same two results for a budget of at least `widthBound`),
+`validate_decides_pair` (the same for the one-sided product),
+`validate_decides_max` (a budget of `Usize.max` when `N_H + N_C k <= 32`), and
+`validate_total` (`validate` returns `ok` on every instance; `validate_ne_div`
+follows). The search is proved totally correct: each loop has a decreasing
+measure, and the measure of the search loop counts the budget that is left.
+
+Its `Transfer` leaf reads each side as a `Transition.OpenLanguage` system over
+product ids. `validate_exact` states that an `Exact` verdict gives
+`Exactness.Exact` at every anchor: under every context over the H monitor of
+that anchor, H and C x T have the same finite and infinite outcomes. The H
+monitor admits an input after a word when H admits the extended word. The proof
+derives `WellFormed` for both sides from the static checks, the checker's
+receptiveness rule, and `CommonInputs` (both sides admit the same input
+extensions of each word, a consequence of language equality), and then applies
+`exact_of_languages`.
+
+`validate_nonexact_not_exact` applies the necessity direction of Theorem V
+(`languages_of_exact`) to a `NonExact` verdict: for every common monitor under
+which both sides are `WellFormed` at the anchor, exactness fails there.
+`validate_nonexact_not_exact_canonical` gives this for the H monitor under the
+receptiveness rule and `CommonInputs`. The verdict establishes neither: the
+search stops at the first failing pair, and a mismatch on an input letter
+refutes `CommonInputs` (`validate_nonexact_input`). Such a verdict shows a
+failed premise, not non-exactness.
+
+The same leaf reads the tables as the generic model of
+`Minerva.Transition.Adapter` over `ℕ`: H with its Letter and Silent rows, C
+with every row kind, and T with the defaults of the instance reading. Under
+the static checks, two mark-preserving bisimulations relate the instance
+reading to this model, and `adapterExact_of_validate` states that an `Exact`
+verdict gives `AdapterExact` for it at every anchor in range.
+
+== The seven package diagnostics
+
+The unit tests translate `examples()` from
+`checks/diagnostics/check_diagnostics.py` package. A test builder
+expands each operation table as `compile_machine` does. The retained cuts are
+`pre:<view>:ready`, `call:tick`, `sigma:step`, and `publish:constant`. The
+erased private delivery and encoding follow. Then `reader:<packet>`,
+`event:<packet>`, and `post:<view>` return to a boundary state, or a terminal
+state ends the run. `call:tick` is the only input. U is `{0, 1}`, Z is
+`{0, 1, absent}`, every initial memory is zero, and the initial view of an
+anchor is the view of its candidate state.
+
+[cols="1,3",options="header"]
+|===
+| Control | Result
+
+| Recurring bit | The two-memory table is `Exact` (H 16 states, C x T 56). Each of
+the eight one-state tables is `NonExact`: `reader:ERR` on C only, after the
+second publication.
+| Blind initialization | Each constant table is `NonExact` at the other
+anchor. The 32 two-memory tables that differ on reachable entries are all
+`NonExact`. With distinct initial views, a seeded T is `Exact`.
+| Private union | `u = z` is `Exact`. A constant encoder is `NonExact`. A
+candidate with one lane only misses the other letter.
+| Typed recovery | `NonExact` after 18 letters, in the third operation.
+| Relation separator | `Exact`. A test-only greatest two-sided relation over
+the operation tables is empty.
+| Hidden blocked endpoint | `NonExact` on `BlockedPending` after the first
+publication.
+| Silent cycle | `Invalid(Row { fault: Rank, .. })`.
+|===
+
+The encoding differs from the package encoding in these ways:
+
+* The package erases two cuts, z and u. Here H has one Silent row, and C has
+  one Choose row that carries z.
+* The package branches residual rows at `pre`. Here they share the prefix to
+  `sigma:step`, branch at `publish:constant`, and share equal outcomes. The
+  languages do not change, and the recurring bit fits in the envelope.
+* The package ends a run with a letter `END:<mark>`. Here a terminal state
+  carries the mark, and check 3 compares it at the pair after the common word.
+  Thus a witness word stops before the mismatching letter or mark.
+* Letter ids follow first use, H before C. When two one-sided letters occur at
+  one pair, the lower id is reported; the package reports the first in sorted
+  order.
+* The package has no rank checker, and its progress flag is a constant. Here
+  the rank check rejects the silent cycle.
+* An unmarked dead end cannot be written: a terminal state without a mark is
+  `Invalid(State { fault: Unmarked, .. })`. Thus the package's unmarked
+  comparison has no analogue. The blocked state has no rows, so it adds no
+  letter: without the blocked residual C is `Exact`, and with it the mismatch
+  is the mark. With the blocked state marked `Success`, C is `NonExact` on
+  that mark.
+
+Further tests use Observe and Receipt rows on a compact recurring bit, check
+receptiveness on each side, reject an input Letter row outside a quiescent
+state on each side, and locate fourteen table defects. A budget test bounds the
+two-memory recurring bit, which visits 19 pairs: each budget from 1 to 18 gives
+`Exhausted` with `visited` equal to the budget, 19 gives `Exact`, and 0 gives
+`Invalid(Defect::Budget)`. By `validate_exhausted_count` and
+`budget_of_complete`, the test pins the count at anchor 0 at exactly 19, if
+the extraction is faithful. With budget 6, the blind initialization stops at
+anchor 0, which visits 7 pairs, before anchor 1 shows `NonExact`.
+
+The delayed-echo test adds recurring sensing. C holds a queue of h bits. Each
+round, T encodes the oldest bit before it observes a fresh bit, which enters
+the queue. A wrong encoding reaches a terminal state marked `Deadlock`, which H
+does not have. T needs `2^h` memories, and the shift register over the queue
+has enough. For h = 1 and h = 2 the register is `Exact`, and each of the 2 and
+5898 tables with fewer memories is `NonExact`. For h = 3 the register exceeds
+the envelope. Two premise controls repeat pairs of
+`Minerva.Transition.ExactnessExamples`: the cut rule rejects the early-legal
+pair, which `earlyLegal_exact` shows exact, and the split pair is `Exact` with
+observed letters.
+
+The public-window test adds the width family. The letters 0, 1 and `#`
+are inputs. C keeps one hidden monitor of a public bit at an age, and each
+delivery is the bit that C read. At `#`, the monitor at age 0 requires the n-th
+latest bit. T needs `2^n` memories, and the shift register over the last n bits
+has enough. For n = 1 and n = 2 the register is `Exact` with 16 and 60 product
+states and 7 and 14 visited pairs, and each of the 2 and 5898 tables with fewer
+memories is `NonExact`. The constant encoders fail at `#` and `1#` for n = 1,
+at `0#` and `10#` for n = 2, and at `100#` for n = 3. For n = 3 the register
+exceeds the envelope.
+
+The one-shot label test is the label family. C silently selects one of
+r labels, delivers it once, and requires it at a Choose row with a constant
+view. Thus the observation history has width r. T needs r memories, and the
+table that stores the label has enough. For r = 1 to 4 the table is `Exact`
+with 6, 16, 30 and 48 product states and 2 visited pairs. For r = 2, 3 and 4,
+each of the 2, 75 and 5444 tables with fewer memories is `NonExact` at the
+empty word. For r = 5 the table exceeds the envelope.
+
+The `reset_` tests run `synthesize` with a cap of 4096 trees.
+`reset_finds_the_within_operation_echo`: the one-bit register gives `Exact` at
+tree 4 of 8 (L = 1, K = 3, B_leaf = 2), with the encodings 0, 0, 1. The fold
+maps leaf 1 to the root (map [0, 0, 1]), so the witness has 2 memories and 14
+product states. The tree is its own quotient, so the fold is not a quotient.
+No one-memory reset adapter is exact.
+`reset_reads_receipts_at_depth_two`: two lanes make an Observe cut and a
+Receipt cut in the two orders, and the result is `Exact` at tree 32 of 128
+(L = 2, K = 7, B_leaf = 4). The fold has the map [0, 1, 2, 0, 0, 3, 0], 4
+memories and 36 product states, and it is its own quotient. The quotient of
+the tree has 4 memories (map [0, 1, 2, 1, 1, 3, 1]). 6 of the 64 two-memory
+reset adapters are exact, and none of the 2 one-memory adapters.
+`reset_folds_the_depth_two_witness`: the depth-two fixture has 13
+states, so a tree needs 91 product states, and `validate` gives
+`Invalid(Envelope)` for tree 15. Under `Search::Folds` the result is `Exact`
+at tree 15 of 128 (map [0, 1, 2, 0, 3, 3, 3]), with 4 memories and 52 product
+states. No reset adapter with 1, 2 or 3 memories (2, 64 and 5832 tables) is
+exact. `reset_absent_through_folds`: a root that needs both encodings gives
+`Absent` under `Search::Folds`. `reset_reports_an_unreceptive_fold`: the
+depth-two fixture gets input 0 and an H that stops with Success after the
+input. No tree is exact: trees 15 and 112 are `NonExact`, and the folds of the
+other 126 trees fail receptiveness at the empty word. The result is
+`Unreceptive` at tree 0 under `Search::Folds`. `validate` gives
+`Invalid(Envelope)` for tree 0, and the ids 33 and 36 of the defect are
+product ids of its fold with 3 memories. The ids are 11 * m and 12 * m for a
+fold with m memories: m = 3 for 98 folds, and m = 4 for 28.
+`reset_identifies_prefixes`: prefix identification with d = 2, L = 1 and
+a = K = B_leaf = 3 gives `Exact` at tree
+21 of 27, with the identity map, 3 memories and 30 product states. Only tree 21
+is exact, and none of the 3 and 144 smaller reset adapters.
+`reset_word_echo_needs_two_to_the_depth`: the word echo needs 2^L memories.
+For L = 1 the fold of tree 4 has 2. For L = 2 with two views, B_leaf = 6, and
+the 16384 trees exceed the cap. With a cap of 2^14 the result is `Exact` at
+tree 13824, with a 6-memory fold (map [0, 1, 2, 0, 3, 4, 5]) and 54 product
+states, and the fold is its own quotient. The four-memory shift register is
+`Exact` with 36 product states, and none of the 4, 256 and 46656 smaller reset
+adapters is. `reset_folds_every_depth_two_labelling`: each of the 128
+labellings of the depth-two fixture gives `Exact` under `Search::Folds` at the
+tree of its labels. The fold has 3 memories for 98 labellings and 4 for 30. Its
+quotient has 1, 2, 3 and 4 memories for 2, 24, 78 and 24 labellings, and the
+smallest exact reset adapter for 2, 24, 90 and 12, so the quotient is above the
+minimum for 12. `reset_policy_choice_saves_a_memory`: prefix identification
+with the allowed encodings 0 or 1 at e, 1 or 2 at 0, and 2 at 1 gives `Exact`
+at tree 21 of 27 with the identity map, and the fold and its quotient have 3
+memories. Trees 21, 22, 24 and 25 are exact, the quotient of tree 24 has 2
+memories, and 12 of the 144 two-memory reset adapters are exact, so the
+minimum is 2. `reset_setwise_sets_need_two_memories`: the allowed sets 0 or 1,
+1 or 2, and 0 or 2 meet in pairs and have no common encoding. The result is
+`Exact` at tree 3 of 27 with a 2-memory fold (map [0, 1, 0]), its own
+quotient; 8 trees and 24 of the 144 two-memory tables are exact, and none of
+the 3 one-memory tables.
+`reset_correlated_lanes_need_two_memories`: each delivery allows each
+encoding, but the two deliveries need different encodings. Each one-memory
+table is `NonExact` at the empty word, with the missing letter on the
+canonical side only: the coverage half of exactness. The result is `Exact` at
+tree 2 of 8 with a 2-memory fold, and 16 of the 64 two-memory tables are
+exact. `reset_first_bit_echo_saves_a_memory`: the depth-two fixture queries
+only its leaves, and the label of a leaf is its first bit (14 states). The
+result is `Exact` at tree 96 of 128 under `Search::Folds`, and the fold and
+its quotient have 4 memories. No run reads the encoding of an internal node,
+so 84 of the 5832 three-memory reset adapters are exact, and none of the 2 and
+64 smaller ones: the minimum is 3.
+`minimize_quotients_an_exact_adapter`: a one-bit register with
+a copied memory gives the register (map [0, 1, 1]); the two-bit register keeps
+4 memories; the 3-memory fold of the constant depth-two fixture gives 1 memory;
+the constant echo gives `Unexact(NonExact)`, and the three-bit register gives
+`Unexact(Invalid(Envelope))`.
+`reset_excludes_the_two_bit_echo`: the two-bit register gives `Absent` (L = 1,
+K = 3, 8 trees); its four-memory register is `Exact`.
+`reset_excludes_the_recurring_bit`: `Absent` with K = 1 and 2^6 trees; the
+two-memory table is `Exact`. `reset_finds_the_memoryless_union`: `Exact` at
+tree 2 of 8, the `match_z` table. `reset_reports_blind_initialization`:
+`Absent` with 8 trees. `reset_stops_at_the_envelope`: the compact recurring
+bit has K = 13 and B_leaf = 5, and 5 times its 14 states is 70.
+`reset_rejects_a_cut_cycle`: `Outside` at row 8, on an instance
+where the register is `Exact`. `reset_rejects_the_public_window`: its monitor
+loop puts an Observe row on a cycle without a Choose row, so the result is
+`Outside` at rows 6, 16 and 26 for n = 1, 2 and 3. The driver never reads the
+supplied register, and the gate runs before the resource checks, so n = 3 is
+`Outside` too. `reset_finds_the_one_shot_label`: L = 1, K = r + 1 and
+B_leaf = r, and the result is `Exact` at trees 0, 4, 63 and 912 of 1, 8, 81 and
+1024. No run reads the choose entry of the root, which encodes 0, as leaf 1
+does. Thus the fold maps leaf 1 to the root, and the witness has r memories,
+the minimum.
+`reset_passes_table_defects_through`: the defect of `validate`, and the
+supplied adapter is not read.
+`reset_skips_an_unreceptive_tree`: tree 0 fails receptiveness, and tree 1 is
+`Exact`; when each tree refuses, the result is `Unreceptive` at tree 0.
+`reset_stops_at_the_tree_cap`: a cap of 4 stops 8 trees, and 2^100
+trees saturate. `reset_bounds_the_tables`: `usize::MAX` views stop the driver
+before the static checks, and `MAX_TABLE - 5` initial views stop the trees of
+the one-bit register. `reset_reports_exhaustion`: a budget of 1 gives
+`Exhausted` at tree 0.
+
+The `least_` and `contract_` tests use a cap of 2^17.
+`least_reproduces_the_depth_two_minima`: over the 128 complete depth-two
+labellings, `least` gives the minima 1, 2, 3 and 4 for 2, 24, 90 and 12. The
+witness is the fold for 84, its quotient for 32 and the contraction for 12, and
+the census refutes 76764 tables. `contract` applies to each labelling, with the
+labelling as the forced profile and a separated set as large as the minimum
+(366 experiments). The 2187 partial labellings (the minima 1 to 4 for 255,
+1136, 776 and 20; `contract` refuses 1539 as `Unread` and 520 as `Open`) take
+about 2 s in a debug build and are not a test.
+`least_saves_a_memory_below_the_witness`: the census finds the minimum below
+the witness for policy choice (2 at tree 22, the first exact two-memory table
+of `conforming`), the first-bit echo (3 at tree 100) and the crossed lanes (2
+at tree 34). The fold is the minimum for the setwise sets, the correlated lanes
+and prefix identification, which has the separated set e, 0, 1.
+`least_bounds_at_the_cap`: the word echo at L = 2 gives `Bounded` [3, 6] with
+a cap of 2^14, and `Exact` 4 at tree 13879 with 2^17 after 4, 256 and 46656
+refuted tables. The one-shot label with r = 4 gives `Bounded` [3, 4] with
+2^17, within the 34012224 tables with 3 memories.
+`least_passes_synthesis_through`: `Absent`, `Outside` and `Resource(Trees)`
+pass through without a census. `contract_certifies_the_fixture`: on `1111000`,
+the contraction is the 4-memory fold, and six experiments separate e, 0, 1 and
+01, as in the Lean regression `Separation.le_four_of_1111000`; prefix
+identification gives 3 memories; a cap of 6 nodes gives `Resource(Nodes)`.
+`contract_refuses_free_rows`: `Open` at the root for policy choice and the
+setwise sets; `Unread` at the root for the correlated lanes and the first-bit
+echo; `Unread` at entry 1 for the one-bit register, which a run reads only
+after a Choose row; and `Conflict` at entry 1 when prefix 0 allows no encoding.
+
+== Not established
+
+* No synthesis outside the operation-reset law, and no bounded adapter
+  search. The reset driver is Rust only and is not proved; `reset_gate_sound`,
+  `reset_decision` and `reset_fold_sound` are owed. Folding rests on T4
+  as prose and on the certificate that the driver checks on each fold.
+* No minimality outside the reset law, and no extracted certificate of
+  minimality. `reset::least` states the minimum within the reset law, and it
+  is complete only up to its cap: `Bounded` states nothing at its lower end.
+  `reset::synthesize` and `reset::minimize` state no minimum.
+  `reset::contract` applies only at a complete forced-row horizon that the
+  Rust rule detects. No proof shows that the rule captures exactness: it
+  misses the rows that a run reads only after a Choose row, as on the one-bit
+  register. Its extraction of the forced rows is not proved. On the two-lane fixture, the fold has 4 memories, and a
+  two-memory reset adapter is exact. On the word echo at L = 2, the fold and
+  its quotient have 6 memories, and the minimum is 4. Over the depth-two
+  labellings, the quotient of the fold is above the minimum on 12 of the 128
+  complete labellings and on 1135 of the 2187 partial labellings, in which a
+  word can have no query. A different
+  action policy, an unread output or an unused continuation can save memory:
+  the policy-choice family has the minimum 2 and the quotient 3, the
+  first-bit echo has the minimum 3 and the quotient 4, and on the 12
+  complete labellings the minimum differs from the fold only on cut words
+  longer than 2. identifies the problem as the minimization of an
+  incompletely specified machine. A set of pairwise separated cut words is a
+  tight lower-bound certificate only when the rows up to the horizon are
+  complete and forced. `reset::minimize` is certified by `validate`, not by
+  the Lean quotient theorem.
+* No accessor authority or encoding ownership. The tables are trusted input,
+  and no native implementation is related to them.
+* No theorem computes the number of reachable pairs. The sharp bound
+  `(2^N_H - 1)(2^(N_C k) - 1)` (`widthBound`) is proved and computable from the
+  header; `decoupled` attains it with one memory, and the count is below it with
+  two or more memories or with a non-Letter row. The one-sided product
+  `pairBound` is proved complete but is not computed in Lean. Nothing is stated
+  when a count or `widthBound` is above `Usize.max`. An `Exhausted` verdict
+  states neither exactness nor non-exactness.
+* Nothing is stated for bounded contexts. Necessity (`languages_of_exact`)
+  needs the unbounded context class and a nonempty alphabet. A `NonExact`
+  verdict refutes exactness only for a common monitor under which both sides
+  are `WellFormed`; the verdict does not establish that premise.
+* Charon/Aeneas translation adequacy is assumed. It stays assumed under claim
+  `ADAPTER-VALIDATOR-GENERATED-MODEL`.
+
+== Verification
+
+Run `../extract-adapter.sh` for the standalone Rust tests and byte-identical
+pinned regeneration. `--write` adopts intentional generated changes. The
+script rejects extra generated files and off-pin tools. From `proofs/`,
+`./verify-lean.sh Adapter` builds the library.

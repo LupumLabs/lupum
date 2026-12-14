@@ -1,0 +1,210 @@
+= PRD 0002: Kairos Versioned Serialization
+:toc: macro
+:toclevels: 2
+:status: Implemented (S11), prefix composition added S402. Since 2026-07-02 (S81) the frame is also *signature-preimage material* at both field consumers (`pinax` event provenance, `ethos` seals, each recomputing the frame at verification), so byte *identity*, not just byte order, is contract: a future frame version is a breaking change to record-carried authenticity ecosystem-wide, and ships only with advance notice so consumers can pin v1 bytes in preimages or re-sign. Since S86 the R2/R6 byte laws that identity rests on are proven totally (Kani, ruling R-9; the proof addendum below).
+
+Specifies a stable, versioned byte encoding for the `Kairos` stamp. The crate
+metadata targets protocol and event-sourcing use, both of which put `Kairos`
+values on the wire and in persistent stores. The in-memory `u128` layout is
+_not_ a wire format (xref:../target_arch/non-goals.adoc#_non_goals[target arch non-goals]);
+this PRD defines the format that is. Vocabulary is in
+xref:../glossary.adoc[the glossary]; the stamp layout is in
+xref:../target_arch/core-invariant.adoc#_the_core_invariant_the_kairos_stamp[the target
+architecture].
+
+The `Hash` derive landed in S6 and the encoding described here landed in S11
+(`Kairos::to_bytes` / `Kairos::from_bytes`, `minerva/src/kairos/mod.rs`). The format was
+specified here before any code froze it; this document now also records the
+implementation and the tests that guard it.
+
+toc::[]
+
+== Problem
+
+A `Kairos` is meaningful across process and storage boundaries: a remote stamp
+passed to `Clock::after`, a key in an event log, an index entry in a sorted
+byte-keyed store. Today the only way to move one is to read its `u128` and hope
+the reader agrees on field offsets and endianness. That couples every consumer to
+an in-memory layout the crate explicitly reserves the right to change
+(xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001] lists the layout as a
+breaking-change surface). A consumer needs:
+
+. A canonical byte form whose meaning is fixed and documented.
+. A version tag, so a future layout change is a detectable new format rather than
+  a silent misread of old bytes.
+. Decode that rejects malformed or unknown input instead of fabricating a stamp.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | `Kairos` has a canonical, fixed-size byte encoding with defined endianness. | Done
+| R2 | Byte-wise comparison of two same-version encodings equals their `Kairos`
+       `Ord`. The wire form sorts identically to the value. | Done
+| R3 | The encoding carries a version tag; decode rejects unknown versions. | Done
+| R4 | Decode is fallible and validates version and length before producing a
+       `Kairos`; it never panics on adversarial input. | Done
+| R5 | Encode and decode are `no_std` and allocation-free: fixed-size arrays, no
+       `alloc`, no `std`. | Done
+| R6 | Round-trip is total: `decode(encode(k)) == k` for every `Kairos` `k`. | Done
+| R7 | Prefix decode distinguishes future-completable input from structural
+       invalidity, rejects an unsupported version as soon as its byte is present,
+       and returns one stamp with the untouched tail. | Done (S402)
+|===
+
+== Design
+
+=== Wire layout
+
+Version 1 is a fixed 17-byte frame:
+
+[source,text]
+----
+byte 0        bytes 1..=16
++----------+--------------------------------+
+| version  |   payload: u128, big-endian    |
+|  = 0x01  |  (physical|logical|kairotic|st)|
++----------+--------------------------------+
+----
+
+Version tag:: A single leading byte. `0x01` is version 1. An external tag is
+  required because the 128-bit payload is fully consumed by the field layout
+  (xref:../target_arch/core-invariant.adoc#_the_core_invariant_the_kairos_stamp[the layout]),
+  leaving no spare bits to carry a version in-band. One byte bounds the frame and
+  lets a decoder reject anything it does not understand before reading further.
+Payload:: The 16-byte *big-endian* encoding of the packed `u128`. Big-endian is
+  chosen deliberately: for a fixed-width big-endian integer, lexicographic byte
+  order equals numeric order, so the encoded payload sorts identically to the
+  `Kairos` value (R2). This lets sorted byte-keyed stores (LSM-tree keys and the
+  like) hold `Kairos` keys in causal-then-spatial order for free.
+
+=== Order preservation and the version prefix
+
+R2 is stated *per version*: byte-wise comparison preserves order only among
+encodings that share a version byte. Because the version prefix sorts before the
+payload, mixing versions in one sorted store groups by version first, then by
+stamp within a version. Consumers that depend on cross-version sort order must
+re-encode to a single version. This is the price of forward evolution and is
+called out so it is not discovered in production.
+
+=== API
+
+The signatures below are as implemented in S11 (`minerva/src/kairos/mod.rs`).
+
+[source,rust]
+----
+impl Kairos {
+    /// Canonical version-1 encoding. Infallible and fixed-size.
+    pub const fn to_bytes(&self) -> [u8; 17];
+
+    /// Decode a canonical encoding. Validates the version tag and length.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError>;
+
+    /// Decode one canonical frame from the start of a byte slice.
+    pub fn from_prefix(bytes: &[u8]) -> Result<KairosPrefix<'_>, DecodeError>;
+}
+
+pub enum KairosPrefix<'a> {
+    Complete { stamp: Kairos, tail: &'a [u8] },
+    Incomplete { missing: NonZeroUsize },
+}
+
+#[non_exhaustive]
+pub enum DecodeError {
+    UnknownVersion(u8),
+    UnexpectedLength { expected: usize, found: usize },
+}
+----
+
+Encode is infallible and returns an owned fixed-size array, consistent with the
+crate's `no_std`, allocation-free posture (R5). Decode is fallible and returns a
+typed `DecodeError`, consistent with the layered error model
+(xref:../target_arch/boundaries.adoc#_error_model[error model]): structural failure is a
+condition the caller can act on (reject the message, fall back, log), unlike the
+contention that generation handles internally. `DecodeError` is `#[non_exhaustive]`
+so adding a future version's validation failure is not a breaking change.
+
+`from_prefix` treats incompleteness as progress rather than failure. Empty input
+needs exactly 17 bytes. Once the supported version byte is present, every shorter
+prefix reports the exact non-zero remainder. An unsupported version returns
+`DecodeError::UnknownVersion` immediately and cannot be repaired by appending
+bytes. At 17 or more bytes, the result is one decoded stamp plus the original
+untouched tail. The exact-buffer `from_bytes` contract and errors are unchanged.
+
+=== What decode does and does not validate
+
+Decode enforces *structural* invariants only: a known version byte and the exact
+frame length. It does *not* enforce `station_id != 0`. That rule is a `Clock`
+*construction* invariant (xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001]
+R5), not a property of a `Kairos` *value*: `Kairos::new` already admits any
+`station_id`, and a decoder must round-trip whatever a valid encoder produced.
+Keeping decode aligned with `Kairos::new` avoids a split definition of "a valid
+stamp."
+
+== Invariants and their tests
+
+The encoding tests landed in S11, extending the proptest harness established in
+https://github.com/LupumLabs/lupum/blob/dfbc533fccd03b9fd5f8bf28c1fa1c4dda561d76/todos.adoc[S7]
+(repository only): the byte-level round-trip and order properties are the
+direct analogues of the value-level `prop_kairos_fields_round_trip` and
+`prop_kairos_order_matches_field_priority`, because round-trip and order
+preservation are exactly what property testing protects best.
+
+[cols="1,3,2",options="header"]
+|===
+| Invariant | Meaning | Guarding test
+
+| Round-trip | `from_bytes(to_bytes(k)) == k` for arbitrary `k` | `prop_bytes_round_trip`
+| Order preservation | `a.cmp(b) == to_bytes(a).cmp(&to_bytes(b))` | `prop_bytes_preserve_order`
+| Canonical byte layout | the exact 17-byte frame for a known stamp is frozen | `test_to_bytes_layout`
+| Version rejection | a byte 0 other than `0x01` yields `UnknownVersion` | `test_from_bytes_rejects_unknown_version`
+| Length rejection | input shorter or longer than 17 bytes yields `UnexpectedLength` | `test_from_bytes_rejects_bad_length`
+| No panic on junk | arbitrary byte slices decode to `Ok` or `Err`, never panic; an accepted frame re-encodes identically | `prop_from_bytes_never_panics`
+| Prefix progress | every canonical truncation reports the exact non-zero missing byte count | `prefix_decode_distinguishes_progress_from_invalidity`
+| Invalidity is extension-monotone | an unsupported leading version remains `UnknownVersion` under every suffix | `prefix_decode_distinguishes_progress_from_invalidity`, `prop_invalid_prefix_is_extension_monotone`
+| Tail preservation | a complete frame returns its arbitrary suffix unchanged | `prefix_decode_returns_the_untouched_tail`, `prop_prefix_decode_preserves_tail`
+|===
+
+*Proof addendum (S86, ruling R-9).* The first two rows, the frame contract's heart,
+are now *proven totally* by Kani harnesses (`minerva/src/kairos/stamp/proofs.rs`, compiled
+only under `cargo kani`): `wire_roundtrip_is_total` discharges R6 and
+`wire_bytes_sort_causally` discharges R2 for *every* pair of stamps, not a sample.
+This matters doubly since the frame became signature-preimage material (S81, the
+status line above): the byte-identity property consumers sign over now rests on a
+proof. `wire_decode_is_total_and_byte_identical` additionally proves decode
+totality, byte identity of accepted inputs, and rejection of every non-frame-length
+input, for all inputs up to the harness buffer. The property rows above stay as the
+always-on sampled gate.
+
+== Non-goals
+
+* No compression, varint, or delta encoding. A `Kairos` is a fixed 128-bit
+  primitive; a fixed frame is the honest representation.
+* No self-describing schema, field names, or reflection. The version byte plus
+  this document is the schema.
+* No stream framing, length-delimiting, or message envelope. Wrapping a stamp in
+  a larger message is the transport's concern, a crate non-goal.
+* No `serde` integration in the core. A `serde` feature may wrap this canonical
+  form later; the `no_std` core owns the byte layout regardless.
+
+[#open-questions]
+== Open questions
+
+* Should `to_bytes` also offer a `write_to(&mut [u8]) -> Result<(), _>` form for
+  callers batching many stamps into one buffer, or is the owned array enough for
+  the footprint-grade target? S402 resolved the decode half with `from_prefix`;
+  the encode dual remains caller-gated.
+* Should there be a 16-byte "raw payload" accessor (no version byte) for callers
+  who store the version out of band (for example a column family pinned to one
+  version)? It trades the self-describing tag for one byte per key.
+* _Partially resolved._ S11 shipped the decoder with a `prop_from_bytes_never_panics`
+  property over arbitrary byte slices rather than a dedicated fuzz target: the
+  parsing surface is small (length plus one tag byte) and total by construction
+  (`<[u8; 17]>::try_into` plus an exhaustive version match), so proptest covers it.
+  A `cargo-fuzz` corpus target remains worthwhile if the parser grows a second
+  version or any variable-length field. The latter trigger has now arrived: the
+  `VersionVector` parser chartered in
+  xref:0007-metis-event-wire-encoding.adoc[PRD 0007] is variable-length, and that PRD
+  calls for the crate's first `cargo-fuzz` target in its implementing slice (S16b).

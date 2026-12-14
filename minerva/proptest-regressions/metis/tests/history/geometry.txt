@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 15e43671d1f55ad0ba94dad4c82390fcda9a8288b9cfc3433c0e7f6ade909cb8 # shrinks to history = [Event { stamp: Kairos(2), deps: VersionVector { counters: {2: 1} }, payload: 0 }, Event { stamp: Kairos(18446744073709551617), deps: VersionVector { counters: {1: 1, 2: 1} }, payload: 1 }, Event { stamp: Kairos(36893488147419103233), deps: VersionVector { counters: {1: 2, 2: 1} }, payload: 2 }]
+cc ab42e9b22fdde61e2e7e4c8d3de81f7b3bc10c4ffeba5dabc9daec598ce098e5 # shrinks to history = [Event { stamp: Kairos(2), deps: VersionVector { counters: {2: 1} }, payload: 0 }, Event { stamp: Kairos(18446744073709551617), deps: VersionVector { counters: {1: 1, 2: 1} }, payload: 1 }]

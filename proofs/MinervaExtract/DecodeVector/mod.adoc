@@ -1,0 +1,25 @@
+= Module: MinervaExtract.DecodeVector
+:toc: macro
+:toclevels: 2
+
+Nested version-vector admission at the epoch snapshot boundary.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are the generated production graph for
+`decode_vector_frame`. They reuse the canonical Reader and VersionVector declarations;
+the extraction gate fails closed on declaration drift.
+
+`Proofs.lean` proves the layered contract:
+
+* count-prefix truncation wins before policy checks;
+* the entry ceiling is enforced before nested parsing;
+* vector parser and cursor refusals map to their distinct outer errors; and
+* success returns a canonical vector, respects the entry budget, advances the cursor
+  by the exact nested frame, and preserves the remaining bytes.
+
+The module owns admission and error precedence. Vector canonicality comes from
+xref:../VersionVector/mod.adoc[`VersionVector`]; cursor arithmetic comes from
+xref:../Reader/mod.adoc[`Reader`].

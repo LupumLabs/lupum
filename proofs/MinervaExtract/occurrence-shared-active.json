@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "contract": "navigation",
+  "artifacts": {
+    "Types.lean": "53289c50b3aaf64f6a8b4c9e11085d680c5a6d124acf01ccc9c2a2e554796368",
+    "Funs.lean": "c55b963edbb403ccccd8a173e34ca7f0d6ca066bbe937af61d72caa2440820e2"
+  }
+}

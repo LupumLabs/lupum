@@ -1,0 +1,7 @@
+# Isolated on purpose: a tool-side model, not a Minerva subject, built by Lake alone.
+name = "HeaderReaders"
+version = "0.1.0"
+defaultTargets = ["HeaderReaders"]
+
+[[lean_lib]]
+name = "HeaderReaders"

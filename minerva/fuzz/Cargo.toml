@@ -1,0 +1,159 @@
+[package]
+name = "minerva-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.minerva]
+path = ".."
+
+# The fuzz crate is its own workspace root, so the parent crate's `cargo`
+# invocations never compile it and its `libfuzzer-sys` dependency stays out of
+# minerva's own dependency graph (and its `clippy::cargo` gate).
+[workspace]
+
+[[bin]]
+name = "vv_from_bytes"
+path = "fuzz_targets/vv_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "envelope_from_prefix"
+path = "fuzz_targets/envelope_from_prefix.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "have_set_from_bytes"
+path = "fuzz_targets/have_set_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "polis_possession_have_set"
+path = "fuzz_targets/polis_possession_have_set.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rhapsody_snapshot_from_bytes"
+path = "fuzz_targets/rhapsody_snapshot_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "causal_convergence"
+path = "fuzz_targets/causal_convergence.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rhapsody_convergence"
+path = "fuzz_targets/rhapsody_convergence.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rhapsody_from_bytes"
+path = "fuzz_targets/rhapsody_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "metatheses_from_bytes"
+path = "fuzz_targets/metatheses_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epoch_ledger_from_bytes"
+path = "fuzz_targets/epoch_ledger_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "refound_map_from_bytes"
+path = "fuzz_targets/refound_map_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "declaration_from_bytes"
+path = "fuzz_targets/declaration_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "confirmation_from_bytes"
+path = "fuzz_targets/confirmation_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "adoption_report_from_bytes"
+path = "fuzz_targets/adoption_report_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "seal_from_bytes"
+path = "fuzz_targets/seal_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lineage_proof_from_bytes"
+path = "fuzz_targets/lineage_proof_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "endorsement_from_bytes"
+path = "fuzz_targets/endorsement_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+# The protocol leg (S331). It compiles only because cargo-fuzz sets
+# `--cfg fuzzing` for the whole build, which is what makes minerva's
+# `metis::fuzz_harness` door exist; an ordinary `cargo build` here would
+# fail to resolve it, deliberately.
+[[bin]]
+name = "epoch_schedule_tape"
+path = "fuzz_targets/epoch_schedule_tape.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "membership_schedule_tape"
+path = "fuzz_targets/membership_schedule_tape.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = 1

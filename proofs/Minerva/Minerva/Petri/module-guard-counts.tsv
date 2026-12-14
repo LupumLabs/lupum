@@ -1,0 +1,9 @@
+# Exact axiom-guard counts for weighted net composition.
+Synchronization.lean	7
+Examples.lean	4
+Alignment.lean	8
+AlignmentExamples.lean	3
+FiniteComposition.lean	8
+FiniteCompositionExamples.lean	3
+Relaxation.lean	15
+RelaxationExamples.lean	3

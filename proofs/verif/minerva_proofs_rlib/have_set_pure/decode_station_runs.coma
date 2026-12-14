@@ -1,0 +1,260 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 358 0 366 13 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 372 59 372 60
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 372 48 372 56
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 372 48 372 60
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 375 21 375 22
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 375 13 375 22
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 378 21 378 22
+let%span spure'5 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 380 32 380 47
+let%span spure'6 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 383 8 383 69
+let%span spure'7 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 381 34 381 54
+let%span spure'8 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 385 27 385 44
+let%span spure'9 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 386 14 386 68
+let%span spure'10 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 397 16 397 48
+let%span spure'11 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 401 13 401 14
+let%span spure'12 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 401 8 401 14
+let%span spure'13 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 347 52 347 72
+let%span spure'14 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 349 4 349 71
+let%span spure'15 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 352 4 352 71
+let%span spure'16 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 354 51 357 1
+let%span spure'17 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 270 52 270 72
+let%span spure'18 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 271 51 275 1
+let%span swell_founded = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/logic/well_founded.rs" 43 8 43 33
+let%span svec = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 18 14 18 41
+let%span svec'0 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 118 18 118 48
+let%span soption = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/option.rs" 75 18 75 43
+
+use creusot.int.UInt64
+use creusot.int.UInt32
+use creusot.int.UInt8
+use creusot.prelude.MutBorrow
+use seq.Seq
+use creusot.slice.Slice64
+use creusot.prelude.Any
+use int.Int
+
+constant const_MAX: UInt64.t = (18446744073709551615: UInt64.t)
+
+type t_Option_u64 = None | Some UInt64.t
+
+type t_PureDecodeError =
+  | UnknownVersion UInt8.t
+  | UnexpectedLength UInt64.t UInt64.t
+  | EmptyStation UInt32.t
+  | NonAscendingStations UInt32.t UInt32.t
+  | ZeroLengthRun UInt32.t
+  | NonMaximalRun UInt32.t UInt64.t
+  | RunOverflow UInt32.t UInt64.t UInt64.t
+  | RunTooLong UInt32.t UInt64.t UInt64.t
+
+type t_Option_PureDecodeError = None'0 | Some'0 t_PureDecodeError
+
+predicate well_founded_relation_Int [@inline:trivial] (self: int) (other: int) =
+  [%#swell_founded] self >= 0 /\ self > other
+
+meta "rewrite_def" predicate well_founded_relation_Int
+
+type t_Vec_tup3_u32_u64_u64_Global
+
+type tup3_u32_u64_u64 = { f0: UInt32.t; f1: UInt64.t; f2: UInt64.t }
+
+constant const_MAX'0: UInt64.t = (18446744073709551615: UInt64.t)
+
+function view_Vec_tup3_u32_u64_u64_Global (self: t_Vec_tup3_u32_u64_u64_Global) : Seq.seq tup3_u32_u64_u64
+
+axiom view_Vec_tup3_u32_u64_u64_Global_spec:
+  forall self: t_Vec_tup3_u32_u64_u64_Global [view_Vec_tup3_u32_u64_u64_Global self]. [%#svec] Seq.length (view_Vec_tup3_u32_u64_u64_Global self)
+    <= UInt64.t'int const_MAX'0
+
+let is_none_PureDecodeError (self_: t_Option_PureDecodeError) (return (x: bool)) = any
+  [ return (result: bool) -> {[@stop_split] [@expl:is_none ensures] [%#soption] result = (self_ = None'0)}
+    (! return {result}) ]
+
+type t_RunStep = Advanced UInt64.t UInt64.t t_Option_u64 UInt64.t UInt64.t | Refused t_PureDecodeError
+
+let decode_run (bytes: Slice64.slice UInt8.t) (pos: UInt64.t) (station: UInt32.t) (min_start: t_Option_u64)
+  (dot_budget: UInt64.t) (return (x: t_RunStep)) =
+{[@stop_split] [@expl:decode_run requires] [%#spure'17] UInt64.t'int pos <= Seq.length (Slice64.view bytes)}
+  any
+  [ return (result: t_RunStep) -> {[@stop_split] [@expl:decode_run ensures] [%#spure'18] match result with
+      | Advanced new_pos _ _ _ len -> UInt64.t'int new_pos <= Seq.length (Slice64.view bytes) /\ UInt64.t'int len >= 1
+      | Refused _ -> true
+      end}
+    (! return {result}) ]
+
+let elim_Refused (_x: t_RunStep) (return (f0'0: t_PureDecodeError)) = any
+  [ _k (f0'0: t_PureDecodeError) -> {Refused f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim Refused] match _x with
+      | Refused _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+let elim_Advanced (_x: t_RunStep)
+  (return (pos: UInt64.t) (dot_budget: UInt64.t) (min_start: t_Option_u64) (start: UInt64.t) (len: UInt64.t)) = any
+  [ _k (pos: UInt64.t) (dot_budget: UInt64.t) (min_start: t_Option_u64) (start: UInt64.t) (len: UInt64.t) ->
+  {Advanced pos dot_budget min_start start len = _x}
+    (! return {pos} {dot_budget} {min_start} {start} {len})
+  | _chk -> (! {[@expl:elim Advanced] match _x with
+      | Advanced _ _ _ _ _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+let push_tup3_u32_u64_u64 (self_: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global) (v: tup3_u32_u64_u64) (return (x: ())) =
+any
+  [ return (result: ()) -> {[@stop_split] [@expl:push ensures] [%#svec'0] view_Vec_tup3_u32_u64_u64_Global self_.final
+    = Seq.snoc (view_Vec_tup3_u32_u64_u64_Global self_.current) v}
+    (! return {result}) ]
+
+predicate resolve_refmut_Vec_tup3_u32_u64_u64_Global [@inline:trivial] (_1: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Vec_tup3_u32_u64_u64_Global
+
+let elim_Some (_x: t_Option_PureDecodeError) (return (f0'0: t_PureDecodeError)) = any
+  [ _k (f0'0: t_PureDecodeError) -> {Some'0 f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim Some] match _x with
+      | Some'0 _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type t_RunBlock = Advanced'0 UInt64.t UInt64.t | Refused'0 t_PureDecodeError
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let decode_station_runs [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 358 0 366 13]
+  (bytes: Slice64.slice UInt8.t) (pos: UInt64.t) (station: UInt32.t) (floor: UInt64.t) (run_count: UInt32.t)
+  (dot_budget: UInt64.t) (runs: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global) (return (x: t_RunBlock)) =
+{[@stop_split] [@expl:decode_station_runs requires] ([@stop_split] [@expl:decode_station_runs requires #0] [%#spure'13] UInt64.t'int pos
+    <= Seq.length (Slice64.view bytes))
+  /\ ([@stop_split] [@expl:decode_station_runs requires #1] [%#spure'14] forall k: int. 0 <= k
+      /\ k < Seq.length (view_Vec_tup3_u32_u64_u64_Global runs.current)
+    -> UInt64.t'int (Seq.get (view_Vec_tup3_u32_u64_u64_Global runs.current) k).f2 >= 1)}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = [ &pos'0 <- pos ] s1
+    | s1 = [ &dot_budget'0 <- dot_budget ] s2
+    | s2 = UInt64.sub [%#spure'1] {[%#spure'0] const_MAX} {[%#spure] (2: UInt64.t)}
+        (fun (_x: UInt64.t) -> [ &_22 <- _x ] s3)
+    | s3 = [ &_20 <- UInt64.gt floor _22 ] s4
+    | s4 = any [ br0 -> {_20 = false} (! bb2) | br1 -> {_20} (! bb1) ] ]
+  | bb1 = s0 [ s0 = [ &min_start <- None ] s1 | s1 = bb3 ]
+  | bb2 = s0
+    [ s0 = UInt64.add [%#spure'3] {floor} {[%#spure'2] (2: UInt64.t)} (fun (_x: UInt64.t) -> [ &_23 <- _x ] s1)
+    | s1 = [ &min_start <- Some _23 ] s2
+    | s2 = bb3 ]
+  | bb3 = s0
+    [ s0 = [ &r <- [%#spure'4] (0: UInt32.t) ] s1
+    | s1 = [ &refusal <- None'0 ] s2
+    | s2 = [ &_old <- runs.final ] s3
+    | s3 = bb4 ]
+  | bb4 = bb4invariant
+    [ bb4 = {[@expl:loop variant] well_founded_relation_Int variant_old_bb4 ([%#spure'5] UInt32.t'int run_count
+      - UInt32.t'int r)}
+      bb4invariant
+    | bb4invariant = {[@expl:inferred invariant: unchanged value] _old = runs.final}
+      {[@expl:loop invariant #0] [%#spure'7] UInt64.t'int pos'0 <= Seq.length (Slice64.view bytes)}
+      {[@expl:loop invariant #1] [%#spure'6] forall k: int. 0 <= k
+          /\ k < Seq.length (view_Vec_tup3_u32_u64_u64_Global runs.current)
+        -> UInt64.t'int (Seq.get (view_Vec_tup3_u32_u64_u64_Global runs.current) k).f2 >= 1}
+      (! [ &variant_old_bb4 <- [%#spure'5] UInt32.t'int run_count - UInt32.t'int r ] s0)
+      [ s0 = [ &_38 <- UInt32.lt r run_count ] s1 | s1 = any [ br0 -> {_38 = false} (! bb17) | br1 -> {_38} (! bb6) ] ]
+      [ bb6 = s0
+        [ s0 = is_none_PureDecodeError [%#spure'8] {refusal} (fun (_x: bool) -> [ &_41 <- _x ] s1)
+        | s1 = any [ br0 -> {_41 = false} (! bb16) | br1 -> {_41} (! bb8) ] ]
+      | bb8 = s0
+        [ s0 = decode_run [%#spure'9] {bytes} {pos'0} {station} {min_start} {dot_budget'0}
+            (fun (_x: t_RunStep) -> [ &_44 <- _x ] s1)
+        | s1 = any
+          [ br0 (x0: UInt64.t) (x1: UInt64.t) (x2: t_Option_u64) (x3: UInt64.t) (x4: UInt64.t) -> {_44
+            = Advanced x0 x1 x2 x3 x4}
+            (! bb13)
+          | br1 (x0: t_PureDecodeError) -> {_44 = Refused x0} (! bb12) ] ]
+      | bb12 = s0
+        [ s0 = elim_Refused {_44} (fun (r0: t_PureDecodeError) -> [ &error <- r0 ] s1)
+        | s1 = [ &_66 <- Some'0 error ] s2
+        | s2 = [ &refusal <- _66 ] s3
+        | s3 = bb15 ]
+      | bb13 = s0
+        [ s0 = elim_Advanced {_44}
+            (fun (rpos: UInt64.t) (rdot_budget: UInt64.t) (rmin_start: t_Option_u64) (rstart: UInt64.t) (rlen: UInt64.t) ->
+              [ &new_pos <- rpos ] s1)
+        | s1 = elim_Advanced {_44}
+            (fun (rpos: UInt64.t) (rdot_budget: UInt64.t) (rmin_start: t_Option_u64) (rstart: UInt64.t) (rlen: UInt64.t) ->
+              [ &new_budget <- rdot_budget ] s2)
+        | s2 = elim_Advanced {_44}
+            (fun (rpos: UInt64.t) (rdot_budget: UInt64.t) (rmin_start: t_Option_u64) (rstart: UInt64.t) (rlen: UInt64.t) ->
+              [ &new_min_start <- rmin_start ] s3)
+        | s3 = elim_Advanced {_44}
+            (fun (rpos: UInt64.t) (rdot_budget: UInt64.t) (rmin_start: t_Option_u64) (rstart: UInt64.t) (rlen: UInt64.t) ->
+              [ &start <- rstart ] s4)
+        | s4 = elim_Advanced {_44}
+            (fun (rpos: UInt64.t) (rdot_budget: UInt64.t) (rmin_start: t_Option_u64) (rstart: UInt64.t) (rlen: UInt64.t) ->
+              [ &len <- rlen ] s5)
+        | s5 = [ &pos'0 <- new_pos ] s6
+        | s6 = [ &dot_budget'0 <- new_budget ] s7
+        | s7 = [ &min_start <- new_min_start ] s8
+        | s8 = [ &_61 <- { f0 = station; f1 = start; f2 = len } ] s9
+        | s9 = MutBorrow.borrow_mut <t_Vec_tup3_u32_u64_u64_Global> {runs.current}
+            (fun (_bor: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global) ->
+              [ &_60 <- _bor ] [ &runs <- { runs with current = _bor.final } ] s10)
+        | s10 = push_tup3_u32_u64_u64 [%#spure'10] {_60} {_61} (fun (_x: ()) -> [ &_59 <- _x ] s11)
+        | s11 = bb15 ]
+      | bb15 = s0
+        [ s0 = UInt32.add [%#spure'12] {r} {[%#spure'11] (1: UInt32.t)} (fun (_x: UInt32.t) -> [ &r <- _x ] s1)
+        | s1 = bb4 ] ] ]
+  | bb16 = s0 [ s0 = -{resolve_refmut_Vec_tup3_u32_u64_u64_Global runs}- s1 | s1 = bb18 ]
+  | bb17 = s0 [ s0 = -{resolve_refmut_Vec_tup3_u32_u64_u64_Global runs}- s1 | s1 = bb18 ]
+  | bb18 = any [ br0 -> {refusal = None'0} (! bb21) | br1 (x0: t_PureDecodeError) -> {refusal = Some'0 x0} (! bb22) ]
+  | bb22 = s0
+    [ s0 = elim_Some {refusal} (fun (r0: t_PureDecodeError) -> [ &error'0 <- r0 ] s1)
+    | s1 = [ &_ret <- Refused'0 error'0 ] s2
+    | s2 = return {_ret} ]
+  | bb21 = s0 [ s0 = [ &_ret <- Advanced'0 pos'0 dot_budget'0 ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: t_RunBlock = Any.any_l ()
+  | & bytes: Slice64.slice UInt8.t = bytes
+  | & pos: UInt64.t = pos
+  | & station: UInt32.t = station
+  | & floor: UInt64.t = floor
+  | & run_count: UInt32.t = run_count
+  | & dot_budget: UInt64.t = dot_budget
+  | & runs: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global = runs
+  | & pos'0: UInt64.t = Any.any_l ()
+  | & dot_budget'0: UInt64.t = Any.any_l ()
+  | & min_start: t_Option_u64 = Any.any_l ()
+  | & _20: bool = Any.any_l ()
+  | & _22: UInt64.t = Any.any_l ()
+  | & _23: UInt64.t = Any.any_l ()
+  | & r: UInt32.t = Any.any_l ()
+  | & refusal: t_Option_PureDecodeError = Any.any_l ()
+  | & _38: bool = Any.any_l ()
+  | & _41: bool = Any.any_l ()
+  | & _44: t_RunStep = Any.any_l ()
+  | & new_pos: UInt64.t = Any.any_l ()
+  | & new_budget: UInt64.t = Any.any_l ()
+  | & new_min_start: t_Option_u64 = Any.any_l ()
+  | & start: UInt64.t = Any.any_l ()
+  | & len: UInt64.t = Any.any_l ()
+  | & _59: () = Any.any_l ()
+  | & _60: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global = Any.any_l ()
+  | & _61: tup3_u32_u64_u64 = Any.any_l ()
+  | & error: t_PureDecodeError = Any.any_l ()
+  | & _66: t_Option_PureDecodeError = Any.any_l ()
+  | & error'0: t_PureDecodeError = Any.any_l ()
+  | & _old: t_Vec_tup3_u32_u64_u64_Global = Any.any_l ()
+  | & variant_old_bb4: int = Any.any_l () ])
+  [ return (result: t_RunBlock) ->
+  {[@stop_split] [@expl:decode_station_runs ensures] ([@stop_split] [@expl:decode_station_runs ensures #0] [%#spure'15] forall k: int. 0
+            <= k
+          /\ k < Seq.length (view_Vec_tup3_u32_u64_u64_Global runs.final)
+        -> UInt64.t'int (Seq.get (view_Vec_tup3_u32_u64_u64_Global runs.final) k).f2 >= 1)
+    /\ ([@stop_split] [@expl:decode_station_runs ensures #1] [%#spure'16] match result with
+      | Advanced'0 new_pos _ -> UInt64.t'int new_pos <= Seq.length (Slice64.view bytes)
+      | Refused'0 _ -> true
+      end)}
+    (! return {result}) ]

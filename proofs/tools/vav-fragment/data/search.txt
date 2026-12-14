@@ -1,0 +1,40 @@
+all M=2 W=7: streams=267759194 accepted=708 derivable=708 depth=7978832 unsupported=259779654 fuel=0 prefixChecked=13124657 bad=0
+  maxPeak=12 (bound 14) at C(true &J & if true C())
+  maxHeight=4 (bound 8); max steps-(6 size+4)=-2 at
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+all M=3 W=7: streams=267759194 accepted=1658 derivable=1658 depth=2172255 unsupported=265585281 fuel=0 prefixChecked=13124657 bad=0
+  maxPeak=16 (bound 21) at C(true &J & C(! C()))
+  maxHeight=6 (bound 12); max steps-(6 size+4)=-2 at
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+all M=4 W=6: streams=13124657 accepted=840 derivable=840 depth=13056 unsupported=13110761 fuel=0 prefixChecked=13124657 bad=0
+  maxPeak=19 (bound 28) at C(! if C(! C()))
+  maxHeight=5 (bound 16); max steps-(6 size+4)=-2 at
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+blk M=2 W=7: streams=267759194 accepted=1196 derivable=1196 depth=78170706 unsupported=189587292 fuel=0 prefixChecked=665530 bad=0
+  maxPeak=12 (bound 14) at C(true &J & if true C())
+  maxHeight=5 (bound 8); max steps-(6 size+4)=-4 at C()
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+blk M=3 W=7: streams=267759194 accepted=3930 derivable=3930 depth=27868266 unsupported=239886998 fuel=0 prefixChecked=665530 bad=0
+  maxPeak=16 (bound 21) at C(true &J & C(! C()))
+  maxHeight=6 (bound 12); max steps-(6 size+4)=-4 at C()
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+blk M=4 W=7: streams=267759194 accepted=7172 derivable=7172 depth=7814544 unsupported=259937478 fuel=0 prefixChecked=665530 bad=0
+  maxPeak=20 (bound 28) at C(! C(! C(! C())))
+  maxHeight=7 (bound 16); max steps-(6 size+4)=-4 at C()
+  leadsAll differs from leadsN on 8 streams, first C(N(P(C(true))) &J & true); T7 violations=0
+spc M=2 W=6: streams=83290691 accepted=770 derivable=770 depth=1118708 unsupported=82171213 fuel=0 prefixChecked=3211139 bad=0
+  maxPeak=11 (bound 14) at C(true &J & C())
+  maxHeight=4 (bound 8); max steps-(6 size+4)=-2 at
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+spc M=3 W=6: streams=83290691 accepted=1472 derivable=1472 depth=191728 unsupported=83097491 fuel=0 prefixChecked=3211139 bad=0
+  maxPeak=15 (bound 21) at C(! C(! C()))
+  maxHeight=5 (bound 12); max steps-(6 size+4)=-2 at
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+gram M=2 W=12: streams=22879426 accepted=302728 derivable=302728 depth=1920748 unsupported=20655950 fuel=0 prefixChecked=1 bad=0
+  maxPeak=13 (bound 14) at C(! P(true) |J | ! ! C(x0 |J | if))
+  maxHeight=6 (bound 8); max steps-(6 size+4)=-2 at
+  leadsAll differs from leadsN on 0 streams, first ; T7 violations=0
+gram M=4 W=10: streams=26065271 accepted=502996 derivable=502996 depth=1027758 unsupported=24534517 fuel=0 prefixChecked=1 bad=0
+  maxPeak=22 (bound 28) at C(! C(! C(true |J | C(! if))))
+  maxHeight=8 (bound 16); max steps-(6 size+4)=-2 at
+  leadsAll differs from leadsN on 1340 streams, first C(N(P(C(true))) |J | ! ! P(true)); T7 violations=0

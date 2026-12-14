@@ -1,0 +1,29 @@
+= Module: MinervaCubical
+:toc: macro
+:toclevels: 2
+
+Independent Cubical Agda attestation for quotient-indexed evidence and truncation.
+
+toc::[]
+
+== Purview
+
+`Boundary.agda` asks whether relation-generated paths can act observably on a
+certificate family and what survives set truncation. It has no dependency edge to
+Rust or either Lean project.
+
+== Key results
+
+* `set-quotient-loop` makes transport around set-quotient loops trivial, without an
+  h-level premise on the fiber.
+* `transport-κ-swaps` and `transport-κ-nontrivial` exhibit observable monodromy for
+  a free commutativity path.
+* `no-preserved-descent` rules out literal descent of that family through
+  zero-truncation.
+* `summary-factors` shows that an ACI Boolean summary does factor through the
+  truncation.
+
+The countermodel concerns a free path presentation, not every coherent symmetric or
+ACI higher inductive type. xref:CORRESPONDENCE.adoc[`CORRESPONDENCE.adoc`] records the
+non-mechanical relationship to Lean; xref:README.adoc[`README.adoc`] records the exact
+Agda, Cubical library, and source pins. `verify.sh` is the fail-closed gate.

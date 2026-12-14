@@ -1,0 +1,40 @@
+= Intuitif migration evidence
+
+`intuitif-capture.json` is the whole LLBC retained from the normal pinned replay
+of 2026-10-26. `actual-capture-provenance.json` records the original and fixture
+digests, translator revisions, and the five accepted output digests. The original
+replay captured and translated successfully but stopped after its shared Lean
+checks at the Bash 3.2 empty-array defect. This fixture does not claim completion
+of that replay. The raw target was recovered from the same retained LLBC using
+the same pinned translator. `RawTypes.txt` and `RawFuns.txt` are its accepted
+repository-prefix-normalized raw outputs.
+
+`actual-projection-reference.json` records the old pure producer's complete
+projection digest and complete emitted-byte digest on that actual LLBC. Rust
+checks all 112 callable instances, 405 primitive contracts, and all 12,054,898
+emitted bytes against this migration reference.
+
+`core-controls.json` records 149 legacy control names and 313 pure observations
+from their original assertions. It retains complete input/output data, exact
+refusal categories and contexts, UTF-16 test units, exact decimal integers,
+Map/Set contents, undefined results, and emitted-string byte digests. These are
+finite differential cases, not an independent proof of the producer. Additional
+Rust assertions check operand/type/field rejection, actual service entry and
+stale-summary rejection, coherent declaration IDs above u64, proof-view versus
+carrier fidelity, table permutation, rank evaluation, witness reuse, command
+batch limits and public guards. The 37 preparation controls independently apply
+their original mutations and assertions to actual retained capture/raw data.
+
+The temporary reference runtime and observation scripts are not required to run
+the Rust controls. Library/package builds read only crate-owned data. Source
+freezing, path admission, invocation provenance, fresh kernel compilation and
+native adequacy remain their separate boundaries.
+
+The library-owned `../unicode-letter-number.json` declares the lexical profile
+of the reference engine v20.10.0, Unicode 15.0. Its 747 disjoint intervals were
+enumerated over every scalar by that engine's `Letter` or `Number` property.
+The file binds the reference executable digest. Native boundary controls check
+every interval endpoint and neighbor, ECMAScript whitespace (including FEFF and
+excluding NEL), word starts/followers, quoted strings and escaped line endings.
+This stable profile does not depend on the Unicode version of the installed
+Rust compiler or regular-expression library.

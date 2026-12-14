@@ -1,0 +1,219 @@
+= PRD 0018: Mētis Rhapsody Sided Anchoring, the Interleaving Cure
+:toc: macro
+:toclevels: 2
+:status: Implemented (S127) under owner ruling R-13: the `Anchor` placement algebra (`Origin` / `After` / `Before`), the in-order walk, the Fugue placement rule behind the unchanged `anchor_for_visual_insert` seam, and the v2 wire frame retiring v1 pre-adoption. Closes PRD 0017's left/right-dual open question at the Fugue grade; the FugueMax corner is the recorded residual.
+
+Specifies the *sided anchor*: the refinement of the `Rhapsody`'s placement record
+(xref:0017-metis-rhapsody-sequence-store.adoc[PRD 0017]) that cures the
+interleaving anomaly. A `Locus` no longer hangs only *after* its anchor; its
+`Anchor` is a three-armed algebra (`Origin`, `After(dot)`, `Before(dot)`), so an
+insert-before gets the same subtree isolation an insert-after always had, and
+two concurrent runs typed at one boundary can no longer shred each other
+character by character. The design is the Fugue tree (Weidner, Gentle, and
+Kleppmann, "The Art of the Fugue: Minimizing Interleaving in Collaborative Text
+Editing"), carried in the crate's own idiom: one sibling order, one maintained
+child index, the rank discipline unchanged, and the invalid state (before the
+origin) unrepresentable rather than validated.
+
+toc::[]
+
+== The problem: backward runs interleave under honest ranks
+
+PRD 0017 recorded the interleaving anomaly as a non-goal and scoped it to
+"adversarial rank orders". The scoping understated the exposure, and the
+sharpened finding is this slice's ground: *backward runs interleave under the
+ordinary, honest, monotone rank discipline*. No adversary is needed.
+
+A backward run is repeated insert-before: a user typing at a caret pinned to
+the left (prepending at the document start, or inserting repeatedly at the head
+of a line). Under a single-anchor `Locus` there is no way to say "before"; the
+visual-insert rule anchors to the visually-left element, and at the document
+start that is the origin. So every element of a backward run lands in the *same*
+sibling bucket, a fan rather than a chain, ordered only by rank.
+
+Concretely, with each replica minting honestly above the bucket's incumbents
+(the rhapsody-anchoring note's own discipline): replica 1 builds "ab" by typing
+`b` (origin, rank 0) then `a` before it (origin, rank 1); replica 2 concurrently
+builds "xy" the same way (`y` rank 0, `x` rank 1). The merged origin bucket
+sorts rank-descending with the station tiebreak: `x, a, y, b`, reading "xayb".
+Both runs are shredded. Forward runs never do this, because each character
+anchors the previous one and the walk enters a whole subtree before its
+sibling; the anomaly exists exactly where the single anchor denies insert-before
+that structure.
+
+No caller can fix this above the store. The editor already anchors correctly;
+the missing information ("this element belongs *before* that one, as part of
+this run") has no encoding in a single-anchor `Locus`. The cure is structural
+and therefore minerva's.
+
+== The object: the anchor becomes a three-armed algebra
+
+[horizontal]
+`Anchor`:: `Origin` (the document start, the root region), `After(dot)` (the
+  region immediately after a dot, the classic RGA anchor and the only arm that
+  existed before this PRD), and `Before(dot)` (the region immediately before a
+  dot, the Fugue left child). The enum replaces `anchor: Option<(u32, u64)>`;
+  "before the origin", the one meaningless placement, is unrepresentable rather
+  than refused at run time.
+`Locus`:: Unchanged in role: `{ anchor: Anchor, rank: Kairos }`. The two-halves
+  reading of the anchoring note becomes three: the anchor names the bucket, the
+  side names which shoulder of the anchor the bucket sits on, and the rank
+  orders within the bucket.
+`order()`:: The walk becomes in-order: for each element, first its
+  `Before`-subtrees, then the element, then its `After`-subtrees. One sibling
+  comparator serves both sides (rank descending, dot ascending on ties, stored
+  once in the maintained child index); an `After` bucket traverses in stored
+  order and a `Before` bucket traverses reversed, so both sides obey one
+  adjacency law: *a rank above every incumbent in the bucket lands the element
+  adjacent to its anchor* (first after it, or last before it). The walk stays
+  iterative over an explicit stack and `O(n)` over the maintained index; the
+  child index keys widen from anchor to `Anchor`.
+`anchor_for_visual_insert`:: The seam the anchoring note built for exactly this
+  refinement, now carrying the Fugue placement rule. For a caret immediately
+  after visible element `a` (or at the document start): if the `After(a)` (or
+  `Origin`) bucket is empty, place there; otherwise place `Before(s)`, where `s`
+  is the in-order successor inside that region (found by an iterative descent:
+  the bucket's traversal head, then down each `Before` chain). Callers are
+  untouched, as the note promised; the rank half of the discipline (mint above
+  the returned bucket) is unchanged.
+
+Why the Fugue choice and not a top rank in the nonempty bucket: both place the
+fresh element correctly *today*, but only `Before(s)` gives the next
+insert-before an anchor of its own to chain from. Placement was never the bug;
+grouping was. Rank orders, structure groups, and only an anchor edge is
+structure.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | *The anchor algebra.* `Anchor` is `Origin \| After(dot) \| Before(dot)`,
+      public beside `Locus`; before-the-origin is unrepresentable. | Implemented
+
+| R2 | *One adjacency law, both sides.* Buckets sort by the single sibling
+      order (rank descending, dot ascending); `After` traverses stored,
+      `Before` traverses reversed; a rank above the bucket's incumbents lands
+      adjacent to the anchor on either side. `children_of(Anchor)` yields the
+      stored order so its head is always the rank to beat. | Implemented
+
+| R3 | *Runs stay contiguous, both directions.* Forward runs keep their
+      guarantee (PRD 0017 R5); backward runs gain it: runs built by repeated
+      insert-before at a shared boundary (the document start included) read as
+      contiguous blocks after any merge order. | Implemented
+
+| R4 | *The placement rule lives behind the existing seam.*
+      `anchor_for_visual_insert` returns `After`/`Origin` on an empty bucket and
+      `Before(successor)` otherwise, the successor found by an iterative
+      skeleton descent (tombstones included: the successor may be invisible).
+      Callers do not change. | Implemented
+
+| R5 | *The wire frame is v2, a sibling version.* The side rides the anchor tag
+      byte (origin / after / before), so every locus length bound is unchanged;
+      v1 is retired pre-adoption and rejected as `UnknownVersion`, keeping the
+      frame canonical (one store, one encoding). Canonical-form validation and
+      the dot budget carry over unchanged. | Implemented
+
+| R6 | *The claim is scoped honestly.* This is Fugue-grade non-interleaving,
+      not FugueMax: concurrent forward and backward insertion at one gap can
+      still interleave at the corner Fugue's own paper concedes. No surface
+      claims maximality. | Fixed (constraint)
+
+| R7 | *`condense` stays side-agnostic.* Sterility counts anchoring loci by
+      their anchoring dot, either side, so a tombstone with `Before`-children is
+      fertile; the `Retired` claims-gating and refusals are unchanged.
+      | Implemented
+
+| R8 | *Everything causal is untouched.* The skeleton/visible split, the
+      survivor law, dangling-anchor tolerance, the `DotStore` laws, and the
+      maintained-index performance shape (S116: `O(log n)` per weave, `O(n)`
+      per walk) all carry over; PRD 0017 R1 through R9 hold as stated.
+      | Implemented
+|===
+
+== Non-goals
+
+* *No FugueMax.* The residual corner (concurrent left-side and right-side
+  insertion at the same gap) is known, named, and deliberately not cured; the
+  cure costs extra ordering state for a case field editors rarely produce, and
+  it can be revisited without changing the frame (the tag space has room).
+  S288's strong-list oracle (ruling R-70) pins the scoping executable: block
+  interleaving satisfies the strong list specification, so this corner sits
+  outside what the specification itself refuses
+  (`minerva/src/metis/tests/strong_list/examples.rs`).
+* *No caret model, no text, no undo.* PRD 0017's non-goals stand.
+* *No interleaving metric or policy surface.* The store guarantees block
+  contiguity structurally; how an editor exposes or measures it is the
+  caller's.
+
+== Alternatives considered
+
+[horizontal]
+The `Anchor` enum (chosen):: One type carries anchor and side; the meaningless
+  state is unconstructible; the child index keys on it directly; the wire tag
+  maps one-to-one.
+A `side: Side` field beside `anchor: Option<dot>`:: Rejected: it makes
+  "before the origin" representable and pushes a validation obligation into
+  `weave`, the wire decoder, and every constructor, guarding by prose exactly
+  what the enum guards by shape.
+Dual anchors (YATA / Yjs `left` + `right`):: Rejected: strictly more ordering
+  state per element, and its integrate-by-scan placement is not naturally an
+  `O(n)` walk over a maintained child index, which puts the S116 win at risk.
+  Fugue reaches the same non-interleaving grade with one anchor and a side.
+A rank-discipline-only cure:: Impossible, not merely rejected: two replicas
+  minting locally monotone ranks into one shared bucket can always produce
+  interleaved global rank orders. Grouping is structural; no local rank scheme
+  expresses "belongs before" (and a coordinated rank band would be the machine
+  choosing).
+Leaving it to the caller (the status quo):: Impossible for the same reason:
+  the editor already anchored correctly and still lost; the store's own record
+  lacked the arm.
+
+== Invariants and their tests
+
+Tests live in `minerva/src/metis/tests/rhapsody/` and `minerva/src/metis/tests/studio/`,
+with the twinned op-tape in `minerva/src/metis/tests/rhapsody_convergence/` and
+`minerva/fuzz/fuzz_targets/rhapsody_convergence.rs` (the tape grew a weave-before op so
+the convergence rung actually generates backward runs).
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| Backward runs stay contiguous under any merge order (R3, the new law)
+| `prop_backward_runs_stay_contiguous`,
+  `test_backward_runs_at_the_origin_stay_contiguous`
+
+| Forward runs keep their guarantee (R3, regression)
+| `test_two_chains_at_the_origin_stay_contiguous`,
+  `test_chain_reads_in_typing_order`
+
+| Convergence to the (in-order) oracle, fold-order independence (R8)
+| `prop_replicas_converge_to_the_order_oracle`,
+  `prop_order_is_fold_order_independent`
+
+| The placement rule: empty bucket, `Before`-chain descent, descent through a
+  tombstone (R4)
+| `anchor_for_visual_insert` examples in `minerva/src/metis/tests/rhapsody/`
+
+| The adjacency law on both sides; `children_of` head is the rank to beat (R2)
+| `children_of` and sibling-order examples
+
+| The v2 frame round-trips; a before-tagged locus survives; v1 is rejected
+  (R5)
+| the rhapsody wire examples and properties, plus the
+  `rhapsody_convergence` fuzz target and its always-on proptest twin
+
+| Sterility is side-agnostic; condense laws unchanged (R7)
+| the condense examples over `Before`-anchored chains
+|===
+
+== Open questions
+
+* *The FugueMax corner.* If a field consumer produces measurable interleaving
+  at the concurrent forward/backward gap, the tag space and the seam can carry
+  the refinement; the signal is a measured anomaly report, not taste.
+* *The rank tag scheme.* Unchanged from PRD 0017: the kairotic tag inside
+  `rank` still awaits its first nonzero consumer, and the sided walk does not
+  change what a tag-refined sibling order would mean.

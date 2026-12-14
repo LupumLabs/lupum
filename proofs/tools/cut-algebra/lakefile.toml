@@ -1,0 +1,5 @@
+name = "CutAlgebra"
+defaultTargets = ["CutAlgebra"]
+
+[[lean_lib]]
+name = "CutAlgebra"

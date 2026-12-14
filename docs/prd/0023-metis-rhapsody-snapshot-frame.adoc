@@ -1,0 +1,277 @@
+= PRD 0023: The Rhapsody Snapshot Frame, the Run-Compressed Sibling Codec
+:toc: macro
+
+*Status:* Implemented (S197, owner ruling R-25). The crdt-vision arc 5
+late-joiner codec, fired by the owner's serialized-state directive of
+2026-07-09 on the numbers already on the record; the second dual-homed
+Creusot core (the R-18 machinery's first reuse).
+
+*Owner:* minerva
+
+*Companions:*
+xref:0017-metis-rhapsody-sequence-store.adoc[PRD 0017] (the store and its
+canonical v2 frame), xref:0016-metis-have-set-wire-frame.adoc[PRD 0016]
+(the have-set frame this one embeds, and the budget discipline it
+inherits), xref:../metis-realization-discipline.adoc[the realization-discipline note]
+(the dual-form byte-identity rules), and
+the S193 lit review at `docs/lit-review/structured-collaboration.adoc`
+(local, untracked: the external snapshot-plus-delta corroboration).
+
+toc::[]
+
+== The problem: the late-joiner pays 42 bytes per locus, forever
+
+The canonical v2 rhapsody frame (S117/S127) spells every locus alone:
+twelve bytes of woven dot, a tagged anchor (thirteen more when
+dot-anchored), and a seventeen-byte rank frame. That is the right shape
+for a canonical content-hash form, and it is linear at ~42 bytes per
+dot-anchored locus: 2,752,542 bytes for the 65,536-char document (S181),
+817,331 bytes for the alma COLLAB-6 long session's bootstrap, and the
+skeleton is grow-only, so the number climbs with every keystroke ever
+typed, not with the living document. A late joiner pays it whole, once
+per join; a persistence layer pays it per save.
+
+Almost all of that is redundancy with a *shape*: honest editing traffic
+is dominated by chain runs, consecutive dots of one station, each element
+anchored AFTER its predecessor, ranks minted by one clock. The S192
+coalescing instrument measured honest two-author traffic at exactly one
+maximal run per 64-char authored chunk. Within a run, the dot is the
+predecessor's plus one, the anchor is implied, and the rank differs from
+its predecessor by a clock step. The v2 frame spells all three anyway.
+
+== The object
+
+A *sibling codec* under its own version byte (ruling R-8: never an
+in-place evolution), reading and writing the same value space as the v2
+frame: fallible `Rhapsody::snapshot_encoded_len` and `to_snapshot_bytes`,
+`from_snapshot_bytes`, `from_snapshot_prefix`, and the `SnapshotDecodeError`
+vocabulary. Encoding propagates `HaveSetEncodeError` from visibility. The v2
+frame remains the canonical content-hash form; the snapshot is the
+transport and at-rest form for the whole-store cases (the late-joiner
+bootstrap, a persistence checkpoint), where its factoring wins six- to
+sevenfold.
+
+The frame, all integers big-endian (the S189 layout decision: fixed-width
+records, never varint rows):
+
+. *Header* (9 bytes): the version byte, a `u32` chain-run count, a `u32`
+  free-locus count.
+. *Run table*: one fixed-width 46-byte row per maximal chain, ascending
+  by base dot: `[station][base: u64][len: u32][anchor tag][anchor dot:
+  12 bytes, zeroed for an origin head][head rank: 17-byte stamp frame]`.
+. *Rank-step columns*: per run, `len - 1` six-byte `u48` steps, one per
+  interior element. Zero spells the clock fold's own successor (the
+  logical bumps; a bump reaching the `u16::MAX` sentinel rolls into the
+  next physical unit, the S86 arm); a positive value spells the physical
+  advance with the logical reset to zero.
+. *Free loci*: everything that does not chain, in the v2 locus-record
+  shape, ascending.
+. *The visible suffix*: the same PRD 0016 have-set frame the v2 frame
+  ends with, self-describing, budget-guarded.
+
+An interior element's dot is `base + k`, its anchor `After(base + k - 1)`
+on the run's station, and its rank the predecessor's rank stepped; the
+run's kairotic and minting station ride the head's rank frame unchanged.
+The *chain law* (`chainable`) admits exactly: anchored AFTER the
+predecessor, kairotic and minting station equal, and the rank pair either
+the clock successor or a positive physical advance of at most `2^48 - 1`
+with the logical reset. On the honest two-author 65,536-char document the
+closed form is exact and probe-asserted: 434,222 bytes against v2's
+2,752,542 (6.3x); a single-author document approaches the 7x asymptote
+(42 bytes to 6).
+
+== Canonical form: the factoring is forced
+
+Every frame in this crate is a byte-identity contract: one value, one
+spelling; every accepted frame re-encodes bit for bit. For a codec with
+two ways to spell a locus (inside a run, or free) that takes an argument:
+
+* The encoder factors greedily left to right over the skeleton's
+  ascending enumeration, extending a chain exactly while the chain law
+  holds. Maximal chains of length at least two become runs; singletons
+  ride free. The factoring into maximal chains is unique, so the encoder
+  is deterministic.
+* The decoder *forces* the same factoring. A run of fewer than two
+  elements is refused (`RunTooShort`). A run's interiors are chainable by
+  construction (the step records admit no other shape). And the merged
+  walk refuses any dot-consecutive pair that satisfies the chain law
+  without being adjacent inside one run (`SplitChain`), so under-runs
+  cannot hide in the free section or across a run boundary. Two rank-step
+  spellings could collide only at the logical rollover (a step of one
+  from the sentinel's edge equals the successor), and that spelling is
+  refused (`NonCanonicalRankStep`); the fixed-width origin row must zero
+  its anchor padding (`NonCanonicalOriginAnchor`).
+
+Together: accepted frames and greedy-factored values are in bijection,
+pinned by the decode-then-encode property, the shaped refusal suite, and
+the fuzz target's re-encode assertion on every accepted input.
+
+== The successor rule is the clock's, by proof
+
+A rank column that spelled a successor the clock never mints would decode
+stamp successions no honest history produces (the axis-12 basis-mismatch
+hazard, R-19). The dual-home constraint rules out sharing the function
+object itself (the pure core must be import-free), so the agreement is
+machine-checked instead: the Kani harness
+`snapshot_rank_step_matches_the_clock_fold` proves
+`rank_successor(p, l)` equal to the fold's frozen-reading commit for
+every pair, and the sampled twin drives the same law through the public
+`Clock` per suite run, with the rollover arm pinned deterministically.
+Drift between the codec and the clock is henceforth a failing proof, not
+a latent decode divergence.
+
+== Requirements
+
+. *R1, sibling discipline.* Own version space, own error vocabulary, no
+  change to v2 bytes (the v2 encoder is untouched, so every previously
+  accepted v2 frame decodes identically); the two codecs share the locus
+  record shape, the stamp frame, the have-set suffix, and, since the S197
+  gate review, the suffix-budget law (the one v2 decoder change this
+  slice carries: the acceptance set *widens* to admit the legal
+  dense-above-a-hole values v2's own encoder already produced, recorded
+  in R-25's finding paragraph; no accepted frame changes meaning).
+. *R2, totality at the boundary.* Decode never panics on adversarial
+  input; every index, subtraction, and overflow path in the validating
+  scan is machine-checked (the dual-homed pure core, proven under
+  `cargo creusot`: termination, panic-freedom, the consumed bound, and
+  the run-shape contracts; 74 prover certificates across 13 modules).
+. *R3, bounded expansion.* `snapshot_encoded_len` walks the same private
+  chain law without allocation and returns the exact canonical frame length,
+  or `HaveSetEncodeError` when visibility is outside the v1 count domain, so
+  an embedding can enforce its outbound byte cap before serialization.
+  Decode allocation is bounded by the input length,
+  never a declared count: every row, step, and record is length-checked
+  before it is read, each materialized element is backed by at least six
+  frame bytes (expansion is linear, constant roughly seven), and the
+  visible suffix decodes under a dot budget of the decoded skeleton's
+  cardinality (the S197 gate review's correction, applied to v2 too:
+  visibility is a subset of the skeleton, so the budget is the structure
+  the loci bytes actually paid for, every legal value's suffix decodes,
+  and prefix acceptance is independent of trailing bytes; the standalone
+  have-set frame keeps PRD 0016's byte-length budget unchanged).
+. *R4, value agreement.* An accepted snapshot decodes to a store equal to
+  the v2 round-trip of the same value, including the maintained derived
+  coordinates (both decoders converge on `from_parts`). The structural
+  cross-coordinate law (visibility is a subset of the skeleton) and the
+  dangling-anchor acceptance (S117) carry over verbatim.
+. *R5, canonical bijection.* Decode-then-encode is the identity on
+  accepted frames; encode-then-decode is the identity on values. Enforced
+  structurally (R-9 shaped tests plus the fuzz target), not by
+  re-encoding inside decode.
+
+== Non-goals
+
+* *No v2 retirement and no default flip.* `to_bytes` stays the canonical
+  form and the content-hash key; the snapshot is chosen by the caller for
+  whole-store transport. Nothing else in the crate calls it.
+* *No delta compression.* Owed fragments are already delta-sized through
+  the witnessed read (arc 10); this codec prices the whole-store case
+  only. A run-compressed *delta* frame has no number on the record.
+* *No transport, no persistence layer, no compression pass.* Bytes in,
+  bytes out; gzip-shaped concerns stay caller-side, and the codec does
+  not try to beat a general compressor at its own game (it removes
+  *structural* redundancy a byte compressor cannot see without decoding).
+* *No `KairosRun` public type this slice.* The successor rule ships
+  inside the codec, proven equal to the fold; the public columnar stamp
+  material (R-19's charter) still waits on its own signal, and this
+  codec is evidence for its shape, not a substitute ruling.
+
+== Alternatives considered
+
+* *Varint rows* (the classic snapshot shape): refused by the S189 layout
+  decision; fixed-width records decode branch-lean and keep future
+  vectorization open.
+* *Full structure-of-arrays transposition* (all stations, then all bases,
+  then all lengths): considered and deferred; row-form fixed-width tables
+  already buy the decode simplicity, and a transposed layout is a
+  sibling-codec decision for the day a SIMD decode number demands it.
+* *Rank elision under a per-run stride* (no step bytes at all): refused;
+  honest inter-keystroke physical deltas are irregular, so a stride run
+  would fragment to near length one and the fallback would dominate. The
+  six-byte step is the honest fixed width that holds a 78-hour pause.
+* *Validating canonicality by re-encoding inside decode*: refused; the
+  structural refusals (`SplitChain`, `NonCanonicalRankStep`) state *why*
+  a frame is non-canonical, cost one linear walk, and keep the proof
+  surface flat.
+
+== Invariants and their tests
+
+[cols="3,2",options="header"]
+|===
+| Law | Pinned by
+
+| Round trip over honest typing histories (chains, seeks, frozen-clock
+  bursts), and value agreement with the v2 frame
+| `prop_snapshot_round_trips_and_agrees_with_v2`
+
+| Round trip over the v2 suite's adversarial histories (random ranks,
+  dangling anchors, both sides)
+| `prop_snapshot_round_trips_adversarial_histories`
+
+| Decode-then-encode identity (the canonical bijection), prefix
+  consumption exact
+| `prop_snapshot_decode_then_encode_is_identity`, the fuzz target's
+  re-encode assertion (5.6M execs at landing)
+
+| The frame never exceeds v2 by more than the four extra header bytes;
+  the honest-traffic closed form is exact at document scale (6.3x)
+| `prop_snapshot_never_pays_more_than_the_header`,
+  `test_a_burst_compresses_toward_the_step_width`, the
+  `ordering_closed_forms_and_run_coalescing` probe's snapshot arm
+
+| The successor rule is the clock fold's, over every pair and at the
+  rollover
+| Kani `snapshot_rank_step_matches_the_clock_fold`,
+  `prop_rank_successor_is_the_clock_frozen_mint`,
+  `test_rank_successor_rolls_over_at_the_sentinel`
+
+| Every canonical-form refusal, one aspect at a time (split chain,
+  rollover overlap, short run, padded origin, overlap, ascent, budget,
+  truncation at every byte boundary, the structural visible law, the
+  dangling-anchor acceptance)
+| the `snapshot/refusals.rs` shaped suite
+
+| Totality of the validating scan: termination, panic-freedom, consumed
+  bound, run-shape contracts
+| the `proofs/` crate (`rhapsody_snapshot_pure`, proved; the rung's
+  second core)
+
+| Deletion does not move the frame's factoring (tombstones ride inside
+  runs; only the visible suffix changes)
+| `test_tombstones_ride_inside_runs`
+
+| The suffix budget is the skeleton's cardinality: a dense-above-a-hole
+  visible set round-trips at any length, prefix acceptance is independent
+  of the tail, and round trips survive arbitrary deletion (the S197 gate
+  review's P1, cured at both codecs)
+| `test_a_deleted_low_dot_survives_the_suffix_budget`,
+  `test_prefix_acceptance_is_independent_of_the_tail`,
+  `prop_round_trips_survive_deletion`,
+  `test_rhapsody_suffix_budget_is_the_skeleton` (the v2 twin)
+|===
+
+== Open questions
+
+. *The owed pearlite tail.* The core's contracts state totality and the
+  run-shape bounds; the ascending merged order, the maximal-chain
+  factoring law, and the decode/encode bijection are validated by code
+  and pinned by tests but not yet stated in pearlite (the R-18 posture:
+  an encoder core with value-level specs is a genuine later slice).
+. *The embedding registry starts empty.* No consumer embeds this frame
+  yet; the first verified embedding fires R-8's three obligations
+  (record the pin, coverage at the composed path, coordinated bumps).
+  Until then the frame may be revised as a sibling v2 cheaply.
+. *The arc 11 phase-two intersection.* Discharged in its load-bearing
+  half (S199, ruling R-26): phase two fired, and the coalesced plane
+  imports this codec's own `chain_step` / `apply_chain_step`, so one
+  derivation decides wire runs and memory runs by construction (the
+  closed-forms probe asserts the agreement end to end on the honest
+  two-author document: plane explicit entries, walk-derived maximal
+  runs, and this frame's run-count field all name 1,024). The
+  encode-straight-off-the-form half deliberately did not happen: the
+  plane's runs are page-bounded *layout* (at most 64 elements, and
+  churn can strand explicit spellings), while this frame's runs are
+  unbounded canonical *form*, so the encoder keeps its greedy maximal
+  pass as the canonicality authority and the plane never becomes a
+  byte oracle. Revisit only if an encode number ever names the
+  re-factoring pass.

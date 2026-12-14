@@ -1,0 +1,15 @@
+[package]
+name = "belle-named-formula"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+build = false
+
+[workspace]
+
+[lib]
+path = "root.rs"
+
+[dependencies]
+belle = { path = "../../../belle", default-features = false, features = ["intuit"] }

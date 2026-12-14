@@ -1,0 +1,27 @@
+[package]
+name = "lupum-proof-gate"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+build = false
+license = "MIT OR Apache-2.0"
+
+[workspace]
+
+[dependencies]
+horatio = { path = "../../horatio" }
+minerva = { path = "../../minerva" }
+titania = { path = "../../../merci/titania" }
+
+[dev-dependencies]
+merci = { path = "../../../merci" }
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+serde = "1"
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+toml = "1.1.4"
+
+[lints.rust]
+unsafe_code = "forbid"

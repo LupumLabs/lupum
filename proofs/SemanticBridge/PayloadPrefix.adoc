@@ -1,0 +1,165 @@
+= Exact charged-prefix normal form
+:revdate: 2026-09-10
+
+== Decision and invariants
+
+the first prerequisite for reuse is a complete-outcome normal form for the
+reference packer. Preserving admission alone does not preserve canonical tags,
+retained operands, refusal precedence, or remaining work. This slice proves
+that prerequisite with exact natural counts before choosing a cache or machine
+representation. Existing Rust behavior, extraction pins, packet schemas, and
+public contracts are unchanged.
+
+The ordered event trace contains entry, every clause entry, every atom
+occurrence, and packaging. Empty clauses and duplicate occurrences each retain
+their charges. An atom is checked only after its own charge. No true clause,
+false atom, or empty payload suppresses later validation.
+
+`PayloadPrefixModel.agda` computes a budget-independent weighted summary. A
+completed summary retains its canonical seal; a semantic refusal retains its
+full cost; an invalid summary retains the bad name and the number of preceding
+charges. Its paid ordinal is therefore `suc preceding`. The summary uses the
+existing unmetered lookup primitive, but never calls a budgeted evaluator.
+`normalForm` dispatches the summary at a supplied allowance and packages the
+actual complete subject. This is an exact mathematical model, not an optimized
+Rust implementation; its natural-number payment function carries no runtime
+speedup claim.
+
+An independent structural scan sees only carrier length and ordered syntax.
+`FirstInvalid` identifies the named occurrence and requires every earlier atom
+to be in range. `Names` requires every atom occurrence to be in range. Neither
+family assumes evaluator agreement. World truth values and payload bits are
+absent from these facts.
+
+== Checked laws
+
+`PayloadPrefix.agda` proves clause, region, and pack refinement into that summary
+in safe Cubical Agda. The public complete-outcome law is:
+
+[source,text]
+----
+erase (pack subject budget) = normalForm subject budget
+----
+
+Success equality retains the entire subject and seal. Refusal equality retains
+the exact constructor, name payload when present, and remainder. Intermediate
+proofs are erased only after their values and remaining work have been retained;
+the argument does not assume proof irrelevance.
+
+`pack-shape` equates the summary's structural projection with `firstBad`.
+`firstBad-facts` and `first-invalid` establish the earliest invalid occurrence.
+`events-length` identifies the complete syntactic trace length with `work`,
+including events after an early refusal. `clear-work`, `names-prefix`, and
+`prefix-names` connect a clear scan, complete name validity, and exact full work.
+
+For `firstBad subject = blocked preceding name`, let `h = suc preceding`:
+
+[source,text]
+----
+budget < h  => normalForm subject budget = refused WorkBudget 0
+h <= budget => normalForm subject budget = refused (Name name) (budget - h)
+----
+
+`normal-before-name` and `normal-name` prove these cases. In particular, a budget
+that pays exactly the bad atom returns `Name` at zero remainder. Charging all
+syntactic work upfront would incorrectly replace that refusal with `WorkBudget`.
+
+For complete name validity, `normal-underfunded` proves exhaustion below `work`.
+At or above `work`, `normal-paid` proves `FullCharge`: success and `NotAdmitted`
+both satisfy `budget = work + remainder`; `Name` and `WorkBudget` are impossible.
+The universal normal-form law fixes the canonical selection and retained record
+as well. This strengthens the earlier successful-charge laws, which are vacuous
+on refusals.
+
+`firstBad-stable` permits arbitrary replacement world values at the same length
+and arbitrary payload bits while retaining all ordered regions. It preserves
+only the structural prefix. It does not preserve truth, admission, or a selected
+tag. A shortened carrier needs a new structural scan.
+
+`checked-normal-form` consumes a `CheckedCall` at its actual input and complete
+output. The decoded output equals the normal form at that call's decoded subject
+and allowance. Refusal packets do not acquire missing source fields; their
+subject binding remains in the checked input.
+
+== Verification and review
+
+Both new modules belong to the pack verifier's isolated source closure and to
+the pack and aggregate source snapshots. Every joint pack fixture now consumes
+`checked-normal-form`. Sixteen named cases cover budgets immediately before,
+at, and after first-name or completion charges, hidden invalid names, empty
+payloads, duplicates, semantic refusal, and canonical priority changes.
+
+Positive target controls consume the structural, first-invalid, stability,
+exact-charge, and packet theorems. Twenty-three rejection controls protect
+charge-before-name precedence, exact remainders, first occurrence and name,
+duplicate charges, nonvacuous refusal accounting, complete name validity,
+canonical tags, and every retained operand field. Equal-content reconstructed
+input is accepted. The diagnostic harness requires a type mismatch at the
+intended assertion; parse or import errors do not count as successful rejection.
+
+The isolated safe Agda closure passes all positive controls and all twenty-three
+intended rejections with interfaces ignored. The sixteen named boundary cases
+also pass both kernels. The read-only audit found no actionable P1/P2 issue;
+the first-invalid law is intentionally one-way, and refusal subject binding
+remains in `CheckedCall`.
+
+The full Lean build passes all 4,359 jobs. The pinned Cubical boundary replay,
+forty active marcellus checks, eighteen proof-hygiene checks, Python parsing,
+and diff hygiene pass; four existing marcellus cases remain ignored.
+
+The full aggregate passes all reservation suites, 889 pack calls, 436 two-call
+clients, and 841 pack/pack/transform pipelines. It includes the twenty-three
+new prefix controls and every prior corruption, codec, witness, materialization,
+completion, and diagnostic-provenance control. Pinned extraction is
+byte-identical; Rust comparisons pass at optimization levels zero and three.
+All source snapshots remain unchanged across the completed run. Logs are
+`/tmp/minerva-cubical-prefix-{aggregate,lean,boundary,hygiene}.log`.
+
+The review subject is:
+
+[source,sh]
+----
+helen elenchus "feat(proofs): prove exact Cubical pack prefix outcomes"
+----
+
+== Larger boundary and next slice
+
+The existing Aeneas/Charon lowering and source checker continue to bind complete
+returns to actual generated calls. The shared corpus connects this new target
+law to those concrete source returns. `SourcePrefix.adoc` now records the
+universal source-side prefix theorem and its actual-return binding. A common
+interpretation and its proofs are still required before claiming universal
+source/target agreement. Independent kernel theorems and matching finite
+experiments cannot substitute for that interpretation.
+
+The finite prefix theorem does not establish a need for higher-dimensional
+paths or a capability unavailable to Lean data types. Cubical transport becomes
+an additional design question when consumers observe evidence across related
+representations or successive changes. It must respect the chosen observation;
+it cannot identify unequal canonical records merely because both are admitted.
+
+the counter-maintenance construction remains a separate theorem.
+`PayloadReuse.adoc` records the native structural/counter comparison with
+endpoint validation, consumed borrowed outputs, build, fallback, and storage.
+It selects structural reuse as the first extraction candidate while retaining
+negative workloads as a concrete reason for exact counters. Normative
+allowance is an observable contract, not a measurement of physical work.
+
+The capped dispatch refinement is now implemented in `PayloadCapped.adoc`.
+Budgets and small counters are bounded by an explicit maximum; guarded
+successor and addition preserve these exact counts under capping. Valid scans
+remain distinct from invalid names beyond every admissible allowance. The
+source capped counterpart is implemented in `SourceCapped.adoc`, with actual
+generated-return binding and bounded remainders. The native candidates now
+have bounded executable evidence; their extraction and representation
+refinement remain next. Decrementable truth counters still
+need exact ranges; saturating them loses future zero crossings.
+
+For Vav, exact reuse is evidence indexed by actual old/new subjects and an
+admitted transition. It is distinct from transporting evidence between
+encodings of one subject. Exact records and remaining work make the current
+two-call and transformation continuations suitable consumers of a future pack
+refinement. A transform refusal's partial buffers need their own refinement.
+A dCBPV connection additionally needs its evaluator and state judgment; this
+finite normal form proves no rule for general effects, cancellation, native
+compiler preservation, or host capability delivery.

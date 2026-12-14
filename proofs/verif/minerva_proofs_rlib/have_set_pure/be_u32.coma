@@ -1,0 +1,100 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 204 0 204 47 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 205 5 205 14
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 205 25 205 36
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 205 4 205 36
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 206 22 206 23
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 206 17 206 23
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 206 11 206 24
+let%span spure'5 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 206 35 206 46
+let%span spure'6 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 206 10 206 46
+let%span spure'7 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 205 4 206 46
+let%span spure'8 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 207 22 207 23
+let%span spure'9 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 207 17 207 23
+let%span spure'10 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 207 11 207 24
+let%span spure'11 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 207 35 207 46
+let%span spure'12 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 207 10 207 46
+let%span spure'13 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 205 4 207 46
+let%span spure'14 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 208 22 208 23
+let%span spure'15 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 208 17 208 23
+let%span spure'16 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 208 11 208 24
+let%span spure'17 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 205 4 208 32
+let%span spure'18 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 203 52 203 75
+
+use creusot.slice.Slice64Ops
+use creusot.int.UInt64
+use creusot.int.UInt8
+use creusot.slice.Slice64
+use creusot.int.UInt32
+use creusot.prelude.Any
+use seq.Seq
+use int.Int
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let be_u32 [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 204 0 204 47]
+  (bytes: Slice64.slice UInt8.t) (at': UInt64.t) (return (x: UInt32.t)) =
+{[@stop_split] [@expl:be_u32 requires] [%#spure'18] UInt64.t'int at' + 4 <= Seq.length (Slice64.view bytes)}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = [ &_11 <- at' ] s1
+    | s1 = [ &_12 <- Slice64Ops.length bytes ] s2
+    | s2 = [ &_13 <- UInt64.lt _11 _12 ] s3
+    | s3 = {[@expl:index in bounds] [%#spure] _13} s4
+    | s4 = Slice64Ops.get [%#spure] <UInt8.t> {bytes} {_11} (fun (r: UInt8.t) -> [ &_10 <- r ] s5)
+    | s5 = [ &_9 <- UInt32.of_int (UInt8.t'int _10) ] s6
+    | s6 = UInt32.mul [%#spure'1] {_9} {[%#spure'0] (16777216: UInt32.t)} (fun (_x: UInt32.t) -> [ &_8 <- _x ] s7)
+    | s7 = UInt64.add [%#spure'3] {at'} {[%#spure'2] (1: UInt64.t)} (fun (_x: UInt64.t) -> [ &_17 <- _x ] s8)
+    | s8 = [ &_19 <- Slice64Ops.length bytes ] s9
+    | s9 = [ &_20 <- UInt64.lt _17 _19 ] s10
+    | s10 = {[@expl:index in bounds] [%#spure'4] _20} s11
+    | s11 = Slice64Ops.get [%#spure'4] <UInt8.t> {bytes} {_17} (fun (r: UInt8.t) -> [ &_16 <- r ] s12)
+    | s12 = [ &_15 <- UInt32.of_int (UInt8.t'int _16) ] s13
+    | s13 = UInt32.mul [%#spure'6] {_15} {[%#spure'5] (65536: UInt32.t)} (fun (_x: UInt32.t) -> [ &_14 <- _x ] s14)
+    | s14 = UInt32.add [%#spure'7] {_8} {_14} (fun (_x: UInt32.t) -> [ &_7 <- _x ] s15)
+    | s15 = UInt64.add [%#spure'9] {at'} {[%#spure'8] (2: UInt64.t)} (fun (_x: UInt64.t) -> [ &_24 <- _x ] s16)
+    | s16 = [ &_26 <- Slice64Ops.length bytes ] s17
+    | s17 = [ &_27 <- UInt64.lt _24 _26 ] s18
+    | s18 = {[@expl:index in bounds] [%#spure'10] _27} s19
+    | s19 = Slice64Ops.get [%#spure'10] <UInt8.t> {bytes} {_24} (fun (r: UInt8.t) -> [ &_23 <- r ] s20)
+    | s20 = [ &_22 <- UInt32.of_int (UInt8.t'int _23) ] s21
+    | s21 = UInt32.mul [%#spure'12] {_22} {[%#spure'11] (256: UInt32.t)} (fun (_x: UInt32.t) -> [ &_21 <- _x ] s22)
+    | s22 = UInt32.add [%#spure'13] {_7} {_21} (fun (_x: UInt32.t) -> [ &_6 <- _x ] s23)
+    | s23 = UInt64.add [%#spure'15] {at'} {[%#spure'14] (3: UInt64.t)} (fun (_x: UInt64.t) -> [ &_30 <- _x ] s24)
+    | s24 = [ &_32 <- Slice64Ops.length bytes ] s25
+    | s25 = [ &_33 <- UInt64.lt _30 _32 ] s26
+    | s26 = {[@expl:index in bounds] [%#spure'16] _33} s27
+    | s27 = Slice64Ops.get [%#spure'16] <UInt8.t> {bytes} {_30} (fun (r: UInt8.t) -> [ &_29 <- r ] s28)
+    | s28 = [ &_28 <- UInt32.of_int (UInt8.t'int _29) ] s29
+    | s29 = UInt32.add [%#spure'17] {_6} {_28} (fun (_x: UInt32.t) -> [ &_ret <- _x ] s30)
+    | s30 = return {_ret} ] ]
+  [ & _ret: UInt32.t = Any.any_l ()
+  | & bytes: Slice64.slice UInt8.t = bytes
+  | & at': UInt64.t = at'
+  | & _6: UInt32.t = Any.any_l ()
+  | & _7: UInt32.t = Any.any_l ()
+  | & _8: UInt32.t = Any.any_l ()
+  | & _9: UInt32.t = Any.any_l ()
+  | & _10: UInt8.t = Any.any_l ()
+  | & _11: UInt64.t = Any.any_l ()
+  | & _12: UInt64.t = Any.any_l ()
+  | & _13: bool = Any.any_l ()
+  | & _14: UInt32.t = Any.any_l ()
+  | & _15: UInt32.t = Any.any_l ()
+  | & _16: UInt8.t = Any.any_l ()
+  | & _17: UInt64.t = Any.any_l ()
+  | & _19: UInt64.t = Any.any_l ()
+  | & _20: bool = Any.any_l ()
+  | & _21: UInt32.t = Any.any_l ()
+  | & _22: UInt32.t = Any.any_l ()
+  | & _23: UInt8.t = Any.any_l ()
+  | & _24: UInt64.t = Any.any_l ()
+  | & _26: UInt64.t = Any.any_l ()
+  | & _27: bool = Any.any_l ()
+  | & _28: UInt32.t = Any.any_l ()
+  | & _29: UInt8.t = Any.any_l ()
+  | & _30: UInt64.t = Any.any_l ()
+  | & _32: UInt64.t = Any.any_l ()
+  | & _33: bool = Any.any_l () ]) [ return (result: UInt32.t) -> (! return {result}) ]

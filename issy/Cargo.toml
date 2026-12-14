@@ -1,0 +1,149 @@
+[package]
+name = "issy"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Inference Satisfiability in Seeple yondmist"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["logic", "isabelle", "formal-methods", "macros"]
+categories = ["development-tools", "mathematics", "no-std"]
+# The compiler, frontend and settle tests stay out: they read the workspace lockfile or proof sources.
+# The command line's tests read `tests/fixtures` and `VavBoolSpec.agda`.
+include = [
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+    "/src",
+    "/agda/Cubical",
+    "/examples",
+    "/tests/agda/VavBoolSpec.agda",
+    "/tests/bisimulation_audit.rs",
+    "/tests/cli.rs",
+    "/tests/cli_bundle.rs",
+    "/tests/cli_stack.rs",
+    "/tests/fixtures",
+    "/tests/interpretation.rs",
+    "/tests/settle_fixtures.rs",
+    "/tests/spoiler_forced_reply_windows.rs",
+    "/tests/spoiler_moves",
+    "/tests/spoiler_reply_buffer.rs",
+]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = []
+full = ["macros", "affect", "belle", "intuit", "intuitif", "potentia", "vav"]
+macros = ["dep:issy-macros"]
+affect = ["dep:affect"]
+belle = ["dep:belle"]
+intuit = ["dep:intuit"]
+intuitif = ["dep:intuitif"]
+potentia = ["dep:potentia"]
+vav = ["dep:vav"]
+# The `issy` command line. `full` leaves it out, and it adds no library items:
+# `dep:` keeps the `belle` and `vav` features, and their re-exports, off.
+# With the `belle` feature also on, `issy::belle` gains `belle::frontend`.
+cli = [
+    "dep:belle",
+    "belle?/frontend",
+    "dep:vav",
+    "dep:proc-macro2",
+    "dep:syn",
+    "dep:sha2",
+    "dep:serde_json",
+    "dep:rustix",
+    "dep:signal-hook",
+    "dep:tempfile",
+]
+
+# Rustdoc skips the binary, whose name is the library's.
+[[bin]]
+name = "issy"
+path = "src/bin/issy/main.rs"
+required-features = ["cli"]
+doc = false
+
+[[example]]
+name = "boolean"
+required-features = ["macros"]
+
+[[example]]
+name = "intuitionistic"
+test = true
+required-features = ["macros"]
+
+[[example]]
+name = "phase_barrier"
+required-features = ["macros", "affect"]
+
+[[example]]
+name = "rollback"
+required-features = ["macros"]
+
+[[test]]
+name = "compiler"
+required-features = ["macros"]
+
+[[test]]
+name = "frontend"
+required-features = ["macros"]
+
+[[test]]
+name = "interpretation"
+required-features = ["macros"]
+
+[[test]]
+name = "settle"
+required-features = ["macros"]
+
+[[test]]
+name = "settle_fixtures"
+required-features = ["macros"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[[test]]
+name = "cli_bundle"
+required-features = ["cli"]
+
+# Its main thread lowers the stack limit that the command line inherits.
+[[test]]
+name = "cli_stack"
+harness = false
+required-features = ["cli"]
+
+[dependencies]
+issy-macros = { path = "../issy-macros", version = "0.2.0", optional = true }
+affect = { path = "../affect", version = "0.2.0", optional = true }
+belle = { path = "../belle", version = "0.2.0", optional = true }
+intuit = { path = "../intuit", version = "0.2.0", optional = true }
+intuitif = { path = "../intuitif", version = "0.2.0", optional = true }
+potentia = { path = "../potentia", version = "0.2.0", optional = true }
+vav = { path = "../vav", version = "0.2.0", optional = true }
+proc-macro2 = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
+sha2 = { version = "0.10", optional = true }
+syn = { version = "2", optional = true, features = ["full"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.4", optional = true, default-features = false, features = ["fs", "process", "std"] }
+signal-hook = { version = "0.3.18", optional = true, default-features = false }
+tempfile = { version = "3.27", optional = true }
+
+[dev-dependencies]
+belle = { path = "../belle", version = "0.2.0", features = ["intuit"] }
+proptest = { version = "1", default-features = false, features = ["std"] }
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(issy_verify)"] }

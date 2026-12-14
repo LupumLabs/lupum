@@ -1,0 +1,3 @@
+# Exact primitive, station observation, normal return and freshness/saturation guards.
+DotSetNextDot.lean	11
+DotSetNextDotExamples.lean	9

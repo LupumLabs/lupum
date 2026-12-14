@@ -1,0 +1,6 @@
+# Exact guard inventory for the opt-in finite dependent-code/model comparison.
+DependentCodeDcbpvMinus.lean	25
+DependentCodeDcbpvMinusExamples.lean	11
+DependentCodeDcbpvMinusComposition.lean	17
+DependentCodeDcbpvMinusCompositionExamples.lean	5
+DependentCodeDcbpvMinusCocycle.lean	10

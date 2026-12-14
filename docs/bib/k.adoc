@@ -1,0 +1,19 @@
+= Bibliography: K
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#KS18]
+- [KS18] Kashiwara and Schapira, _Persistent homology and microlocal sheaf
+  theory_, Journal of Applied and Computational Topology, 2018.
+  https://arxiv.org/abs/1705.00955[author manuscript].
+
+[#KSW10]
+- [KSW10] Klein, Sewell, and Winwood, _Refinement in the Formal Verification
+  of the seL4 Microkernel_, 2010.
+  https://doclsf.de/papers/klein_sw_10.pdf[author PDF].

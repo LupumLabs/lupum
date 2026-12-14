@@ -1,0 +1,12 @@
+{
+  "format": "prepared-commit-source/v1",
+  "normalized_sha256": "6c9672236eb3bcff545a07791172d6f1a464cadfec9f5a079388545c68ef8121",
+  "sources": {
+    "affectio/src/lib.rs": "1856da329629abddb2f47da63f540fe597353a404d729b6faa6775a1aee3b6e8",
+    "affectio/src/desc.rs": "71d7c7ea59c56e6a496e62077759175e87eb0daa9f27793f16310a8882ff3df8",
+    "affectio/src/desc/prepared.rs": "872f7b2069dc15420cb6556c042605a74daef5305647a2639a61e604c21a31a6",
+    "vave/src/lib.rs": "9feacfb21c0b136fbfcb0514e5dc7c33035929b46fafb41379747172e966fbf7",
+    "vave/src/continuation.rs": "d6310134717834268a551ba1ebba7a9caca9161f4274ffdab26a8f842159c158",
+    "vave/src/continuation/protected.rs": "654d1d6660eb7db56891d6e7ff78213d01ba4efa9c3cd9ea229878b4ea96f259"
+  }
+}

@@ -1,0 +1,11 @@
+= Structural sharing source fixture
+
+These four unmodified Lean modules came from fresh ordinary Charon captures of
+the maintained structural-admission roots and their DotSet reader roots, followed
+by the pinned Aeneas Lean backend. The capture uses the virtual workspace layout
+with Minerva under `minerva/`. See `provenance.json` for the source commit,
+retained capture, tool pins, and file and selected production-source hashes.
+
+The captures retain raw scalar expressions, names, attributes, and comments.
+The regression compares all seven selected outputs and rejects ten full-body
+mutations and one changed canonical owner.

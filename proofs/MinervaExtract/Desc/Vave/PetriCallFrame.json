@@ -1,0 +1,232 @@
+{
+  "schema": 1,
+  "charon_version": "0.1.232",
+  "source_sha256": "5d9b0282308c42e5be899a1283c320c2580a735ad6aac996bbe3caecee951643",
+  "root": "vave::petri::Prepared::run",
+  "body": "vave::petri::Prepared::run_state",
+  "primitive_sites": [
+    {
+      "source": "vave/src/petri.rs",
+      "span": {
+        "file_id": 6,
+        "beg": {
+          "line": 139,
+          "col": 29
+        },
+        "end": {
+          "line": 139,
+          "col": 59
+        }
+      },
+      "expression": "owner.execute(request,commit)"
+    },
+    {
+      "source": "vave/src/petri.rs",
+      "span": {
+        "file_id": 6,
+        "beg": {
+          "line": 155,
+          "col": 28
+        },
+        "end": {
+          "line": 155,
+          "col": 63
+        }
+      },
+      "expression": "owner.execute(request,next_commit)"
+    }
+  ],
+  "normal_paths": [
+    {
+      "gates": [
+        {
+          "result_of_call": 0,
+          "variant": "Some"
+        },
+        {
+          "result_of_call": 3,
+          "variant": "None"
+        }
+      ],
+      "calls": [
+        "vave::petri::select",
+        "vave::petri::Choice::select",
+        "minerva::metis::petri::fusion::Execution::execute",
+        "minerva::metis::petri::fusion::Record::retired"
+      ],
+      "primitive_calls": [
+        {
+          "call": 2,
+          "arguments": [
+            [
+              "input",
+              "owner"
+            ],
+            [
+              "result",
+              1
+            ],
+            [
+              "input",
+              "commit"
+            ]
+          ]
+        }
+      ],
+      "returned_owner": [
+        "field",
+        [
+          "result",
+          2
+        ],
+        "tuple.0"
+      ],
+      "returned_state": "vave::petri::State::Stopped"
+    },
+    {
+      "gates": [
+        {
+          "result_of_call": 0,
+          "variant": "Some"
+        },
+        {
+          "result_of_call": 3,
+          "variant": "Some"
+        },
+        {
+          "result_of_call": 5,
+          "variant": "Some"
+        }
+      ],
+      "calls": [
+        "vave::petri::select",
+        "vave::petri::Choice::select",
+        "minerva::metis::petri::fusion::Execution::execute",
+        "minerva::metis::petri::fusion::Record::retired",
+        "vave::petri::continuation_index",
+        "vave::petri::select",
+        "vave::petri::Choice::select",
+        "minerva::metis::petri::fusion::Execution::execute"
+      ],
+      "primitive_calls": [
+        {
+          "call": 2,
+          "arguments": [
+            [
+              "input",
+              "owner"
+            ],
+            [
+              "result",
+              1
+            ],
+            [
+              "input",
+              "commit"
+            ]
+          ]
+        },
+        {
+          "call": 7,
+          "arguments": [
+            [
+              "field",
+              [
+                "result",
+                2
+              ],
+              "tuple.0"
+            ],
+            [
+              "result",
+              6
+            ],
+            [
+              "input",
+              "next_commit"
+            ]
+          ]
+        }
+      ],
+      "returned_owner": [
+        "field",
+        [
+          "result",
+          7
+        ],
+        "tuple.0"
+      ],
+      "returned_state": "vave::petri::State::Continued"
+    },
+    {
+      "gates": [
+        {
+          "result_of_call": 0,
+          "variant": "Some"
+        },
+        {
+          "result_of_call": 3,
+          "variant": "Some"
+        },
+        {
+          "result_of_call": 5,
+          "variant": "None"
+        }
+      ],
+      "calls": [
+        "vave::petri::select",
+        "vave::petri::Choice::select",
+        "minerva::metis::petri::fusion::Execution::execute",
+        "minerva::metis::petri::fusion::Record::retired",
+        "vave::petri::continuation_index",
+        "vave::petri::select"
+      ],
+      "primitive_calls": [
+        {
+          "call": 2,
+          "arguments": [
+            [
+              "input",
+              "owner"
+            ],
+            [
+              "result",
+              1
+            ],
+            [
+              "input",
+              "commit"
+            ]
+          ]
+        }
+      ],
+      "returned_owner": [
+        "field",
+        [
+          "result",
+          2
+        ],
+        "tuple.0"
+      ],
+      "returned_state": "vave::petri::State::SelectionRefused"
+    },
+    {
+      "gates": [
+        {
+          "result_of_call": 0,
+          "variant": "None"
+        }
+      ],
+      "calls": [
+        "vave::petri::select"
+      ],
+      "primitive_calls": [],
+      "returned_owner": [
+        "input",
+        "owner"
+      ],
+      "returned_state": "vave::petri::State::NotSelected"
+    }
+  ],
+  "scope": "Direct LLBC calls and normal-return place flow. Opaque callees, drop glue, translation adequacy and native events remain outside this certificate."
+}

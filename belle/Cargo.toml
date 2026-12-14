@@ -1,0 +1,61 @@
+[package]
+name = "belle"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Bounded implication logic, an Isabelle-like frontend, and finite-model interpretation"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["logic", "isabelle", "formal-methods"]
+categories = ["mathematics", "no-std"]
+# The excluded tests and examples read the workspace lockfile or proof fixtures.
+include = [
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+    "/src",
+    "/examples/lex_isar.rs",
+    "/tests",
+    "!/tests/frontend.rs",
+    "!/tests/lifecycle_probe.rs",
+    "!/tests/post_profiles.rs",
+]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "emit_subject"
+required-features = ["frontend"]
+
+[[example]]
+name = "check_certificate"
+required-features = ["frontend"]
+
+[features]
+default = []
+frontend = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:vav"]
+intuit = ["dep:intuit"]
+
+[dependencies]
+proc-macro2 = { version = "1", optional = true, features = ["span-locations"] }
+quote = { version = "1", optional = true }
+syn = { version = "2", optional = true, features = ["full"] }
+vav = { version = "0.2.0", path = "../vav", default-features = false, optional = true }
+intuit = { version = "0.2.0", path = "../intuit", optional = true }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+tempfile = "3"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+# `tests/lifecycle_probe.rs` includes the annotated lifecycle sources.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(issy_verify)"] }

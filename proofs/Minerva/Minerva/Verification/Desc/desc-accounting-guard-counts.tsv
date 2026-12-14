@@ -1,0 +1,5 @@
+# Exact public axiom guards for the description schedule accounting family.
+Accounting.lean	79
+AllocationSchedule.lean	56
+Entry.lean	96
+EntryExamples.lean	29

@@ -1,0 +1,7 @@
+# Isolated on purpose: a tool-side model, not a Minerva subject, built by Lake alone.
+name = "ExactSum"
+version = "0.1.0"
+defaultTargets = ["ExactSum", "ExactSum.Limbs"]
+
+[[lean_lib]]
+name = "ExactSum"

@@ -1,0 +1,15 @@
+#lang rzk-1
+
+#data VavBool := vav-false | vav-true
+
+#define vav-choose (condition yes no : VavBool)
+  : VavBool
+  := match condition (vav-false ⇒ no | vav-true ⇒ yes)
+
+#define vav-endpoint
+  : 2 → TOPE
+  := \ t → t ≡ 0₂ ∨ t ≡ 1₂
+
+#define vav-endpoint-bool (t : vav-endpoint)
+  : VavBool
+  := recOR(t ≡ 0₂ ↦ vav-false , t ≡ 1₂ ↦ vav-true)

@@ -1,0 +1,319 @@
+{
+  "format": "minerva-lock-skeleton",
+  "version": 1,
+  "profile": "static-mutex-straight-line-v1",
+  "assumptions": [
+    "pinned_charon_keeps_calls_drops_and_borrows",
+    "one_normal_path_per_entry",
+    "no_thread_panics",
+    "locks_are_local_static_std_mutexes",
+    "entries_are_the_only_threads"
+  ],
+  "locks": [
+    {
+      "global": 0,
+      "path": [
+        "static_locks",
+        "A"
+      ]
+    },
+    {
+      "global": 1,
+      "path": [
+        "static_locks",
+        "B"
+      ]
+    },
+    {
+      "global": 2,
+      "path": [
+        "static_locks",
+        "C"
+      ]
+    }
+  ],
+  "threads": [
+    {
+      "entry": [
+        "static_locks",
+        "ab"
+      ],
+      "function": 0,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 0,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 11,
+            "column": 14
+          }
+        },
+        {
+          "op": "acquire",
+          "lock": 1,
+          "site": {
+            "block": 4,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 12,
+            "column": 14
+          }
+        },
+        {
+          "op": "release",
+          "lock": 1,
+          "site": {
+            "block": 8,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 13,
+            "column": 1
+          }
+        },
+        {
+          "op": "release",
+          "lock": 0,
+          "site": {
+            "block": 9,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 13,
+            "column": 1
+          }
+        }
+      ]
+    },
+    {
+      "entry": [
+        "static_locks",
+        "ba"
+      ],
+      "function": 1,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 1,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 16,
+            "column": 13
+          }
+        },
+        {
+          "op": "acquire",
+          "lock": 0,
+          "site": {
+            "block": 4,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 17,
+            "column": 13
+          }
+        },
+        {
+          "op": "release",
+          "lock": 0,
+          "site": {
+            "block": 8,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 18,
+            "column": 5
+          }
+        },
+        {
+          "op": "release",
+          "lock": 1,
+          "site": {
+            "block": 10,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 19,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "entry": [
+        "static_locks",
+        "c_only"
+      ],
+      "function": 2,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 2,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 23,
+            "column": 13
+          }
+        },
+        {
+          "op": "release",
+          "lock": 2,
+          "site": {
+            "block": 4,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 24,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "entry": [
+        "static_locks",
+        "reenter"
+      ],
+      "function": 3,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 0,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 28,
+            "column": 17
+          }
+        },
+        {
+          "op": "acquire",
+          "lock": 0,
+          "site": {
+            "block": 4,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 29,
+            "column": 18
+          }
+        },
+        {
+          "op": "release",
+          "lock": 0,
+          "site": {
+            "block": 8,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 30,
+            "column": 5
+          }
+        },
+        {
+          "op": "release",
+          "lock": 0,
+          "site": {
+            "block": 10,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 31,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "entry": [
+        "static_locks",
+        "forget_a"
+      ],
+      "function": 4,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 0,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 35,
+            "column": 13
+          }
+        }
+      ]
+    },
+    {
+      "entry": [
+        "static_locks",
+        "early"
+      ],
+      "function": 5,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 0,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 40,
+            "column": 13
+          }
+        },
+        {
+          "op": "release",
+          "lock": 0,
+          "site": {
+            "block": 4,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 41,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "entry": [
+        "static_locks",
+        "through_local"
+      ],
+      "function": 6,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 1,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 46,
+            "column": 13
+          }
+        },
+        {
+          "op": "release",
+          "lock": 1,
+          "site": {
+            "block": 4,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 47,
+            "column": 5
+          }
+        }
+      ]
+    },
+    {
+      "entry": [
+        "static_locks",
+        "moved"
+      ],
+      "function": 7,
+      "operations": [
+        {
+          "op": "acquire",
+          "lock": 2,
+          "site": {
+            "block": 0,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 51,
+            "column": 13
+          }
+        },
+        {
+          "op": "release",
+          "lock": 2,
+          "site": {
+            "block": 4,
+            "file": "horatio/tests/fixtures/static_locks.rs",
+            "line": 53,
+            "column": 5
+          }
+        }
+      ]
+    }
+  ]
+}

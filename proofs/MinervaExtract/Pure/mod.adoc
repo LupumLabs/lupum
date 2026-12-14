@@ -1,0 +1,79 @@
+= Module: MinervaExtract.Pure
+:toc: macro
+:toclevels: 2
+
+Refinement proof for the map-free have-set wire decoder.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated from the production pure core.
+`Proofs.lean` establishes termination, total scalar reads, cursor bounds, and capacity
+safety. `Bytes.lean` identifies each successful generated fixed-width read with the
+canonical big-endian spelling of its returned word. `Format.lean` lifts successful
+station blocks into canonical separated runs;
+`Rows.lean` constructs typed station rows; `Frame.lean` accumulates ordered nonempty
+rows with exact erasure and cost and gives the frame a station-tagged finite denotation;
+`Cost.lean` gives canonical flat erasure one exact cost bridge and proves that the
+generated admission-cost loop computes that frame cost exactly on its bounded domain;
+`Encoder.lean` fixes the total canonical flat-frame byte spelling, owns the generic
+all-different-zero and all-matching-prefix station-run algebra, and proves the generated
+station scan, count conversion, headers, run slices, and complete encoder emit it
+exactly on the bounded vector domain through the shared `ByteVec.lean` append law;
+`CanonicalWire.lean` owns the typed machine words and raw row/frame spelling and
+relates its headers, runs, cost, and authoritative V1 bytes to the semantic frame;
+the generated map materializer consumes that spelling, while map-specific byte
+identity is proved by `Station/EncoderBytes.lean`;
+`FrameSupport.lean` gives that denotation a distinct binary semantic carrier whose
+floor, excess, and residual-run observations require an explicit station, with derived
+station count and aggregate sums whose merge bounds share one finite-support lifting
+theorem; `Grades.lean` retains the station-indexed row grades, uses one canonical-frame
+station-sum bridge for exact aggregate observations, and equips the lossy codec grade
+with componentwise ordered addition. Both `@[ext]` owners guard their generated
+`ext_iff` theorem as part of the public surface. `Amortization.lean`
+lifts the exact prefix-advance and removal-funding ledger to canonical rows and to
+every station coordinate of a whole-frame trace.
+
+xref:Prefix/mod.adoc[`Prefix`] connects that structural refinement to the generated
+outer decoder, proves exact bytes for accepted runs and counted station-run blocks,
+returns the unused allowance separately from the decoded value, and states the final
+canonical-success and consuming-fit theorems. Its bounded codec adapter uses `Slice`
+and `U64` directly; structural count admissibility excludes saturated v1 count
+spellings, and bounded admission is exactly static validity plus semantic cost no
+greater than the machine allowance. The complete consuming-codec laws are proved.
+Reverse acceptance reaches
+the public decoder for exact `WireFrame` bytes;
+the checked adapter materializes those bytes back to the unique canonical map, and
+the operational held-value contract carries the resulting whole-frame round trip.
+At the public map boundary, acceptance at some caller-supplied budget is equivalent
+to checked encoder-range membership for a fixed canonical admissible value. The
+existential budget admits harmless surplus allowance without weakening the exact byte
+identity.
+
+== Key invariants
+
+* Every successful read consumes a bounded prefix and leaves the input suffix intact.
+* Every successful fixed-width word read determines exactly its canonical big-endian
+  source bytes.
+* Every successful frame decode splits the input into the exact production-encoder
+  spelling and an untouched suffix.
+* Runs are nonempty, non-overlapping, and separated within a station.
+* Station identifiers are strictly ascending across the frame.
+* Whole-frame merge and intersection preserve station identity; floor and excess stay
+  station-local.
+* Aggregate station count and exception charge are derived from tagged support; they
+  are never stored independently of the exact frame grade.
+* Canonical flat-run erasure determines `blockCost`; generated admission, raw wire,
+  and bounded-codec accounting consume the same equality.
+* Canonical run count factors through residual component starts before it participates
+  in any semantic merge bound.
+* Whole-frame accounting is an exact station-indexed ledger, never a global frame floor.
+* Every success returns the exact unused allowance; refusals assert no successor state.
+* Flat generated output is the erasure of a canonical typed frame, not merely a list
+  satisfying sampled predicates.
+
+`FunsExternal.lean` keeps derive-only sinks axiomatic and gives the encoder's shared-Vec
+iterator an executable model. The decoder does not reach either boundary. Axiom guards
+pin the decoder, cost, station-scan, outer-encoder, and complete-encoder proof
+footprints independently.

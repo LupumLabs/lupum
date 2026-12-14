@@ -1,0 +1,332 @@
+= PRD 0015: Mētis Causal Store Algebra, the Dotted Kernel
+:toc: macro
+:toclevels: 2
+:status: Implemented (S96) under owner ruling R-12 (`owner-comments.adoc`): the sixth `metis` primitive, the production-side half of the dotted-vector charter, built under the owner's multiplayer-editor directive ahead of the consumer. Alma supplied first contact through `Composer<Rhapsody>`; Polis confirms the in-tree `DotMap<K, DotFun<V>>` composition, and Stokes `0a14aae` supplies the first external custom `DotStore`, checked against that canonical composition. The axis remains deliberately open (the `Gate` precedent); named CRDT types, add/remove-wins, sequence semantics, sibling display order, and transport are the caller's, permanently.
+
+Specifies the *causal store algebra*: `Dotted<S>`, a causal pair bracketing a
+[`DotStore`] of dot-tagged content with the causal context of every dot ever seen,
+whose `merge` (the pair's only write) keeps a dot exactly when no side that saw it has
+dropped it. This is the kernel of delta-replicated causal state: removals without
+tombstones, no resurrection through stale peers, concurrent writes surviving
+concurrent removals, and state and delta as one type. Minerva ships the dot-shaped
+stores (`DotSet` as bare presence, `DotFun<V>` as the equal-by-basis value register,
+and `DotMap<K, S>` as caller-keyed composition), dot
+assignment (`next_dot`, off the never-forgetting context), and the boundary refusal
+(`try_new` / `UncoveredDot`); every payload meaning and every application
+semantics stays on the caller's side of the open axis. The receipt-side half of
+the charter is
+xref:0012-metis-dot-set-exact-have-set.adoc[PRD 0012]; the anti-entropy evidence
+reads it composes with are xref:0014-metis-difference-reads.adoc[PRD 0014].
+
+toc::[]
+
+== The problem: replicated removal is the part everyone gets wrong
+
+Grow-only state converges by union; the crate's whole monotone sea is built on that.
+Removal breaks it: a plain union of "what each replica still holds" resurrects
+everything anyone ever deleted, because absence cannot say *why* it is absent. The
+two classical patches both fail the materials test: tombstones (absence recorded as
+presence-of-a-marker) grow without bound and leak application schema into the
+metadata; and last-writer-wins erasure silently drops concurrent writes, which for a
+collaborative editor means losing a user's keystrokes.
+
+The dotted-vector literature's answer, stable for a decade and deployed at scale, is
+to split state into a *store* (what survives, every datum tagged by the dot that
+minted it) and a *causal context* (every dot ever seen, survivors and superseded
+alike, which never forgets). Then absence splits exactly: a dot in your context but
+not your store was *seen and dropped*; a dot absent from your context was *never
+seen*. The merge that honors this is the survivor law:
+
+    a dot survives the merge iff
+        both stores hold it,
+     or one store holds it and the other context has never seen it
+
+and every named causal CRDT (observed-remove sets, multi-value registers,
+add-wins maps) is this one law under a different store shape. The hazards it kills
+are the two field-documented unrecoverable ones: *resurrection* (a removed value
+returns through a stale peer's re-merge) and *lost writes* (a concurrent add dropped
+as if superseded). Both are conflations of the two absences, and both are structural
+here rather than conventional.
+
+== The object: one pair, one law, one open axis
+
+[horizontal]
+`Dotted<S>`:: The causal pair `(store, context)`. *Covered* when the context
+  contains every store dot; every shipped constructor and fold preserves
+  coveredness, and `try_new` refuses a foreign uncovered pair with the first
+  `UncoveredDot` witness (an uncovered pair lies about its own past, and the
+  survivor law would double-deliver its content). `merge` is the pair's only
+  write: survivor law on the store coordinate, knowledge join on the context
+  coordinate. State and delta are the same type, so anti-entropy is "ship
+  fragments, merge in any order, converge." Since S182 the same write also
+  ships in place: `merge_from` (and the axis's provided `causal_merge_from`,
+  default-bodied as the pure merge, the `clone_from` precedent) is
+  observationally identical and exists purely as the cost seam the S181
+  scale probe demanded, so a keystroke-sized delta folds at delta cost
+  instead of rebuilding the document (ruling R-14); the agreement law is
+  property-tested per store, per pair, and in the foreign conformance
+  harness.
+`DotStore` (the open axis):: The typed store of dot-tagged content, with five
+  trait laws (support exactness; the survivor law; content follows the dot;
+  semilattice on covered pairs; fiber-wise restriction). Minerva's instances
+  carry dots, opaque caller values, and caller keys; a consumer whose store has
+  a different shape implements the axis for its own type, and minerva never
+  learns what the values mean. This is the `Gate` posture: an open algebra with
+  in-tree laws and shipped named peers.
+`DotSet` as store:: Bare presence. The context type and the simplest store are
+  one lattice object, the literature's own economy (a context *is* a dot set).
+`DotMap<K, S>`:: Caller-keyed composition, nesting to any depth, with the
+  *pair's* context vouching for every level (contexts are never
+  per-component). Canonical form: a key with no surviving dot is absent, so
+  "key present" and "some dot survives" are one fact. `K` is opaque, the
+  `Event<T>` payload posture.
+`next_dot` (dot assignment):: One past the *context's* high water for the
+  station, as a read. Assignment must come from the structure that never
+  forgets: assigning off the store re-issues a superseded dot, and every peer
+  whose context covers it silently drops the new write as already-seen (the
+  *doomed dot*). No store-based and no eager-reserving variant exists; the
+  write flow is read, build the delta, merge (the merge records the dot).
+
+The write flow, concretely (the recipes the test suite exercises; deliberately not
+shipped types):
+
+* *Add / write* (add-wins): `let d = live.next_dot(station)`, build
+  `Dotted::from_store(DotMap::singleton(key, {d}))`, merge it locally, ship it.
+* *Observed remove*: collect the dots currently under the key, build
+  `Dotted::from_context(those dots)` (bottom store, pure testimony), merge, ship.
+  Removal supersedes exactly what was observed, so an unseen concurrent write
+  survives: add-wins is a property of *what the delta observed*, not of the merge.
+* *Update-that-supersedes* (register-like): a fresh dot in the store, the fresh dot
+  plus the observed old dots in the context (`try_new`).
+* *Remove-wins posture*: put dots you have *not* observed into a removal context.
+  Same algebra, different delta discipline; minerva does not choose.
+
+== The write-path trap this PRD records for its successors
+
+The kernel's design history contains one instructive near-miss, kept on the record
+deliberately: the first cut shipped an eager `mint(&mut self)` that reserved the
+fresh dot in the live context before the delta was built. The very first simulated
+write exposed it: the subsequent delta-merge read its own dot as *seen and dropped*
+(covered by the live context, absent from the live store) and silently discarded the
+write. That is the doomed-dot trap firing from inside the API, and it is why dot
+assignment is a pure read and recording is the merge's job alone. A future session
+tempted to add a reserving mint re-reads this section first.
+
+The dual discipline is the caller's: a delta shipped before it is durably merged
+locally can, after a crash, lead the same dot to be reassigned to different content.
+Persist-then-send is consumer territory (the same class as `Stability`'s
+report-honesty precondition), stated in the rustdoc.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | *The survivor law is exact.* Per dot: survives iff in both stores, or in
+      one store and not covered by the other side's context; pinned at the
+      bare-store level over the full small-domain product. | Implemented
+| R2 | *The pair merge is a semilattice join over covered pairs*: commutative,
+      associative, idempotent, bottom identity; exercised over states reached
+      by real simulated runs, not synthetic values. | Implemented
+| R3 | *System-level convergence to an oracle.* Any history of adds, observed
+      removals, and gossip over multiple replicas converges, under any fold
+      order, to exactly the oracle's survivors (assigned and never superseded,
+      each under its key), with the context exactly everything ever assigned,
+      and every replica absorbed by the fold. | Implemented
+| R4 | *Coveredness is preserved by construction and refused at the boundary.*
+      `new` / `from_store` / `from_context` / `merge` yield covered pairs;
+      `try_new` refuses with the first `UncoveredDot` in ascending order. |
+      Implemented
+| R5 | *Dot assignment reads the context and only the context* (`next_dot`,
+      `DotSet::high_water_of`); assignment survives removal of everything ever
+      held, and no reserving variant exists. | Implemented
+| R6 | *Composition is canonical.* `DotMap` never holds a bottom store; a key
+      vanishes exactly when its last dot is superseded, at any nesting depth.
+      | Implemented
+| R7 | *The projections split.* The context coordinate of `merge` is exactly
+      `DotSet::merge` (knowledge); the store coordinate sits at or below the
+      plain union, the gap being the superseded dots (survival). The pair join
+      is deliberately not the product join. | Implemented
+| R8 | *Base change* (PRD 0013 R2): `restrict` on stores and pairs is fiber
+      selection and commutes exactly with the causal merge. | Implemented
+| R9 | *The kernel's own reads land where lattice law lives.*
+      `DotSet::intersect` is the meet of the have-set lattice, shipping the
+      adjoint ledger's predicted mirror square (floor exact on intersections,
+      high water lax, `from_cut` preserving meets) as tested law. | Implemented
+| R10 | *No policy, payload semantics, or wire.* `DotFun<V>` carries opaque
+      values under the equal-by-basis discipline, but no named CRDT type,
+      add/remove-wins choice, sequence semantics, sibling display order,
+      transport, or pair wire frame enters Minerva (contexts and evidence
+      travel through PRD 0007 / PRD 0014 material). | Fixed (constraint)
+| R11 | *Assurance stays in the proptest lane* (ruling R-9: map-backed
+      structures; the simulation-plus-oracle suite is the reference model).
+      | Fixed (constraint)
+| R12 | The surface remains additive through first consumer contact. Alma's
+      `Rhapsody` adoption closed the gate; Polis's `DotFun<Fact>` composition
+      required no shape change. Stokes `0a14aae` then implemented the axis for
+      its indexed effect store and required only allocation-free supporting
+      reads, not a trait change. The trait laws and R1-R9 semantics are stable. |
+      Satisfied (S262 intake)
+|===
+
+== Non-goals
+
+* *No named CRDT types.* `ORSet`, `MVRegister`, flags, counters: each is a recipe
+  over the axis (the compositions above), and shipping one would own its
+  application semantics forever (the original family-1 instinct, kept at the
+  payload line R-12 redrew).
+* *The payload-valued store ships; the named CRDT types do not.* `DotFun<V>`
+  (dots to values, the multi-value register shape) shipped in S102 with the
+  *keep-self, equal-by-basis* value discipline: a dot names one write, so two
+  honest stores carrying one dot carry equal values and the merge keeps self's,
+  a same-dot disagreement being a basis violation of the class the clock
+  already trusts away (a reused station id), out of scope by design and so
+  stated in the rustdoc. What still does not ship is any *named* CRDT type:
+  `ORSet`, `MVRegister`, flags, counters remain recipes over the axis, so a
+  caller store may still implement the axis and own its own values.
+* *No sequence CRDT.* An editor's element ordering (RGA, YATA, and kin) is
+  application structure; the interlock is that its element identifiers *are* dots,
+  so the kernel supplies identity, causality, and removal, and the editor supplies
+  order.
+* *No context compaction policy.* The context is grow-only by design (that is what
+  "never forgets" means); its compact representation is already `DotSet`'s
+  floor-plus-exceptions form, and any *reclamation* composes with the
+  `Stability` watermark on a caller's terms.
+* *No wire frame.* Rulings R-8 obligations are not incurred: nothing here encodes.
+  When a consumer ships pairs across a boundary, the store fragment rides its own
+  codec and the context rides the have-set run-length frame
+  (xref:0016-metis-have-set-wire-frame.adoc[PRD 0016], which shipped it).
+
+== Alternatives considered
+
+[horizontal]
+An open trait axis with dot-shaped instances (chosen):: The `Gate` precedent:
+  laws in the trait contract, named peers in-tree, application semantics
+  caller-side. The only shape under which "the editor's store" needs no minerva
+  release to exist.
+A closed store enum:: Rejected: every new store shape would be a minerva release,
+  and payload stores would be impossible rather than caller-side.
+Eager-reserving mint:: Designed, caught discarding its own write by the first
+  simulation, removed; see the write-path-trap section. The strongest kind of
+  rejection: empirical, in-session, recorded.
+Tombstoned stores:: Rejected on the literature's own grounds: unbounded absence
+  markers, schema leakage, and the exact metadata blowup the dotted split exists
+  to end.
+Per-component contexts:: Rejected: the pair's single context vouching for every
+  nesting level is what makes composition free and coveredness checkable; ASB's
+  own structure.
+`Dotted` fields public:: Rejected: an uncheckable invariant at every call site;
+  the merge-only write path keeps coveredness a construction fact and the whole
+  type in the monotone sea.
+
+== Invariants and their tests
+
+Tests live in `minerva/src/metis/tests/causal_store/` (examples and properties) and the
+intersect laws in `src/metis/tests/dot_set/properties.rs`, all `no_std`-clean.
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| The survivor law, exact per dot (R1)
+| `prop_survivor_law_is_exact`
+
+| Semilattice join over run-reached states (R2)
+| `prop_merge_is_a_semilattice_join`
+
+| System convergence to the oracle: any fold order, store and context exact,
+  absorption (R3)
+| `prop_replicas_converge_to_the_oracle`
+
+| No resurrection through a stale peer; removal reaches the never-saw replica
+| `test_removal_does_not_resurrect_through_a_stale_peer`
+
+| A concurrent (unseen) write survives a concurrent observed removal
+| `test_concurrent_add_survives_concurrent_removal`
+
+| Assignment survives removal (the doomed-dot trap, pinned) (R5)
+| `test_next_dot_survives_removal`, `test_write_flow_lands_the_dot`
+
+| Coveredness refused at the boundary with the first witness (R4)
+| `test_try_new_refuses_the_uncovered_pair`
+
+| Canonical composition: keys vanish with their last dot, at depth (R6)
+| `test_key_vanishes_when_every_dot_is_superseded`,
+  `test_nested_composition_removes_at_the_leaf`
+
+| The projections split knowledge from survival (R7)
+| `prop_projections_split_knowledge_from_survival`
+
+| Base change commutes with the causal merge (R8)
+| `prop_restrict_commutes_with_merge`
+
+| The meet of have-sets, membership-exact with the connective laws (R9)
+| `prop_intersect_is_the_meet`, `test_dot_set_intersect_names_the_common_dots`
+
+| The ledger's mirror square: floor exact, high water lax, `from_cut`
+  meet-preserving (R9)
+| `prop_floor_is_exact_and_high_water_lax_on_intersections`
+
+| The in-place fold agrees with the pure merge (S182, ruling R-14): per pair
+  over run-reached states, per store override on covered inputs, and for the
+  default body every foreign store inherits
+| `prop_merge_from_agrees_with_merge`, `prop_dot_set_in_place_fold_agrees`,
+  `prop_rhapsody_merge_from_agrees_with_merge`, and `check_in_place_agrees`
+  inside the foreign-law harness
+|===
+
+== Open questions
+
+* *`DotFun<V>` and the value discipline.* When a consumer brings a real payload
+  type, the same-dot disagreement question (equal by basis, refuse with a witness,
+  or bound `V` by a join) gets its ruling; the candidates and their trade-offs are
+  sketched in the non-goals above so the ruling starts from the record.
+  _Answered (S102): keep-self, equal-by-basis. A dot names one write, so two
+  honest stores carrying one dot carry equal values and the merge keeps self's,
+  needing no `V` bound; a same-dot disagreement is a basis violation of the
+  class the clock already trusts away (a reused station id), out of scope
+  upstream of the store. A `V: Eq` refusal path was rejected because it buys
+  nothing over the honest basis and still needs a total fallback or a panic
+  path, both worse than saying so plainly (silent pick hides corruption, panic
+  turns a peer's Byzantine act into a local crash). A lattice bound on `V` was
+  rejected because a join over disagreeing values invents a third value no
+  write ever inscribed, breaking content-follows-the-dot to paper over a basis
+  break that should never reach the store._
+* *Context compaction at scale.* A long-lived editor session's context is
+  unbounded-in-principle (bounded in practice by the floor absorbing contiguous
+  prefixes); whether anything above the `Stability` watermark wants explicit
+  compaction evidence is a first-contact question, beside PRD 0011.
+* *Pair anti-entropy evidence.* PRD 0014's difference reads answer "what do I owe
+  you" for contexts; whether a pair wants a first-class "delta since your context"
+  read (the delta-interval shape) or the recipe suffices is the second-hand-roller
+  question, axis 2's re-pointed signal.
+  _Answered (S97): `delta_for` ships the read. The store fragment is `novel_to` the
+  peer's context, and the context carries every removal whole (the superseded dots,
+  never trimmed, so a removal both sides saw still propagates, pinned by
+  `test_trimmed_context_would_lose_the_removal`) while shared survivors ride the
+  store, not the context (else a value both hold is falsely superseded); the
+  equivalence law `peer.merge(delta) == peer.merge(full)` is the property suite's
+  theorem._
+  _Extended (S191, ruling R-21): the witnessed sibling `delta_for_witnessed`
+  (facade: `Composer::owed_to_witnessed`) takes the peer's
+  recording-possession claim beside its context and delegates the store half
+  to `DotStore::novel_to_witnessed`, a provided axis method defaulting to
+  `novel_to` (sound for every store; an override is a transfer seam only,
+  the S182 posture applied to anti-entropy). `DotStore::support()`, likewise
+  provided with the `dots()` fold as its default body, hands the shared
+  delta framing the survivor coordinate in have-set form, so stores that
+  maintain one (`DotSet` itself; the sequence store's visible set) stop
+  re-folding the document per probe. The witness is a claim with safe
+  failure directions (under-claim over-serves; over-claim starves only the
+  claimant), and the context law above is byte-unchanged. The measured
+  license, the laws, and the field adoption live with ruling R-21 and
+  crdt-vision arc 10._
+* *External store feedback.* Stokes `0a14aae` answers the implementation half:
+  its inverse-indexed effect store implements `DotStore`, overrides the in-place
+  merge, and compares every generated schedule with the canonical `DotMap`
+  result. The trait did not move. A public rentable law harness remains gated
+  because content-follows-the-dot and representation invariants require caller
+  accessors; Minerva's internal foreign-store suite remains the implementation
+  example. The editor interlock between dot identities, `Kairos` display order,
+  and a field-owned store still follows its own axis-8 signal.

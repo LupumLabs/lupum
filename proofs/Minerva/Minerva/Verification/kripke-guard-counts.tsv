@@ -1,0 +1,13 @@
+# Exact axiom-guard counts for the Kripke implementation correspondence modules.
+KripkeDeadlock.lean	4
+KripkeLocks.lean	25
+KripkeLocksCertificate.lean	5
+KripkeLocksDiagnosis.lean	8
+KripkeJoin.lean	20
+KripkeJoinAdmission.lean	10
+KripkeJoinCompletion.lean	5
+KripkeJoinVerdicts.lean	8
+KripkeJoinOrder.lean	7
+KripkeJoinTransfer.lean	2
+KripkeJoinTransferExamples.lean	2
+KripkeQuiver.lean	0

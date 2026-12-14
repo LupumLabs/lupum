@@ -1,0 +1,134 @@
+{
+  "core.borrow.Borrow": [
+    "VersionVector/Types.lean",
+    "core.borrow.Borrow"
+  ],
+  "core.num.nonzero.private.Sealed": [
+    "Station/Types.lean",
+    "core.num.nonzero.private.Sealed"
+  ],
+  "core.num.nonzero.ZeroablePrimitive": [
+    "Station/Types.lean",
+    "core.num.nonzero.ZeroablePrimitive"
+  ],
+  "minerva.kairos.stamp.Kairos": [
+    "Hlc/Types.lean",
+    "kairos.stamp.Kairos"
+  ],
+  "minerva.metis.version_vector.VersionVector": [
+    "VersionVector/Types.lean",
+    "metis.version_vector.VersionVector"
+  ],
+  "minerva.metis.attest.Cut": [
+    "Station/Types.lean",
+    "metis.attest.Cut"
+  ],
+  "minerva.metis.dot_set.station.StationDots": [
+    "Station/Types.lean",
+    "metis.dot_set.station.StationDots"
+  ],
+  "minerva.metis.dot_set.DotSet": [
+    "Station/Types.lean",
+    "metis.dot_set.DotSet"
+  ],
+  "minerva.metis.causal_store.pair.Dotted": [
+    "EpochBasis/Types.lean",
+    "metis.causal_store.pair.Dotted"
+  ],
+  "minerva.metis.dot.Dot": [
+    "Station/Types.lean",
+    "metis.dot.Dot"
+  ],
+  "minerva.metis.dot.RawDot": [
+    "EpochBasis/Types.lean",
+    "metis.dot.RawDot"
+  ],
+  "minerva.metis.dot_fun.DotFun": [
+    "EpochBasis/Types.lean",
+    "metis.dot_fun.DotFun"
+  ],
+  "minerva.metis.rhapsody.placement.Anchor": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.placement.Anchor"
+  ],
+  "minerva.metis.rhapsody.placement.Locus": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.placement.Locus"
+  ],
+  "minerva.metis.metathesis.Metathesis": [
+    "EpochBasis/Types.lean",
+    "metis.metathesis.Metathesis"
+  ],
+  "minerva.metis.metathesis.Metatheses": [
+    "EpochBasis/Types.lean",
+    "metis.metathesis.Metatheses"
+  ],
+  "minerva.metis.rhapsody.children.ChildPlane": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.children.ChildPlane"
+  ],
+  "minerva.metis.rhapsody.identity.slot.Slot": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.identity.slot.Slot"
+  ],
+  "minerva.metis.rhapsody.identity.fiber.Page": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.identity.fiber.Page"
+  ],
+  "minerva.metis.rhapsody.identity.fiber.StationFiber": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.identity.fiber.StationFiber"
+  ],
+  "minerva.metis.rhapsody.identity.slot.RawHandle": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.identity.slot.RawHandle"
+  ],
+  "minerva.metis.rhapsody.identity.plane.IdentityPlane": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.identity.plane.IdentityPlane"
+  ],
+  "minerva.metis.rhapsody.thread.region.forest.LinkNode": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.region.forest.LinkNode"
+  ],
+  "minerva.metis.rhapsody.thread.region.forest.EndpointForest": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.region.forest.EndpointForest"
+  ],
+  "minerva.metis.rhapsody.thread.region.sparse.SparseForest": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.region.sparse.SparseForest"
+  ],
+  "minerva.metis.rhapsody.thread.region.segment.SegmentPlane": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.region.segment.SegmentPlane"
+  ],
+  "minerva.metis.rhapsody.thread.region.RegionEnds": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.region.RegionEnds"
+  ],
+  "minerva.metis.rhapsody.thread.arena.model.Fragment": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.arena.model.Fragment"
+  ],
+  "minerva.metis.rhapsody.thread.arena.model.NodeKind": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.arena.model.NodeKind"
+  ],
+  "minerva.metis.rhapsody.thread.arena.model.Node": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.arena.model.Node"
+  ],
+  "minerva.metis.rhapsody.thread.arena.OrderThread": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.thread.arena.OrderThread"
+  ],
+  "minerva.metis.rhapsody.possession.OccupancyPlane": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.possession.OccupancyPlane"
+  ],
+  "minerva.metis.rhapsody.Rhapsody": [
+    "EpochBasis/Types.lean",
+    "metis.rhapsody.Rhapsody"
+  ]
+}

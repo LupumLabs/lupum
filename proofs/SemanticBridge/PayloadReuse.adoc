@@ -1,0 +1,260 @@
+= Native comparison of exact payload reuse
+:revdate: 2026-09-11
+
+== Decision
+
+Start the next extraction/refinement slice with structural summaries and fresh
+truth evaluation. Retain exact occurrence counters as a workload-dependent
+candidate. In this experiment, structural reuse outperforms counters on dense
+updates, high duplicate fanout, irrelevant changes, cold calls, and opaque
+replacement buffers. Counters win decisively when repeated negative results
+force fresh truth evaluation to visit many clauses. Neither implementation is
+a universal performance improvement over reference execution.
+
+This fills the unmeasured structural competitor. It supports a choice
+of first implementation to prove, rather than a production dispatch threshold.
+The checked source and Cubical prefix/capped laws remain the proof targets;
+the Rust candidates have executable checks, not new kernel refinement proofs.
+
+== Representation and observation
+
+`reuse/lib.rs` imports the actual reference Rust packer from
+`MinervaExtract/DependentPayload/dependent_payload.rs`. Its `reference_outcome`
+calls that packer and observes the returned record's own operands and seal.
+The reference source and its pinned generated models are unchanged.
+
+An `Engine` owns its world and borrows immutable ordered syntax and payload.
+Its private cache cannot replace these operands. `Selection` borrows the
+current complete subject: equality includes every world bit, all three ordered
+regions with duplicates, every payload bit, and the canonical tag. It is an
+experimental observation type, not the source packer's sealed `Record` or a
+proof capability. The experiment adds no production public API.
+
+A structural summary is either `Clear(cost)` or `Blocked(preceding, name)`.
+The latter stores the earliest invalid name and charges that atom on dispatch.
+It stops scanning at that name. Guarded dispatch counts distinguish a
+representable `usize` from `Above`; they never wrap. A blocked count beyond
+the allowance horizon does not become evidence of complete name validity.
+
+After names are certified, physical truth evaluation may short-circuit.
+Dispatch still reproduces the full normative charge, first refusal, and
+remainder. Empty payloads and true lower clauses cannot hide a later invalid
+name. Every success packages the actual current subject and recomputes the
+canonical seal.
+
+The counter candidate stores one inverse entry per atom occurrence, using
+offsets and clause identifiers, exact false-occurrence counts, region
+identifiers, and three true-clause counts. Duplicates remain distinct entries.
+Private construction checks names and representable sizes; maintenance visits
+every affected occurrence and updates region totals at exact zero crossings.
+These decrementable statistics do not use saturated dispatch counts.
+
+Checked allocation sizing includes the inverse table, offsets, clause data,
+and construction scratch. Fallible reservations and checked actual capacity
+arithmetic reject a cache before publication if its reserved vector payload
+exceeds the configured limit. This is not a hard process-memory limit:
+allocator overhead and transient over-reservation are outside that bound.
+`cache_payload_bytes` reports resident vector payload after scratch is freed.
+The benchmark separately reports whole-process peak resident memory.
+
+Cold calls build auxiliary state and then return the literal reference call.
+They therefore pay both costs. A declined counter cache keeps executing the
+reference until a carrier-changing replacement permits a new build. Cache
+failure adds no validator error and consumes no normative allowance.
+
+== Two different update protocols
+
+The owned protocol accepts an ordered partial Boolean map. It validates every
+index and strict uniqueness before changing either world or counters. A bad
+delta is rejected atomically. After validation, the engine constructs the
+actual endpoint in place. Rust borrowing prevents changing the engine while a
+returned selection remains in use. That exclusion is an ownership property;
+the counter equations still require a semantic invariant proof.
+
+The opaque protocol takes ownership of an independently produced replacement
+world plus a claimed delta. Reference execution installs it directly.
+Structural reuse preserves name validity only when the carrier length matches
+and freshly evaluates truth at the actual replacement. It does not claim the
+complete unchanged-coordinate relation.
+
+Ready truth counters validate the entire claimed endpoint frame before reuse.
+A mismatch invalidates the cache, installs the actual replacement, and returns
+the reference on the next cold call. Carrier changes also invalidate structural
+facts. A blocked-name cache needs no dynamic truth relation, so same-length
+replacement can retain it without a global frame check. Declined counters
+likewise make no dynamic claim.
+
+This is the precise limit of the opaque-frame lower bound. Certifying that
+relation may require scanning the whole replacement, including irrelevant
+bits. Rechecking the needed truth at the new subject is a different valid
+interface. Ownership does not make opaque endpoints related by a small delta.
+
+The experiment fixes numeric syntax and one source revision. It supplies no
+naming-context update, external certificate import, concurrent reader protocol,
+or retained immutable output history. The report's Python client omitted a
+nondefault context when composing calls; this separate native interface does
+not claim to repair or instantiate that logical naming boundary.
+
+== Workload and measurement protocol
+
+`reuse/bench.rs` compares reference execution, structural reuse, and counters
+under both update protocols. Most workloads use 4,096 world bits, 192 clauses,
+16 atoms per clause, 64 epochs, and 16 calls per epoch. Dense updates change
+every world coordinate and use one call per epoch. Fanout repeats atom zero
+64 times in every clause and also uses one call per epoch. Irrelevant updates
+use 65,536 world bits and change an unused coordinate. Negative workloads
+keep the last atom of every clause false and update only first atoms. Their
+verification trace requires `NotAdmitted` on every call. Cold and zero-budget workloads
+have one epoch and one call. The source defines the exact deterministic traces.
+
+Timed intervals include the initial owned-world copy, engine construction,
+cold cache build plus reference call, warm calls, validated updates, opaque
+endpoint production and required frame checking, invalidation/rebuild,
+complete borrowed observation consumption, and engine/cache destruction.
+Typed syntax and delta trace construction precede timing. No result history
+is retained: each result is consumed before the next mutation. This differs
+from an immutable-copy/retention protocol and must not be used to price one.
+
+The runner compiles with pinned `nightly-2026-06-01`. Correctness checks run at
+optimization levels zero and three. Measurements use level three, nine trials,
+seeded shuffled workload order, and independent processes. Calibration targets
+20 milliseconds with at most 4,096 whole-workload repetitions. Repetition
+counts are recorded per strategy; each repetition rebuilds and destroys its
+engine. Whole-process RSS includes fixtures, all repetitions, allocator
+retention, and runtime pages. It is not an allocation counter or a per-call
+space theorem.
+
+`reuse/results.json` retains all 648 samples, 72 summaries with medians and
+quartiles, compiler/platform identity, source and executable hashes, workload
+parameters, repetition counts, cache payload, and RSS. The recorded machine
+is Apple Silicon on macOS 26.6.2, without an isolated host or fixed CPU frequency.
+No portability or production-workload claim
+follows from these measurements. Reference zero-budget samples hit the
+repetition cap below one millisecond; their precise ratios are noisy.
+
+The following numbers are median microseconds per complete workload. They
+include cold construction and every intervening update, not just cache hits.
+
+[cols="2,1,1,1,1,1,1",options="header"]
+|===
+|Workload |Owned reference |Owned structural |Owned counters |Opaque reference |Opaque structural |Opaque counters
+|Sparse |1424.70 |15.69 |13.88 |1422.09 |19.66 |172.88
+|Dense |275.28 |190.75 |640.72 |173.93 |88.03 |799.20
+|Irrelevant |1422.09 |13.02 |44.75 |1530.62 |86.73 |3539.49
+|Duplicate fanout |343.30 |13.96 |1338.84 |351.31 |18.84 |1477.18
+|Negative |1406.62 |721.04 |14.49 |1430.85 |720.83 |171.76
+|Cold success |1.48 |2.83 |10.16 |1.44 |2.85 |10.03
+|Zero budget |0.08 |1.46 |8.99 |0.07 |1.45 |8.66
+|Underfunded warm calls |1413.24 |6.00 |13.23 |1425.23 |9.74 |171.78
+|Early name |5.10 |5.01 |4.79 |9.24 |8.30 |8.38
+|Hidden name |5.49 |4.97 |4.80 |9.54 |8.30 |8.27
+|Counter cache declined |1421.69 |15.72 |1411.27 |1424.91 |20.06 |1419.13
+|Forged opaque claims |1423.76 |16.16 |13.88 |1425.19 |19.50 |228.72
+|===
+
+The forged workload's owned column uses the ordinary valid delta; false claims
+exist only in the opaque protocol. Every eighth opaque update omits an actual
+change. Counters rebuild on the next call at the true endpoint. Small timing
+differences between physically equivalent cold protocols are measurement
+variation, not an update effect.
+
+Ordinary counter caches reserve 59,080 bytes of resident vector payload;
+fanout uses 132,808 and the larger carrier 550,600. Structural summaries use
+no additional heap vectors. Standard-workload process RSS medians are roughly
+1.6 MiB for reference/structural and 1.9 MiB for counters; prebuilt dense traces
+raise the whole-process figures for all strategies. Raw RSS and quartiles are
+available in the evidence rather than being inferred from cache sizes.
+
+== Verification and review
+
+The standalone native gate is:
+
+[source,sh]
+----
+python3 proofs/SemanticBridge/reuse/verify.py
+python3 proofs/SemanticBridge/reuse/verify.py --output /tmp/payload-reuse-results.json
+----
+
+Both optimization levels pass 24 native tests, including the reference's 14
+tests, 291,375 complete-outcome comparisons over a finite grammar and every
+partial Boolean delta on worlds of size zero through three, and 72 complete
+large benchmark traces. Named tests cover every relevant prefix/completion
+budget, machine limits, exact large names, duplicates, first-name ordering,
+payload and unused-world binding, atomic rejection, malformed opaque deltas,
+carrier changes, declined caches, and two calls through the first actual
+record and remainder. Counter invariants are reconstructed independently from
+ordered syntax and the actual world after updates. Source snapshots include
+the entire imported Rust reference closure and all experiment code.
+
+The experiment stays outside the kernel packet aggregate: it does not issue
+packets or proof receipts and cannot strengthen that aggregate's theorem
+claims. Its native gate is explicit and independently repeatable. Kernel
+proof sources and extraction roots have not changed.
+
+The read-only audit's resource-accounting finding was fixed with checked
+capacity arithmetic, pre-publication validation, and explicit scope for cache
+payload versus whole-process memory. Its protocol-label finding was fixed by
+documenting direct blocked/declined replacement and checking both paths with
+malformed claims at changed endpoints. Final read-only review found no
+actionable P1/P2. Both native optimization levels and all measurements were
+rerun after those fixes. Helen subsequently found that the negative workload's
+original delta trace could remove a clause's sole false atom. The corrected
+trace preserves a false sentinel in every clause. Verification now checks
+each refusal workload's intended error as well as equality with the reference;
+the corrected measurements replace the original results. Standalone formatting
+and Clippy pass; the latter
+allows the existing `len_zero` spelling in the unchanged extraction source.
+Python parsing and diff hygiene pass. The review subject is:
+
+[source,sh]
+----
+helen elenchus "test(proofs): compare exact payload reuse strategies in Rust"
+----
+
+== Dev integration, 2026-09-11
+
+Helen passed the native experiment after the negative-workload correction;
+the user accepted its experimental API risk and Helen committed the reviewed
+tree. All ten Cubical commits then rebased onto dev `bd382b30` without
+conflicts. The rebased tree exactly matches the merge of the two original
+histories.
+
+The integration audit reconciles the extraction overview with dev's dependent
+closure/program bridge: eleven Lean controls and 117 exact guards. No runtime
+behavior or proof contract changes are needed for this reconciliation.
+
+After the rebase, the native gate again passes at both optimization levels:
+24 tests, 291,375 complete-outcome comparisons, and 72 complete workload traces
+at each level. Every recorded benchmark source hash still matches; the
+existing measurements remain applicable without another timing run.
+
+The full `proofs/verify-lean.sh` gate passes on the combined tree: dependency
+pins, semantic import boundaries, axiom-provider fixtures, and all 4,453 build
+jobs. Replayed warnings remain confined to the existing Aeneas `Slice` and
+`StringIter` admissions and generated Span external bindings. The next proof
+boundary remains structural-summary extraction; this integration does not
+extend the experiment's refinement claims.
+
+== Next proof boundary
+
+Extract a minimal structural-summary implementation with the existing pinned
+Charon/Aeneas path. Relate its actual generated returns to the source capped
+normal form, including cold fallback, exact names, canonical packaging, and
+the new subject's full record and remainder. A same-length truth refresh does
+not require proving the report's global delta relation. Decide an amortization
+policy separately; this eager builder intentionally exposes cold-call losses.
+
+Counters would additionally require construction and update preservation for
+the inverse occurrence representation, exact decrement ranges, and useful
+accepted transitions. The negative workload provides a concrete reason to
+revisit that proof after the simpler structural boundary. No threshold or
+adaptive strategy is installed by this experiment.
+
+For VAV, this is a transition/refinement layer on top of exact actual-call
+binding. Evidence indexed by one call is not automatically valid at another
+world. For Cubical Rust, the observation relation must distinguish changing
+canonical witnesses from transport of private proof evidence. Independent
+source and target laws still need a common interpretation for universal
+cross-foundation agreement. The dCBPV connection needs its implemented
+evaluator and state judgment. No native compiler preservation or general
+effect, cancellation, or transform-refusal theorem is claimed here.

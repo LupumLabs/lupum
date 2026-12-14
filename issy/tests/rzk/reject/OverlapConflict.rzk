@@ -1,0 +1,4 @@
+#lang rzk-1
+#define overlap-conflict ((s , t) : axes)
+  : Bool
+  := recOR(s ≡ 0₂ ↦ false , t ≡ 0₂ ↦ true)

@@ -1,0 +1,421 @@
+= PRD 0019: The structured document horizon
+:toc: macro
+
+*Status: chartered (S184, owner ruling R-16); stage A taken (S186, the
+block-document probe, `minerva/src/metis/tests/studio/blocks/`) with its evidence
+recorded below and ruled on in R-17, which decides the kind-conflict law and
+fires stage B's design gate; stage B built (S190, owner ruling R-20,
+xref:0020-metis-spot-kind-closure.adoc[PRD 0020]: the sparse-product
+`Spot<K, V>`, with the coproduct-dissolution argument landing as the
+store-algebra foundations note); stage D built (S195, owner ruling R-23,
+xref:0021-metis-scholia-mark-store.adoc[PRD 0021]: the `Verge` boundary
+vocabulary, the `Rhapsody::extent` projection with its total verdicts, and
+the `Scholia` mark store, fired on alma COLLAB-7's filed range ask with the
+rich-text-schema refusal redrawn at mechanics versus meaning); stage C's
+*reorder half* built (S196, owner ruling R-24,
+xref:0022-metis-metathesis-move-machine.adoc[PRD 0022]: the `Metathesis` /
+`Metatheses` movement record and the `Rhapsody::recension` replay read,
+fired on the field-pinned identity fork alma COLLAB-8), with the
+subtree-across-containers half still gated on the structured surface.*
+
+The owner's directive of 2026-07-07 (the fourth of that day's series): expand
+the CRDT layer toward *structured data*, ambitiously enough to differentiate
+from the excellent text-only sequence CRDTs already in the field (josephg's
+`diamond-types` is the named benchmark of that class). This charter is the
+plan: what a structured document is in minerva's own vocabulary, which pieces
+already exist, which objects are genuinely missing, the order they should
+land in, and the hazard each one must close by construction. It is the
+structured-data companion to the CRDT vision (`docs/miscellany/crdt-vision.adoc`, local,
+untracked), and
+its entries promote through horizons (`docs/miscellany/horizons.adoc`, local, untracked)
+axis 11 on the
+signals recorded here, never directly into code.
+
+toc::[]
+
+== The problem: a document is more than a sequence
+
+The exploration epoch built the sequence story: `Rhapsody` orders dots,
+`Dotted` carries causality, `Composer` writes, and after S182/S183 every
+per-keystroke term is microseconds at source-file scale. But the chartered
+consumer (`alma`, the editor) will not stay a flat character stream. Real
+documents are *trees of kinds*: a page holds blocks in order, a block is a
+map of fields, a field is a register or another sequence, a table is rows of
+maps, and users move whole subtrees between containers. Concurrent editing
+of that shape has failure modes flat text never meets: two replicas assign
+different *kinds* to the same key, a subtree is moved into its own
+descendant, a moved block arrives duplicated or not at all, a formatting
+span drifts off the text it annotated.
+
+The field's answer to "structured" is a handful of excellent but closed
+systems: Automerge (the Kleppmann-Beresford JSON datatype lineage), Yjs, and
+the text-specialized `diamond-types`. Minerva should not race them on their
+own ground; a fifth JSON-CRDT library or a faster rope is not a
+differentiation. What minerva has that they do not is the *materials*
+posture: one open, law-bearing composition axis (`DotStore`), hazards closed
+by type rather than by policy (`UncoveredDot`, `Disagreement`, `Retired`,
+`Cut`), a machine that never chooses, `no_std` portability, and the
+assurance ladder. The differentiation thesis, one sentence:
+
+****
+Structured data enters minerva not as a new zoo of document types but as the
+closure of the existing store axis under three operations it does not yet
+have: *recursion across kinds* (a spot whose kids are stores of
+different shapes), *movement* (reparenting that preserves identity), and
+*annotation* (marks anchored to identity rather than position), each shipped
+as a lawful, witness-guarded material and each surfacing its conflicts
+instead of resolving them.
+****
+
+== What already exists (the inventory, so no stage re-derives it)
+
+The delta-kernel composition story is already structured further than it
+looks:
+
+* `DotMap<K, S>` composes stores under caller-opaque keys and *nests*
+  (`DotMap<K, DotMap<K2, S>>` is a working two-level map today, PRD 0015).
+* `DotFun<V>` is the multi-value register leaf: concurrent writes become
+  siblings, surfaced, never resolved by the machine.
+* `Rhapsody` is the ordered container, its elements dots, its order a read.
+* One causal context governs a whole composition: nesting happens at the
+  *store* level under a single `Dotted` pair, so a document is one pair, one
+  context, one survivor law, however deep its tree (this is the kernel's
+  economy and stage A's first thing to confirm at document shape).
+* The foreign-store conformance harness (S151/S169) tests any new `DotStore`
+  instance against the five trait laws on day one; the S182 in-place fold and
+  the S183 windowed read are cost patterns any new container inherits by
+  precedent.
+
+What is genuinely missing is narrower than "structured data": a lawful way
+for kids of one container to have *different kinds*, any notion of
+*moving* a subtree, and any notion of *spans over a sequence*. Those are the
+stages.
+
+== Stage A: the block-document recipe, proven in the harness (the probe)
+
+*Object.* No new crate surface. A block document built from shipped
+materials alone, in the studio harness beside the editor sessions: block
+identity is a dot; block order is a `Rhapsody` whose elements are the block
+dots; block content is `DotMap` keyed by block dot over `DotFun` field
+registers; the whole document is one `Dotted` pair driven through
+`Composer`. Concurrent block edits, block deletion under the survivor law,
+block insertion mid-order, and cross-replica convergence are the session
+script; the measurement module records the same shape counters the text
+probes did (S110/S181 precedent).
+
+*What it answers.* Whether the recipes-not-types posture (ruling R-12)
+already carries a block editor, where it creaks (the kind question is
+expected to surface here first: a "paragraph" block and a "table" block are
+different field shapes under one map), what the per-edit and per-render
+costs are at document scale, and whether one-pair-one-context holds
+comfortably at tree shape. Its numbers are stage B through D's firing
+instrument, exactly as the S110 studio fired arcs 1 through 8.
+
+*Hazard closed.* None added: the stage is read-only on the boundary. Its
+value is that every later stage enters with a measurement instead of taste
+(the vision's standard for entry).
+
+*Signal.* Chartered by ruling R-16 as takeable now: it is in-tree test code,
+the same license class as the original studio (S109/S110).
+
+*Recorded evidence (S186; the probe is `minerva/src/metis/tests/studio/blocks/`,
+seven deterministic tests beside the `blocks_report` counters).* The recipe
+ran in the parallel per-kind-maps shape the scoping note fixed (order pair,
+field pair, paragraph pair, table pair), and each charter question came back
+with a verdict. Coherence: the read-side conjunction rule classified every
+scripted delivery interleaving honestly (order-first passes ghost then
+kind-pending, two classified windows; content-first is silent), so candidate
+(a) suffices *for non-empty traffic*; its recorded limit (surfaced by the
+gate review, pinned by test) is that canonical form drops bottom stores, so
+a genuinely empty block has no content-map key and a fully delivered empty
+block classifies exactly like an undelivered one; absence cannot say
+"empty"; the caller-side cure is an initialization write, the structural
+cure the one-pair spot, and the standalone product store is still not
+fired as a separate object. Kinds: the recipe carries kind-shaped content
+(concurrent kinds converge to a surfaced sibling state, the machine
+choosing nothing), and hurts exactly where predicted: no canonical drop
+of a superseded kind's subtree, no typed projection against cross-kind
+reads, key spaces that never shrink, emptiness unrepresentable,
+plus one place sharper: *a kind reassignment cannot be one covered delta*
+(supersession cannot cross pair contexts; the honest cleanup is three
+deltas on three pairs with an unclosable stale-subtree window between
+them), which is the fired form of this stage's signal. The identity-fork
+exhibit recorded stage C's number (one concurrent edit, unrendered after a
+reinsert-move). The tree viewport came back container-local by construction
+(each block's sequence walks its own skeleton only), closing open question
+3 at probe scale. Two structural findings ride along: the first in-tree
+composition of `Rhapsody` under `DotMap` ran through the shipped laws
+unchanged, and a composed-store delta ships no in-tree store bytes (the
+context frame is its whole measurable wire cost), stage B's wire-arithmetic
+input. Ruling R-17 reads this evidence, decides the kind-conflict law, and
+fires stage B's design gate.
+
+== Stage B: the spot algebra (closing the axis under kinds)
+
+*Object.* The coproduct store: a spot whose value is one of several store
+kinds (register, map, sequence), itself implementing `DotStore` by
+delegation, so `DotMap<K, Spot>` is a heterogeneous tree and `Spot` recurses.
+The algebraic question this stage exists to answer, in the gate-algebra
+note's mold ("the axis is closed under `And` and `MapDep`, not under `Or`"):
+*is the `DotStore` axis closed under coproduct, and under which law for the
+kind itself?*
+
+*The kind-conflict law (the open design center).* Two replicas concurrently
+write different kinds under one key. The machine never chooses, so the
+survivor law must surface both. Two candidate shapes, to be decided by stage
+A's evidence and the conformance harness, not by taste:
+
+. *Kinds as siblings.* The kind assignment is itself dot-tagged content, so
+  concurrent kinds coexist as siblings the caller resolves (the `DotFun`
+  behavior lifted to spot level). Reads expose the sibling set; the kairotic
+  tag (horizons axis 8) is the natural display discriminator.
+. *Per-kind slots.* Every spot carries all kinds simultaneously and a key's
+  map-content, list-content, and register-content merge independently (the
+  Kleppmann-Beresford JSON datatype's answer). No conflict ever surfaces,
+  at the cost of reads that must ask "which kind" and state that is never
+  bottom once written.
+
+The intuition to inherit: shape 1 is minerva-flavored (surface, do not
+absorb; a hidden merge of unlike kinds is exactly the "silent policy in a
+merge" the vision refuses), but shape 2 has a decade of field service;
+the decision needs stage A's concrete conflict cases on the record first.
+
+*Hazard closed by construction.* A last-writer-wins kind (the natural
+hand-roll) silently discards a whole subtree that a concurrent replica is
+still editing, unrecoverably; the coproduct store makes the discard
+unrepresentable whichever candidate law wins.
+
+*Signal.* Stage A's recipe hits a kind conflict it cannot express lawfully,
+or the `alma` block model needs heterogeneous kids under one container.
+Distance: near, if stage A runs; the expected first firing of this charter.
+
+*Signal status (S186, ruling R-17): fired*, on the first arm: the probe
+recorded a kind reassignment as unexpressible in one covered delta across
+the parallel maps. R-17 also decides the kind-conflict law from the
+evidence: neither pure candidate survives (shape 2 alone is the silent
+two-kind block, the refused hidden merge; shape 1 alone discards a
+concurrent subtree, the survivor law's own counterexample); the object is
+the *composite*: product-lawed merge under a surfaced kind-plurality
+read, exclusivity as write discipline in one covered delta, and the slice
+that builds it writes both losing counterexamples as shaped tests.
+
+*Built (S190, ruling R-20):* the sparse-product `Spot<K, V>`
+(xref:0020-metis-spot-kind-closure.adoc[PRD 0020]), carrying the composite
+law exactly as ruled, with the axis conformance run, the one-covered-delta
+reassignment pinned by example and property, both losing counterexamples
+and the sum dissolution as shaped tests, and the closure argument promoted
+into the store-algebra foundations note. The wire frame deliberately did
+not ship (PRD 0020 R7 records the depth-budget duty).
+
+== Stage C: movement (the genuinely hard one)
+
+*Object.* Reparent or reorder a subtree so that its identity, payloads, and
+descendants survive: the operation every outliner, file tree, and block
+editor performs constantly, and the operation naive CRDT compositions get
+wrong. Move-as-delete-plus-reinsert forks identity (a concurrent edit lands
+on the deleted copy and is lost, or the block arrives twice); a mutable
+parent pointer without discipline lets two concurrent moves create a cycle
+(A under B while B goes under A) that detaches both from every read.
+
+*The minerva-shaped candidate.* The literature's strongest answer
+(Kleppmann, Mulligan, Gomes, Beresford, "A Highly-Available Move Operation
+for Replicated Trees") is an ordered move log with undo/redo replay, which
+looks op-based and foreign to the monotone sea. But read through the crate's
+own production-recording-decision separation it fits: the *record* is a
+grow-only set of move testimonies (join is union, fold-order independent,
+squarely in the monotone sea); the *tree* is a decision-layer *read*, a
+deterministic replay in stamp order that refuses (skips, with the refusal
+readable) any move that would create a cycle at its point in the order. The
+concurrent-move winner is then not a machine choice but the same fixed
+public rule the `Ideal` already uses for its linearization (`Kairos` order),
+with genuinely policy-shaped resolution deferred to the deinotēs seam (PRD
+0008) if a consumer ever needs to *pick* rather than order. Incremental
+replay (not re-deriving the tree per read) is this stage's cost seam, the
+S182/S183 pattern applied again; the axis-9 sibling-machine charter (S36b)
+is its structural neighbor and possibly its home.
+
+*Hazard closed by construction.* Cycles unrepresentable in every read;
+identity preserved across moves (an edit concurrent with a move lands on the
+moved block, not on a ghost); no duplication under concurrent moves.
+
+*Signal.* A consumer moving subtrees between containers (the `alma` block
+editor reorganizing a page is the named prospect), plus a stage-A/B measured
+cost model for the replay read. Distance: medium; do not start before stage
+B, since a move needs the spot it moves.
+
+*Consumer evidence (2026-07-07, alma COLLAB-8, verified on live consumer
+source).* The hazard's field twin is now pinned at the flat sequence: alma's
+`:move` composes delete-then-reinsert into one hull replace, so on a collab
+buffer it retracts the hull and mints fresh identities, and its exhibit test
+(`the_move_exhibit_a_concurrent_edit_strands_at_the_old_identity`, in its
+`tests/collab_convergence.rs`) converges with the concurrent edit stranded
+at the old identity's order slot, exactly stage A's identity-fork exhibit
+rendered in the field. The consumer records it as caller-unfixable (the
+anchor names an identity the move destroyed) and wrote the exhibit to fail
+the day moves preserve identity. This is the *reorder* half of the signal
+at a live consumer; the *subtree* half (blocks reorganizing a page) still
+waits on the structured surface, and the stage-A/B cost-model prerequisite
+is unchanged.
+
+*Fired and built (S196, owner ruling R-24,
+xref:0022-metis-metathesis-move-machine.adoc[PRD 0022]).* The reorder half
+fires on that evidence, the R-13 boundary test applied: a hazard no caller
+can close caller-side is minerva's. It ships in the shape the separation
+above predicts. The *record* is `Metatheses`, dot-tagged
+`Metathesis { target, to }` testimonies (pure `DotFun<Metathesis>`
+delegation, in its own causal pair beside the text's), and the *read* is
+`Rhapsody::recension`, the stamp-order replay that refuses cycle-formers
+deterministically and surfaces every refusal, never detaching anything. The
+cost-model prerequisite is discharged *by* the slice: the `recension/{n}`
+bench sweep is the replay instrument this stage demanded, and the
+incremental recension, first recorded as the cost seam (PRD 0022 R7),
+fired as the collation (S203, ruling R-30). The
+subtree-across-containers half is not pre-answered, so it stays gated where
+this signal put it: where cross-sequence testimony lives is genuine open
+design.
+
+== Stage D: marks (annotation over identity)
+
+*Object.* Spans over a sequence that survive concurrent editing: formatting,
+comments, suggestions. The field's reference design is Peritext (Litt, Lim,
+Kleppmann, van Hardenberg): anchor span ends to element *identity* rather
+than position, with explicit expansion rules at the boundaries. Minerva's
+sequence already has the hard half by construction: element identity is a
+dot and never moves, and the sided anchor (PRD 0018) gives boundaries a
+stable before/after vocabulary. The missing object is the mark store: spans
+as dot-tagged content whose ends name dots with sides, merged by the
+survivor law, overlap surfaced (not resolved), *meaning* (what "bold" is,
+which marks may nest) entirely the caller's.
+
+*Boundary note, stated early so it is not litigated late.* The CRDT vision
+refuses "rich-text schema"; that refusal stands. A mark store that carries
+caller-opaque span tags is mechanics (this stage); mark semantics, nesting
+rules, and any notion of what a tag means remain out permanently. If stage D
+fires, its ruling must redraw that sentence explicitly, the way R-12 redrew
+family 1's boundary, or not ship.
+
+*Hazard closed by construction.* Position-anchored spans drift under
+concurrent inserts (the annotation ends up bolding the wrong words);
+identity-anchored spans cannot.
+
+*Signal.* `alma` needs formatting or comments over the sequence. Distance:
+behind stage A; independent of stages B and C (marks need only the shipped
+`Rhapsody`), so it may fire out of order if the editor asks for formatting
+before it asks for blocks.
+
+*Consumer evidence (2026-07-07, alma COLLAB-7, verified on live consumer
+source).* The point half is proven caller-side, as this stage predicted it
+would be: alma captures every stored editor mark as an identity anchor
+(origin or after-element, the cursor-register shape) across each absorb and
+re-projects afterwards, so a mark rides its character through concurrent
+remote edits and degrades to the tombstone's order slot when its anchor
+dies. What the consumer filed as the remaining ask is exactly this stage's
+object, ranges: shared marks, plugin-proposal spans, and comments need two
+sided ends whose crossing, emptiness, overlap, and convergence under
+concurrent edits are a store's law rather than a projection's policy, plus
+sharing (a per-participant mark is a register recipe; a *shared* span is
+not). The ask is on record with its evidence; formatting tags remain
+unrequested, and the firing decision (with the boundary-note redraw this
+stage requires) stays with its own ruling.
+
+*Fired and built (S195, ruling R-23,
+xref:0021-metis-scholia-mark-store.adoc[PRD 0021]).* The range half
+shipped on the filed ask: the `Verge` sided-boundary vocabulary (identity
+slot edges plus the two fixed document edges), the `Rhapsody::extent`
+projection whose verdicts are total (covered with emptiness honest,
+inverted surfaced, dangling surfaced per end, tombstone boundaries still
+bounding), and the `Scholia` mark store (dot-tagged `Scholion<T>` spans,
+tags opaque, the register recipes for sharing and editing, `anchor_dots()`
+as the retention interlock's read). Expansion behavior resolved structural
+(the side choice at mint, no stored field), discharging this section's
+boundary-expansion input; the annotation-entity caution is answered by the
+register discipline (an entity's lifecycle is supersede over one dot); the
+ruling's boundary redraw is mechanics-in, meaning-out. The stage C
+intersection (a mark across a concurrent subtree move) stays the recorded
+shared open question.
+
+== What the machine still never does
+
+Unchanged by every stage, restated once: no schema, no validation, no typed
+document model (a "kind" is a store shape, never a meaning); no named
+`JsonDoc` type (the compositions stay recipes until a law the axis cannot
+express arrives, and stage B is precisely the arrival test); no conflict
+winner picked by the machine (siblings surface; ordering by `Kairos` is a
+fixed public rule, not a preference; resolution policy waits at the
+deinotēs seam); no transport; no undo (axis 9 routes it; a move log is not
+an undo log). The thesis sentence holds at document scale: the machine
+never chooses.
+
+== Alternatives considered
+
+[horizontal]
+Port or wrap an existing library (Automerge, Yjs):: Rejected. It would
+  import a closed design whole, against the materials thesis, and every
+  hazard would be guarded by that library's policy rather than by minerva's
+  types; nothing would compose with the shipped axis, the witnesses, or the
+  assurance ladder.
+Race the text specialists on speed:: Rejected as a goal (honest
+  counterweight: `diamond-types` and its eg-walker lineage will win
+  text-only microbenchmarks; that is what specialization buys). Minerva
+  competes on lawful composition, auditability, and portability; the S181
+  through S183 pattern (measure, then make every hot term flat) keeps text
+  cost respectable as a floor, not a crown.
+A first-party document type with resolution built in:: Rejected; it is the
+  "silent policy in a merge" refusal at document scale, and R-12's boundary
+  (payloads and application semantics stay out) already decided it.
+
+== Relationship to the existing charters
+
+Stage A is studio precedent (S109/S110). Stage B answers a question the
+gate-algebra note asked of a different axis, with the conformance harness
+(S151) as its acceptance instrument. Stage C reads the Kleppmann move
+design through the production-recording-decision note and may inhabit the
+axis-9 sibling machine (S36b); its winner rule touches PRD 0008 without
+opening it. Stage D builds on PRD 0017/0018 and must renegotiate one vision
+refusal by explicit ruling if it fires. Ruling R-12's boundary (composition
+in, payloads and meaning out) is unmoved by every stage. The kairotic tag
+(axis 8) recurs twice (kind-sibling display order, mark display order) and
+remains the designed seam for exactly that role.
+
+== The working companion
+
+A deeper scoping note sits one step upstream of this charter, in
+`docs/miscellany/2026-07-07-fable-structured-horizon-scoping.adoc` (local
+and untracked, per that directory's convention): the product-closure and
+coproduct-dissolution arguments for stage B, the move-log-to-skeleton
+fixed-point observation for stage C, the sidedness reduction for stage D,
+stage A's falsifiable outcomes, and a claims register with each claim's
+status. Its *derived* claims promote into this PRD or a foundations note
+with tests attached when a stage fires; nothing there is normative until
+then (the S90 residue discipline).
+
+== Open questions
+
+* The kind-conflict law (stage B's two candidate shapes): *decided* (S186,
+  ruling R-17) and *built* (S190, xref:0020-metis-spot-kind-closure.adoc[PRD
+  0020]); both losing shapes' counterexamples are discharged as shaped
+  tests beside the coproduct dissolution
+  (`minerva/src/metis/tests/spot/examples/dissolution.rs`).
+* Whether the move record lives inside the document's one causal pair or
+  beside it as a sibling coordinate (one-context economy versus the
+  replay's need to order testimony that never dies).
+* Incremental structure reads: *answered at probe scale* (S186): in the
+  nested shape a tree viewport is container-local by construction (each
+  container's sequence is its own store, so a per-container render walks
+  its own skeleton only, measured in `blocks_report`); reopens only if a
+  document-scale number demands an index.
+* Context compaction at document scale (PRD 0015's open question, sharpened:
+  a long-lived document's context and a moved-forever block's tombstones
+  are the same retention face the watermark family already owns).
+
+== Sources (verify on intake, per the S36c discipline)
+
+The designs named here are cited for *fit*; a session that builds a stage
+verifies the claims against the papers first, and no wording from them is
+inscribed until then: Almeida, Shoker & Baquero (delta-state CRDTs and the
+dot-store kernel; already the crate's basis through PRD 0015), Kleppmann &
+Beresford (the replicated JSON datatype; stage B's shape 2), Kleppmann,
+Mulligan, Gomes & Beresford (the replicated-tree move operation; stage C),
+Litt, Lim, Kleppmann & van Hardenberg (Peritext; stage D), and Gentle's
+`diamond-types` / eg-walker line (the text-specialist benchmark the
+differentiation thesis is stated against).

@@ -1,0 +1,20 @@
+= Bibliography: B
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#BM21]
+- [BM21] Barras and Maestracci, _Implementation of Two Layers Type Theory in
+  Dedukti and Application to Cubical Type Theory_, EPTCS 332, 2021,
+  DOI 10.4204/EPTCS.332.4.
+  https://doi.org/10.4204/EPTCS.332.4[version of record].
+
+[#BS21]
+- [BS21] Bonchi and Santamaria, _Combining Semilattices and Semimodules_,
+  FoSSaCS 2021, DOI 10.1007/978-3-030-71995-1_6.
+  https://doi.org/10.1007/978-3-030-71995-1_6[version of record].

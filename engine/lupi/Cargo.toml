@@ -1,0 +1,34 @@
+[package]
+name = "lupi"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Terminal monitor and control client for lupum"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+keywords = ["tui", "monitor", "dashboard", "rlvr", "gateway"]
+categories = ["command-line-utilities", "command-line-interface"]
+
+[dependencies]
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+
+[dev-dependencies]
+axum = "0.8"
+lupum = { path = "../host", version = "0.1.0" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
+
+# Standalone workspace so HTTP/TUI dependencies stay isolated from the root Cargo.lock.
+[workspace]
+resolver = "3"

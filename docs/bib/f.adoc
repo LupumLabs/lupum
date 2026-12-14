@@ -1,0 +1,15 @@
+= Bibliography: F
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#FPS22]
+- [FPS22] Fiore, Pitts, and Steenkamp, _Quotients, Inductive Types, and
+  Quotient Inductive Types_, Logical Methods in Computer Science 18(2:15),
+  2022, DOI 10.46298/lmcs-18(2:15)2022.
+  https://doi.org/10.46298/lmcs-18(2:15)2022[version of record].

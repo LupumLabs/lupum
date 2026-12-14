@@ -1,0 +1,3 @@
+# Exact axiom guards for capped chip-firing closures and the capped greedy rule.
+ChipCappedClosure.lean	60
+ChipCappedClosureGadget.lean	60

@@ -1,0 +1,172 @@
+= Module: MinervaOrder.*
+
+Start with link:../README.md[the causal-concurrency reading map]. This directory
+owns retained mathematical foundations and shared semantic dependencies.
+The broad aggregate is not a claim that all of its mathematics is indispensable.
+
+== Dependency boundary
+
+Modules may import Lean, Mathlib, and retained semantic mathematics. They may
+not import `Minerva.Experiments`, Aeneas, generated models, or verification
+adapters. `../../verify-lean.sh` checks every source, including files not imported
+by the aggregate. Interpretation and implementation correspondence belong above
+these mathematical definitions.
+
+== Where to look
+
+* Causal histories: `CausalLabels`, `IndependentPrefixHistory`, and
+  `CommunicationHistory` / `CommunicationOrder`.
+* Schedule languages, observation fences, and commitment:
+  `FiberConnectivity`, `CanonicalWords`, `CanonicalWordsRepetition`,
+  `LocalPersistence`, `FenceCompilation`, `FenceBridge`, `FenceExtraction`, and
+  `FencePosetCriterion`.
+* Resources and enabling: `PetriNet`, `PetriEnabling`, `PetriSteps`, and
+  `PetriConcurrency`.
+* Occurrence, progress, and observation: `OccurrenceNet`, `SpineProgress`,
+  `SpinePassage`, and `SpineEvaluation`.
+* Finite representation and accounting: `FiniteSupport`, `Amortization`,
+  `HistoryTreeBytes`, and `HistoryTreeWidth`.
+* Dependent-result interpretation: `FutureEvidenceAssignment`,
+  `FutureEvidenceCurrentWitness`, and `FutureEvidenceReturnRule`.
+* Certified discard of return witnesses: `FutureEvidenceDiscardChart`,
+  `FutureEvidenceErasingEquation`, `FutureEvidenceSafeChart`,
+  `FutureEvidenceCertifiedErasure`, and the certificate calculus
+  `FutureEvidenceThinMonad`, `FutureEvidenceSafeCertificate`,
+  `FutureEvidenceSafeDecision`, and `FutureEvidenceSafeTable`.
+* Subsingleton support and delayed evidence: `FutureEvidenceSubsingleton`,
+  `FutureEvidenceDelayedBirth`, `FutureEvidenceDelayedUnit`, `FutureEvidenceHistoryLift`, and
+  the controls `FutureEvidenceBorrowControls`.
+* The open dCBPV extension question: link:../../challenges/README.md[challenges].
+
+The theorem statements and module headers give exact assumptions. The small
+link:../reference.md[scope reference] retains the distinctions cited by existing
+design documents. No global deadlock or confluence guarantee follows from the
+directory classification.
+
+== Separated research
+
+Fifty future-evidence representation and synthesis modules now belong to
+link:../../Minerva/Minerva/Experiments/README.md[`Minerva.Experiments`]. Their
+proofs remain checked, with unchanged declarations and axiom guards. Their new
+import paths are intentional; foundational forwarders would erase the boundary.
+The former accumulated prose inventories were archived locally. Maintained
+documentation and builds do not depend on that untracked archive.
+
+Further classification must preserve shared dependencies and identify a branch's
+causal or operational purpose. A research result can be promoted when that role
+is established; unrelated research should not become a prerequisite by proximity.
+
+Guard counts for retained modules live in `../module-guard-counts.tsv`, migrated
+from the pre-reorganization inventory. `minerva/tests/proof_hygiene.rs` checks the exact
+module set and counts; theorem axiom guards and the separate debt check remain authoritative.
+
+== Pending overlapping token views
+
+`PetriCover.lean`:: A covering family of injective place views with exact
+pre/post rows and one common event alphabet. Every global run projects and
+the synchronized local runs reconstruct it. Compatible local initial values
+glue uniquely without adding overlaps; local runs from that source force a
+unique global target. Initialization correspondence is a separate premise.
+Eleven guards cover every theorem's exact axiom footprint. The logical laws
+need no finite-type assumption; a finite assembly checker and native authority
+remain separate.
+
+`PetriCoverSamples.lean`:: Independently specified left/right worker and shared
+permit/completion tables instantiate the overlapping cover. Both preparation
+orders reach one join; local invariant proofs establish the three global
+conservation laws and safety. Mirrored demand counts once, repeated joins
+cannot jointly reserve it, and inconsistent initialization is rejected.
+Controls reject incidence-only row matching and a transitive local alias.
+Twenty guards cover every theorem and both view/cover certificates with exact
+axiom footprints.
+Non-claims: no physical diamond, assembly compiler, policy coherence, or native
+execution for the second sample.
+
+== Subsingleton and delayed evidence
+
+`FutureEvidenceSubsingleton.lean`:: Subsingleton support, the predicate `Thin` of
+`FutureEvidenceDiscardChart` under a `Behavior` name. Every inhabited restriction of such a
+profile is a unit profile, and conversely. The unit and empty profiles have the property.
+Restriction and direct image keep it; the multiplication keeps it when every inner profile has
+it. On currently inhabited subsingleton profiles the current value is unique and gives a natural
+selector. A point transport makes the unit law apply at every inhabited endpoint.
+Thirty-one guards cover every declaration.
+Non-claims: no executable realizer and no observation relation.
+
+`FutureEvidenceDelayedBirth.lean`:: The delayed singleton of a value born along an
+epimorphism: the transported value at every arrow through the birth arrow, and nothing
+elsewhere. It has subsingleton support and restricts to the unit profile along the birth arrow.
+Its current component is empty unless the birth arrow is an isomorphism. Value transport moves
+the born value. The late profile of `FutureEvidenceLateAggregate` is the delayed singleton along
+the arrow into the late world. Two delayed singletons have a subsingleton union exactly when
+their values agree on every common future. A cut to a cosieve leaves a delayed singleton
+unchanged exactly when the cosieve holds the birth arrow. Twenty guards cover every declaration.
+Non-claims: no executable realizer, no observation relation and no restoration protocol.
+
+`FutureEvidenceHistoryLift.lean`:: Delayed singletons read along a projection `J : D ⥤ C`.
+Precomposition keeps unions and subsingleton support. The delayed singleton born along
+`J.map fe`, read along `J`, is the one born along `fe` exactly when every factorization of a
+projected arrow through `J.map fe` lifts through `fe` (`FactorizationLift`). `UniqueFutureLift`
+gives the premise and makes `J.map fe` epi; it is sufficient, not necessary. On the C2 history
+projection the premise fails and the two profiles differ. The module extends the FutureEvidence
+family and adds no new family. Twenty-four guards cover every declaration.
+Non-claims: no second pullback layer, no provenance reconstruction and no criterion on adapter
+quotients.
+
+`FutureEvidenceBorrowControls.lean`:: On a constant diagram with at least two values, a natural
+selector on all currently inhabited profiles exists exactly when every world arrow is an
+isomorphism; the two-world chain has none. A profile born inside a region is the hull of its
+restriction, and for an `Exact` inclusion it acts through the restricted algebra. The region
+`{0}` of the chain is `Exact`, and the late aggregate does not descend to it. A convex region
+with a merge outside it is not `Exact`. A birth arrow that is not epi can give two values at one
+arrow. Forty-six guards cover every declaration.
+Non-claims: no criterion for exact regions, no selector criterion for other diagrams, no
+executable realizer and no store protocol.
+
+`FutureEvidenceDelayedUnit.lean`:: Epimorphisms of worlds lift to epimorphisms of points. At a
+point with a delayed profile, the evidence is the delayed singleton, along the lifted birth
+arrow, of the extension at the birth point. So the extension at the point is the action on that
+delayed singleton, and before an isomorphism the evidence at the point is empty. A pin on the
+injection diagram of `FutureEvidenceDiscardChart` meets the premises with a birth arrow that is
+not an isomorphism; its profile is P3. A cut of the evidence to a cosieve that holds the birth
+arrow leaves the extension unchanged. Eighteen guards cover every declaration.
+Non-claims: no execution of the extension and no current body value before the birth event.
+
+== Discard certificates
+
+`FutureEvidenceThinMonad.lean`:: The thin profiles form a submonad of the profile monad; the
+inclusion is a monad morphism. A partial element is a cosieve of arrows with a compatible family
+of values. Thin profiles are the partial elements, naturally in the world. A return has the full
+cosieve, the empty profile the empty cosieve, and a delayed singleton the principal cosieve of
+its birth arrow. Two thin profiles have a thin union exactly when their partial elements are
+compatible; for delayed singletons this is the birth agreement. Fifty guards cover every
+declaration.
+Non-claims: no partial-map-classifier universal property and no executable reading.
+
+`FutureEvidenceSafeCertificate.lean`:: The grammar `SafeCert` of seven rules for safe profiles
+of a display. It is sound for every display and certifies exactly the thin profiles, so it is
+complete for the identity display only. The merge profile is safe for a display of the late
+value of `merging` and has no certificate. Chart certificates give positive discard and value
+erasure on the tail; kernel certificates factor the kernel through the safe chart and give the
+erasing law along it. Thirty-nine guards cover every declaration.
+The thin leaf subsumes the other rules; this is a known property, and the grammar stays as the
+form an elaborator emits, with the table as the checker's completion.
+Non-claims: no completeness for other displays, no reassociation derivations (M5), no
+single-path realizer (M6), no surface syntax, and no Rust twin until P7 and P38 are decided.
+
+`FutureEvidenceSafeDecision.lean`:: `Thin`, `Safe` and the existence of a certificate are
+decidable on finite worlds with finite arrows, finite display carriers and decidable equality
+of values. Computable copies of P1, P2, P3 and the merge profile equal the originals, and
+`decide` evaluates thinness and safety on them over the world `0 ⟶ 1`. Thirty-five guards
+cover every declaration.
+Non-claims: no complexity bound and no algorithm in the extractable shape.
+
+`FutureEvidenceSafeTable.lean`:: A first-order table of one profile and one display at a root
+world, decidable well-formedness, and a Boolean check. For every tabulation the check is true
+exactly when the profile is safe. On finite data a well-formed tabulation exists, so the table
+completes the certificate grammar. Concrete tables of P1, P2, P3 and the merge profile are
+checked by `decide`, and `decide` proves each one a tabulation of its pin profile, so the
+Boolean gives the safety verdict of each pin. `WF` needs no identity entries: a tabulation is
+complete for the identity arrow. Sixty-eight guards cover every declaration.
+Non-claims: no complexity bound, no extraction, and no `Tab` producer or Rust twin until P7 and
+P38 are decided and a caller exists.

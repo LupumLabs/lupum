@@ -1,0 +1,29 @@
+[build-system]
+# The source archive exclusion relies on this release's path matching.
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "vav"
+dynamic = ["version"]
+description = "Evaluate Vav's admitted Boolean Rust functions"
+readme = "README.md"
+requires-python = ">=3.10"
+license-files = ["LICENSE-APACHE", "LICENSE-MIT", "THIRD-PARTY-NOTICES.txt"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/LupumLabs/lupum"
+
+[tool.maturin]
+module-name = "vav._native"
+python-source = "python"
+compatibility = "pypi"
+locked = true
+# Omit the copied Issy workspace manifest, whose targets are outside the archive.
+exclude = [{ path = "/vav-*/Cargo.toml", format = "sdist" }]

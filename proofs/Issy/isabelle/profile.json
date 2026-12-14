@@ -1,0 +1,11 @@
+{
+  "version": "Isabelle2025-2",
+  "system": "Darwin",
+  "machine": "arm64",
+  "distribution_url": "https://mirror.clarkson.edu/isabelle/dist/Isabelle2025-2_macos.tar.gz",
+  "distribution_sha256": "8f187496e295f169952e944745af9e4ae00c9c1cd2ed4cadbcf7d898e444913e",
+  "distribution_bytes": 1730395791,
+  "tree_entries": 33803,
+  "tree_sha256": "82d65cc9abf5f301fcaa69352057aafbcda9cb74190350cc36f39570e7394d1d",
+  "scope": "explicit local process contact; not native or historical attestation"
+}

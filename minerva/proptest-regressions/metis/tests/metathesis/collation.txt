@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 291394b71fa1fe5e3bff0d25778efa645c7e0ecdc608418620360378344baddb # shrinks to ops = [Insert { replica: 0, caret_pick: 0 }, Insert { replica: 0, caret_pick: 0 }, Insert { replica: 0, caret_pick: 0 }, Gossip { from: 0, to: 1 }, Insert { replica: 0, caret_pick: 0 }, Move { replica: 0, target_pick: 0, dest_pick: 3, before: false }, GossipMoves { from: 0, to: 1 }, Gossip { from: 0, to: 1 }]
+cc 63a1763e6fe8c31ebf6fc018a04c19731f13be6f40c4965e0e76110746b02b89 # shrinks to ops = [Insert { replica: 2, caret_pick: 0 }, Gossip { from: 2, to: 0 }, Insert { replica: 0, caret_pick: 0 }, Move { replica: 0, target_pick: 1, dest_pick: 2, before: false }, GossipMoves { from: 0, to: 2 }, Gossip { from: 0, to: 2 }]

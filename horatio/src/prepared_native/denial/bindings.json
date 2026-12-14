@@ -1,0 +1,9 @@
+{
+  "format": "prepared-denial-source/v1",
+  "normalized_sha256": "4b497d90eed8cc53a9ae0f85b15efa55c27e013653c4b7b54564cc999a940816",
+  "sources": {
+    "affectio/src/lib.rs": "1856da329629abddb2f47da63f540fe597353a404d729b6faa6775a1aee3b6e8",
+    "affectio/src/desc.rs": "71d7c7ea59c56e6a496e62077759175e87eb0daa9f27793f16310a8882ff3df8",
+    "affectio/src/desc/prepared.rs": "872f7b2069dc15420cb6556c042605a74daef5305647a2639a61e604c21a31a6"
+  }
+}

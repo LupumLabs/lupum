@@ -1,0 +1,369 @@
+= PRD 0013: Mētis over the Station Base, the Relative Horizon
+:toc: macro
+:toclevels: 2
+:status: Carved (S89) under the owner's standing directive: the base-change read (`VersionVector::restrict`, `DotSet::restrict`) and the exact descent read (`VersionVector::try_glue` with the `Disagreement` witness) ship as mechanism, laws property-tested. General base maps (R6) and the n-ary cover fold (R7) stay held for their named signals. The relative companion to xref:0010-metis-spectrum-algebraic-geometry-horizon.adoc[PRD 0010]: where the spectral lens was ruled limit-only, this lens is live on the running object.
+
+Charters the *relative* reading of `metis`: Grothendieck's organizing discipline
+that an object should never be studied absolutely, only as a family over a base,
+with the fundamental operation being *base change* (pull the family back along a
+map of bases) and the fundamental honesty being *descent* (local data over a
+cover glues to global data exactly when it agrees on overlaps, and the failure
+is a witness, not a shrug). This PRD pins what that reading is over `metis`,
+which parts are exact and shipped, which are exact but held, which are analogy,
+and which are refusals. Vocabulary is in xref:../glossary.adoc[the glossary];
+the order theory is the xref:../cut-lattice-and-frontier.adoc[cut-lattice note];
+the absolute lens this document is dual to is
+xref:0010-metis-spectrum-algebraic-geometry-horizon.adoc[PRD 0010].
+
+[NOTE]
+====
+*The two lenses divide cleanly, and the division is the headline.* PRD 0010
+read the cut lattice *absolutely*: one completed object, its prime spectrum,
+its dualities. Its own discipline demoted that lens to limit-only (vacuous on
+every finite cut, Priestley re-presented, no fourth foundation). The relative
+lens inverts the posture: it studies not one lattice but the *maps between the
+bases* the lattices live over, and every one of its operations (restriction,
+gluing) is a finite fold on the running object. The spectral lens earned one
+buildable signal and stayed a held reading; the relative lens is buildable
+throughout, because the crate was relative all along and merely lacked the
+arrow that says so.
+====
+
+toc::[]
+
+== The observation: `metis` was relative all along
+
+A dot is `(station, dot)`. That pair is not a naming convention; it is a
+fibration. The dot space is a total space sitting over the discrete *station
+base*, one fiber per station, each fiber a copy of the 1-based counters. Every
+shipped `metis` object is a family over that base:
+
+[horizontal]
+`VersionVector`:: a finitely supported function from stations to counts: per
+  fiber, a cut height. The canonical form (absent equals zero) is exactly
+  finite support over an unbounded base.
+`DotSet`:: per fiber, an arbitrary subset of the counters: the exact have-set
+  is a family of fiber subsets, and its bracketing reads (`floor`,
+  `high_water`) are computed fiber by fiber.
+`Kairos`:: carries its fiber coordinate (`station_id`): every stamp knows which
+  fiber minted it.
+`Stability`:: a family one level up: per *roster member*, a vouched
+  `VersionVector`. The members form a second, distinct index (the cover), and
+  the watermark is the global section their local sections glue to. PRD 0010's
+  gluing section named this object; the relative lens is the register that
+  reading was borrowed from.
+
+What no shipped surface had, before S89, was a single arrow between bases: no
+restriction, no view, no way to read a family *as far as a sub-roster is
+concerned*. The relative point of view says that arrow is not a convenience;
+it is the fundamental operation, and every read the crate ships should know
+how it behaves under it.
+
+== The shipped surface (S89)
+
+Three reads and one witness, additive, in the shape
+horizons (`docs/miscellany/horizons.adoc`, local, untracked) axis 2 pre-ruled for pure
+lattice math: reads
+on the existing types, never a session or protocol object.
+
+[horizontal]
+`VersionVector::restrict(roster)`:: the base change along a sub-roster
+  inclusion: the same counts on the named stations, absent everywhere else.
+`DotSet::restrict(roster)`:: the same read on the have-set: whole fibers
+  selected, no fiber interior touched.
+`VersionVector::try_glue(other, overlap)`:: the exact descent fold: checks
+  agreement on every station of the caller-declared `overlap`, then returns
+  the `merge`; refuses otherwise.
+`Disagreement { station, left, right }`:: the typed refusal: the first
+  overlap station (in the caller's order) where the sections differ, with both
+  counts. Evidence, never a verdict.
+
+The laws, all property-tested in
+`src/metis/tests/version_vector/properties.rs` and
+`src/metis/tests/dot_set/properties.rs`:
+
+* *Functoriality.* Identity on any roster covering the support; bottom on the
+  empty roster; idempotent; composition is roster intersection
+  (`prop_restrict_is_functorial`).
+* *Exactness.* Restriction commutes with `merge` and `meet` on vectors
+  (`prop_restrict_is_a_lattice_homomorphism_and_reflects_concurrency`) and
+  with `merge`, `floor`, `high_water`, `holes`, and `from_cut` on have-sets
+  (`prop_restrict_commutes_with_every_read_and_fold`,
+  `prop_restrict_is_the_fiber_selection`).
+* *The sheaf condition.* Sections cut from one vector re-glue to its
+  restriction over the union of their rosters, for every overlap inside the
+  intersection (`prop_sections_of_one_vector_glue_back`).
+* *The exact/lax split.* An empty overlap degenerates `try_glue` to `merge`;
+  a disagreement refuses with the first witness, symmetrically
+  (`prop_glue_refuses_disagreement_with_the_first_witness`,
+  `test_glue_refuses_what_merge_absorbs`).
+* *The created-order hazard, pinned.* A concurrent pair that restricts to an
+  ordered pair (`test_restriction_creates_order`).
+
+== Why base change is exact here (the discrete base)
+
+The station base is a set: no topology, no order among stations, no morphisms
+inside a fiber's index. Restriction therefore selects whole fibers and never
+crosses one, and every per-fiber read or fold commutes with it *exactly*. The
+contrast that makes this worth stating is PRD 0012's asymmetric pair: the
+floor is only *lax* under `merge`
+(`merge(a, b).floor() >= a.floor().merge(&b.floor())`, strictly greater when
+the sides fill each other's holes), because union crosses a fiber's interior,
+where holes live. Base change never does. The slogan the tests pin: *the lax
+law lives inside the fiber; restriction never enters one.*
+
+This is the honest cousin of flat base change: the theorem is trivial because
+the base is discrete, and the PRD says so rather than borrowing depth the
+object does not have. What is *not* trivial, and is the discipline this
+charter adds, is the requirement that every future per-station read state and
+test its base-change law on arrival (R2 below). A read that fails to commute
+with restriction is either not per-station (and must say what it couples) or
+wrong.
+
+== The witness travels one way (the created-order hazard)
+
+The relative point of view attaches properties to morphisms and asks which
+survive base change. Over `metis` the answer splits the crate's two verdicts:
+
+* *Order is preserved, not reflected.* `a <= b` gives
+  `a.restrict(r) <= b.restrict(r)`; the converse fails, because restriction
+  can drop exactly the stations that witnessed a disagreement. Two concurrent
+  vectors can restrict to ordered or equal ones.
+* *Concurrency is reflected, not preserved.* Concurrent restrictions certify
+  concurrent originals (the two leading stations are in `r`); concurrent
+  originals certify nothing about the restrictions.
+
+So evidence flows one way for each verdict: a concurrency verdict on
+restrictions is global evidence; an order verdict on restrictions is scoped to
+the sub-roster, order *over* `r`, never order tout court. The hazard this
+makes nameable (and the rustdoc names it wherever `restrict` appears): a
+caller that restricts, compares, and acts as if the verdict were global has
+fabricated a happens-before out of forgetting. The defense is the discipline
+plus the reflection law; no mechanism can supply the dropped stations.
+
+== Descent: the exact glue beside the lax join
+
+`merge` is total because it resolves every disagreement by pointwise maximum.
+That is the right fold for *knowledge* (the larger count is the newer fact)
+and the wrong fold for *authority*: when two partial views each claim to speak
+for a station and differ, their merge fabricates a section nobody vouched for.
+Downstream of a cut claim the fabrication is the unrecoverable direction (PRD
+0011 R8: an over-claimed cut steers the watermark into reclaiming state a peer
+still needs).
+
+`try_glue` is the sheaf condition made a fold: agreement checked exactly where
+authority overlaps, refusal carrying the witness. Two guards keep it honest:
+
+* *The overlap is the caller's, always.* Under absent-equals-zero a vector
+  does not carry its own domain, so which stations a section speaks for is a
+  deployment fact, exactly as the `Stability` roster is (R-6's grounds, one
+  read over). No domain-carrying vector type ships to change that (R4).
+* *The glue does not replace the join.* `merge` stays the fold for knowledge;
+  `try_glue` is the fold for authority; a caller choosing the lax fold after a
+  refusal is exercising policy, and the witness is the material that choice
+  needs. The machine never chooses.
+
+== The correspondence, with each row's honest status
+
+[cols="2,2,1,2",options="header"]
+|===
+| Relative point of view | `metis` object | Status | Why
+
+| family over a base, `X -> S`
+| the dot space over the station base; every lattice type a family
+| exact
+| A dot *is* `(station, dot)`; finite support *is* canonical form. No
+  construction was added to make this true.
+
+| base change `f^*` along an inclusion
+| `restrict` on `VersionVector` and `DotSet`
+| shipped (S89)
+| Pointwise reindexing; functorial and exact, laws property-tested.
+
+| exactness of pullback over a discrete base
+| the commutation suite (join, meet, floor, high water, holes, cut embedding)
+| shipped (S89)
+| Trivial *because* the base is discrete, and stated as such; the standing
+  obligation R2 is the non-trivial residue.
+
+| properties stable under base change
+| order preserved / concurrency reflected, neither converse
+| exact (discipline)
+| The one-way witness; the created-order hazard is the anti-pattern named in
+  rustdoc and pinned by example test.
+
+| descent along a cover; the sheaf condition
+| `try_glue` over a caller-declared overlap; sections re-glue, disagreement
+  refuses with a witness
+| shipped (S89), binary
+| The cover stays caller-owned like the roster; the n-ary fold is R7, held.
+
+| global sections over a cover
+| `Stability::watermark` (S78)
+| already shipped, re-read
+| PRD 0010's gluing section built it; the relative lens is where that reading
+  natively lives. Nothing changes; the object gains its second face.
+
+| sections valued in families (a two-base structure)
+| the knowledge matrix, xref:../target_arch/imagined-primitives.adoc[family 2]
+| reading, held
+| Rows are local sections over the member cover; common knowledge is the
+  twice-iterated global section. The family stays signal-less; this row is
+  its algebra, waiting.
+
+| reindexing of structures over a changing base
+| the gate algebra: `MapDep` as base change of gates, `And` as the product
+| analogy, chartered elsewhere
+| S35/S37 remain design-only (xref:../metis-gate-algebra.adoc[the gate-algebra
+  note]); the relative lens explains *why* the algebra closes under exactly
+  those two and not `Or`, but sharpening that is the note's business, not
+  this PRD's.
+
+| pushforward `f_!`, `f_*`
+| none
+| no-map (non-goal)
+| No honest image exists: collapsing two fibers must combine counters that
+  are not comparable across stations (a max fabricates testimony, a sum
+  fabricates events). The refusal is structural, not deferred.
+|===
+
+== Held signals (the avenues that stay upstream)
+
+R6, general base maps:: Pullback along an arbitrary station map `f: T -> S`
+  (`(f^*v)(t) = v(f(t))`) is well-defined and functorial for *any* `f`;
+  injective renaming is the case with a nameable consumer shape. *Signal: a
+  consumer bridging station-id namespaces* (federating two deployments, an
+  id-translation boundary, a NAT-shaped identity seam). Intuition for the
+  slice: ship the bijective rename first, as a read, and let the general map
+  wait; a non-injective `f` duplicates testimony and its one honest use
+  (role-splitting) has never been asked for.
+R7, the n-ary cover fold:: `try_glue` over a declared family of sections with
+  pairwise overlaps, one fold, one witness list. *Signal: partial-view
+  gossip*, a consumer whose reports genuinely cover sub-rosters (the `pinax`
+  driver's relay layer is the plausible first, the same prospect as the
+  knowledge matrix's). Intuition: ship as a fold over the binary read; the
+  cover is a constructor argument in the `Stability` mold, never an inferred
+  thing.
+The matrix as sections:: not this PRD's to hold; recorded as the algebra row
+  above and in xref:../target_arch/imagined-primitives.adoc[the charter]. If
+  family 2 fires, its PRD cites this one for the two-base reading rather than
+  re-deriving it.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | *The base is a discrete set of station ids.* No topology, no site, no
+      structure sheaf, no category machinery in code; the relative reading is
+      carried by two methods, one fold, and one witness type. | Fixed
+      (constraint)
+| R2 | *Every per-station read states its base-change law.* Restriction
+      commutes exactly with every shipped read and fold, and any future
+      per-station surface must state (and property-test) its own law on
+      arrival, or state what it couples across fibers and why. This is the
+      standing obligation the charter adds. _Sharpened (S90): the obligation
+      splits. A read exhibited as fiber-wise (computed per station from that
+      station's coordinate alone) is a natural transformation between
+      families, and its commutation law holds by naturality, for free; the
+      property test is then a witness, not a discovery. Only a read that is
+      not fiber-wise owes an argument, namely what it couples across fibers
+      and how that coupling behaves under restriction. The same split, one
+      level up, is the gate-locality classification
+      (xref:../metis-gate-algebra.adoc#locality[the gate-algebra note])._ |
+      Fixed (discipline)
+| R3 | *The witness travels one way.* Order verdicts on restrictions are
+      sub-roster-scoped; concurrency verdicts on restrictions reflect
+      globally. Every surface that mentions `restrict` documents this
+      polarity; the created-order hazard stays pinned by example test. |
+      Fixed (discipline)
+| R4 | *Domains are caller-declared, always.* The `overlap` (and any future
+      cover) is an argument in the roster's mold; no vector variant that
+      carries its own domain ships. Absent-equals-zero stays the doctrine. |
+      Fixed (constraint)
+| R5 | *The glue refuses; the join absorbs; both stay.* `try_glue` never
+      replaces `merge`, and no future surface folds disagreeing authority by
+      maximum silently. | Fixed (constraint)
+| R6 | General base maps (renaming first). | Held (signal above)
+| R7 | The n-ary cover fold. | Held (signal above)
+| R8 | *Assurance stays in the proptest lane.* Both carriers are map-backed,
+      inside ruling R-9's exclusion; the laws are algebraic over unbounded
+      structures and uniform generation reaches every branch of a filter, so
+      no shaped generators and no Kani harness. Re-rule only with R-9. |
+      Fixed (constraint)
+|===
+
+== Non-goals
+
+* *No topos, sheaf, site, or category machinery in code.* The same hard line
+  as PRD 0010 R3, one lens over: the reading is documentation and two small
+  folds; the moment a `Cover` or `Sheaf` type wants to exist, this PRD is the
+  citation for why it must not.
+* *No pushforward.* The no-map row is a refusal, not a deferral: no operation
+  that collapses fibers ships, because none is faithful. _Sharpened (S90) in
+  xref:../metis-adjoint-ledger.adoc[the adjoint ledger]: two pushforwards
+  exist canonically (the Kan extensions, fiberwise join and meet), adjointness
+  pins their meanings apart, and the refusal's true ground is that choosing
+  between adjoints is policy, which the machine never does._
+* *No station-map seam ahead of R6's signal.* A premature `StationMap` trait
+  is framework drift in the exact sense the thesis forbids: a seam nobody
+  called through.
+* *No new wire.* Restriction and gluing are reads over decoded values; frames
+  are byte-identity protocol (ruling R-8) and nothing here touches them. A
+  restricted vector re-encodes through the existing frame like any other.
+* *No re-opening of PRD 0010's lanes.* The spectral lens stays limit-only;
+  the two PRDs are the two postures of one discipline (absolute and held,
+  relative and live) and neither cites the other for license.
+* *No evolution law from descent.* `try_glue` decides one caller-declared
+  overlap and returns one value or one disagreement witness. It does not
+  select a section, preserve one across calls, or define a trajectory.
+  `Stability`'s monotone report fold is a separate shipped machine; any richer
+  time-indexed model remains caller-owned and must name its own transition law.
+
+== Alternatives considered (the home question)
+
+[horizontal]
+Reads on the existing types (chosen):: `restrict` and `try_glue` as methods,
+  the witness as a bare struct. The shape axis 2 pre-ruled for lattice math,
+  and the only shape under which the surface stays provisional-additive for
+  free.
+A `Section` / `View` wrapper carrying its domain:: A vector paired with the
+  roster it speaks for, making `try_glue`'s overlap inferable. Rejected: it
+  forks the lattice into two vector types, violates R4's doctrine
+  (domains are deployment facts), and re-derives `Stability`'s
+  constructor-argument lesson badly.
+A `StationMap` trait seam now:: The general `f^*` behind a trait, R6 built
+  ahead of its signal. Rejected under the R-6 discretion test: the
+  counterweight paragraph writes itself (no consumer has two station
+  namespaces), so the answer is no.
+
+== Open questions
+
+* *Does the difference read compose first?* Horizons axis 2's owed-set read
+  ("what do I owe you"), when its second hand-roller appears, composes
+  naturally with restriction: "what do I owe you *about the stations you
+  track*". Expected to be the first shipped composition of the two families;
+  the slice that builds `difference` should test the commutation law and cite
+  R2 here. _Answered (S95): it did compose first.
+  xref:0014-metis-difference-reads.adoc[PRD 0014] shipped both difference
+  reads with the commutation law property-tested on both carriers
+  (`prop_difference_commutes_with_restriction`, one per suite), citing R2;
+  both reads are fiber-wise, so under R2's S90 sharpening the laws hold by
+  naturality and the tests are witnesses._
+* *Is roster change a restriction?* Axis 4's intuition (a new tracker over
+  the new roster, never an epoch protocol) gains a bridge: for a shrinking
+  roster, restricting the surviving members' reports is the honest bootstrap
+  of the new tracker's state. Whether `Stability` first contact wants that
+  read (`report` after `restrict`) or plain re-reporting is a first-contact
+  shape question, noted for PRD 0011 R7's provisional-additive review.
+* *Does the cut-lattice note want the projection paragraph?* Restriction on
+  vectors is the projection of Mattern's product of chains `N^S` onto `N^R`,
+  and the exactness suite is the statement that projection is a complete
+  lattice homomorphism there. One paragraph in the note would ground R2 in
+  the order theory; deferred to the next documentation pass so this PRD does
+  not re-derive the note's material. _Answered (S90): the grounding landed
+  one note over, in xref:../metis-adjoint-ledger.adoc[the adjoint ledger],
+  which states the projection adjointly (restriction flanked by the two Kan
+  extensions) and carries the predictions the order theory makes for
+  unshipped operations._

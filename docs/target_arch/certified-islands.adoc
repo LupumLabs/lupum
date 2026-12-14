@@ -1,0 +1,132 @@
+= Certified computations and persistent evidence
+:toc: macro
+:toclevels: 2
+
+An *island* is a computation with a fixed state space, input scope,
+execution rule, observer, and proof. Its eligibility may change as it runs.
+The *sea* accumulates scoped claims that remain valid as knowledge grows.
+A *passage* checks that one computation's published result satisfies
+another's input contract.
+
+These are architectural terms. Local completion and a sequential two-island
+passage have Lean proofs. A dynamic process system, transport protocol, and
+Rust publication API remain unimplemented. The current boundaries are in
+xref:../metis-ranked-demand.adoc[ranked demand] and
+xref:../metis-outcome-passage.adoc[outcomes and passage].
+
+toc::[]
+
+== Contracts
+
+[cols="1,3",options="header"]
+|===
+| Boundary | Obligation
+| Admission | Bind the exact input, identities, bounds, imported meanings, assumptions, and observer.
+| Execution | Relate the evaluator to certified transitions; state safety and completion assumptions.
+| Publication | Export the established observation with its scope; prove persistence under admitted extensions.
+| Passage | Establish the receiver's contract for that publication. Renaming or changing observations needs a transport theorem.
+|===
+
+Applications own scheduling, transport, storage, authentication, effects,
+and decisions based on results. An island cannot retract an event already
+released by `Ideal`; the xref:../metis-revision-boundary.adoc[revision
+boundary] still applies.
+
+== Local completion
+
+The first ranked family has bounded inflationary state updates and fixed
+inputs. Eligibility may be nonmonotone. Resets, resource consumption, and
+arbitrary state changes require different models.
+
+A completion map `C` is an upper closure: inflationary, monotone, and
+idempotent. Its fixed points are terminal states. If every step satisfies
+`s <= t <= C(s)`, then `C(t)=C(s)`. The ranked-demand barrier and completion
+theorems establish these laws; finite fair execution reaches `C(s)`.
+Checked finite completion instead uses an actual terminal execution and
+needs no fairness premise.
+
+The Rust ranked interpreter exists. Its generated expression evaluation
+agrees with the reference denotation. Demand refresh and completion comparison
+also have generated-model proofs; production validation and selected mutation
+still need correspondence. Checked syntax alone
+is not a publication credential.
+
+Passing results between different state spaces need not compose their
+closure maps. On a common carrier, sequential composition of closures need
+not be idempotent; joint closure requires a composition or saturation proof.
+See xref:../bib/c.adoc#CC79-Closure[CC79-Closure] for the closure lattice.
+
+== Persistent publication
+
+A result proved under snapshot `I` remains a result about `I` when a new
+snapshot arrives. Recomputing for `I'` creates a new scoped claim. A digest
+identifies bytes; it does not prove the proposition they encode.
+
+The implemented outcome model fixes the transition system and observer.
+Learning the input narrows the seed family, so universal bounds on completed
+outcomes persist. Realizability and completion existence are separate:
+learning can rule out a previously possible result. Append-only evidence
+therefore need not imply a monotone latest-answer read. Answer monotonicity
+requires an output order and a relation between snapshots.
+
+Completing a local run does not prove input completeness. A timeout, empty
+queue, or missing arrival cannot close the input scope. Availability and
+durability remain external facts. Reuse of a conditional result requires
+establishing its premises; see the
+xref:../metis-dependent-effect-boundary.adoc[dependent-evidence boundary].
+
+Replays should denote the same claim and combine idempotently. Cancellation
+before completion yields no completion witness. Recovery must restore the
+same input and proof scope. Exactly-once effects and durable delivery remain
+application obligations.
+
+== Sequential passage
+
+`SpinePassage` proves a phase-separated composition. The upstream computation
+completes, its observed result becomes the receiver's fixed input, and only
+the receiver runs thereafter. Completed executions factor into those two
+runs and assemble conversely. Outcome bounds compose while retaining
+intermediate/final correlations and persist under seed refinement.
+
+That theorem does not admit arbitrary interleaving. The `FrozenImport`
+counterexample shows how a shared import can invalidate a result established
+with the import frozen. The
+xref:../metis-outcome-passage.adoc[passage note] owns the exact equations,
+examples, and proof scope.
+
+== Dynamic linking
+
+Dynamic construction must preserve the meaning of existing evidence.
+For each world extension `W -> W'`, specify:
+
+* transport of states, observations, assumptions, and publications;
+* preservation of fixed-upper-bound comparisons and local barriers;
+* the resolved meanings of imports and global blocking obligations;
+* aliasing and interference introduced by existing names, and separation
+  established by fresh names;
+* correspondence between the new executed transitions and the transported
+  contract.
+
+The pi-calculus supplies a model of communication and scope extrusion
+(xref:../bib/m.adoc#MPW92-I[MPW92-I], sections 2-3), not these guarantees.
+Fresh allocation and substitution need distinct rules. Station renaming
+does not justify identifying names or duplicating testimony. Existing
+xref:../metis-dependent-effect-boundary.adoc[reindexing results] are possible
+components; their application here still needs proof.
+
+A process facade remains conditional on a consumer whose transitions bind
+names. The architectural direction does not introduce a runtime.
+
+== Global progress
+
+Local leastness does not imply convergence of an evolving network. Repeated
+exchange can enable cycles of new computations. Global progress needs its
+own fairness, resource, and observation model; unbounded construction
+invalidates the fixed finite-state argument.
+
+A candidate first result is eventual closure after construction quiesces,
+under finite scope, fair execution, and a valid linked contract. Endless
+construction needs a separate limit theorem. Before generalizing passage,
+choose the observation contract: outcome sets, enabled labels, selected
+modal properties, or full branching behavior. Those choices determine
+which reductions preserve what the consumer can observe.

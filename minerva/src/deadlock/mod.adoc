@@ -1,0 +1,229 @@
+= deadlock: lock programs for the bounded explorer
+:toc: macro
+
+`deadlock` models threads that run fixed programs of lock acquires and
+releases. A lock has at most one holder. An acquire needs the lock free, so a
+re-acquire by the holder blocks. A release needs the thread to hold the lock. A
+state is final when every program is finished. The step rule is
+`Minerva.Process.Deadlock.Locks.fire`. The module is private and has no public
+API.
+
+The model is of lock programs, not of Rust source. An adapter that lowers Rust
+to lock programs must assign dense lock indices and keep the table from
+positions to source sites. `try_lock`, poisoning, `RwLock`, `Condvar`, and
+channel receive are outside the model.
+
+toc::[]
+
+== Representation and validation
+
+`Programs::new` is the only constructor. It accepts at most 64 threads, 4096
+locks, and 4096 operations per thread. It refuses a lock index outside the lock
+range (`UnknownLock`) and a release of a lock that the thread does not hold at
+that point (`UnheldRelease`). Safe Rust cannot release a lock that it does not
+hold, so such a program is a lowering defect. The first refusal in thread and
+operation order is returned. An operation refusal names its site.
+
+A program that ends with a lock held is recorded, not refused. `mem::forget` on
+a guard is safe Rust, so the model admits it. `Balance::Leaks` names the first
+such thread and its lowest held lock.
+
+`LockState` holds one position per thread and one holder per lock. Derived
+equality compares both fields.
+
+== Exploration
+
+`check_locks` runs the bounded explorer with `Programs` as the model and as the
+final designation. Slot `i` is thread `i`. Past the last thread the row ends. A
+finished or blocked thread is disabled. A malformed state is an error, never a
+disabled slot. `Complete` means that every reachable state with no step is
+final. `Stuck` returns a trace to a reachable state with no step that is not
+final. `Incomplete` claims nothing.
+
+`diagnose` explains a stuck state once, after the run. It follows holders from
+the first unfinished thread and returns a wait-for cycle or a leaked guard: a
+waiter blocked on a lock that a finished thread holds. On a reachable state,
+`None` means the state is not stuck.
+
+`check_order` checks a rank table with no exploration. The order is
+`rank a < rank b`. It refuses a table of the wrong size, an unbalanced program
+set, and the first acquire that is not ranked above every lock held at that
+point, including a re-acquire. `Ok` means the lock order law applies. The law
+is sufficient, not complete: a refusal does not mean that a stuck state is
+reachable.
+
+== Resource model
+
+Construction scans each program once, in `O(length + locks)` work per thread.
+`check_order` compares each acquire with the held bitmap, in
+`O(length * locks)` work per thread. The explored state space grows
+with the product of the program lengths, and the explorer's `Limits` bound the
+work. The 64-thread limit is an engineering cap, not a completeness bound. For
+an unbounded thread count, the decision whether a stuck state is reachable is
+NP-complete. A partial
+deadlock is a permanent wait at a state that still has a step: a wait-for cycle,
+or a waiter on a lock that a finished thread still holds. It is reported only as
+the stuck state that the system eventually reaches.
+
+== Verification boundary
+
+`src/deadlock/tests.rs` covers every constructor refusal at its site, the
+leaked guard, the opposite-order two-cycle, the ordered pair, the re-acquire
+one-cycle, a bystander partial deadlock, and a wait chain into a cycle.
+`src/deadlock/tests/oracle.rs` compares every verdict with an independent
+depth-first interleaving oracle on generated programs.
+
+`Kripke.Locks` proves the extracted callbacks at the generated code.
+`Minerva.Verification.KripkeLocks` reads the verdicts as theorems about
+`Locks.system`: a `Complete` run gives `DeadlockFree` at the root, a `Stuck` run
+gives a reachable stuck state with a wait-for cycle under `Balanced`, and a
+passing `check_order` gives `DeadlockFree`. `Kripke.LocksDiagnosis` proves
+`diagnose` at the generated code, and `Minerva.Verification.KripkeLocksDiagnosis`
+reads its result: a returned cycle is a wait-for cycle of the decoded state, a
+returned leak refutes `Balanced` at a reachable state, and at a reachable stuck
+state `diagnose` returns a diagnosis. The claim
+`KRIPKE-LOCK-PROGRAM-GENERATED-MODEL` records them. Translation adequacy remains
+assumed.
+
+== Mixed mutex and join scripts
+
+`deadlock::join` is a separate model of finite scripts containing mutex acquires,
+releases and one-use joins. Every thread already exists at the root. A join
+needs its target's script finished and its completion unconsumed; the step
+advances the caller and marks that target consumed atomically. A thread with an
+empty script has an available completion at the root. This does not interpret
+native spawning, `JoinHandle` movement, panic or unwinding.
+
+`join::Programs::new` validates the same structural limits and release ownership
+as the lock-only constructor. It also checks every `JoinTarget` against the
+actual thread count. It records guard balance and `JoinLinearity` separately.
+A repeated or shared target is admitted, with the first conflict sites recorded;
+after one consumer succeeds, later consumers block. These refusals need not
+form a wait cycle, so mixed cycle diagnosis requires join linearity in addition
+to valid releases and balanced guards.
+
+`JoinState` has positions, mutex holders and spent-completion bits. Equality
+compares all three fields. The program set checks state shape, bounded positions
+and holders, and the invariant that a consumed completion belongs to a finished
+thread. Malformed state is a typed refusal at callbacks and final designation.
+Those checks establish compatibility with the supplied programs, not
+reachability or executed-prefix custody.
+
+`check_mixed` uses the existing bounded explorer with the program set as model,
+invariant and final designation. Finality means every script has finished;
+leaked guards and unconsumed completions do not constitute unfinished script
+work. Incomplete exploration claims nothing.
+
+The pinned combined extraction selects the actual mixed constructor and checker.
+`Kripke.Join` proves the callbacks, state invariant and exact transitions;
+`Kripke.JoinAdmission` proves constructor validation and metadata. The finite
+resource projection in `Minerva.Verification.KripkeJoin` requires validation and
+state-invariant evidence, and gives a label-preserving bisimulation with
+`Minerva.Process.Deadlock.Join.system`. The admission adapter derives release
+well-formedness and exact balance and join-linearity policies.
+
+`Minerva.Verification.KripkeJoinVerdicts` carries `Complete` to deadlock freedom
+of the script root and its scoped process encoding. `Stuck` gives a reachable
+stuck script state encoding the last trace state and a reachable stuck scoped
+state representing it. Recorded balanced guards and linear joins add a mixed
+wait cycle at that endpoint. The existing lock-only claim and source profile
+below keep their original scope.
+
+`join::order::check_order` checks a single strict rank order over disjoint mutex
+and completion resources. Every acquire or join must rank above the caller's
+completion and every mutex held at that prefix. A release has no rank condition.
+The checker first validates mutex and completion rank dimensions, then refuses
+the recorded first guard leak and first duplicate consumer. It scans requests in
+thread and position order, reporting a failed caller-completion inequality before
+the least held mutex whose inequality fails. It uses `u32` comparisons without
+rank arithmetic.
+
+The policy is sufficient: acceptance excludes mixed wait cycles, and validated
+releases, balance and join linearity then give deadlock freedom without exploring
+states. A refusal means this certificate does not apply; it need not indicate a
+reachable deadlock. The checker does not synthesize ranks. Its work is
+`O(length * locks)` per thread, including one held bitmap of `locks` entries.
+`Kripke.JoinOrder` proves the actual generated checker, and
+`Minerva.Verification.KripkeJoinOrder` carries successful construction and checking
+to the same script and scoped deadlock-freedom contracts.
+
+== Source verdicts
+
+One narrow profile, `static-mutex-straight-line-v1`, goes from Rust source to a
+verdict. The threads are designated entry functions. The locks are local
+`static` `std::sync::Mutex` items. Each entry function has one path, and it
+calls no other function while it holds a guard.
+
+. Charon, pinned at commit `340b1af4`, writes the ULLBC of the source.
+. `horatio::control::locks::skeleton` reads one sequence of acquires and
+  releases per entry function, with the source site of each operation. It
+  writes the sequences as a versioned JSON skeleton.
+. The test adapter `src/kripke_fixtures/locks.rs` validates the skeleton once,
+  at the parse boundary. It lowers the skeleton to `Programs` and keeps the
+  table from positions to source sites.
+. `check_order` decides the rank table. When the lock order law does not apply,
+  `check_locks` and `diagnose` decide the model. The adapter maps each position
+  in the verdict back to its source site.
+
+Horatio reads, and the adapter models. At an acquire of a lock that the thread
+already holds, the skeleton keeps the full sequence that horatio read. A
+non-reentrant mutex does not return from that call. Thus the adapter ends the
+thread after that acquire, records the cut (thread, position, lock, site, and
+number of operations dropped), and names the cut in the verdict text. At a
+re-acquire the standard library can also panic. The model says only that the
+call does not return.
+
+A free verdict states:
+
+____
+The lock model of the skeleton is deadlock free. This is a theorem about the
+model, not about the Rust program. It applies to the program only when these
+premises are true. Horatio reads the skeleton correctly from the ULLBC, and no
+proof supports this reading. Charon keeps the calls, drops and borrows that
+horatio reads. Each entry function has one path, and no thread panics, so no
+mutex becomes poisoned. Each lock is a local `static` `std::sync::Mutex`. The
+entry functions are the only threads, and no other code holds these locks.
+____
+
+A stuck verdict with a wait-for cycle states the same premises, and then:
+
+____
+The model reaches a state where the named threads wait in a cycle at the named
+`lock` calls. Under the same premises, the program can reach a state where
+these calls do not return. At a re-acquire, the standard library can also
+panic.
+____
+
+A stuck verdict with a leak names the waiting thread and its `lock` call, the
+finished thread that holds the lock, and the site where that thread acquired it.
+An incomplete verdict claims nothing.
+
+The fixture is `horatio/tests/fixtures/static_locks.rs`. Its pinned capture and
+its golden skeleton are in the same directory. The adapter tests read that
+golden file with the ranks A = 0, B = 1, and C = 2:
+
+[cols="1,3"]
+|===
+|Threads |Verdict
+
+|`ab`, `ba`
+|Out of order at the `A.lock()` call of `ba`. Stuck in the cycle (`ab`, B),
+(`ba`, A).
+
+|`ab`, `ab`
+|Ordered. Exploration also completes.
+
+|`reenter`
+|Cut at the second acquire. Stuck in a cycle with one edge.
+
+|`forget_a`, `early`
+|Stuck with a leak.
+
+|`ab`, `ba`, `c_only`
+|As `ab`, `ba`, with `c_only` finished.
+|===
+
+Property tests show that the wire format round-trips and that the adapter
+refuses each key or type mutation. No default test runs Charon. No claim row
+covers this path, and the limits of `KRIPKE-LOCK-PROGRAM-GENERATED-MODEL` do
+not change: translation adequacy remains assumed.

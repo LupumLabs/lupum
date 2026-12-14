@@ -1,0 +1,1664 @@
+# Each rewrite must match exactly once. A changed implementation therefore
+# invalidates its retired mutation evidence until the entry is re-verified.
+
+[[mutant]]
+id = "splice-work-unit"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/reparent.rs"
+find = "let work = moved.fragments().max(1);"
+replace = "let work = region_len.max(1);"
+killer_scope = "metis::tests::metathesis::collation::stress::test_a_suffix_move_storm_stays_fragment_grade"
+rationale = "Replay work is charged by moved fragments, never moved slots."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-old-boundary-edge"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/reparent.rs"
+find = "if let children::TailChange::Replaced(child) = tail_change {"
+replace = "if false && let children::TailChange::Replaced(child) = tail_change {"
+killer_scope = "metis::tests::metathesis::collation::properties::prop_collation_agrees_with_the_eager_replay"
+rationale = "Removing a stored tail must move the old parent's endpoint."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-new-boundary-edge"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/reparent.rs"
+find = "if bucket.last() == dot {"
+replace = "if false && bucket.last() == dot {"
+killer_scope = "metis::tests::metathesis::collation::properties::prop_collation_agrees_with_the_eager_replay"
+rationale = "A new stored tail must install the destination endpoint."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-coalesce-mask-shift"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/thread/arena/splice.rs"
+find = "frag.visible |= right.visible << frag.len;"
+replace = "frag.visible |= right.visible;"
+killer_scope = "metis::rhapsody::thread::arena::tests::a_returned_splice_coalesces_back"
+rationale = "The right visibility mask is rebased behind the left fragment."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-split-tail-mask"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/thread/arena/splice.rs"
+find = '''let tail = Fragment {
+            station: head.station,
+            base: head.base.saturating_add(u64::from(cut)),
+            len: head.len - cut,
+            visible: head.visible >> cut,
+        };'''
+replace = '''let tail = Fragment {
+            station: head.station,
+            base: head.base.saturating_add(u64::from(cut)),
+            len: head.len - cut,
+            visible: head.visible,
+        };'''
+killer_scope = "metis::rhapsody::thread::arena::tests::prop_splice_range_agrees_with_the_slot_model"
+rationale = "A split tail's visibility bits are relative to its new base."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-extraction-index-removal"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/thread/arena/splice.rs"
+find = '''for frag in &drained {
+                let _ = self.index.remove(&frag.base_dot());
+            }'''
+replace = '''for frag in &drained {
+                let _ = frag;
+            }'''
+killer_scope = "metis::rhapsody::thread::arena::tests::an_extraction_heals_the_junction_it_opens"
+rationale = "Extracted fragment bases may not remain addressable in the source tree."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-source-junction-coalesce"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/thread/arena/splice.rs"
+find = '''        self.coalesce_boundary(from);
+        Extraction { frags: extracted }'''
+replace = '''        let _ = from;
+        Extraction { frags: extracted }'''
+killer_scope = "metis::rhapsody::thread::arena::tests::an_extraction_heals_the_junction_it_opens"
+rationale = "Extraction repairs the newly adjacent source fragments."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-bulk-fill-room"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/thread/arena/splice.rs"
+find = "let room = LEAF_FRAGS - frags.len();"
+replace = "let room = LEAF_FRAGS;"
+killer_scope = "metis::rhapsody::thread::arena::tests::prop_splice_range_agrees_with_the_slot_model"
+rationale = "The destination leaf may accept only its remaining capacity."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "splice-bulk-chunk-attachment"
+subsystem = "metis::rhapsody::thread"
+file = "minerva/src/metis/rhapsody/thread/arena/splice.rs"
+find = '''            self.attach_after(previous, sibling);
+            self.refresh_to_root(sibling);
+            previous = sibling;'''
+replace = '''            self.attach_after(leaf, sibling);
+            self.refresh_to_root(sibling);
+            previous = sibling;'''
+killer_scope = "metis::rhapsody::thread::arena::tests::prop_splice_range_agrees_with_the_slot_model"
+rationale = "Bulk leaves attach as one ordered chain, not repeatedly at the first leaf."
+provenance = "S204 / R-31"
+
+[[mutant]]
+id = "occupancy-note-visibility"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/maintenance/visibility.rs"
+find = "self.visible_pages.set(station, index, present);"
+replace = "let _ = (station, index, present);"
+killer_scope = "metis::tests::metathesis::collation::properties::prop_collation_agrees_with_the_eager_replay"
+rationale = "The point visibility choke must update both carried and derived forms."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-expelled-settle"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/maintenance/visibility.rs"
+find = '''        self.visible_pages
+            .apply_flips(expelled.iter().map(|&dot| (dot, false)));'''
+replace = "        let _ = expelled;"
+killer_scope = "metis::tests::metathesis::collation::stress::test_a_bulk_retirement_collates_exactly"
+rationale = "Merge expulsions must clear their occupancy bits."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-admitted-settle"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/maintenance/visibility.rs"
+find = '''        self.visible_pages
+            .apply_flips(admitted.iter().map(|&dot| (dot, true)));'''
+replace = "        let _ = admitted;"
+killer_scope = "metis::tests::metathesis::collation::properties::prop_collation_agrees_with_the_eager_replay"
+rationale = "Merge admissions must set their occupancy bits."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-whole-store-build"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/mod.rs"
+find = "let visible_pages = OccupancyPlane::from_pages(visible.occupancy_pages());"
+replace = "let visible_pages = OccupancyPlane::new();"
+killer_scope = "metis::tests::metathesis::collation::properties::prop_collation_agrees_with_the_eager_replay"
+rationale = "Whole-store construction derives occupancy from the carried visible set."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-performed-batch"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/recension/collation.rs"
+find = "self.performed.visible_pages.apply_pages(&performed_batch);"
+replace = "let _ = &performed_batch;"
+killer_scope = "metis::tests::metathesis::collation::stress::test_a_high_page_flip_collates_exactly"
+rationale = "The performed projection settles every changed occupancy row."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-mark-batch"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/recension/collation.rs"
+find = "self.visible_mark.apply_pages(&mark_batch);"
+replace = "let _ = &mark_batch;"
+killer_scope = "metis::tests::metathesis::collation::stress::test_a_high_page_flip_collates_exactly"
+rationale = "The collation mark adopts the source plane exactly."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-zero-row-retention"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/possession/mod.rs"
+find = '''            if mask != 0 {
+                merged.push((page, mask));
+            }'''
+replace = '''            if mask == 0 {
+                merged.push((page, mask));
+            }'''
+killer_scope = "metis::rhapsody::possession::tests::prop_batched_flips_agree_with_the_point_form"
+rationale = "Canonical fibers retain nonzero rows and discard zero rows."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-incremental-classifier"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/possession/mod.rs"
+find = '''        let incremental = changes.iter().all(|&((_, page), mask)| {
+            mask != 0'''
+replace = '''        let incremental = changes.iter().all(|&((_, page), mask)| {
+            mask == 0'''
+killer_scope = "metis::rhapsody::possession::tests::prop_batched_flips_agree_with_the_point_form"
+rationale = "Only alive swaps and beyond-tail births use point writes."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-tail-push"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/possession/mod.rs"
+find = '''                        debug_assert_eq!(at, rows.len(), "a birth lands past the tail");
+                        rows.push((page, mask));'''
+replace = '''                        debug_assert_eq!(at, rows.len(), "a birth lands past the tail");
+                        let _ = (page, mask);'''
+killer_scope = "metis::rhapsody::possession::tests::prop_batched_flips_agree_with_the_point_form"
+rationale = "A forward page birth appends its row without rebuilding the fiber."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-empty-station-retirement"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/possession/mod.rs"
+find = '''                if rows.is_empty() {
+                    let _ = self.stations.remove(&station);
+                }'''
+replace = '''                if rows.is_empty() {
+                    let _ = station;
+                }'''
+killer_scope = "metis::rhapsody::possession::tests::a_page_is_born_and_retires_with_its_bits"
+rationale = "A station with no live pages has no representation."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-flip-staging-seed"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/possession/mod.rs"
+find = "staged.push((key, current));"
+replace = "staged.push((key, 0));"
+killer_scope = "metis::rhapsody::possession::tests::prop_batched_flips_agree_with_the_point_form"
+rationale = "A partial flip batch starts from the page's current mask."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-floor-partial-mask"
+subsystem = "metis::dot_set::reads"
+file = "minerva/src/metis/dot_set/reads.rs"
+find = "(1u64 << (high + 1)) - 1"
+replace = "1u64 << high"
+killer_scope = "metis::tests::metathesis::collation::properties::prop_collation_agrees_with_the_eager_replay"
+rationale = "A partial floor page contains every positive dot through the floor."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-bit-extraction"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/possession/mod.rs"
+find = "let bit = mask.trailing_zeros();"
+replace = "let bit = mask.leading_zeros();"
+killer_scope = "metis::tests::metathesis::collation::stress::test_a_high_page_flip_collates_exactly"
+rationale = "Changed dots are extracted from least to most significant bit."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "occupancy-born-bit-hygiene"
+subsystem = "metis::rhapsody::possession"
+file = "minerva/src/metis/rhapsody/recension/collation.rs"
+find = "performed_mask &= !(1u64 << (dot.counter() % 64));"
+replace = "let _ = dot;"
+killer_scope = "metis::tests::metathesis::collation::cases::test_collation_follows_typing_without_replay"
+rationale = "Fresh births fold through the point choke and cannot be pre-set in the performed batch."
+provenance = "S205 / R-32"
+
+[[mutant]]
+id = "batch-error-arm-refresh"
+subsystem = "metis::epoch::shadow"
+file = "minerva/src/metis/epoch/shadow.rs"
+find = '''            if let Some(dot) = Self::swept_moves(&self.map, &self.moves, delta) {
+                if folded {
+                    self.refresh();
+                }
+                return Err(SweptIdentity { dot });
+            }'''
+replace = '''            if let Some(dot) = Self::swept_moves(&self.map, &self.moves, delta) {
+                return Err(SweptIdentity { dot });
+            }'''
+killer_scope = "metis::tests::epoch_shadow::shadow::a_batch_stops_at_the_first_swept_identity_with_the_surface_current"
+rationale = "A refused batch leaves the maintained surface current over what folded."
+provenance = "S270 / R-54"
+
+[[mutant]]
+id = "batch-moves-final-refresh"
+subsystem = "metis::epoch::shadow"
+file = "minerva/src/metis/epoch/shadow.rs"
+find = '''            self.moves.merge_from(delta);
+            folded = true;
+        }
+        if folded {
+            self.refresh();
+        }
+        Ok(())'''
+replace = '''            self.moves.merge_from(delta);
+            folded = true;
+        }
+        Ok(())'''
+killer_scope = "metis::tests::epoch_shadow::consignment::properties::any_window_braid_consigns_the_projection_exactly"
+rationale = "The movement batch owes one collation over its folded deltas."
+provenance = "S270 / R-54"
+
+[[mutant]]
+id = "batch-text-final-refresh"
+subsystem = "metis::epoch::shadow"
+file = "minerva/src/metis/epoch/shadow.rs"
+find = '''            self.text.merge_from(delta);
+            folded = true;
+        }
+        if folded {
+            self.refresh();
+        }
+        Ok(())'''
+replace = '''            self.text.merge_from(delta);
+            folded = true;
+        }
+        Ok(())'''
+killer_scope = "metis::tests::epoch_shadow::consignment::properties::any_window_braid_consigns_the_projection_exactly"
+rationale = "The text batch owes one collation over its folded deltas."
+provenance = "S270 / R-54"
+
+[[mutant]]
+id = "fused-pristine-unfounded"
+subsystem = "metis::epoch::shadow"
+file = "minerva/src/metis/epoch/shadow.rs"
+find = "        let (pristine, mut map) = refounded.into_parts();"
+replace = '''        let (_, mut map) = refounded.into_parts();
+        let pristine = text.store().clone();'''
+killer_scope = "metis::tests::epoch_shadow::shadow::the_fused_stratum_retains_the_refound_store"
+rationale = "The retained pristine core is the fold's output, never the raw pair."
+provenance = "S270 / R-54"
+
+[[mutant]]
+id = "bootstrap-candidate-generation"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = "if candidate.generation() != generation {"
+replace = "if false && candidate.generation() != generation {"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_a_candidate_outside_its_generation"
+rationale = "One window seals one generation, so retained candidates share the winner's."
+provenance = "S292 / R-74"
+
+[[mutant]]
+id = "bootstrap-candidate-roster"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = "if !historical.contains(&candidate.declaration().station()) {"
+replace = "if false && !historical.contains(&candidate.declaration().station()) {"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_a_foreign_candidate_station"
+rationale = "A retained candidate outside the roster could never have passed the deliver door."
+provenance = "S292 / R-74"
+
+[[mutant]]
+id = "bootstrap-winner-candidate"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = "if !seal.candidates().any(|candidate| candidate == winner) {"
+replace = "if false && !seal.candidates().any(|candidate| candidate == winner) {"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_a_winner_outside_its_candidates"
+rationale = "A recognizer missing its own winner could not absorb the winning declaration's replay."
+provenance = "S292 / R-74"
+
+[[mutant]]
+id = "bootstrap-ledger-roster"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = "if !historical.contains(&dot.station()) {"
+replace = "if false && !historical.contains(&dot.station()) {"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_a_foreign_ledger_station"
+rationale = "A protocol-ledger dot outside the roster could never have been recorded."
+provenance = "S292 / R-74"
+
+[[mutant]]
+id = "bootstrap-ledger-coverage"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = "if dot.counter() > seal.sealed_join().get(dot.station()) {"
+replace = "if false && dot.counter() > seal.sealed_join().get(dot.station()) {"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_an_uncovered_ledger_dot"
+rationale = "The seal canonicalizes its ledger against the join; an uncovered dot is unsealable."
+provenance = "S292 / R-74"
+
+[[mutant]]
+id = "bootstrap-join-roster"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = ".find(|(station, _)| !historical.contains(station))"
+replace = ".find(|&(_, _)| false)"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_a_foreign_join_station"
+rationale = "recognize grants the duplicate verdict off the join alone; foreign support must refuse."
+provenance = "S292 / R-74 (review finding)"
+
+[[mutant]]
+id = "bootstrap-horizon-bound"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = "if proof.len() > horizon.get() {"
+replace = "if false && proof.len() > horizon.get() {"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_past_the_horizon"
+rationale = "Trimming a proof to the declared horizon is the caller's visible act, never silent."
+provenance = "S292 / R-74"
+
+[[mutant]]
+id = "bootstrap-ceiling-successor"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = ".filter(|&next| next < u64::MAX)"
+replace = ".filter(|&next| next > 0)"
+killer_scope = "metis::tests::epoch_bootstrap::test_bootstrap_refuses_the_generation_ceiling"
+rationale = "The next window generation must itself be sealable; the ceiling window never seals."
+provenance = "S292 / R-74 (review finding)"
+
+[[mutant]]
+id = "seal-checked-advance"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = "let next = self.generation.checked_add(1)?;"
+replace = "let next = self.generation.saturating_add(1);"
+killer_scope = "metis::tests::epoch_bootstrap::test_the_ceiling_window_never_seals"
+rationale = "A saturating seal at the ceiling aliases its successor's generation into the lineage."
+provenance = "S292 / R-74 (review finding)"
+
+[[mutant]]
+id = "tape-chooser-discards-address"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/fabric.rs"
+find = """        let index = address.map_or_else(
+            || self.schedule.below(deliverable.len()),
+            |byte| usize::from(byte) % deliverable.len(),
+        );"""
+replace = """        let _ = address;
+        let index = self.schedule.below(deliverable.len());"""
+killer_scope = "metis::tests::fleet::tape::test_an_address_picks_the_envelope_the_seed_would_not"
+rationale = "An addressed delivery must index the deliverable set, never fall back to the seed."
+provenance = "S331 / R-81"
+
+[[mutant]]
+id = "tape-address-cursor-never-yields"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/tape.rs"
+find = """        if self.back <= self.front {
+            return None;
+        }"""
+replace = """        if self.back <= self.front || true {
+            return None;
+        }"""
+killer_scope = "metis::tests::fleet::tape::test_the_addressed_arm_schedules_what_the_seed_would_not"
+rationale = "The tape's second end must reach the fabric, or the fuzz leg silently drives the seeded arm."
+provenance = "S331 / R-81"
+
+[[mutant]]
+id = "recognize-below-lineage-refuses"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = "            None => Err(EpochRefusal::BeyondHorizon { epoch }),"
+replace = "            None => Ok(()),"
+killer_scope = "metis::tests::fleet::scenarios::bootstrap::a_truncated_bootstrap_proof_holds_a_bounded_recognizer_hole"
+rationale = "Below the retained lineage the machine cannot tell duplicate from violation and must refuse to guess, not absorb blind."
+provenance = "S332 / R-82"
+
+[[mutant]]
+id = "seal-horizon-eviction"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = "        while self.lineage.len() > self.horizon.get() {"
+replace = "        while false && self.lineage.len() > self.horizon.get() {"
+killer_scope = "metis::tests::fleet::scenarios::bootstrap::a_truncated_bootstrap_proof_holds_a_bounded_recognizer_hole"
+rationale = "Eviction at the declared horizon is what bounds a truncated joiner's recognizer hole; without it the lineage grows without bound and the hole never closes."
+provenance = "S332 / R-82"
+
+[[mutant]]
+id = "consignment-refusal-grants-the-grade"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/lifecycle.rs"
+find = """            Err((shadow, refusal)) if self.halt_on_refusal => {
+                self.halted = Some(refusal);"""
+replace = """            Err((shadow, refusal)) if self.halt_on_refusal => {
+                self.certified.push(crate::metis::Consigned::vouch(sealed.clone()));
+                self.halted = Some(refusal);"""
+killer_scope = "metis::tests::fleet::byzantine::a_divergent_seal_record_never_reaches_the_certifiable_grade"
+rationale = "The certifiable grade must be minted by acceptance alone: a record the consignment door refused reaching `Consigned` is exactly the certification hole the type exists to close."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "seal-never-records-its-acceptance"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/lifecycle.rs"
+find = "        self.certified.push(consigned);"
+replace = "        let _ = consigned;"
+killer_scope = "metis::tests::fleet::scenarios::the_honest_fleet_crosses_one_boundary_and_converges"
+rationale = "A retained seal whose consignment was never recorded is indistinguishable from a wedge; the fleet-wide law must fire rather than let the two planes drift apart silently. The scope names one exact test because the runner passes it to `--exact`, but the defense is fleet-wide: `assert_lineage_was_consigned` runs inside `assert_converged`, so every scenario retaining a seal kills this site."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "confirmation-covers-its-declaration"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = """        if covered < declaration.counter() {
+            return Err(EpochRefusal::ConfirmationDoesNotCover {"""
+replace = """        if false && covered < declaration.counter() {
+            return Err(EpochRefusal::ConfirmationDoesNotCover {"""
+killer_scope = "metis::tests::epoch::validation::confirmation_must_cover_the_declaration_address"
+rationale = "Catalogued for its second reading, not a new defense: the site was already killed by its validation pin (pre-existing, S218), and `metis::tests::fleet::byzantine::a_forked_confirmation_cannot_hide_its_own_declaration` reads the same site Byzantinely. S335 measured that this same check is what stops a forked confirmation cut hiding a concurrent declaration's dot, which would let a victim latch on a partial candidate set and split the winner -- the worst outcome one voice could reach. Recorded so a future simplification of the check meets the Byzantine argument, not only the validation one."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "sealed-candidate-roster-containment"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = """        if !roster.contains(&dot.station()) {
+            return Err(EpochLedgerDecodeError::InvalidState(
+                "sealed candidate minted outside the roster",
+            ));
+        }"""
+replace = ""
+killer_scope = "metis::tests::epoch_snapshot::impossible_sealed_entry_refusals"
+rationale = "A retained candidate minted outside the roster is a state the deliver door refuses before the dot could be recorded; installing one would seat foreign traffic in the recognizer."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "sealed-winner-among-candidates"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = """    if !candidates.contains(&declaration) {
+        return Err(EpochLedgerDecodeError::InvalidState(
+            "sealed winner is not among its candidates",
+        ));
+    }"""
+replace = ""
+killer_scope = "metis::tests::epoch_snapshot::impossible_sealed_entry_refusals"
+rationale = "The seal retains its own winner as a candidate: a recognizer missing it could not absorb the winning declaration's own replay."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "sealed-join-roster-containment"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = """        if !roster.contains(&station) {
+            return Err(EpochLedgerDecodeError::InvalidState(
+                "sealed join covers a station outside the roster",
+            ));
+        }"""
+replace = ""
+killer_scope = "metis::tests::epoch_snapshot::impossible_sealed_entry_refusals"
+rationale = "`recognize` grants the duplicate verdict off the sealed join alone, so an off-roster entry would absorb non-roster traffic the deliver door refuses. This is the exact hole class a review round found in this codec once before."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "sealed-protocol-covered-by-join"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = """        if dot.counter() > sealed_join.get(dot.station()) {
+            return Err(EpochLedgerDecodeError::InvalidState(
+                "sealed protocol dot above the sealed join",
+            ));
+        }"""
+replace = ""
+killer_scope = "metis::tests::epoch_snapshot::impossible_sealed_entry_refusals"
+rationale = "The seal canonicalizes its protocol ledger against the join, so a dot above it is a claim no seal can make."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "ledger-lineage-within-horizon"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = """        if lineage_count > horizon {
+            return Err(EpochLedgerDecodeError::InvalidState(
+                "lineage exceeds the horizon",
+            ));
+        }"""
+replace = ""
+killer_scope = "metis::tests::epoch_snapshot::impossible_sealed_entry_refusals"
+rationale = "The seal's own truncation makes an over-long lineage unreachable; accepting one would let a crafted frame outrun the caller's declared retention."
+provenance = "S335 / R-83"
+
+[[mutant]]
+id = "pending-compaction-tail-start"
+subsystem = "metis::rhapsody::recension"
+file = "minerva/src/metis/rhapsody/recension/collation.rs"
+find = "            for read in first + 1..self.pending.len() {"
+replace = "            for read in first..self.pending.len() {"
+killer_scope = "metis::tests::metathesis::collation::stress::test_a_mass_pending_retraction_stays_exact"
+rationale = "The compaction writes over the first parked slot, so the read must start past it; starting at it retains the departure it was meant to drop."
+provenance = "S338"
+
+[[mutant]]
+id = "pending-compaction-cursor-skip"
+subsystem = "metis::rhapsody::recension"
+file = "minerva/src/metis/rhapsody/recension/collation.rs"
+find = "            let mut leaving = parked.iter().skip(1).peekable();"
+replace = "            let mut leaving = parked.iter().peekable();"
+killer_scope = "metis::tests::metathesis::collation::stress::test_a_mass_pending_retraction_stays_exact"
+rationale = "The first parked index is consumed by the write cursor, so the skip-list must start at the second; leaving it in strands the cursor on an index the walk never reaches again and every later departure survives."
+provenance = "S338"
+
+[[mutant]]
+id = "pending-compaction-unparked-guard"
+subsystem = "metis::rhapsody::recension"
+file = "minerva/src/metis/rhapsody/recension/collation.rs"
+find = '''        if let Some(&first) = parked.first() {
+            let mut leaving = parked.iter().skip(1).peekable();
+            let mut write = first;
+            for read in first + 1..self.pending.len() {'''
+replace = '''        {
+            let first = parked.first().copied().unwrap_or(0);
+            let mut leaving = parked.iter().peekable();
+            let mut write = first;
+            for read in first..self.pending.len() {'''
+killer_scope = "metis::tests::metathesis::collation::stress::test_an_unparked_departure_never_walks_the_parked_backlog"
+rationale = "A collation whose departures are all unparked must not walk the pending vector at all. The rewrite is deliberately VALUE-PRESERVING: dropping the guard alone would shift the vector down one and be caught by any pending read, proving nothing about cost, so this form also moves the skip-list and read cursor back one to keep every surfaced value identical (the whole rest of the collation suite passes under it, the mass-retraction count included). It walks the backlog and accounts for it, so only the `collation_compacted` instrument can see it, which is the point: this site is a cost claim, not a correctness one."
+provenance = "S338"
+
+[[mutant]]
+id = "departure-ragged-guard"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = '''        if let Some(row) = row
+            && row.high_water() > floor
+        {'''
+replace = '''        if let Some(row) = row
+            && false
+            && row.high_water() > floor
+        {'''
+killer_scope = "metis::tests::departure::a_ragged_holding_cannot_be_proposed_and_redelivery_cures_it"
+rationale = "A survivor holding a dot above its own gap-free floor cannot honestly propose: no bound is both enforceable below the hole and completable at or above it. Dropping the guard lets the round agree a bound a survivor already holds traffic above, which is the one shape the fence cannot repair."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-fence-broken-guard"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = "            if floor > promised {"
+replace = "            if false && floor > promised {"
+killer_scope = "metis::tests::departure::raising_a_promised_fence_is_refused"
+rationale = "The proposal is a promise. A second, higher one means traffic was admitted above a fence the other survivors have already priced their bound on, and silently absorbing it would let the agreed bound stop bounding anything."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-bound-is-the-join"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = "                join = join.max((*slot)?);"
+replace = "                join = join.min((*slot)?);"
+killer_scope = "metis::tests::departure::the_round_seals_at_the_join_of_the_survivors_proposals"
+rationale = "The bound must be the survivors' join, not their meet: a meet writes off traffic a survivor already holds, so its shadow then carries a dot above the sealed record and the consignment door refuses one door after the lineage advanced."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-fence-rises-at-the-seal"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = '''            self.fence = Some(join);
+        }
+        self.sealed.as_ref()'''
+replace = '''        }
+        self.sealed.as_ref()'''
+killer_scope = "metis::tests::departure::the_fence_holds_at_the_proposal_and_becomes_a_verdict_at_the_bound"
+rationale = "The fence must rise from this replica's own proposal to the agreed bound at the seal, or a survivor that proposed low refuses forever the traffic its own peers agreed is inside the record, and can never reach the coverage the consignment door requires."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-refounds-at-bottom"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = "        let held = base.floor().get(self.station);"
+replace = "        let held = self.bound;"
+killer_scope = "metis::tests::departure::a_refounded_attestation_binds_the_family_the_new_plane_opens_with"
+rationale = "A bound is a counter in one plane's dot space and a re-foundation re-mints that space, so carrying the OLD plane's number across the boundary substitutes a coordinate the new plane does not hold. Re-addressed at S343: R-90 derives the carry from the consigned base, and the old-number rewrite is killed where the old bound exceeds the compacted prefix."
+provenance = "S339 / R-86; re-addressed S343 / R-90 (elenchus finding)"
+
+[[mutant]]
+id = "departure-attestation-is-latched"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/mod.rs"
+find = '''        if let Some(held) = self.attested(station)
+            && held != departed.bound()
+        {'''
+replace = '''        if let Some(held) = self.attested(station)
+            && false
+            && held != departed.bound()
+        {'''
+killer_scope = "metis::tests::departure::re_attesting_at_another_bound_is_refused"
+rationale = "The agreed coordinate is what peers seal over and a seal does not roll back, so a second attestation at another bound must be refused rather than absorbed."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "epoch-substitution-overrides-testimony"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/state.rs"
+find = '''                if let Some(bound) = stability.attested(station) {
+                    join.observe(station, bound);
+                    return Some(join);
+                }
+                Some(join.merge(slot.as_ref()?))'''
+replace = '''                if let Some(report) = slot.as_ref() {
+                    return Some(join.merge(report));
+                }
+                let bound = stability.attested(station)?;
+                join.observe(station, bound);
+                Some(join)'''
+killer_scope = "metis::tests::departure::the_substitution_discards_the_departed_members_own_testimony"
+rationale = "The substitution must be unconditional. Preferring a departed member's own report where one happens to be present makes the sealed record a function of the per-replica race about whether its last words arrived before its operator evicted it, so two honest survivors seal different records."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-own-slot-guard"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = "        if self.own == by {"
+replace = "        if false && self.own == by {"
+killer_scope = "metis::tests::departure::a_sealed_round_proves_this_replica_fenced"
+rationale = "A survivor's own slot is the one no report may fill. Let a report fill it and the round can seal on a bound this replica never fenced at, which is a Departed held by a replica whose intake was never promised to anything."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-reinstate-latches-the-promise"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = """        if let Some(promised) = self.fence
+            && promised != proposal
+        {"""
+replace = """        if let Some(promised) = self.fence
+            && false
+            && promised != proposal
+        {"""
+killer_scope = "metis::tests::departure::a_restart_reinstates_the_promise_it_recorded"
+rationale = "The replay door re-installs a promise and never moves one. Peers price their bound on the number this replica emitted, so a restart that accepted a different durable record could lower a fence somebody is relying on, or raise one and unfence traffic the agreement wrote off."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-reinstate-cannot-raise-a-sealed-fence"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = """            return if proposal <= sealed.bound() {"""
+replace = """            return if true || proposal <= sealed.bound() {"""
+killer_scope = "metis::tests::departure::a_restart_reinstates_the_promise_it_recorded"
+rationale = "Once the round has sealed the fence is the family's agreement, not this replica's record. A replay that could raise it would leave `admits` accepting dots the attestation says do not exist, which is the enforced half of the bound gone."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-attestation-names-its-family"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/mod.rs"
+find = """        if let Some(departed) = installing
+            && !departed.binds("""
+replace = """        if let Some(departed) = installing
+            && false
+            && !departed.binds("""
+killer_scope = "metis::tests::departure::an_attestation_must_cover_the_family_it_narrows"
+rationale = "An attestation must be the one the remaining family would have agreed: covering it, so every member whose shadow consigns the record fenced, and joining to exactly this bound, so a wider round whose extra member proposed higher cannot make two replicas retain different bounds over the same family and diverge."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-successor-fence-is-bottom-from-the-open"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = """        if dot.station() != self.station {
+            return Ok(());
+        }
+        Err(Fenced {
+            station: dot.station(),
+            counter: dot.counter(),
+            fence: 0,
+            sealed: self.sealed.is_some(),
+        })"""
+replace = """        if dot.station() != self.station || self.sealed.is_none() {
+            return Ok(());
+        }
+        Err(Fenced {
+            station: dot.station(),
+            counter: dot.counter(),
+            fence: 0,
+            sealed: true,
+        })"""
+killer_scope = "metis::tests::departure::the_successor_planes_fence_is_bottom_from_the_open"
+rationale = "The successor plane's coordinate for a departing station is bottom whatever the round agrees about the old plane, so waiting for the seal opens a window in which a survivor admits a low successor-plane dot and then carries it across a boundary where the attestation is bottom: BeyondSeal one generation later, which is the wedge the object exists to prevent."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-successor-holding-blocks-the-proposal"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = """        if let Some(row) = successor.station(self.station) {"""
+replace = """        if let Some(row) = successor.station(self.station).filter(|_| false) {"""
+killer_scope = "metis::tests::departure::a_survivor_holding_successor_traffic_cannot_propose"
+rationale = "The successor-plane twin of Ragged, and it closes the one ordering the fence cannot: a dot folded before anybody moved to evict. No bound this round agrees covers it, so refounding to bottom underneath it puts a held dot above the coordinate the next generation's record names."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-narrowing-cannot-strand-a-bound"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/mod.rs"
+find = """        if let Some((&stranded, _)) = self
+            .attested
+            .iter()
+            .find(|(_, departed)| !self.servable(departed, remaining.iter().copied()))
+        {"""
+replace = """        if let Some((&stranded, _)) = self
+            .attested
+            .iter()
+            .filter(|_| false)
+            .find(|(_, departed)| !self.servable(departed, remaining.iter().copied()))
+        {"""
+killer_scope = "metis::tests::departure::a_departure_that_would_strand_an_attested_bound_is_refused"
+rationale = "An attested bound promises that some survivor still holds everything below it, which is what lets the survivors complete each other and what a sealed record naming that coordinate depends on. Narrowing past the last member reporting that high leaves the meet unable ever to reach the bound, with the holder gone."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-servability-reads-the-proposals"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/mod.rs"
+find = """                departed
+                    .proposal_of(member)
+                    .is_some_and(|held| held >= bound)
+                    || self.reports[&member].get(departed.station()) >= bound"""
+replace = """                self.reports[&member].get(departed.station()) >= bound"""
+killer_scope = "metis::tests::departure::a_departure_that_would_strand_an_attested_bound_is_refused"
+rationale = "Servability has two arms because they answer at different times. A proposal is evidence of holding at round time, which no later report can supply, so reading reports alone refuses departures that are in fact safe and would strand the mechanism on its own conservatism."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "departure-binding-is-the-remaining-familys-join"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = """        let mut join = 0;
+        for member in family {
+            let Some(proposal) = self.proposal_of(member) else {
+                return false;
+            };
+            join = join.max(proposal);
+        }
+        join == self.bound"""
+replace = """        family
+            .into_iter()
+            .all(|member| self.proposals.contains_key(&member))"""
+killer_scope = "metis::tests::departure::a_wider_rounds_higher_bound_is_not_the_remaining_familys_agreement"
+rationale = "Coverage alone admits a round that ranged wider, and a wider round can agree a higher bound because a member since departed proposed it. Two honest replicas holding different such rounds then retain different bounds over the same surviving family and substitute different coordinates into their seal records, which is the divergence this object exists to make unreachable."
+provenance = "S339 / R-86"
+
+[[mutant]]
+id = "arrival-already-present-at-open"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = "            .find(|station| self.roster.contains(station))"
+replace = "            .find(|_station| false)"
+killer_scope = "metis::tests::arrival::a_departed_station_cannot_return_under_its_own_identity"
+rationale = "Presence is refused first, and a departed seat is permanent: this door forces incarnation."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "arrival-family-is-the-meets"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/mod.rs"
+find = "        self.surviving().map(|(station, _)| station)"
+replace = "        self.reports.keys().copied()"
+killer_scope = "metis::tests::arrival::an_abandoned_member_need_not_endorse"
+rationale = "The round's family is the meet's; an abandoned member is not asked to endorse."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "arrival-base-located-against-own-lineage"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = '''        if base == newest {
+            return Ok(());
+        }'''
+replace = '''        if base == newest || true {
+            return Ok(());
+        }'''
+killer_scope = "metis::tests::arrival::the_base_is_located_against_this_machines_own_lineage"
+rationale = "A boundary is founded on this machine's newest seal, nowhere else."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "arrival-open-concord"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = "            if *round.admission() != admission {"
+replace = "            if false && *round.admission() != admission {"
+killer_scope = "metis::tests::arrival::a_second_boundary_is_refused_as_discord"
+rationale = "One round per base: a second boundary is refused, never averaged."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "arrival-fold-foreign-boundary"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = "        if *offered != round.admission {"
+replace = "        if false && *offered != round.admission {"
+killer_scope = "metis::tests::arrival::a_second_boundary_is_refused_as_discord"
+rationale = "One round's words cannot fold into another (PRD 0027 R3b)."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "arrival-fold-impersonated"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = "        if by == round.own {"
+replace = "        if false && by == round.own {"
+killer_scope = "metis::tests::arrival::own_slots_and_foreign_speakers_are_refused"
+rationale = "Own words enter at the opening door, never as a peer report."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "arrival-fold-unknown-station"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = '''        let Some(slot) = round.slots.get_mut(&by) else {
+            return Err(ArrivalRefusal::UnknownStation { station: by });
+        };'''
+replace = '''        let slot = round.slots.entry(by).or_default();'''
+killer_scope = "metis::tests::arrival::own_slots_and_foreign_speakers_are_refused"
+rationale = "A speaker outside the family --- the joiner included --- cannot endorse."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "declaration-tags-only-a-complete-round"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = '''            .filter(|round| {
+                round.complete()
+                    && round
+                        .family()
+                        .all(|station| stability.attested(station).is_none())
+            })'''
+replace = '''            .filter(|round| {
+                round.complete()
+                    || round
+                        .family()
+                        .all(|station| stability.attested(station).is_none())
+            })'''
+killer_scope = "metis::tests::arrival::a_declaration_tags_only_a_complete_round"
+rationale = "The tagging license is completion over an unattested family, machine-checked, never a caller duty."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "admission-base-validated-at-deliver"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = '''            let sealed = self.lineage.back().map(SealedEpoch::declaration);
+            if sealed != Some(admission.base()) {'''
+replace = '''            let sealed = self.lineage.back().map(SealedEpoch::declaration);
+            if sealed != Some(admission.base()) && false {'''
+killer_scope = "metis::tests::arrival::deliver_refuses_a_tagged_candidate_on_agreed_inputs"
+rationale = "A tagged candidate validates against the agreed predecessor record, identically everywhere."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "admission-presence-validated-at-deliver"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = '''            if let Some(station) = admission
+                .joiners()
+                .find(|station| self.roster.contains(station))'''
+replace = '''            if let Some(station) = admission
+                .joiners()
+                .find(|_station| false)'''
+killer_scope = "metis::tests::arrival::deliver_refuses_a_tagged_candidate_on_agreed_inputs"
+rationale = "A joiner already on the receiving roster refuses at the door, on agreed inputs."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "adoption-is-the-assent"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = '''            let assented = self.arrival.as_ref().is_some_and(|round| {
+                round.own() == station
+                    && round.admission() == required
+                    && Some(round.commitment()) == candidate.admission_commitment()
+            });'''
+replace = '''            let assented = self.arrival.as_ref().is_some_and(|round| {
+                round.own() == station
+                    && round.admission() == required
+                    && Some(round.commitment()) == candidate.admission_commitment()
+            }) || true;'''
+killer_scope = "metis::tests::arrival::a_tagged_winner_is_refused_without_this_machines_own_endorsement"
+rationale = "A tagged winner is adopted only over this machine's own endorsement; without the check a fabricated boundary rides into an agreed record."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "the-record-carries-the-winner"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = '''        let admission = window
+            .candidates
+            .get(&winner)
+            .and_then(Declaration::admission)
+            .cloned();'''
+replace = '''        let admission: Option<super::Admission> = None;'''
+killer_scope = "metis::tests::arrival::the_winner_carries_the_admission_and_the_roster_widens_at_the_seal"
+rationale = "The sealed record carries exactly what its winner declared."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "the-seal-widens-the-roster"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = '''        if let Some(admission) = &admission {
+            self.roster.extend(admission.joiners());
+        }'''
+replace = '''        if let Some(admission) = &admission {
+            let _ = admission.joiners();
+        }'''
+killer_scope = "metis::tests::arrival::the_winner_carries_the_admission_and_the_roster_widens_at_the_seal"
+rationale = "Widening is what sealing an admission-bearing record means."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "every-seal-ends-the-round"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = '''        self.arrival = None;
+        while self.lineage.len() > self.horizon.get() {'''
+replace = '''        while self.lineage.len() > self.horizon.get() {'''
+killer_scope = "metis::tests::arrival::a_plain_seal_supersedes_the_round_and_the_admission_costs_itself"
+rationale = "A round dies with its base: consumed or superseded, never surviving a seal."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "seal-spelling-versions-by-content"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/seal.rs"
+find = '''        out.push(if self.admission.is_some() {
+            SEAL_WIRE_V2
+        } else {
+            SEAL_WIRE_V1
+        });'''
+replace = '''        out.push(SEAL_WIRE_V1);'''
+killer_scope = "metis::tests::arrival::an_admission_bearing_record_round_trips_and_the_joiner_bootstraps"
+rationale = "An admission-bearing record spells version 2; a version-1 spelling would shed the boundary silently."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "declaration-spelling-versions-by-content"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/declaration.rs"
+find = '''        out.push(if self.admission.is_some() {
+            DECLARATION_WIRE_V2
+        } else {
+            DECLARATION_WIRE_V1
+        });'''
+replace = '''        out.push(DECLARATION_WIRE_V1);'''
+killer_scope = "metis::tests::arrival::recorded_content_rides_version_two_and_dormant_machines_spell_version_one"
+rationale = "A tagged declaration spells version 2; the fail-closed shed guard is the version byte."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "snapshot-recorded-content-read"
+subsystem = "metis::epoch::snapshot"
+file = "minerva/src/metis/epoch/snapshot/format.rs"
+find = '''fn recorded_content(state: &SnapshotState) -> bool {
+    state.arrival.is_some()'''
+replace = '''fn recorded_content(state: &SnapshotState) -> bool {
+    false && state.arrival.is_some()'''
+killer_scope = "metis::tests::arrival::recorded_content_rides_version_two_and_dormant_machines_spell_version_one"
+rationale = "An open arrival round moves the checkpoint to its version-2 spelling; a version-1 frame would restore a machine that shed it."
+provenance = "S342 / R-89"
+
+[[mutant]]
+id = "bootstrap-contains-per-generation"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = "                historical.extend(admission.joiners());"
+replace = "                let _ = &admission;"
+killer_scope = "metis::tests::arrival::an_admission_bearing_record_round_trips_and_the_joiner_bootstraps"
+rationale = "The walk widens the caller-grounded oldest roster at each retained admission; without it no joiner has a generation."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "adopted-tagged-winner-needs-its-round"
+subsystem = "metis::epoch::snapshot"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = '''        && (arrival.as_ref().map(ArrivalRound::admission) != Some(required)'''
+replace = '''        && false
+        && (arrival.as_ref().map(ArrivalRound::admission) != Some(required)'''
+killer_scope = "metis::tests::arrival::a_frame_cannot_claim_an_adopted_tagged_winner_without_its_round"
+rationale = "A frame claiming an adopted tagged winner must carry the endorsed round, else rehydration bypasses the adopt-door assent."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "arrival-departed-words-unspendable"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = "        if stability.attested(by).is_some() {"
+replace = "        if false && stability.attested(by).is_some() {"
+killer_scope = "metis::tests::arrival::a_departure_racing_an_open_round_freezes_it_and_the_arrival_re_agrees"
+rationale = "A departed identity's delayed word must not thaw a frozen round; the freeze is enforced, not documented."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "lineage-contained-per-generation"
+subsystem = "metis::epoch::snapshot"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = '''            for joiner in admission.joiners() {
+                let _ = historical.remove(&joiner);
+            }'''
+replace = '''            for joiner in admission.joiners() {
+                let _ = &joiner;
+            }'''
+killer_scope = "metis::tests::arrival::a_checkpoint_cannot_place_a_joiners_coordinate_before_its_admission"
+rationale = "A retained generation is contained in the roster of its own generation; a joiner's coordinate before its admission must refuse."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "assent-binds-to-the-rounds-voice"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = "                round.own() == station"
+replace = "                round.own() == round.own()"
+killer_scope = "metis::tests::arrival::the_assent_binds_to_the_rounds_own_voice"
+rationale = "A round opened as one station cannot authorize another station's adoption."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "one-admission-per-station-ever"
+subsystem = "metis::epoch::snapshot"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = '''            if admission
+                .joiners()
+                .any(|joiner| historical.contains(&joiner))
+            {'''
+replace = '''            if false
+                && admission
+                    .joiners()
+                    .any(|joiner| historical.contains(&joiner))
+            {'''
+killer_scope = "metis::tests::arrival::a_checkpoint_cannot_admit_one_station_twice"
+rationale = "The live doors refuse a joiner already on the roster; a twice-admitting checkpoint is unproducible state."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "commitment-discord-is-refused"
+subsystem = "metis::epoch::arrival"
+file = "minerva/src/metis/epoch/arrival.rs"
+find = """        if *endorsement.claim().commitment() != round.commitment {
+            return Err(ArrivalRefusal::CommitmentDiscord {
+                base: round.admission.base(),
+            });
+        }"""
+replace = ""
+killer_scope = "metis::tests::arrival::a_commitment_discord_is_fork_evidence_the_address_cannot_see"
+rationale = "The round agrees the record commitment beside the boundary; a forked record under one winner refuses as discord."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "joiners-have-their-own-ceiling"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/seal.rs"
+find = """    if let Some(budget) = budget
+        && count as usize > budget.max_joiners()
+    {"""
+replace = """    if let Some(budget) = budget
+        && false
+        && count as usize > budget.max_joiners()
+    {"""
+killer_scope = "metis::tests::arrival::the_joiner_ceiling_is_independent_and_bounds_the_decoder"
+rationale = "A budgeted decoder bounds every collection it materializes; the joiner ceiling is independent of the candidate one."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "proof-inner-version-rule"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/lineage.rs"
+find = """            if !recorded && seal.admission().is_some() {
+                return Err(LineageProofDecodeError::AdmissionInVersionOne {
+                    generation: seal.declaration().generation(),
+                });
+            }"""
+replace = ""
+killer_scope = "metis::tests::arrival::a_heterogeneous_proof_spells_version_two_and_round_trips"
+rationale = "A version-1 proof embeds only version-1 seals; the frozen contract must not smuggle a v2 seal past a v1 negotiation."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "the-assent-compares-the-commitment"
+subsystem = "metis::epoch"
+file = "minerva/src/metis/epoch/run.rs"
+find = "                    && Some(round.commitment()) == candidate.admission_commitment()"
+replace = "                    && candidate.admission_commitment().is_some()"
+killer_scope = "metis::tests::arrival::a_commitment_discord_is_fork_evidence_the_address_cannot_see"
+rationale = "The concord travels with the winner; a tag minted under a forked commitment must not earn an honest assent."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "the-oldest-roster-is-the-callers-ground"
+subsystem = "metis::epoch::bootstrap"
+file = "minerva/src/metis/epoch/bootstrap.rs"
+find = """                if let Some(station) = admission
+                    .joiners()
+                    .find(|joiner| historical.contains(joiner))
+                {"""
+replace = """                if let Some(station) = admission
+                    .joiners()
+                    .find(|_joiner| false)
+                {"""
+killer_scope = "metis::tests::arrival::a_founding_member_cannot_be_re_admitted_by_a_crafted_proof"
+rationale = "A crafted proof must not re-admit a member of the caller-grounded oldest roster and rewrite membership history."
+provenance = "S342 / R-89 (elenchus finding)"
+
+[[mutant]]
+id = "the-seal-keeps-the-narrow-roster"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/lifecycle.rs"
+find = "        self.roster = self.epochs.roster().collect();"
+replace = "        self.roster = self.roster.clone();"
+killer_scope = "metis::tests::fleet::scenarios::arrival::an_admitted_joiner_bootstraps_at_bottom_and_co_seals"
+rationale = "The rebuild reads the roster from the record just sealed (PRD 0028 R1); a copy left narrow rebuilds both trackers over a family the record outgrew, and the widened meet never ranges over the joiner."
+provenance = "S343 / fleet carriage"
+
+[[mutant]]
+id = "the-carry-re-declares-at-bottom"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = "        let held = base.floor().get(self.station);"
+replace = "        let held = 0;"
+killer_scope = "metis::tests::fleet::scenarios::arrival::an_evictees_survivors_cross_the_second_boundary"
+rationale = "The re-declared attestation speaks the evictee's compacted prefix in the consigned base; a bottom carry under surviving elements understates the coordinate and wedges the second post-attestation seal at every honest consignment door (the S339 latent defect this slice caught)."
+provenance = "S343 / fleet carriage"
+
+[[mutant]]
+id = "the-restamp-carries-the-exporters-counter"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/persistence.rs"
+find = """                self.journal
+                    .base_text
+                    .context()
+                    .merge(self.journal.base_moves.context())
+                    .high_water_of(station)"""
+replace = "                self.journal.counter"
+killer_scope = "metis::tests::fleet::scenarios::arrival::an_admitted_joiner_bootstraps_at_bottom_and_co_seals"
+rationale = "A re-stamped checkpoint hands the named station its own plane coordinate (bottom for a fresh joiner); the exporter's counter would open the joiner's dot sequence at a gap no floor could ever close."
+provenance = "S343 / fleet carriage"
+
+[[mutant]]
+id = "the-joiner-checkpoint-sheds-attestations"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/persistence.rs"
+find = """            seals: self.journal.seals.clone(),
+            attested: self.journal.attested.clone(),
+        })
+    }"""
+replace = """            seals: self.journal.seals.clone(),
+            attested: Vec::new(),
+        })
+    }"""
+killer_scope = "metis::tests::fleet::scenarios::arrival::an_attested_fleet_admits_and_the_carry_crosses_the_widening_seal"
+rationale = "An attestation is an agreed protocol object the seat's world carries; a joiner without it holds a meet the evictee pins forever and window rounds no substitution covers, so the widened fleet never converges."
+provenance = "S343 / fleet carriage"
+
+[[mutant]]
+id = "the-restore-re-declares-at-bottom"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/mod.rs"
+find = "            let held = self.have.floor().get(station);"
+replace = "            let held = 0;"
+killer_scope = "metis::tests::fleet::scenarios::arrival::an_evictees_survivors_cross_the_second_boundary"
+rationale = "The restored attestation re-derives the evictee's coordinate from the restored base's own compacted prefix; a bottom restore re-imports the understated carry across a crash and wedges the next seal."
+provenance = "S343 / fleet carriage"
+
+[[mutant]]
+id = "an-early-word-drops-instead-of-parking"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/receive.rs"
+find = "                    Err(ArrivalRefusal::NoRound) => self.park(note),"
+replace = "                    Err(ArrivalRefusal::NoRound) => {}"
+killer_scope = "metis::tests::fleet::scenarios::arrival::a_late_operators_open_folds_the_waiting_words_in_one_act"
+rationale = "A peer's endorsement spoken before this operator's decision waits parked; a drop leaves the late round incomplete forever, because no peer re-speaks an endorsement outside the repair lane."
+provenance = "S343 / fleet carriage"
+
+[[mutant]]
+id = "the-admit-door-polls-instead-of-driving"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/mod.rs"
+find = """        self.drive(out);
+        Ok(())
+    }"""
+replace = """        self.poll(out);
+        Ok(())
+    }"""
+killer_scope = "metis::tests::fleet::scenarios::arrival::a_late_operators_open_folds_the_waiting_words_in_one_act"
+rationale = "The operator's open is itself the unparking event: a bare poll leaves the waiting words parked for the next unrelated delivery, and the tag license reads the round now."
+provenance = "S343 / fleet carriage"
+
+[[mutant]]
+id = "the-carry-claims-possession-for-the-joiner"
+subsystem = "metis::stability"
+file = "minerva/src/metis/stability/departure.rs"
+find = """                .map(|station| {
+                    let holds = self.proposals.contains_key(&station);
+                    (station, if holds { held } else { 0 })
+                })"""
+replace = """                .map(|station| (station, held))"""
+killer_scope = "metis::tests::departure::a_widened_carry_claims_no_possession_for_the_joiner"
+rationale = "A widened carry's joiner entry is family coverage, never possession: a synthetic proposal at the prefix would let the incumbents abandon every actual holder while an offline joiner's fabricated entry satisfies the serving check (the S343 third review round's P1)."
+provenance = "S343 / R-90 (elenchus finding)"
+
+[[mutant]]
+id = "the-restore-refabricates-the-joiners-possession"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/mod.rs"
+find = """                    let word = if coverage_only.contains(&surviving) {
+                        0
+                    } else {
+                        held
+                    };"""
+replace = """                    let word = held;"""
+killer_scope = "metis::tests::fleet::scenarios::arrival::an_attested_fleet_admits_and_the_carry_crosses_the_widening_seal"
+rationale = "The restore derives possession provenance from the newest record's own admission (its joiners have never sealed); folding every survivor at the prefix would refabricate an offline joiner's possession across a crash and defeat the stranding refusal (the S343 fourth review round's P1)."
+provenance = "S343 / R-90 (elenchus finding)"
+
+[[mutant]]
+id = "a-reopened-round-journals-again"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/mod.rs"
+find = """        if fresh {
+            self.emit_mint(out, note);
+        } else {
+            self.emit(out, note);
+        }"""
+replace = """        self.emit_mint(out, note);"""
+killer_scope = "metis::tests::fleet::scenarios::arrival::a_reopened_round_journals_its_endorsement_once"
+rationale = "The admit door is idempotent in the journal, not only in the machine: an operator's retry during a stalled round must re-emit the already-durable word without appending it, or durable state grows without bound (the S343 fifth review round's finding)."
+provenance = "S343 / R-90 (elenchus finding)"
+
+[[mutant]]
+id = "the-export-outruns-a-racing-attestation"
+subsystem = "metis::tests::fleet"
+file = "minerva/src/metis/tests/fleet/replica/persistence.rs"
+find = """        let attestations_at_seal = self
+            .attested
+            .iter()
+            .map(crate::metis::Departed::station)
+            .eq(self.journal.attested.iter().copied());"""
+replace = """        let attestations_at_seal = true;"""
+killer_scope = "metis::tests::fleet::scenarios::arrival::a_checkpoint_never_exports_past_a_racing_attestation"
+rationale = "An attestation lands mid-generation without disturbing any at-seal field; a checkpoint exported past it omits the departure, and a bootstrap from it restores the evicted identity as active while every peer fences it (the S343 sixth review round's P1)."
+provenance = "S343 / R-90 (elenchus finding)"
+
+[[mutant]]
+id = "endorsement-joiners-strictly-ascend"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/endorsement.rs"
+find = """            if let Some(previous) = previous
+                && joiner <= previous
+            {"""
+replace = """            if let Some(previous) = previous
+                && joiner < previous
+            {"""
+killer_scope = "metis::tests::wire::lifecycle::examples::endorsement::test_endorsement_non_ascending_joiners_refuse"
+rationale = "The canonical joiner order is strict: a duplicated joiner is a non-canonical spelling of the same set, and admitting it breaks the frame's bijection."
+provenance = "S346 / R-92"
+
+[[mutant]]
+id = "endorsement-count-preflight-reserves-the-commitment"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/endorsement.rs"
+find = """        let backable = rest.len().saturating_sub(32) / 4;"""
+replace = """        let backable = rest.len() / 4;"""
+killer_scope = "metis::tests::wire::lifecycle::examples::endorsement::test_endorsement_impossible_count_refuses_in_o1"
+rationale = "The O(1) preflight owes the commitment its 32 bytes; without the reservation a count backed only by commitment bytes walks the loop and the length diagnostic lies."
+provenance = "S346 / R-92"
+
+[[mutant]]
+id = "endorsement-joiner-ceiling-holds"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/endorsement.rs"
+find = """        if let Some(budget) = budget
+            && count as usize > budget.max_joiners()
+        {"""
+replace = """        if let Some(budget) = budget
+            && false
+            && count as usize > budget.max_joiners()
+        {"""
+killer_scope = "metis::tests::wire::lifecycle::examples::endorsement::test_endorsement_budget_refusals"
+rationale = "A budgeted decoder bounds every collection it materializes; the endorsement's one variable section is the joiner set."
+provenance = "S346 / R-92"
+
+[[mutant]]
+id = "endorsement-exact-frame-door"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/endorsement.rs"
+find = """        if !tail.is_empty() {
+            return Err(EndorsementDecodeError::UnexpectedLength {
+                expected: bytes.len() - tail.len(),
+                found: bytes.len(),
+            });
+        }"""
+replace = ""
+killer_scope = "metis::tests::wire::lifecycle::examples::endorsement::test_endorsement_trailing_bytes_refuse"
+rationale = "from_bytes is the exact-frame door; trailing bytes are a framing error, not padding."
+provenance = "S346 / R-92"
+
+[[mutant]]
+id = "station-remove-ceiling-guard"
+subsystem = "metis::dot_set"
+file = "minerva/src/metis/dot_set/station.rs"
+find = """        if dot < self.floor {
+            self.above.extend((dot + 1)..=self.floor);
+        }"""
+replace = """        self.above.extend((dot + 1)..=self.floor);"""
+killer_scope = "metis::tests::dot_set::properties::exact::test_a_ceiling_removal_parks_no_range_past_the_ceiling"
+rationale = "The survivor law can retract a u64::MAX floor; the unguarded range start computes u64::MAX + 1 (a checked-build panic, an unbounded parked range otherwise)."
+provenance = "S349 / release-surface review round 3"
+
+[[mutant]]
+id = "snapshot-vector-budget-before-materialization"
+subsystem = "metis::epoch::snapshot"
+file = "minerva/src/metis/epoch/snapshot/decode.rs"
+find = """    if u64::from(entries) > budget.max_vector_entries() as u64 {
+        return Err(EpochLedgerDecodeError::TooManyVectorEntries {"""
+replace = """    if false && u64::from(entries) > budget.max_vector_entries() as u64 {
+        return Err(EpochLedgerDecodeError::TooManyVectorEntries {"""
+killer_scope = "metis::tests::epoch_snapshot::budget_refusals"
+rationale = "The snapshot budget is a pre-allocation capability. An over-budget nested vector must refuse from its declared input-backed count before canonical entry validation materializes the map."
+provenance = "S352 / release-surface audit"
+
+[[mutant]]
+id = "above-installs-the-witnessed-cut"
+subsystem = "metis::ideal"
+file = "minerva/src/metis/ideal/mod.rs"
+find = """            progress: base.into_vector(),"""
+replace = """            progress: base.into_vector().meet(&VersionVector::new()),"""
+killer_scope = "metis::tests::ideal::above::test_above_resumes_at_the_witnessed_cut"
+rationale = "The resume door must install the witnessed cut as delivered. A buffer resumed at bottom re-awaits the summarized prefix, so every event above a nonzero base wedges forever."
+provenance = "S375 / R-95"
+
+[[mutant]]
+id = "history-refuses-the-summarized-occurrence"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/mod.rs"
+find = """            if dot.counter() <= base_vector.get(dot.station()) {"""
+replace = """            if false && dot.counter() <= base_vector.get(dot.station()) {"""
+killer_scope = "metis::tests::history::examples::test_the_report_is_the_least_error_in_every_input_order"
+rationale = "An occurrence the base already summarizes must be refused, and first: the identity phase's least-error report depends on the below-base refusal outranking the duplicate one. Admitting the occurrence would double-count summarized history in the interval."
+provenance = "S378 / R-98"
+
+[[mutant]]
+id = "history-derives-the-tip-from-the-evidence"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/mod.rs"
+find = """            .fold(base_vector.clone(), |tip, event| tip.merge(&event.deps));"""
+replace = """            .fold(base_vector.clone(), |tip, _event| tip);"""
+killer_scope = "metis::tests::history::examples::test_the_reads_recover_the_retained_events"
+rationale = "The tip is derived, never declared. A tip stuck at the base under-claims the interval, so composition at the tip would silently drop every retained occurrence from the successor's summarized region."
+provenance = "S378 / R-98"
+
+[[mutant]]
+id = "walk-blocks-on-an-undelivered-predecessor"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/walk.rs"
+find = """            .find(|&&predecessor| !self.delivered[predecessor])"""
+replace = """            .find(|&&predecessor| false && !self.delivered[predecessor])"""
+killer_scope = "metis::tests::history::examples::test_walk_refusals_name_their_coordinates"
+rationale = "A walk position must stay a down-set. Delivering past an undelivered predecessor would let the walked cut omit a cause it covers, exactly the unclosed coordinate the ClosedCut mint below it must never witness."
+provenance = "S378 / R-98"
+
+[[mutant]]
+id = "walk-cut-covers-the-delivered-only"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/mod.rs"
+find = """            if present {"""
+replace = """            if !present {"""
+killer_scope = "metis::tests::history::examples::test_a_walk_cut_composes_the_interval_without_replay"
+rationale = "The walked coordinate observes exactly the delivered occurrences above the base. Observing the complement mints a witness for a set the walk never delivered, and the decomposition seam would validate the suffix above a false middle."
+provenance = "S378 / R-98"
+
+[[mutant]]
+id = "normal-schedule-takes-the-stamp-minimal"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/mod.rs"
+find = """                .min_by_key(|&event| self.events[event].stamp)"""
+replace = """                .max_by_key(|&event| self.events[event].stamp)"""
+killer_scope = "metis::tests::history::examples::test_schedules_and_the_normal_form"
+rationale = "The normal form is the stamp-lexicographic least schedule, the class representative the buffer's drain also selects. A greedy maximum still emits a lawful schedule, so only the normal-form law itself catches the swap."
+provenance = "S378 / R-98"
+
+[[mutant]]
+id = "schedules-price-the-family-before-enumeration"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = """        if count > budget || count == u64::MAX {"""
+replace = """        if false && (count > budget || count == u64::MAX) {"""
+killer_scope = "metis::tests::history::examples::test_schedules_and_the_normal_form"
+rationale = "Enumeration is priced by the preflight: an over-budget family must refuse with the exact count before any schedule materializes. Skipping the refusal converts the caller's declared ceiling into unbounded allocation."
+provenance = "S378 / R-98"
+
+[[mutant]]
+id = "closed-cut-reads-the-delivered-vector"
+subsystem = "metis::attest"
+file = "minerva/src/metis/attest/closure.rs"
+find = """        Self(Cut::delivered_by(buffer))"""
+replace = """        Self(Cut::bottom())"""
+killer_scope = "metis::tests::attest::examples::closure::test_delivered_by_reads_the_buffer_exactly"
+rationale = "The witness's one buffer-facing constructor must read the delivered vector exactly. A bottom witness is closed but wrong: every resume and every interval base built on it would silently re-await delivered history."
+provenance = "S378 / R-98"
+
+[[mutant]]
+id = "series-parallel-interleaving-factor"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = """count = count.saturating_mul(saturating_binomial(remaining, part.len()));"""
+replace = """count = count.saturating_mul(saturating_binomial(remaining, remaining));"""
+killer_scope = "metis::tests::history::geometry::test_disjoint_chains_count_by_the_multinomial"
+rationale = "Parallel parts interleave under the multinomial. Dropping the factor (C(n, n) is 1) collapses the count to the product of part counts, so disjoint chains would count 1 instead of 90."
+provenance = "S386 / R-105"
+
+[[mutant]]
+id = "series-parallel-series-confusion"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = """            let parts = connected_parts(&members, |left, right| !comparable(left, right));
+            if parts.len() > 1 {
+                // Series composition: incomparability components are totally
+                // ordered blocks, so no interleaving factor exists.
+                worklist.extend(parts);"""
+replace = """            let parts = connected_parts(&members, |left, right| !comparable(left, right));
+            if parts.len() > 1 {
+                let mut remaining = members.len();
+                for part in &parts {
+                    count = count.saturating_mul(saturating_binomial(remaining, part.len()));
+                    remaining -= part.len();
+                }
+                worklist.extend(parts);"""
+killer_scope = "metis::tests::history::geometry::test_a_round_structured_interval_counts_by_closed_arithmetic"
+rationale = "Series blocks are totally ordered, so no interleaving factor exists. Confusing the two compositions inflates a three-round interval from 216 to 216 * 1680."
+provenance = "S386 / R-105"
+
+[[mutant]]
+id = "series-parallel-prime-fabrication"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = """            return None;
+        }
+        Some(count)"""
+replace = """            continue;
+        }
+        Some(count)"""
+killer_scope = "metis::tests::history::geometry::test_an_n_shaped_interval_pays_the_cut_dynamic_program"
+rationale = "A prime interval must fall back to the cut dynamic program. Fabricating a count for it silences the fallback and answers 1 where the N shape has 5 schedules."
+provenance = "S386 / R-105"
+
+[[mutant]]
+id = "cut-door-gapped-arm"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/shared.rs"
+find = """const fn cut_refusal(error: HaveSetDecodeError) -> WireCutError {
+    match error {
+        HaveSetDecodeError::RunTooLong { station, start, .. } => {
+            WireCutError::Gapped { station, start }
+        }
+        other => WireCutError::HaveSet(other),
+    }
+}"""
+replace = """const fn cut_refusal(error: HaveSetDecodeError) -> WireCutError {
+    match error {
+        other => WireCutError::HaveSet(other),
+    }
+}"""
+killer_scope = "metis::tests::wire::cut::test_a_gapped_embedding_refuses_with_its_evidence"
+rationale = "A gapped embedding must refuse with its named evidence, not a generic have-set error; the arm is the receiver-proved gap-freedom contract of the public door."
+provenance = "S389 / R-108"
+
+[[mutant]]
+id = "cut-door-wire-len-stations"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/shared.rs"
+find = """pub(super) fn cut_embedding_len(vector: &VersionVector) -> Result<usize, HaveSetEncodeError> {
+    DotSet::from_cut(vector).encoded_len()
+}"""
+replace = """pub(super) fn cut_embedding_len(vector: &VersionVector) -> Result<usize, HaveSetEncodeError> {
+    Ok(DotSet::from_cut(vector).encoded_len()? - vector.iter().count())
+}"""
+killer_scope = "metis::tests::wire::cut::test_the_door_speaks_the_record_embedding_byte_for_byte"
+rationale = "The checked length read must predict the embedding exactly; dropping one byte per station breaks the public wire_len and every record length preflight built on it."
+provenance = "S389 / R-108"
+
+[[mutant]]
+id = "have-set-shape-before-budget"
+subsystem = "metis::dot_set::wire"
+file = "minerva/src/metis/dot_set/wire/pure.rs"
+find = """        // Maximality and strict ascent share one bound (the shipped rustdoc):
+        // a start below it would be absorbed into the floor or the previous
+        // run, so the form is not canonical. Shape refuses before the
+        // budget: both header checks are O(1) arithmetic that materialize
+        // nothing, so a malformed run never impersonates a genuine gap at
+        // a zero-budget door (S389, ruling R-108).
+        match min_start {"""
+replace = """        // Charge the run's expansion against the whole-frame dot budget
+        // before admitting a single dot.
+        if len > dot_budget {
+            return RunBlock::Refused(PureDecodeError::RunTooLong {
+                station,
+                start,
+                len,
+            });
+        }
+        dot_budget -= len;
+        // Maximality and strict ascent share one bound (the shipped rustdoc):
+        // a start below it would be absorbed into the floor or the previous
+        // run, so the form is not canonical. Shape refuses before the
+        // budget: both header checks are O(1) arithmetic that materialize
+        // nothing, so a malformed run never impersonates a genuine gap at
+        // a zero-budget door (S389, ruling R-108).
+        match min_start {"""
+killer_scope = "metis::tests::wire::have_set::examples::runs::test_shape_refuses_before_the_budget"
+rationale = "Restoring the budget-first order lets a malformed run at a zero-budget door impersonate a genuine gap, which the public cut codec would then report as Gapped with fabricated evidence."
+provenance = "S389 / R-108"
+
+[[mutant]]
+id = "cut-door-from-bytes-tail"
+subsystem = "metis::epoch::wire"
+file = "minerva/src/metis/epoch/wire/shared.rs"
+find = """    pub fn from_bytes(bytes: &[u8]) -> Result<Self, WireCutError> {
+        let set = DotSet::from_bytes_with_budget(bytes, HaveSetDecodeBudget::new(0))
+            .map_err(cut_refusal)?;
+        Ok(Self::floor_of(&set))
+    }"""
+replace = """    pub fn from_bytes(bytes: &[u8]) -> Result<Self, WireCutError> {
+        Self::from_prefix(bytes).map(|(cut, _)| cut)
+    }"""
+killer_scope = "metis::tests::wire::cut::test_from_bytes_spans_the_buffer_exactly"
+rationale = "The whole-buffer door must refuse trailing bytes; silently discarding a tail would accept a section that frames more than one embedding."
+provenance = "S390 / R-109"
+
+[[mutant]]
+id = "rank-read-range-guard"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = "if rank >= count {"
+replace = "if rank > count {"
+killer_scope = "metis::tests::history::properties::prop_the_rank_read_agrees_with_the_enumeration_and_refuses_beyond_it"
+rationale = "An out-of-range rank must refuse with the exact count, never walk."
+provenance = "S395 / R-114"
+
+[[mutant]]
+id = "rank-read-saturation-arm"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = "if count == u64::MAX {"
+replace = "if false && count == u64::MAX {"
+killer_scope = "metis::tests::history::geometry::test_a_saturated_family_selects_below_the_ceiling_and_refuses_at_it"
+rationale = "Only the ceiling rank of a saturated count is undecidable; dropping the arm invents an answer for it."
+provenance = "S395 / R-114"
+
+[[mutant]]
+id = "rank-read-subtract"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = "remaining -= completions;"
+replace = "remaining = remaining.saturating_sub(1);"
+killer_scope = "metis::tests::history::properties::prop_the_rank_read_agrees_with_the_enumeration_and_refuses_beyond_it"
+rationale = "Unranking subtracts a skipped branch's whole completion count, never one."
+provenance = "S395 / R-114"
+
+[[mutant]]
+id = "rank-read-selection"
+subsystem = "metis::history"
+file = "minerva/src/metis/history/schedule.rs"
+find = "if remaining < completions {"
+replace = "if remaining <= completions {"
+killer_scope = "metis::tests::history::properties::prop_the_rank_read_agrees_with_the_enumeration_and_refuses_beyond_it"
+rationale = "Selection is strict: a rank equal to a branch's completions belongs to the next branch."
+provenance = "S395 / R-114"

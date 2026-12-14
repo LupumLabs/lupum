@@ -1,0 +1,18 @@
+# Exact named foundation guards for native boundary formula correspondence.
+Admission.lean	17
+Buffer.lean	5
+Certify.lean	20
+CertifyExamples.lean	10
+Contract.lean	12
+Coordinates.lean	14
+Counts.lean	5
+Defects.lean	3
+Dimensions.lean	7
+Geometry.lean	7
+Members.lean	9
+Reconstruction.lean	19
+Representation.lean	15
+Semantics.lean	5
+Sources.lean	11
+Writer.lean	19
+WriterExamples.lean	7

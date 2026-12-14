@@ -1,0 +1,21 @@
+= Module: MinervaExtract.DotFun
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of generic insertion into the dot-keyed payload store.
+
+toc::[]
+
+== Purview
+
+Generated files contain the private wrapper around shipped `DotFun::insert` and its
+reached ordering graph. External files reuse the dot and finite-map carriers and model
+borrowed lookup plus insertion.
+
+`Proofs.lean` proves `insert_policy` and its two exhaustive cases: an existing dot is
+rejected without changing the store; an absent dot is accepted and yields exactly the
+old ordered entries plus the new binding.
+
+The key invariant is one payload per dot. Same-dot reconciliation is outside this
+operation; insertion cannot overwrite evidence. The collection model is a Lean trust
+boundary and is not a proof of `alloc::collections::BTreeMap`.

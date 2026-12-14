@@ -1,0 +1,14 @@
+= Bibliography: H
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#HFP24]
+- [HFP24] Ho, Fromherz, and Protzenko, _Sound Borrow-Checking for Rust via
+  Symbolic Semantics_, arXiv:2404.02680, 2024.
+  https://arxiv.org/pdf/2404.02680[author PDF].

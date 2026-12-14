@@ -1,0 +1,5 @@
+# Exact axiom-guard counts for the generated public-writer model and external bindings.
+Funs.lean	0
+FunsExternal.lean	6
+Types.lean	0
+TypesExternal.lean	13

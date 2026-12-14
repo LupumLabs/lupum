@@ -1,0 +1,3 @@
+# Exact public axiom guards for published prepared-bank observations.
+PublishedReceiptCustody.lean	9
+PublishedReceiptCustodyExamples.lean	7

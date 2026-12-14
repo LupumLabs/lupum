@@ -1,0 +1,31 @@
+= Module: minerva-proofs
+:toc: macro
+:toclevels: 2
+
+Creusot entry point for Minerva's dual-homed pure Rust cores.
+
+toc::[]
+
+== Purview
+
+`lib.rs` includes selected production files by `#[path]`. The included tokens compile
+normally in Minerva and, under `cfg(creusot)`, expose their Pearlite contracts to
+Creusot and Why3. This crate owns inclusion and proof configuration, not alternate
+implementations.
+
+== Included cores
+
+`have_set_pure`:: Bounded, terminating validation of the canonical have-set frame.
+`rhapsody_snapshot_pure`:: Bounded decoding of snapshot runs, columns, free rows, and
+merged order.
+`refound_remint_pure`:: Total re-minting with station preservation, injectivity,
+consecutiveness, and floor-perfect counters.
+
+== Invariants
+
+* Every module points at a shipped source file; mirrored proof copies are forbidden.
+* Proof-only attributes disappear from ordinary builds.
+* The proved claim ends at the Rust source body and its contracts. Translation,
+  solver soundness, compilation, and binary behavior remain trusted boundaries.
+
+The proof inventory and extension discipline live in xref:../README.adoc[`README.adoc`].

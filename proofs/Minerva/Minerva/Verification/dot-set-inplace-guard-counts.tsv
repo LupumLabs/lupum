@@ -1,0 +1,3 @@
+# Exact primitive, generated-loop and returned-value in-place merge guards.
+DotSetInplace.lean	10
+DotSetInplaceExamples.lean	9

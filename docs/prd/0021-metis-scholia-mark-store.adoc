@@ -1,0 +1,223 @@
+= PRD 0021: Mētis Scholia, the Mark Store and the Span-Boundary Read
+:toc: macro
+
+*Status: implemented (S195, owner ruling R-23); PRD 0019 stage D's range
+half, entered on the consumer's filed ask (alma COLLAB-7) with the
+rich-text-schema boundary redrawn by the ruling. Ships the boundary
+vocabulary (`Verge`), the projection read (`Rhapsody::extent` / `Extent`),
+and the mark store (`Scholion<T>` / `Scholia<T>`); expansion behavior is
+structural (the side choice), no wire frame ships, and the retention
+pinning policy stays caller-side.*
+
+The structured document horizon
+(xref:0019-metis-structured-document-horizon.adoc[PRD 0019]) chartered
+stage D as annotation over identity: spans that survive concurrent editing
+because their ends name element *identities*, never positions. The field
+consumer proved the point half caller-side (a single anchor rides its
+character through concurrent remote edits, alma COLLAB-7) and filed the
+range half as the ask this PRD answers: two sided ends whose crossing,
+emptiness, overlap, and convergence under concurrent edits are a store's
+law rather than a projection's policy, plus sharing. The names are the
+classical ones and carry the division of labor: scholia are the marginal
+annotations keyed to spans of a text, living beside it without altering
+it, their interpretive content held elsewhere; so here, where a mark sits
+and what the caller inscribed are the store's, and what any of it *means*
+is not.
+
+toc::[]
+
+== The problem: the range read is caller-inexpressible
+
+A point anchor was always expressible caller-side: capture an
+identity-anchored position, re-project after each absorb (the
+cursor-register recipe; alma's stored marks run exactly this). A *range*
+is not, for one structural reason: resolving which of two boundaries
+comes first, and which elements lie between them, requires comparing
+*slot* positions through order tombstones, and the public walk
+deliberately yields visible elements only. A deleted element still holds
+its slot (its descendants anchor through it), so a span whose end rides a
+tombstone is perfectly well defined, but no composition of public reads
+can find that slot without rebuilding the whole document order per probe.
+The read therefore belongs to the sequence store, where the slot walk
+lives.
+
+The hazard the identity vocabulary closes is positional drift: a span
+kept as offsets decorates the wrong words after any concurrent insert
+before or inside it. The hazards the *verdicts* close are quieter and
+worse: a projection that silently swaps crossed ends, fabricates an empty
+span for a boundary it cannot find, or treats a not-yet-arrived anchor as
+the document edge converges every replica onto a wrong answer no test
+distinguishes from a right one. Every degenerate state is therefore a
+surfaced verdict, never a repair.
+
+== The object, in three parts
+
+*The boundary vocabulary.* `Verge` names one sided boundary in the
+sequence's identity space: `Origin` (the fixed left document edge),
+`Before(dot)` / `After(dot)` (the slot edges of a woven element, live or
+tombstone), `Terminus` (the fixed right edge, which placement never needs
+but a span does: "to the end of the document, whatever arrives"). It
+deliberately implements no `Ord`: boundary order is a read against a
+sequence, never a property of the vocabulary.
+
+*The projection read.* `Rhapsody::extent(start, end) -> Extent` projects
+the span onto the current document order, resuming the S183 lazy walk at
+the start boundary and scanning slots (tombstones included) to the end
+boundary. The verdicts: `Covered(dots)` (the visible content between the
+boundaries, in document order; empty included), `Inverted` (the end reads
+behind the start), and `Dangling(DanglingEnds)` (at least one dot-anchored
+verge has no current place). Each end carries the fact current state proves:
+`Malformed` for counter zero, `LocusUnavailable` when no locus is recorded,
+or `Unplaced` when the locus exists but its anchor chain does not reach
+origin. A locus not yet woven and one locally excised by `condense` are both
+`LocusUnavailable`; the store retains no provenance that distinguishes them.
+`Unplaced` promises no eventual repair. Covered content is always a contiguous
+interval of `order()`.
+
+*The mark store.* `Scholion<T>` is one mark (`start: Verge`, `end: Verge`,
+`tag: T`, the tag opaque forever); `Scholia<T>` is the store of them,
+structurally the payload store applied to spans (`DotFun<Scholion<T>>`)
+with pure delegation for its `DotStore` instance, so every axis law is
+inherited and the conformance harness holds it beside the other instances.
+Its one genuinely new read is `anchor_dots()`: the sequence dots the live
+marks are pinned to, the retention interlock's input (R5).
+
+== Expansion is the side choice, not a field
+
+Peritext's per-mark expand flags decide whether text typed at a span's
+edge joins the span. Here that behavior is structural, decided at mint by
+which element and which side each verge names, and the store carries no
+behavior field (the lit-review's stage D input, resolved toward "meaning
+stays the caller's"):
+
+[cols="1,1,2",options="header"]
+|===
+| Edge | Verge | Behavior
+
+| start | `After(d)` | expanding: new elements anchored after `d` join
+| start | `Before(e)` | non-expanding: the span still begins at `e`
+| end | `Before(f)` | expanding: new elements woven before `f` join
+| end | `After(e)` | non-expanding: the span still ends at `e`
+| start | `Origin` | the fixed start expands with every prepend
+| end | `Terminus` | the fixed end expands with every append
+|===
+
+Every combination is expressible; the sided-expansion law is
+property-pinned over generated histories
+(`prop_edge_inserts_respect_the_sides`).
+
+== Requirements
+
+. *R1, identity anchoring.* A span's ends are immutable identity
+  references; no read repositions them, and a boundary element's deletion
+  degrades the boundary to its order tombstone's slot, never to a
+  position. (The point-anchor behavior alma proved caller-side, now the
+  range read's own.)
+. *R2, total classification.* `extent` is total over every verge pair:
+  covered (empty included), inverted, and dangling are verdicts, and the
+  machine never chooses, swaps, or repairs. `DanglingEnds` is non-empty by
+  construction. Causes are current-state facts only; no `Excised`, `Removed`,
+  or other historical-provenance verdict is representable. Verdicts are
+  identity-based and deterministic at every converged replica.
+. *R3, the oracle law.* `extent` agrees with the independent positional
+  oracle (boundaries at odd positions against the tombstone-inclusive
+  slot order, the `After`/`Before` gap tie resolving forward) for every
+  verge pair over any history, and covered content is a contiguous
+  interval of `order()` (`prop_extent_agrees_with_the_positional_oracle`).
+. *R4, overlap as derivation.* Two spans overlap now iff their covered
+  sets intersect; the recipe is documented and exercised
+  (`test_overlap_is_a_derivation_over_extents`), and no overlap *type*
+  ships until a law the derivation cannot express arrives.
+. *R5, the retention interlock stays caller-side.* `condense` may excise
+  a sterile tombstone a mark anchors; the extent then reads `Dangling` with
+  `LocusUnavailable`, the same verdict as a never-arrived locus because
+  provenance is not retained. `Scholia::anchor_dots()` is the pin set a
+  retention cadence subtracts before minting claims; whether to pin (keep the
+  tombstone) or accept the surfaced degrade is policy, and minerva ships the
+  read, not the policy.
+. *R6, cost honesty.* A covered span costs `O(climb + extent)` slots
+  stepped through the resumed lazy walk; the inverted verdict costs the
+  suffix past the start; dangling is two placement-set lookups. The
+  covered read returns an eager `Vec` (the `order()` precedent); a lazy
+  sibling and any windowed or positional variant wait on a consumer's
+  number (the R-15 discipline).
+. *R7, sharing is the register discipline.* A shared mark is minted with
+  `compose`, edited with `compose_super` superseding exactly its dot (the
+  whole scholion re-mints, so a half-moved span is unrepresentable),
+  removed with `retract`; concurrent edits surface as sibling scholia and
+  the machine picks none. Display order of siblings is the caller's (the
+  kairotic tag remains axis 8's designed seam).
+
+== Non-goals
+
+* *No mark semantics.* What a tag means, which tags nest, which marks a
+  document "allows", and every rendering decision stay out permanently;
+  ruling R-23's boundary redraw is exactly this line.
+* *No wire frame.* A mark delta travels as deltas under its context frame
+  (the stage A wire finding, unchanged by stage B and D); a `Scholion`
+  codec enters, if ever, as a sibling codec under ruling R-8 with its own
+  version byte.
+* *No overlap type, no interval tree.* The derivation (R4) serves until a
+  measured number or an inexpressible law names a structure.
+* *No automatic pinning.* The store never reaches into a sequence's
+  `condense`; the interlock is a read (R5).
+
+== Alternatives considered
+
+* *An expansion field per mark* (Peritext's literal shape): carries
+  behavior in the store, which is schema by another name; the side choice
+  expresses the same four behaviors with nothing stored, and the caller
+  that wants a different rule re-anchors at mint.
+* *Reusing `Anchor` for span ends*: one variant short (`Terminus` has no
+  placement meaning), and overloading the placement vocabulary would let
+  a span end be passed where an insert anchor is expected; a separate
+  type keeps the two algebras apart at compile time.
+* *A joint `(Rhapsody, Scholia)` document type*: a named document model,
+  the non-goal; the parallel-pairs recipe (text pair beside mark pair) is
+  exercised in the integration test and needs no new type.
+* *Classification without the suffix scan for `Inverted`* would need a
+  positional index (arc 11 phase three's structure); the honest cost is
+  recorded (R6) and the index waits on its own number.
+
+== Invariants and their tests
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| extent agrees with the positional oracle over enriched histories,
+  every verge pair | `prop_extent_agrees_with_the_positional_oracle`
+| covered content is a contiguous interval of `order()` | the same
+  property's interval arm
+| the sided expansion law (all four edges) |
+  `prop_edge_inserts_respect_the_sides`,
+  `test_edge_inserts_respect_the_sides`
+| the covered / empty / inverted / dangling verdicts, deterministically |
+  the `rhapsody/examples/extent.rs` suite
+| a deleted boundary element still bounds (tombstone slots) |
+  `test_a_deleted_boundary_element_still_bounds`
+| condense excision surfaces `Dangling` |
+  `test_condense_excision_dangles_the_verge`
+| the store obeys every axis law by delegation |
+  `prop_scholia_conforms_to_the_axis`
+| the shared-mark lifecycle (mint, converge, supersede, siblings,
+  retract) | `test_a_shared_mark_converges_edits_and_retracts`
+| marks ride identity through concurrent text edits, both replicas |
+  `test_marks_ride_identity_through_concurrent_text_edits`
+| the retention pin set | `test_anchor_dots_reads_the_pin_set`
+|===
+
+== Open questions
+
+* *The lazy extent walk.* `Covered` collects eagerly; an `ExtentWalk`
+  sibling (classification up front, lazy content) fires on a consumer
+  rendering very large spans, and arc 11 phase three's annotated run tree
+  would re-cost both boundary resolutions to `O(log runs)`.
+* *The move intersection.* A mark whose ends sit inside a subtree that
+  reparents concurrently (stage C's object) is uncosted here and in the
+  external brief alike (the lit-review's shared open question); stage C's
+  ruling owes this PRD a paragraph when it fires.
+* *Pinned condense.* If a field consumer measures mark-dangle rates under
+  its retention cadence worth curing, the mechanism is a claims filter
+  fed by `anchor_dots()` (caller-side today); a typed in-tree variant
+  would enter through its own slice with R5's boundary re-read.

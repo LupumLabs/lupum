@@ -1,0 +1,6 @@
+#lang rzk-1
+#define off-diagonal-prism
+  : ( u : 2) → ProtocolObservation
+    [u ≡ 0₂ ↦ forward-observation two finish (0₂ , 1₂)
+   , u ≡ 1₂ ↦ reverse-observation two finish (0₂ , 1₂)]
+  := \ u → forward-observation two finish (0₂ , 1₂)

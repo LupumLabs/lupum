@@ -1,0 +1,26 @@
+= Module: MinervaExtract.Scholia
+:toc: macro
+:toclevels: 2
+
+Source-linked exact finite-image semantics for `Scholia::anchor_dots`.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated from an owned extraction contact that
+delegates to the shipped borrowing read. Fail-closed normalization reuses the
+canonical Station dot and collection declarations. `TypesExternal.lean` and
+`FunsExternal.lean` model only the reached owned iterators and option/result
+adapters.
+
+`Proofs.lean` identifies the returned canonical `DotSet` with the finite image
+of both verges of every stored mark. Exact membership follows from that equality.
+`Origin`, `Terminus`, and zero-counter raw dots contribute nothing; repeated
+anchors occur once. Consequently the semantic set contains at most twice as many
+dots as the store has marks. The owned extraction result also returns the input
+store unchanged.
+
+The claim covers normal-return functional behavior in the executable models. It
+does not establish allocator, unwind, destructor, source-to-binary, mark-provenance,
+retention-authority, caller-policy, or runtime-complexity conclusions.

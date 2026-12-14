@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "capture": "fresh ordinary structural-admission and DotSet reader roots from the relocated Minerva workspace, before sharing",
+  "sourceCommit": "a5ba9601b260d7675b2862f63e974d2086fd9c2b",
+  "retainedEvidence": "/Volumes/helio/tmp/issy-s1-structural-capture.KVA1rWWo/raw",
+  "fixtureEdits": [],
+  "pins": {
+    "charonCommit": "340b1af4df92608d0911fc2ba26eef3fd3a30ab4",
+    "aeneasCommit": "daa85d7e89400fa978be83fedbc7e475a83f0889",
+    "charonSha256": "01fcfbd1992682f9630481f1197f347c9807dc0793002b6a6506754962ff4803",
+    "aeneasSha256": "7aeaec510f3a5406c75e42433184e14b1c9932332fd93ab58e6263132be5970f",
+    "rustToolchain": "nightly-2026-06-01",
+    "charonDriverSha256": "e67ae13134fe4910773fad87282538addcb1bec62161fb32eb75a11beb0c832c"
+  },
+  "files": {
+    "admission-funs.lean": "888f2bfe5176146b51a047127a12311a15f979426591c131e03d2f1191d8a72c",
+    "admission-types.lean": "72ea1e7b4a5d35de05ffc207b2523a61c6e0a330e5704406554f6bfa4438dbbb",
+    "readers-funs.lean": "5d3b0187b45dfb97800714c5e2672a731163f2ef6b3f2cb80fc552e36d6c948c",
+    "readers-types.lean": "486dc3b4fdc8dfc0b0391f6b4037e423626322d796c433248b4d008d6aeff2db"
+  },
+  "selectedProductionSourceSha256": {
+    "minerva/src/metis/dot_set/station.rs": "80f01c13659c4a3e96542b7ec392cf73e394bd95b540df19a5428956a2989093",
+    "minerva/src/metis/dot_set/reads.rs": "5fa80b8643b00e03c6cc7b1e75a4798cd2af4c1b01fd0019e6809bfbbed586be",
+    "rhapsody/src/core.rs": "c5fda015f449714b8b51673bf4d48005eee9254599a0f423b569180b49fd6047"
+  }
+}

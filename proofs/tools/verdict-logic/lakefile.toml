@@ -1,0 +1,7 @@
+# Isolated on purpose: a tool-side model, not a Minerva subject, built by Lake alone.
+name = "VerdictLogic"
+version = "0.1.0"
+defaultTargets = ["VerdictLogic"]
+
+[[lean_lib]]
+name = "VerdictLogic"

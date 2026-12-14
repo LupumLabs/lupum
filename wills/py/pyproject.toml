@@ -1,0 +1,36 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "wills"
+dynamic = ["version"]
+description = "Claims, evidence, staleness, and declaration-graph orchestration for pinned projects"
+readme = "PYPI.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+keywords = ["formal-methods", "verification", "provenance", "lean", "kani"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Software Development :: Quality Assurance",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/LupumLabs/lupum"
+
+[tool.maturin]
+module-name = "wills._native"
+python-source = "python"
+compatibility = "pypi"
+locked = true
+# Omit the copied workspace manifest, whose targets are outside the archive.
+exclude = [{ path = "/wills-*/Cargo.toml", format = "sdist" }]

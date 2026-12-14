@@ -1,0 +1,245 @@
+= PRD 0001: Kairos Hybrid Logical Clock
+:toc: macro
+:toclevels: 2
+:status: Implemented. Since S86 the core invariant (the derived `Ord` is the field-lexicographic order) is machine-checked totally and the fold's monotonicity/domination laws are proven over symbolic readings and stamps below the physical ceiling (Kani, ruling R-9); the same pass found and fixed the uninitialized-arm ceiling bug (the resolved-gaps section).
+
+Specifies the `kairos` module: the `Kairos` timestamp and the `Clock` that mints
+it. This PRD documents what the implemented code already guarantees, maps those
+guarantees to tests, and records the gaps that remain open. Vocabulary is in
+xref:../glossary.adoc[the glossary]; the layering context is in
+xref:../target_arch/index.adoc[the target architecture].
+
+toc::[]
+
+== Problem
+
+Distributed actors need to order events without a shared physical clock. Pure
+logical clocks lose any connection to wall time; pure physical clocks misorder
+causally related events under skew. A Hybrid Logical Clock (HLC) resolves this.
+Minerva additionally requires a _qualitative_ dimension (the kairotic tag) so an
+event can carry "which kind of moment" it represents, and that tag must
+participate in ordering rather than ride alongside as opaque metadata.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | Each timestamp totally orders against every other and packs physical,
+       logical, kairotic, and station identity into a single comparable value. | Done
+| R2 | A clock produces strictly monotonic timestamps under concurrent use. | Done
+| R3 | `after(remote)` yields a timestamp strictly greater than `remote`,
+       absorbing forward skew. | Done
+| R4 | Logical-counter overflow advances physical time and resets the counter. | Done
+| R5 | Construction rejects an invalid (zero) `station_id`. | Done
+| R6 | Clock skew is observable (forward and backward) without being silently
+       corrected. | Done
+| R7 | Contention handling is configurable through a pluggable backoff strategy. | Done
+| R8 | The clock is usable in `no_std` (with `alloc`) and on bare targets. | Done
+| R9 | Generation never panics on contention. | Done (infallible by design)
+| R10 | The declared lint gate (`deny(pedantic, nursery, cargo)`) actually passes. | Done (S1)
+| R11 | The pure HLC *receive* rule is available without minting: folding a remote
+        stamp advances the clock so every subsequent stamp strictly exceeds it. | Done (S20)
+|===
+
+== Design
+
+=== The `Kairos` value
+
+A `u128` newtype. Field layout, getters, and the resulting total order are
+specified in xref:../target_arch/core-invariant.adoc#_the_core_invariant_the_kairos_stamp[the
+target architecture]. Construction is through `Kairos::new(physical, logical,
+station_id, kairotic: impl ToU16)`; the kairotic argument is converted through
+the `ToU16` seam so callers can pass domain enums directly.
+
+=== The `Clock`
+
+Lock-free HLC over a single `AtomicU128`. `Clock<TS: TimeSource>` owns its
+concrete time source inline (S291, ruling R-73: no allocation and no virtual
+call on the mint path; `DynClock` is the explicit boxed-erasure alias, and the
+bare `Clock` spelling defaults to it), beside the packed
+clock state (an explicit init flag plus the last `(physical, logical)`), two skew
+counters, and a `ClockConfig`. Generation reads the current
+state, computes the next stamp as a pure function of
+`(state, physical reading, optional remote stamp, kairotic)`, and commits with
+`compare_exchange`. On CAS failure it consults the configured `Backoff` and
+retries until it commits. Generation is infallible (see
+xref:../target_arch/boundaries.adoc#_error_model[the error model]).
+
+The three HLC time operations are one fold (`Clock::advance`)
+wrapped three ways: it folds in an optional remote stamp, commits the next
+`(physical, logical)` with one compare-and-swap, and returns that position. `now`
+and `after` wrap it into a `Kairos`; `observe` discards it (the state advance is the
+whole effect).
+
+* `now(kairotic) -> Kairos` is the *send* step: it mints the next local stamp.
+* `after(remote, kairotic) -> Kairos` *fuses receive and send*: it mints a stamp
+  causally greater than both local state and `remote`.
+* `observe(remote)` is the pure *receive* step: it advances the clock past `remote`
+  without minting (no return, no kairotic), so every later `now`/`after` strictly
+  exceeds `remote`. It is a receive *event*, advancing logical by one per call like
+  the receive half of `after`, not an idempotent merge; observing an
+  already-dominated stamp still ticks. Use it to learn a peer's progress when this
+  node is not also minting in response. (Added S20; the receive rule the `metis`
+  `Producer` previously re-implemented as its own high-water field, see
+  xref:0006-metis-event-producer.adoc[PRD 0006].)
+* `try_observe(remote, max_forward_skew) -> Result<(), SkewExceeded>` is the
+  *bounded, trust-aware* receive: it folds `remote` exactly as `observe` does, but
+  only when `remote`'s forward skew over the current reading is within
+  `max_forward_skew`; a stamp beyond the bound is rejected (`SkewExceeded`, clock
+  unchanged). The opt-in guard for the unbounded-forward-skew hazard once a transport
+  admits untrusted stamps. The reject *mechanism*; the bound value and the
+  reject-vs-clamp *policy* stay the caller's. (Added S24; see the trust-aware-receive
+  open question below.)
+* `stats()` reports observed skew and the `peak_attempts` contention high-water
+  mark against the warning threshold.
+
+=== Seams
+
+`TimeSource`:: Supplies the physical reading. Isolating it keeps the core
+  deterministic; tests drive an auto-ticking `TickCounter` for reproducible
+  monotonic sequences and a caller-advanced `VirtualTimeSource` for the
+  non-monotonic readings that exercise skew. Production sources live in `chronos`
+  (xref:0003-chronos-time-sources.adoc[PRD 0003]).
+`Backoff`:: Spaces out contended CAS retries. The seam is time-free:
+  `backoff(attempt)` takes no `TimeSource` and the strategies spin a bounded
+  `core::hint::spin_loop()` count, not a measured delay (S12; a clockless core
+  cannot honor wall time, and reusing the stamp source conflated minting with
+  measuring). Three concrete strategies ship (`Constant`, `Exponential` with a
+  shift-capped doubling, `ModelBased` table), unified by the `BackoffStrategy` enum
+  so `ClockConfig` stays a concrete type.
+
+== Invariants and their tests
+
+[cols="1,3,2",options="header"]
+|===
+| Invariant | Meaning | Guarding test
+
+| Total order + field packing | `Ord` matches lexicographic field order; getters
+  round-trip | `test_monotonicity_and_components`,
+  `prop_kairos_fields_round_trip`, `prop_kairos_order_matches_field_priority`
+| Per-clock monotonicity | successive stamps strictly increase, including under
+  arbitrary (non-monotonic) physical readings, at the `u64` physical ceiling, and
+  across 8 threads x 1000 stamps with no duplicates |
+  `prop_now_is_monotonic_under_skew`, `test_monotonicity_and_components`,
+  `test_physical_ceiling_reading_is_not_uninitialized`, `test_concurrency_with_backoff`
+| Causality through `after` | result strictly greater than the remote stamp, for
+  arbitrary remotes; physical jumps to remote's time |
+  `prop_after_dominates_remote_and_stays_monotonic`, `test_after_causality`,
+  `test_after_with_same_physical_time`, `test_after_with_past_physical_time`
+| Receive rule through `observe` | after `observe(remote)`, the next mint strictly
+  exceeds `remote` and the clock stays monotonic; `observe` advances state without
+  minting and ticks per call |
+  `prop_observe_then_now_dominates_remote_and_stays_monotonic`,
+  `test_observe_advances_clock_without_minting`,
+  `test_observe_of_dominated_remote_still_advances`
+| Bounded receive through `try_observe` (S24) | a remote is admitted iff its forward
+  skew is within the bound (inclusive); admitted folds as `observe`, rejected leaves
+  the clock unchanged |
+  `prop_try_observe_admits_within_bound_and_rejection_is_inert`,
+  `test_try_observe_accepts_within_bound`,
+  `test_try_observe_rejects_beyond_bound_and_leaves_clock_untouched`,
+  `test_try_observe_bound_is_inclusive`, `test_try_observe_admits_remote_behind_local`
+| Logical overflow | physical increments, logical resets at `u16::MAX` |
+  `test_logical_overflow`
+| Station distinctness | distinct station ids never collide | `test_station_id_uniqueness`
+| Skew observability | forward and backward skew tracked with `fetch_max` |
+  `test_skew_tracking`, `test_clock_stats_monitoring`
+| Construction validation | zero `station_id` rejected | `test_invalid_station_id`
+| Kairotic round-trip | tag survives `now` and `after` | `test_kairotic`
+| Infallible generation | backoff never aborts; exponential spin count does not
+  overflow the shift at high attempt counts; an empty `ModelBased` table is a no-op |
+  `test_backoff_tolerates_unbounded_attempts`, `test_exponential_backoff_caps_spins`,
+  `test_concurrency_with_backoff`
+|===
+
+*Proof addendum (S86, ruling R-9).* The first four invariant rows are now also
+machine-checked by Kani harnesses (`minerva/src/kairos/stamp/proofs.rs`,
+`minerva/src/kairos/clock/proofs.rs`, compiled only under `cargo kani`): the total-order and
+packing row is discharged *totally* (`packing_roundtrips_every_field`,
+`order_is_field_lexicographic`, every pair of stamps, not a sample), and the
+monotonicity, `after`-causality, `observe`-receive, and `try_observe` rows are
+discharged for the single-threaded fold over fully symbolic readings and stamps
+below the physical ceiling (`now_strictly_increases_under_any_skew`,
+`now_strictly_increases_after_arbitrary_observe`,
+`after_dominates_previous_on_fresh_clock`, `after_dominates_previous_on_warm_clock`,
+`observe_then_now_dominates_remote`, `try_observe_rejection_leaves_clock_unchanged`,
+`try_observe_admission_dominates_remote`), with the CAS loop under real
+interleavings remaining the threaded test's and Miri's territory. The proof pass
+found one real hole (below); the sampled rows above stay as the always-on gate.
+
+== Known gaps and risks
+
+No open gaps. The historical gaps are recorded here as resolved.
+
+*Resolved (S86, found by proof).* The uninitialized arm of the shared fold lacked
+the logical-ceiling rollover the initialized arm has, so a fresh clock's first
+`after(remote)` (or `observe(remote)`) of a stamp with `logical == u16::MAX`
+minted or stored a `(physical, logical)` tie with the remote, and the
+kairotic/station tiebreak could order the mint *below* it, violating the
+"strictly greater, regardless of skew" contract. Found by the Kani harness
+`after_dominates_previous_on_fresh_clock` on its first run (the sampled property
+suite had missed it: the failure needs `logical == u16::MAX` *and* an adverse
+tiebreak, past sampling's practical reach); fixed by mirroring the rollover into
+the uninitialized arm, so the fold never mints or stores `logical == u16::MAX`
+from either arm; pinned by `test_first_after_rolls_logical_ceiling`. The one
+remaining edge is inherent, not a gap: at the *physical* ceiling
+(`physical == u64::MAX`) the finite stamp space can exhaust successors, so the
+domination proofs assume `physical() < u64::MAX` and the clock saturates rather
+than wraps there (the target architecture's bounded-fields invariant).
+
+. *Backoff timing reused the logical `TimeSource`* (resolved, S12). The spin-delay
+  loops once measured elapsed time with the same `TimeSource` that mints stamps,
+  conflating "advance logical time" with "measure a delay" (a `TickCounter` read did
+  both, and a non-advancing `VirtualTimeSource` would spin forever). Resolved by
+  removing time from the seam: `Backoff::backoff(attempt)` takes no time source, and
+  the three strategies spin a bounded `core::hint::spin_loop()` count (`Constant`;
+  `Exponential` with a shift-capped doubling so an unbounded attempt count cannot
+  overflow; a `ModelBased` table). Spin counts are relative contention knobs, not
+  durations; the CAS loop is correct with no backoff at all, so this only shapes
+  how the loser of a CAS race spaces its retry. Real wall-time backoff (meaningful
+  only with an OS clock) is left as a future additive `std` strategy that reads its
+  own clock, deliberately kept off this seam. Breaking change to the `Backoff` trait
+  and the strategy constructors (spin counts, not `Duration`s); acceptable per the
+  no-external-consumers policy.
+
+NOTE: The former sentinel-encoded initial state (a fresh clock as
+`physical == u64::MAX`) was resolved in S5. The clock's atomic word now holds an
+explicit `Option<(physical, logical)>` (`ClockState`), so
+"uninitialized" is a tag bit rather than a magic physical value, and every `u64`
+physical is an ordinary reading. The inherent ceiling remains: `(u64::MAX,
+u16::MAX)` is the maximum stamp and has no successor.
+
+[#open-questions]
+== Open questions
+
+* _Resolved._ `Kairos` derives `Hash` as of S6, and a documented, versioned
+  serialization is implemented as of S11 (`Kairos::to_bytes` / `Kairos::from_bytes`),
+  specified in xref:0002-kairos-serialization.adoc[PRD 0002].
+* _Resolved._ `chronos` is now its own module (S9): a `std`-gated adapter holding
+  the OS-backed `TimeSource` implementations, specified in
+  xref:0003-chronos-time-sources.adoc[PRD 0003]. `TickCounter` stays in `kairos`
+  because it is `no_std` and the `kairos` tests need it on the
+  `--no-default-features` path.
+* _Resolved._ The pure HLC receive rule is now `Clock::observe` (S20, R11). It was
+  prompted by two callers: the `metis` `Producer`, whose `latest` high-water field was
+  exactly an observe-without-mint re-implemented in `metis` (folded back into the clock in
+  S21, so the producer now `observe`s on `deliver` and mints through `now`), and the convergence
+  of `plethos::kairos` onto this clock (the reconciliation
+  (`docs/miscellany/kairos-minerva-reconciliation.adoc`, local, untracked), where
+  `pinax::merge_remote` requires it).
+* *Bounded, trust-aware receive (reject mechanism built S24; clamp policy deferred).*
+  `observe` advances `physical` to dominate `remote`, so an untrusted peer's far-future stamp
+  pulls local time forward without bound (see `observe`'s `# Trust` rustdoc and the
+  xref:../target_arch/non-goals.adoc#_non_goals[skew non-goal]). Benign for honest peers, an attack
+  surface once a transport admits adversarial stamps (the `plethos` replication boundary is
+  the falsifier). The identity model that gated this is now defined (`pinax` ADR-0012:
+  per-station Ed25519 keyed by `station_id`), so the *reject* half landed as
+  `try_observe(remote, max_forward_skew) -> Result<(), SkewExceeded>` (S24): it rejects a
+  stamp past a caller-set bound and leaves infallible `observe` unchanged (the `try_now`
+  escape-hatch pattern from S2), the adversarial reading of the _deinotēs_ dimension
+  (xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008]). What stays deferred is the
+  *clamp* variant (advance-but-cap rather than reject), a deployment liveness/safety policy the
+  consumer owns, additive when a caller chooses it; the bound value is already the caller's
+  (a runtime argument).

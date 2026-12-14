@@ -1,0 +1,31 @@
+= Module: MinervaExtract.Reader
+:toc: macro
+:toclevels: 2
+
+Exact model of the production snapshot cursor and bounded count preflight.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated from the cursor call graph.
+`TypesExternal.lean` and `FunsExternal.lean` model concrete errors, checked slice
+splits, and saturating multiplication. `Proofs.lean` relates cursor position to the
+original byte sequence and proves fixed-width reads, suffix retention, finish, and
+count-preflight precedence.
+
+`VersionVector.lean` composes the cursor with the canonical vector prefix parser: a
+success advances by the exact encoded prefix and reconstructs a byte-equal tail.
+
+== Key lemmas
+
+* `take_array_success` and `read_u64_success` give exact prefix bytes and affine cursor
+  advancement.
+* Count refusal orders structural truncation before policy ceilings and byte lower
+  bounds; the lower-bound multiplication saturates rather than wraps.
+* `retain_suffix_success` preserves the current suffix without smuggling borrowed
+  nested output into cursor state.
+* `finish_iff` accepts exactly at full consumption.
+
+These are laws of the executable Lean models. They do not prove Rust slice operations
+or platform casts beyond the explicit target-width premises.

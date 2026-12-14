@@ -1,0 +1,81 @@
+= Bibliography: C
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#CC77-POPL]
+- [CC77-POPL] Patrick Cousot and Radhia Cousot, _Abstract interpretation:
+  a unified lattice model for static analysis of programs by construction or
+  approximation of fixpoints_, POPL 1977, 238-252.
+  https://www.di.ens.fr/~cousot/COUSOTpapers/POPL77.shtml[author record and PDF].
+
+[#CC79-Closure]
+- [CC79-Closure] Patrick Cousot and Radhia Cousot, _A constructive
+  characterization of the lattices of all retractions, pre-closure,
+  quasi-closure and closure operators on a complete lattice_, Portugaliae
+  Mathematica 38(2), 185-198, 1979.
+  https://cs.nyu.edu/~pmc309/COUSOTpapers/PORTM79.shtml[author record and PDF].
+
+[#CF23]
+- [CF23] Choudhury and Fiore, _Free Commutative Monoids in Homotopy Type
+  Theory_, Electronic Notes in Theoretical Informatics and Computer Science,
+  2023, DOI 10.46298/entics.10492.
+  https://doi.org/10.46298/entics.10492[version of record].
+
+[#Cousot77-RR88]
+- [Cousot77-RR88] Patrick Cousot, _Asynchronous Iterative Methods for Solving
+  a Fixed Point System of Monotone Equations in a Complete Lattice_, IMAG
+  research report R.R. 88, September 1977.
+  https://www.di.ens.fr/~cousot/COUSOTpapers/IMAG-RR88.shtml[author record and PDF].
+
+[#CP19]
+- [CP19] Charguéraud and Pottier, _Verifying the Correctness and Amortized
+  Complexity of a Union-Find Implementation in Separation Logic with Time
+  Credits_, extended article manuscript.
+  https://gallium.inria.fr/~fpottier/publis/chargueraud-pottier-uf-sltc.pdf[author PDF].
+
+[#CP19-JAR]
+- [CP19-JAR] Charguéraud and Pottier, _Verifying the Correctness and Amortized
+  Complexity of a Union-Find Implementation in Separation Logic with Time
+  Credits_, Journal of Automated Reasoning 62(3), 331-365, 2019,
+  DOI 10.1007/s10817-017-9431-7.
+  https://toccata.gitlabpages.inria.fr/toccata/publications/chargueraud.en.html[Toccata publication record].
+  https://doi.org/10.1007/s10817-017-9431-7[version of record].
+
+[#Cubical-S1]
+- [Cubical-S1] Cubical Agda library, `Cubical.HITs.S1.Base`, checked circle
+  development including `helix`, `winding`, and `ΩS¹Isoℤ`.
+  https://agda.github.io/cubical/Cubical.HITs.S1.Base.html[generated library documentation].
+
+[#Cubical-SQ-Base]
+- [Cubical-SQ-Base] Cubical Agda library,
+  `Cubical.HITs.SetQuotients.Base`, including the set-quotient truncation
+  constructor.
+  https://agda.github.io/cubical/Cubical.HITs.SetQuotients.Base.html[generated library documentation].
+
+[#Cubical-SQ-Props]
+- [Cubical-SQ-Props] Cubical Agda library,
+  `Cubical.HITs.SetQuotients.Properties`, including
+  `typeQuotSetTruncIso` and `setQuotUniversal`.
+  https://agda.github.io/cubical/Cubical.HITs.SetQuotients.Properties.html[generated library documentation].
+
+[#Cubical-STF]
+- [Cubical-STF] Cubical Agda library, `Cubical.HITs.SetTruncation.Fibers`,
+  checked characterization of fibers of maps induced by set truncation.
+  https://agda.github.io/cubical/Cubical.HITs.SetTruncation.Fibers.html[generated library documentation].
+
+[#Cubical-TQ-Props]
+- [Cubical-TQ-Props] Cubical Agda library,
+  `Cubical.HITs.TypeQuotients.Properties`, including the checked
+  type-quotient eliminators.
+  https://agda.github.io/cubical/Cubical.HITs.TypeQuotients.Properties.html[`TypeQuotients.Properties`].
+
+[#CubicalLib]
+- [CubicalLib] Cubical Agda library repository and checker compatibility
+  table.
+  https://github.com/agda/cubical[repository].

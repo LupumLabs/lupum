@@ -1,0 +1,453 @@
+= PRD 0005: Mētis Delivery Buffer (`Ideal`)
+:toc: macro
+:toclevels: 2
+:status: Implemented (S14b); S30 added bounded `try_insert` (R8), S235 added replacement, and S236 made causal maximality a mechanism invariant (R9)
+
+Specifies the second `metis` primitive: a delivery buffer (the order `Ideal`) that accepts
+stamped events out of order and releases them so no event is delivered before the
+events it causally depends on. It is the primitive PRD 0004 named as the natural next
+step, built _on_ the version vector. Vocabulary is in xref:../glossary.adoc[the
+glossary]; the layer charter and the first primitive are in
+xref:0004-metis-causal-ordering.adoc[PRD 0004]; the stamp is specified in
+xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001].
+
+[NOTE]
+====
+The contract below was signed off and implemented in S14b (`minerva/src/metis/mod.rs`; the
+implementer's view is in xref:../../minerva/src/metis/mod.adoc[`minerva/src/metis/mod.adoc`]),
+mirroring how PRD 0004 was signed off (S10a) before the version vector was implemented
+(S10b). This PRD now specifies the shipped contract; the xref:#contract[contract
+decision] and the xref:#alternatives[alternatives weighed at sign-off] are kept for
+the record.
+====
+
+toc::[]
+
+== Problem
+
+The version vector (PRD 0004) gives `metis` the causal _relation_: from two vectors it
+decides happens-before versus concurrent. The next step is to _act_ on that relation.
+A causal-order delivery buffer is the canonical consumer: events arrive over an
+unordered channel (a network reorders, retries, and delays), and the buffer releases
+them in an order that respects causality, so an observer never sees an effect before
+its cause.
+
+The hard part is not reordering; it is deciding when an event is _stable_: safe to
+release because no event it causally depends on can still be in flight. A buffer that
+sorts by `Kairos` alone cannot decide this. The `Kairos` total order _respects_
+causality (`a -> b` implies `a < b`, PRD 0004), so releasing in `Kairos` order never
+violates causality, but the buffer has no way to know it has _seen_ all of an event's
+causes yet. Stability is a statement about completeness ("I have delivered everything
+this event depended on"), and completeness is precisely what a version vector records.
+
+So the buffer needs both structures the crate already has, each for what it is good at
+(xref:0004-metis-causal-ordering.adoc#kairos-relationship[the complementary pair]):
+
+* a *version vector* to decide _stability_ (the causal gate), and
+* a *`Kairos`* to decide _order_ among events that are all stable (the linearization).
+
+This is the bridge PRD 0004 deliberately deferred: "pair a stamp with a vector per
+event ... and gate release on vector stability"
+(xref:0004-metis-causal-ordering.adoc#kairos-relationship[PRD 0004]). PRD 0005 is that
+bridge.
+
+[#contract]
+== The contract decision (sign-off)
+
+*An event carries its causal-dependency version vector alongside its `Kairos`
+stamp. The buffer gates release on vector stability and linearizes the stable frontier
+by `Kairos` order.*
+
+Concretely, an event is `(stamp: Kairos, deps: VersionVector, payload)`:
+
+* `stamp.station_id()` is the *sender*; the stamp is the event's totally ordered
+  identity.
+* `deps` is the sender's delivered-knowledge at send time, _including this event_:
+  `deps[sender]` is this event's own causal sequence number (`>= 1`), and `deps[k]`
+  for every other station `k` is how many of `k`'s events the sender had delivered
+  before producing this one. `deps` is exactly the sender's `VersionVector` snapshot
+  taken just after counting this event.
+
+This is the Birman-Schiper-Stephenson (BSS) causal-broadcast rule expressed over the
+crate's own primitives. The alternative contracts (a sequence number only, giving mere
+FIFO-per-station; or explicit predecessor lists) are weighed in
+xref:#alternatives[alternatives] and rejected or deferred. The decision was a contract
+boundary because it fixes what an event must carry and what the buffer promises, so it
+was held for sign-off; S14b implements it (`Event<T>`).
+
+== The stability gate
+
+Let `D` be the buffer's *delivered vector*: the per-station count of events it has
+already released. `D` starts at the lattice bottom (every station `0`). An event `e`
+from sender `s = e.stamp.station_id()` is *deliverable* against `D` iff:
+
+[horizontal]
+contiguity:: `e.deps.get(s) == D.get(s) + 1`. The event is the very next one from its
+  sender: no gap (an earlier event from `s` is still missing) and no duplicate (it was
+  already delivered).
+causal completeness:: `e.deps.get(k) <= D.get(k)` for every other station `k`. Every
+  event from another station that the sender had seen before producing `e` has already
+  been released here.
+
+When both hold, release `e` and advance `D := D.merge(&e.deps)`
+(`pop_ready`). Given the two conditions, the merge bumps only `s`'s entry by
+one (`e.deps[s] = D[s] + 1`; `e.deps[k] <= D[k]` elsewhere), so it is equivalent to
+`D.increment(s)` but states the invariant directly: *after release, the buffer's
+knowledge is the join of what it knew and what the event's sender knew.* The lattice
+join is the delivery step; this is why the buffer is built on the version vector rather
+than beside it.
+
+Canonical form (PRD 0004) carries the edge cases for free. A dependency on a station
+the buffer has never heard of reads `D.get(k) == 0`, so the event waits until that
+station's events arrive (`e.deps.get(k) <= 0` forces `e.deps.get(k) == 0`). The first
+event from a new sender is deliverable exactly when `e.deps.get(s) == 1`.
+
+== Ordering the stable frontier
+
+Several pending events can be deliverable at once: they are mutually concurrent (no
+causal edge forces an order between them). Releasing them in an arbitrary order would
+be causally valid but non-deterministic. The buffer instead releases the *`Kairos`-
+minimal* deliverable event first, then re-evaluates (releasing one can make others
+deliverable).
+
+This is where the stamp earns its place in the event. The result is a deterministic
+linearization that is consistent with both causality and the `Kairos` order:
+
+* *Consistent with causality* because the gate already enforces it: `e` is never
+  released before its causes.
+* *Consistent with `Kairos`* because `a -> b` implies `a.stamp < b.stamp` (PRD 0004),
+  so the causal gate and the stamp tiebreak never disagree; the stamp only orders
+  events the gate leaves concurrent.
+
+Determinism matters for the same reason the rest of the core is deterministic
+(xref:../target_arch/boundaries.adoc#_capability_and_effect_boundaries[determinism by
+construction]). Distinct stamps give one order independent of arrival. Equal-stamp
+occurrences instead follow current pending position; `swap_remove` can move a later
+occurrence ahead of an earlier peer. Ordinary release is deterministic from progress
+and the ordered pending state, not from the pending multiset alone.
+
+This linearization is a _delivery_ decision, not a _semantic_ one: it puts the
+concurrent events in a stable order, but says nothing about what the caller should
+make of their concurrency (keep them as siblings, pick a winner, fold them into one
+value). That semantic skill is the caller-defined _deinotēs_ dimension, chartered
+separately in xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008] and
+gated on a concrete caller; the `Kairos`-minimal order here remains the default and
+the floor it would extend.
+
+== Relationship to the version vector and `Kairos`
+
+The buffer does not introduce a third notion of identity; it composes the two that
+exist.
+
+[cols="1,2,2",options="header"]
+|===
+| | role in the buffer | from
+
+| `Kairos` stamp | event identity and the order of the concurrent frontier | PRD 0001
+| `deps` vector | the causal gate: what must be delivered first | PRD 0004
+| `delivered` (`D`) | per-source progress; the buffer's own evolving knowledge | PRD 0004
+|===
+
+`D` and `deps` are version vectors, so every operation the gate needs is already on the
+type: `get` for the per-station reads, `merge`
+for the delivery step. The frontier walk (the "for every other
+station `k`" check) reads the dependency entries through
+`VersionVector::iter`, the small `(station, count)` iterator
+S14b added (with `IntoIterator for &VersionVector`) rather than reaching into the
+private map: a vector consumer outside `metis` wants it too, and it keeps the buffer
+off the private layout. That resolved the open question below.
+
+== Requirements
+
+R1-R7 Done (S14b); R8 (the opt-in bound) Done (S30); R9 (causal-safe
+caller-policy replacement) Done (S236).
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | An event pairs a `Kairos` stamp with a causal-dependency `VersionVector`. The
+       stamp's `station_id` is the sender; `deps[sender]` is the event's own causal
+       sequence (`>= 1`); `deps[k]` for other `k` are its cross-station dependencies. | Done
+| R2 | *Causal safety.* The buffer releases an event only after every event it
+       causally depends on has been released. | Done
+| R3 | *Stability from per-source progress.* `e` is deliverable against the delivered
+       vector `D` iff `deps[sender] == D[sender] + 1` and `deps[k] <= D[k]` for all
+       other `k`; release advances `D := D.merge(deps)`. | Done
+| R4 | *Deterministic, `Kairos`-ordered frontier.* Among concurrently deliverable
+       events, the `Kairos`-minimal is released first; equal-stamp ties use current
+       pending position. The order is determined by progress and ordered pending state,
+       and never contradicts causality. | Done
+| R5 | *Exactly-once liveness.* If an event and its full causal closure are inserted,
+       the event is released exactly once; duplicate or stale re-inserts are dropped,
+       never released twice. | Done
+| R6 | *Total and infallible.* `insert` and `pop_ready` never return an error or panic;
+       out-of-order events are buffered, duplicates dropped, matching infallible stamp
+       generation and the version vector's total operations
+       (xref:../target_arch/boundaries.adoc#_error_model[the error model]). | Done
+| R7 | *`no_std` (+ `alloc`).* Depends on `kairos` (`Kairos`) and `metis`
+       (`VersionVector`); no ambient authority, no I/O. Allocation is bounded by the
+       number of pending events plus distinct stations. | Done
+| R8 | *Opt-in bounded insert.* An additive `try_insert(event, capacity: NonZeroUsize)`
+       caps the live backlog: on overflow it returns the rejected event (`AtCapacity`) and
+       leaves the buffer unchanged, reclaiming provably-dead entries before rejecting. The
+       infallible `insert` (R6) and unbounded `new`/`Default` are untouched; the give-up
+       policy (evict, timeout, shed) stays the caller's. | Done (S30)
+| R9 | *Atomic causal-safe replacement.* On a full causal backlog,
+       `try_insert_evicting_where` exposes only residents whose dot is absent from the
+       causal past of the arrival and every other pending event. It replaces the
+       `Kairos`-minimal candidate admitted by caller policy, returns the victim,
+       preserves the bound, and does not advance progress. | Done (S236)
+|===
+
+== Design
+
+=== Types and API (as implemented)
+
+[source,rust]
+----
+// no_std + alloc, in `metis`. T is the caller's opaque payload (no bounds: the buffer
+// orders by stamp, never by payload).
+#[derive(Debug, Clone)]
+pub struct Event<T> {
+    pub stamp: Kairos,         // identity + frontier order; station_id() is the sender
+    pub deps: VersionVector,   // causal deps incl. self-dot at deps[stamp.station_id()]
+    pub payload: T,
+}
+
+pub struct Ideal<T, G: Gate> {
+    progress: G::Progress,
+    pending: Vec<Event<T, G::Dep>>,
+}
+
+pub type CausalIdeal<T> = Ideal<T, Causal>;
+
+impl<T> Ideal<T, Causal> {
+    pub const fn new() -> Self;                    // delivered = bottom, pending empty
+
+    /// Buffer an event. Out-of-order events wait; an event whose own dot is not ahead
+    /// of `delivered` (a duplicate or stale replay) is dropped. Total: never fails.
+    pub fn insert(&mut self, event: Event<T>);
+
+    /// Opt-in bounded insert (S30): buffer an event but refuse to grow the live backlog
+    /// past `capacity`. `Ok` buffers (or drops a stale replay); `Err(AtCapacity)` hands the
+    /// event back with the buffer unchanged. Reclaims provably-dead entries on the full path
+    /// first, so the bound counts only deliverable-eventually events. The bound is a property
+    /// of the call, not a stored field; `insert` stays the infallible unbounded path.
+    pub fn try_insert(&mut self, event: Event<T>, capacity: NonZeroUsize)
+        -> Result<(), AtCapacity<T>>;
+
+    /// Bounded admission over caller-selected causally maximal residents.
+    pub fn try_insert_evicting_where<F>(
+        &mut self,
+        event: Event<T>,
+        capacity: NonZeroUsize,
+        evictable: F,
+    ) -> Result<BoundedInsert<T>, AtCapacity<T>>
+    where
+        F: FnMut(&Event<T>) -> bool;
+
+    /// Release the next deliverable *event* (the Kairos-minimal stable one), advancing
+    /// `delivered`: a release witness over the whole Event, stamp and deps included. A caller reads deps to tell a
+    /// causally-forced release from a Kairos tiebreak between concurrent events (the
+    /// linearization is a decision over the partial order, not the order itself). Added in S32b.
+    pub fn pop_ready_event(&mut self) -> Option<Released<T, Causal>>;
+
+    /// Release the next deliverable payload (the Kairos-minimal stable event),
+    /// advancing `delivered`. The payload projection of pop_ready_event; `None` when
+    /// nothing is currently deliverable.
+    pub fn pop_ready(&mut self) -> Option<T>;
+
+    #[must_use] pub const fn pending_len(&self) -> usize;        // bounded-resource visibility
+    #[must_use] pub const fn delivered(&self) -> &VersionVector; // per-source progress, read-only
+
+    /// The ready frontier: events deliverable now (pairwise concurrent), read-only.
+    /// pop_ready releases this set's Kairos-minimal; surfacing it lets a caller resolve
+    /// the open frontier itself (the deinotēs dimension, PRD 0008). Added in S25.
+    pub fn frontier(&self) -> impl Iterator<Item = &Event<T>>;
+}
+
+impl<T> Default for Ideal<T> { /* = new() */ }
+
+// The rejected outcome of try_insert (S30): the buffer is unchanged, the event handed back.
+#[derive(Debug, Clone)]
+pub struct AtCapacity<T, D = VersionVector> {
+    pub event: Event<T, D>,    // re-route it without rebuilding
+    pub capacity: NonZeroUsize,
+}
+
+pub enum BoundedInsert<T> {
+    Buffered,
+    DroppedStale,
+    Evicted { evicted: Event<T> },
+}
+----
+
+Caller pattern: `buf.insert(e); while let Some(p) = buf.pop_ready() { deliver(p); }`.
+`pop_ready` over `insert -> Vec<T>` keeps the common (buffered / dropped) paths
+allocation-free and makes the release order one pop at a time, which is the cleanest
+thing to write properties against. The frontier walk in the gate uses
+`VersionVector::iter`, added in this slice.
+
+=== Algorithm (as implemented)
+
+`insert`: drop if `event.deps.get(sender) <= delivered.get(sender)` (duplicate or
+stale); otherwise push onto `pending`.
+
+`pop_ready`: scan `pending` for deliverable events (R3), pick the `Kairos`-minimal
+(R4), `swap_remove` it, set `delivered := delivered.merge(&e.deps)`, return its
+payload. `None` if none are deliverable. The scan is `O(pending)`; a delivered event
+can unblock others, which the caller's next `pop_ready` picks up. Indexing pending by
+blocking dependency to beat the linear scan is a later optimization, named so it is a
+conscious deferral.
+
+`try_insert_evicting_where`: perform the same stale-input and full-path stale
+reclamation checks as `try_insert`. If the live backlog equals `capacity`, scan
+residents in `Kairos` order. A resident is passed to caller policy only when neither
+the arrival nor any other resident depends on its dot. Replace the first candidate
+the policy admits and return it. No match returns `AtCapacity`; an already-exceeded
+per-call bound also refuses because one replacement cannot restore it. The exact scan
+is `O(pending^2)` on the contested path. Replacement is one-for-one and never calls
+`Gate::advance`.
+
+One nuance the `insert` drop rule does not catch: two copies of the same event inserted
+_before_ the first is delivered both buffer (neither is yet behind `delivered`); one is
+released and the twin then fails contiguity forever, lingering in `pending`.
+Exactly-once still holds (the twin never releases, R5). Pruning such provably-dead
+entries during the `pop_ready` scan was considered and deferred as beyond this
+algorithm; it would only tighten `pending_len`, which is therefore an _upper_ bound
+under a duplicate flood. Recorded in
+xref:../../minerva/src/metis/mod.adoc#buffer-hazards[the buffer hazards].
+
+=== Why total and infallible
+
+Every outcome of `insert` is one of buffer / drop, and `pop_ready` is release / nothing.
+None is an error a caller can act on differently, so neither returns `Result`, matching
+the version vector and stamp generation. A malformed event whose self-dot is `0`
+(`deps[sender] == 0`, no sender increment) satisfies `deps[sender] <= delivered[sender]`
+and is dropped by the same rule that drops duplicates; the buffer stays total rather
+than growing a validation error surface. Observability (a dropped/duplicate counter)
+can be added later if a caller needs it, the way `ClockStats` carries skew.
+
+== Invariants and their tests
+
+The contract is operational, and proptest is the right tool, matching the crate's
+posture (PRD 0001 S7; PRD 0004). The properties feed a *valid-history generator*
+(`build_history`): a small simulation where each station is a real `Producer` (the S15b
+send step; an inline re-implementation in S14b) that delivers some peers' events then
+produces one, so generated `(stamp, deps)` pairs form a real causal execution and the
+full closure of every event is present. The buffer is then fed a `prop_shuffle`-d
+permutation of that history. Five properties and four example
+tests ship in S14b (`minerva/src/metis/mod.rs`); the implementer's view tabulates them in
+xref:../../minerva/src/metis/mod.adoc#_test_map[`metis/mod.adoc`].
+
+[cols="1,3,2",options="header"]
+|===
+| Invariant | Meaning | Guarding test
+
+| Causal safety (R2) | replaying a permuted valid history, every released event has all
+  its dependencies already released at release time | `prop_release_respects_causality`
+| Exactly-once (R5) | the full closure inserted, every distinct event is released
+  exactly once; the released count equals the distinct inserted count |
+  `prop_every_event_released_once`
+| Duplicate idempotence (R5) | inserting an event twice releases it at most once |
+  `prop_duplicates_dropped`
+| Deterministic order (R4) | two different arrival permutations of one history release
+  in the same order | `prop_release_order_is_permutation_invariant`
+| Frontier order (R4) | among concurrent releases, order equals `Kairos` order |
+  `prop_concurrent_frontier_in_kairos_order`
+| Named cases | a simple A->B chain across two stations; a concurrent pair; a gap that
+  blocks then fills; a stale replay | example tests
+| Bounded replacement | replacement is one-for-one, canonical among safe approved victims,
+  preserves resident causal closure and progress, and refuses without a safe victim or under
+  an already-exceeded call bound | capacity examples and
+  `prop_try_insert_evicting_where_preserves_causal_closure`
+|===
+
+[#non-goals]
+== Non-goals (first slice)
+
+* *No sender-side helper in this slice.* The buffer is the receive side. The producer that
+  pairs a `Clock` with a `VersionVector` to _produce_ `Event`s (the BSS send step) is the
+  natural companion, specified separately in
+  xref:0006-metis-event-producer.adoc[PRD 0006] and implemented in S15b; that slice also
+  reframed the S14b test-only simulator (`build_history`) over the shipped `Producer`, so
+  the buffer suite is now end-to-end.
+* *No dependency compression.* Each event carries its full vector. Direct-predecessor
+  lists or deltas-since-last cut wire cost for sparse causality but are an optimization
+  over this primitive (the role DVV plays for the version vector), deferred until a
+  caller needs it.
+* *No pending bound or give-up policy by default.* An event whose
+  dependencies never arrive waits forever, so the unbounded `insert` lets `pending` grow
+  without bound. That is inherent to causal delivery over a lossy channel. S30 split the
+  concern: the *mechanism* is now shipped as the opt-in `try_insert(event, capacity)` (R8),
+  which caps the live backlog and returns the rejected event. S236 restricts
+  `try_insert_evicting_where` to the causal buffer and makes causal maximality an internal
+  precondition before caller policy runs. Minerva still chooses no value policy: priority,
+  deadline, shedding, retry, and quarantine remain caller decisions. The victim is always
+  returned; local eviction is not delivery or replicated retraction. `pending_len()` remains
+  exposed for monitoring, and GC of delivered state is still out of scope.
+* *No first-slice wire encoding for `Event`.* As with the version vector (PRD 0004)
+  and mirroring PRD 0002, the in-memory form is not a wire format. The separate
+  wire contract later shipped in
+  xref:0007-metis-event-wire-encoding.adoc[PRD 0007] (S16b): a length-prefixed
+  `VersionVector` frame plus the `Event` envelope `(stamp, deps)` as composition
+  over the PRD 0002 stamp frame. Payload framing remains the caller's concern.
+* *No frontier resolution / merge (the frontier is observable, not resolved).* The
+  buffer _linearizes_ the concurrent frontier by `Kairos` and, since S25, exposes that
+  frontier read-only (`Ideal::frontier`), an *antichain* of the event order; it does not
+  _resolve_ it semantically (multi-value siblings, last-writer-wins, or a folded CRDT
+  join). That caller-defined skill is the _deinotēs_ dimension, chartered in
+  xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008] (design only, held
+  for sign-off and gated on a concrete caller). Surfacing the antichain is the
+  caller-owned material that dimension needs; the resolution policy stays the caller's.
+  It extends this buffer's default, never replaces it.
+* *No transport, persistence, or delivery acknowledgement* (crate non-goal).
+
+[#alternatives]
+== Alternatives considered
+
+[horizontal]
+Dependency vector per event (recommended):: The BSS rule over the crate's own version
+  vector. Correct causal delivery, reuses the lattice (`merge` _is_ the delivery step),
+  and composes with `Kairos` for a deterministic frontier. Cost is `O(stations)` per
+  event, addressed later by compression. xref:#contract[The contract above].
+Sequence number only (FIFO-per-station):: Carry just `deps[sender]`, release each
+  station's stream in order. Far cheaper, but it only guarantees FIFO _per sender_, not
+  causal order _across_ senders: if `a` at station 1 causes `b` at station 2, nothing
+  makes the buffer hold `b` for `a`. That is the exact distinction the version vector
+  exists to capture, so a FIFO buffer would abandon the thesis. It is a degenerate case
+  of the recommended design (the cross-station check dropped), not a different one.
+Explicit predecessor lists:: Each event names its immediate causal predecessors (a set
+  of stamps) instead of a full vector. Wire-efficient when causality is sparse, but the
+  buffer must then track a delivered-_set_ of stamps rather than reuse `VersionVector`,
+  and stability becomes set-membership rather than the lattice gate. A reasonable later
+  encoding, not the first one: it would not exercise the version vector the layer is
+  built to showcase.
+`Kairos`-only total-order buffer:: Sort by stamp, release contiguously. Releasing in
+  `Kairos` order never violates causality, but the buffer cannot tell when a prefix is
+  _complete_ (no earlier-stamped event still in flight) without per-source progress,
+  which is a version vector. It would grow one inside itself, the same argument PRD 0004
+  used to put the vector before the buffer.
+
+Recommendation: *the dependency-vector-per-event design.* It is the smallest primitive
+that realizes causal delivery on the version-vector substrate and is where `Kairos` and
+the vector finally interlock. _Signed off and implemented in S14b._
+
+[#open-questions]
+== Open questions
+
+* _Resolved (S14b)._ *`Event` naming.* Shipped as `Event<T>`; `CausalEvent<T>` was the
+  alternative. The module path (`metis::Event`) already carries the causal context, so
+  the shorter name reads better at the use site.
+* _Resolved (S14b)._ *Expose `VersionVector::iter()`?* Yes: `iter`
+  plus `IntoIterator for &VersionVector`, yielding `(station_id, counter)` pairs in
+  station order. It keeps the buffer off the private map and is broadly useful (metrics,
+  a future wire encoding).
+* _Resolved (S14b)._ *Pending data structure.* A flat `Vec<Event<T>>` with a linear
+  scan shipped. A dependency index to beat the `O(pending)` scan stays a deferred
+  optimization behind a real workload.
+* *Dropped/duplicate observability.* Whether `insert` returns a status, or the buffer
+  carries a counter like `ClockStats`. Still deferred until a caller needs the signal;
+  note `pending_len` is an upper bound under pre-delivery duplicate inserts (see the
+  algorithm and the buffer hazards).

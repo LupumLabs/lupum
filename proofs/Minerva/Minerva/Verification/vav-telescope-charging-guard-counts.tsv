@@ -1,0 +1,5 @@
+# Exact axiom guards for helper correspondence and actual successful-return records.
+VavTelescopeCharging.lean	11
+VavTelescopeChargingExamples.lean	8
+VavTelescopeChargingSuccessExecution.lean	26
+VavTelescopeChargingSuccessExecutionExamples.lean	7

@@ -1,0 +1,348 @@
+= Module: MinervaOrder
+:toc: macro
+:toclevels: 2
+
+Standalone Lean development for Minerva's order-theoretic and dependent-evidence
+foundations.
+
+toc::[]
+
+== Purview
+
+This lane proves results at arbitrary finite size over the weakest useful algebraic
+structure. It is authoritative for theorem scope; Rust tests instantiate the same laws
+at bounded sizes but do not define them.
+
+The aggregate `MinervaOrder.lean` imports the retained foundation modules documented
+in xref:MinervaOrder/mod.adoc[`MinervaOrder/mod.adoc`]. That guide also links to
+fifty representation/synthesis modules now owned by the separate checked
+link:../Minerva/Minerva/Experiments/README.md[research library]. The remaining library has not
+yet been fully classified by its role in causal concurrency.
+The development covers grade
+abstraction, vector shells, robust quorum envelopes, knowledge interiors, dependent
+Hoare/Smyth extension, quotient evidence, and the quotient-native amortization
+baseline. `HoareDescent` settles descent through the posetal reflection of the
+Hoare extension in canonical presentation: executable antichain normalization,
+coherent family-descent data, the exact branch-covariance gate for operation
+descent, the descended laws at normal-form indices, and the base-change
+interface, stopping before any bundled quotient carrier or dCBPV packaging
+(S650). `WorldReindexing` mechanizes the finite-order
+classification beneath the categorical preservation theorem. It first
+connects raw finite Hoare worlds to lower sets of antisymmetrized
+outcomes, then proves that the full world map is onto, and equivalently
+has upper-closed image, exactly for outcome maps that are essentially
+surjective after antisymmetrization. `WorldReindexingCategory` lifts the
+canonical direct-image/inverse-image adjunction to Type-valued world
+diagrams. `WorldReindexingFrobenius` proves the resulting adjunction is
+stably Frobenius for admissible maps.
+`FunctorToTypesSlice` identifies every slice over a Type-valued diagram
+with Type-valued diagrams on its category of elements and proves that
+pullback corresponds to precomposition along the induced elements functor.
+`FunctorToTypesDependentProduct` transports right Kan extensions through
+that equivalence, yielding canonical dependent products with identity and
+composition laws.
+`WorldReindexingDependentProduct` proves the dependent-product mate for
+explicit slice right adjoints and instantiates it canonically for world
+diagrams.
+`WorldReindexingExponentialNecessity` constructs, from every typed
+missing-world witness, explicit right-adjoint exponential objects whose
+semantic-reindexing endpoints are not naturally isomorphic.
+`WorldReindexingExponentialCounterexample` retains the concrete two-world
+instance as a compact regression theorem.
+`CausalLabels` and `IndependentPrefixHistory` own the exact common-probe
+lower bound and its representation-independent operational realization.
+`FiniteSupport` is the shared authority for floor, excess, and exceptional component
+starts; the extracted row proofs import it and add representation correspondence.
+The `HistoryTree` family mechanizes the RFC 9162 consistency-proof pair for the
+RFC 9162 profile: model, walk-shape equivalence, completeness, forced length, and
+power-of-two concatenation, all without a hash assumption. Its composition module
+adds the exact concatenation gate, the accepted-transcript gate in both
+directions, and schedule-mass telescoping (R-184). Its arithmetic module holds
+the exact length and work closed forms and the operational cost transport
+(R-185). Its schedule module holds the exact concatenation defect, the
+Fenwick normal form, and the checkpoint-placement calculus (R-186).
+Its soundness module supplies an intrinsically plan-indexed reverse-fold
+comparison returning normalized-input equality or `FoldCollisionTrace`, whose
+exact `FoldStep` and rendered rootward position are derived (S647 and S657,
+R-183 and R-184). `.collision` explicitly projects the abstract node collision.
+The strict-size verifier adapter reifies seed provenance and every `runWalk`
+orientation, then proves normalized new-fold evaluation reaches the claimed
+later root (S648). Its reversible normalization yields verifier-language
+transcript uniqueness-or-collision for fixed strict claims (S649); S657 binds
+the failure witness to both raw transcripts and derives seed mode, orientation,
+proof index, and rootward depth with an exact proof-length equation.
+The entry binding module composes the verifier comparison with the tagged-tree
+binding. `explainLater` gives that the accepted proof is the
+generated proof and that the claimed earlier root is the tagged root of the
+later prefix, or it gives a `VerifierCollisionTrace`. `explainEntries`
+accepts any earlier entry list with the claimed earlier root, with no size
+premise. It gives prefix and proof equality, or an `EntryFailure`. The earlier
+length is a result (`explainEntries_length`). `explainEqualSize` uses only
+the tagged-tree binding for the equal-size clause. `EntryFailure.collision`
+gives two unequal byte strings with one hash output.
+The inclusion module models the shipped inclusion proofs.
+`inclusionPath` is the RFC 9162 generator PATH. `verifyInclusion` is the
+second accumulator of `runWalk` from the claimed leaf at `(i, n - 1)`, with
+no trailing-ones strip. `verifyInclusion_iff_loop` equates it with a direct
+transcription of the shipped loop. `inclusionShape_eq_walkShape` shows that
+the PATH intervals are the walk intervals. Completeness, the exact length,
+anchoring, and agreement then come from the kernel. `explainInclusion` gives
+entry and path equality, or an `InclusionFailure`: a verifier trace, or two
+leaf preimages with one hash output. `inclusionPlan_injective` shows that the
+plan of `(i, n)` fixes the position without a hash property.
+
+`FiberConnectivity`, `CanonicalWords`, `CanonicalWordsRepetition`,
+`LocalPersistence`, `FenceCompilation`, `FenceBridge`, `FenceExtraction`, and
+`FencePosetCriterion` own schedule languages and commitment.
+`CanonicalWordsRepetition`, `LocalPersistence`, `FenceCompilation`,
+`FenceBridge`, `FenceExtraction`, and `FencePosetCriterion` are leaves of this
+existing family and add no new family to the flat tree. `CanonicalWords`
+proves that, over every union-closed family and at each fixed spanned support,
+the square-hexagon complex of the basic words of that support is simply
+connected (`basic_word_coherent`, by the universal pivot).
+`LocalPersistence` gives the exact language criterion: the legal words of a gate
+are the basic words of an antimatroid exactly when the gate is locally
+persistent (`locallyPersistent_iff`). The converse needs union closure only
+(`of_legal_iff`). Then commitment to canonical words applies to legal words
+(`legal_connected_iff_canon_eq`). A family check is not sufficient: the
+exclusive-or gate has an antimatroid as its reachable family and rejects one of
+its basic words (`xorFamily_word`). When every feasible set is spanned, a choice
+of one basic word per feasible set with literal prefixes exists exactly when the
+feasible sets form a chain (`exists_prefixStable_iff`). Projection is the stable
+relation: over an intersection-closed family, under every letter order, the
+canonical word of a set, filtered to a feasible subset, is the canonical word of
+that subset (`canon_filter`; for posets, `linext_canon_filter`).
+Under the premises that `projectionStable_iff_ideals` states, this property
+holds exactly for the ideal families of a partial order.
+
+`CanonicalWordsRepetition` lifts the kernel to languages with repetition. The
+language is rooted, hereditary, locally free, and permutable (`MultiLanguage`).
+The `k`-th copy of a letter `a` becomes the tag `(a, k)` in `α ×ₗ ℕ`. The tag
+gate is locally persistent (`tagGate_lp`), so its reachable family is an
+antimatroid, and its legal words are exactly the tags of the legal words
+(`basic_ordinalTag_iff`). The legal words of a score correspond to the basic
+words of its occurrence support, with edges and cells in both directions
+(`wordEquiv`, `adj_iff`, `cell_pull`, `cell_push`). Coherence, the tagged pair
+metric, classes as scores, and letter-first leastness follow
+(`multi_word_coherent`, `multi_dist_eq_tagged_inversions`,
+`multi_connected_iff_score`, `multi_canon_lex`). For attainable scores `p` and
+`q`, some legal word of score `q` has a prefix of score `p` exactly when
+`p ≤ q` (`exists_prefix_iff_le`). For `p ≤ q`, the canonical word of `p` is a
+prefix of the canonical word of `q` exactly when the first letters of the
+second, as many as the total of `p`, have score `p` (`multiCanon_prefix_iff`).
+Between two words of one score, the tagged inversion count is a sum over letter
+pairs of the absolute differences of two copy counts
+(`taggedInversions_eq_sum_abs`). A commuting labelled diamond on
+reachable states implies the axioms (`axioms_of_commutingDiamond`); chip firing
+has it (`chip_commutingDiamond`). The diamond is not necessary
+(`resetMachine_axioms_not_diamond`), and confluence is not sufficient: the H2-S1
+language is confluent with unit counts and has a loop that no cell fills
+(`s1_row`). Local freedom and permutability are each needed (`dropLF_row`,
+`dropPM_row`, `maxFail_row`).
+`projectionStable_iff_ideals` is not transported: the unbounded lift has no top
+set. The kernel does not change.
+
+`FenceCompilation` compiles an exact observation into positive guards and
+fences. Over a state equation, an exact observation is three conditions
+(`stateOf_eq_iff`). At an exact state, a writer spoils the observation exactly
+when its contribution is not below the target (`spoils_iff_of_eq`). Read on
+the writer, a fence is a precedence, so the late reading is monotone and
+locally persistent (`late_locallyPersistent`). The early and late readings
+agree on complete words (`complete_iff`). Under semantics (a), the run fixes
+the observation. When the base gate enables only letters of the carrier, the
+prefixes of complete words are the late words exactly when the full carrier is
+late-reachable (`prefixOfComplete_iff_reachable`). Under semantics (b), only
+shown observations are fixed: the early words of one support are the basic
+words of the system restricted to the fences that the support shows
+(`early_support_iff`). The module adopts neither semantics.
+
+`FenceBridge` applies the compilation to the base machine of
+`TwoPlaneRealizability`. Along runs from genesis, every part of the
+configuration that a guard reads is a function of the executed set
+(`Skeleton.Inv`). A guard reads the mail only through membership; the order of
+the mail list depends on the schedule. On such states the author count and the
+delivery count are precedences (`succ_eq_iff_precedes`). Only mints carry fences
+(`fence_mint`): a report claims a lower bound only. Skeleton runs are the early
+words (`admits_iff_early`), and complete runs are the complete late words
+(`run_iff_late`). The early words are not locally persistent in general
+(`spoilSk_not_locallyPersistent`). The module adopts semantics (a): the run
+fixes the observation, and a prefix is judged against every testimony of its
+skeleton. A skeleton is realized when it has a complete run; this is
+late-reachability of the full skeleton (`realized_iff_reachable`). For a
+realized skeleton, the run prefixes are the late words (`runPrefix_iff_late`),
+so they form an antimatroid language, and commitment to canonical words is sound
+on them (`runPrefix_connected_iff_canon_eq`). The commitment class is the
+skeleton class. The total order that `canon` needs is an instance argument.
+Repeated object receipts are excluded by premise.
+
+`FenceExtraction` discharges the realization premise from a run. A legal run of
+the base machine with no repeated object receipt is a complete run of the
+skeleton that it carries (`ofRun_admits`). So that skeleton is realized
+(`ofRun_realized`), and every prefix of the labelled run is a run prefix
+(`ofRun_runPrefix`). A proposed skeleton need not be realized
+(`citeSk_not_realized`). Along every run from genesis, a testimony row with
+index zero or above the author count keeps its initial value
+(`runOn_dep_frame`). So two runs of one skeleton with one executed set carry
+one skeleton (`ofRun_eq_of_runPrefix_support_eq`), a swap inside the late
+family keeps the extracted skeleton (`ofRun_swap_invariant`), and every
+complete run of `ofRun tr` carries `ofRun tr` (`ofRun_complete_ofRun`). No copy
+order enters. A raw machine swap of a receipt and a mint changes testimony
+(`raw_swap_changes_testimony_row`). No Rust commitment ships with these modules. The
+shipped history module, `minerva/src/metis/history`, has no schedule commitment today. A
+switch would replace the committed run by the canonical word of its executed
+occurrence set. That switch is a separate decision.
+
+`FencePosetCriterion` says when the late family is a poset family, so that the
+projection law of `CanonicalWords` (`canon_filter`) applies. For every monotone
+gate, the reachable family is closed under intersection exactly when the
+effective guard of every live letter is principal on the reachable sets without
+it (`interClosed_iff_principal`, `lateFamily_interClosed_iff`). Then the least
+enabling set is a reachable principal set (`exists_reachable_principal_guard`),
+and with no top set the reachable sets are the finite sets of live letters
+closed downward under the precedence (`interClosed_iff_finite_ideals`). An
+arbitrary principal set need not be reachable
+(`principal_witness_not_reachable_row`). On a finite set of live letters this is
+the classical characterization of poset antimatroids (Björner and Ziegler 1992,
+Proposition 8.7.7). On the base
+machine a mint guard is principal: in a realized skeleton, before the mint, it
+is the static checks, the previous own mint, and the exact receipts of its
+frontier (`mint_guard_frontier_iff`). So the late family of a realized skeleton
+is a poset family exactly when its report bounds are principal on object ideals
+and each received report has exactly one send
+(`lateFamily_poset_iff_reports_principal`). A report sent twice and received
+refutes the poset reading (`copySk_row`). Syntax misleads both ways: a written
+receipt-plane disjunction can collapse to one receipt (`orSk_row`), and a mint
+with two candidate writers stays principal (`twoSk_row`).
+
+`FutureEvidenceDiscardChart`, `FutureEvidenceErasingEquation`,
+`FutureEvidenceSafeChart`, and `FutureEvidenceCertifiedErasure` classify the
+discard of return witnesses. They are leaves of the existing
+FutureEvidence family and add no new family to the flat tree. A profile is safe
+for a display when a displayed value at an endpoint forces the restriction to
+its return. For the identity display, safe is thin: at most one value at every
+future arrow (`safe_id_iff_thin`). A thin profile with a current value is a
+return (`thin_current_eq_pure`), so the thin profiles are the returns and the
+delayed thin profiles. Safety is an equality of two cosieves of arrows
+(`safe_iff_cosieve_eq`).
+
+On the full chart, the erasing equation of the witness body `x ↦ return (x, refl)`
+holds exactly on thin profiles (`erasing_equation_iff`). The equation of current
+components holds exactly when the current component is empty or the profile is
+a return (`current_equation_iff`). The Boolean pair of
+`FutureEvidenceUnrestrictedAssociativity` is not thin and fails the equation at
+every world (`pair_equation_fails`).
+
+`FutureEvidenceSafeChart` proves the chart theorem. For every negative tail and
+every value map, erasure is a positive map exactly when every profile with a
+tail value is safe (`erase_positive_iff`). Subterminality is not used. The safe
+chart is a subterminal negative tail, and a tail admits positive discard exactly
+when it maps to the safe chart (`discard_positive_iff_toChart`). On the safe
+chart, the W2 family is the free positive family of the return family, up to a
+positive isomorphism (`freeToW2_map`, `w2ToFree`).
+
+`FutureEvidenceCertifiedErasure` gives the erasing law. On the safe chart,
+discard after the dependent extension of every body is the ordinary bind of its
+erased kernel (`erasing_law`). One safe profile of the full chart is enough
+(`erasing_at_safe`). For the witness body this is the erasing equation at every
+thin profile (`witness_erasing_of_thin`). The unrestricted refutation of
+`FutureEvidenceUnrestrictedAssociativity` is unchanged.
+
+`FutureEvidenceThinMonad` and `FutureEvidenceSafeCertificate` rebuild phase 1 of
+the discard-certificate calculus (lane M). The thin profiles form a submonad of
+the profile monad (`thinMonad`, `toProfileMonad`). They are the partial elements
+over cosieves, naturally in the world (`thinIsoPartial`). A delayed singleton is
+the principal partial element of its birth arrow (`delayed_eq_principal`), and
+two births agree exactly when their partial elements are compatible
+(`birthsAgree_iff_compatible`). The grammar `SafeCert` has seven rules. It is
+sound for every display (`sound`) and certifies exactly the thin profiles
+(`nonempty_cert_iff`), so it is complete only for the identity display. The
+merge profile is safe for a display of the late value and has no certificate
+(`merge_safe_without_cert`). A chart certificate gives positive discard on the
+tail (`discard_positive_of_cert`), and a kernel certificate gives the erasing
+law along the kernel (`pulled_erasing_law`). No Rust twin exists, and the map
+syntax decision P7 is open.
+
+`FutureEvidenceSafeDecision` decides `Thin`, `Safe` and the existence of a
+certificate on finite worlds with finite arrows, finite display carriers and
+decidable equality of values (`decidableThin`, `decidableSafe`,
+`decidableCert`). Computable copies of the pins let `decide` evaluate them on the
+world `0 ⟶ 1` (`q2_not_safe_id`, `mergeD_safe_late`). `FutureEvidenceSafeTable`
+gives the check in the extractable shape: a first-order table `Tab`, decidable
+well-formedness `WF`, and `checkSafe : Tab → Bool`. For every tabulation of a
+profile and a display, the Boolean is true exactly when the profile is safe
+(`checkSafe_iff`). On finite data a well-formed tabulation exists, so a profile
+is safe exactly when some table of it passes (`safe_iff_exists_table`). This
+table completes the grammar: the merge profile has no certificate for the late
+display, and its table passes (`merge_table_accepts`). The table is the Lean
+specification of a future validator for discard certificates at elaboration.
+Each pin table is proved a tabulation of its pin profile by `decide`
+(`tabP2_tabulates`), so the Boolean gives the pin verdicts
+(`p2_not_safe_by_table`). No complexity bound is stated. No `Tab` producer and
+no Rust twin exist until P7 and P38 are decided and a caller exists.
+
+`FutureEvidenceSubsingleton` owns the static admission boundary. It is a
+leaf of the existing FutureEvidence family and adds no new family to the flat
+tree. Subsingleton support (`Behavior.Sub`) is the predicate `Thin` of
+`FutureEvidenceDiscardChart`. The unit law of `FutureEvidenceDependentExtension`
+holds at the image of `unitLift` only. A point transport into the singleton
+context makes it apply at every inhabited endpoint of a subsingleton profile
+(`unit_law_of_sub`). On currently inhabited subsingleton profiles the current
+value is a natural selector (`subSelect`), and every choice of a current value
+is this selector (`subSelect_unique`). The statement is denotational: no
+executable realizer follows without an observation relation.
+
+`FutureEvidenceDelayedBirth` adds the delayed singleton `delayed fe v` of a
+value born along an epimorphism `fe`. It is a subsingleton profile that
+restricts to the unit profile of `v` along `fe` (`delayed_restrict`), and its
+current component is empty unless `fe` is an isomorphism
+(`delayed_current_empty`). The late profile is the delayed singleton along the
+arrow into the late world (`LateWorld.late_eq_delayed`). Two delayed singletons
+have a subsingleton union exactly when their values agree on every common
+future (`union_delayed_sub_iff`). A cut to a cosieve leaves the delayed singleton
+unchanged exactly when the cosieve holds the birth arrow (`delayed_mask_eq_iff`).
+
+`FutureEvidenceHistoryLift` reads delayed singletons along a projection `J`,
+for example from histories to worlds, with the landed `Behavior.precompose`.
+Precomposition keeps unions (`WorldLift.precompose_union`) and subsingleton
+support (`Behavior.Sub.precompose`). The read-back singleton
+`(delayed (J.map fe) v).precompose J` equals `delayed fe v` exactly when the
+factorization premise holds (`delayed_precompose_eq_iff_lift`,
+`delayed_precompose_eq_of_lift`). `UniqueFutureLift` implies the premise
+(`delayed_precompose_eq_of_uniqueFutureLift`); an identity birth has the
+premise along every projection (`factorizationLift_id`). The C2 history
+projection fails the premise (`c2_not_factorizationLift`,
+`c2_delayed_precompose_ne`). The module adds no new family and no `pullback`
+names.
+
+`FutureEvidenceBorrowControls` holds the controls. On a constant diagram with
+at least two values, a natural selector on all currently inhabited profiles
+exists exactly when every world arrow is an isomorphism
+(`selector_iff_isIso`); the two-world chain is thin and has none. A profile
+born inside an `Exact` region acts through the restricted algebra
+(`action_of_bornInside`). The region `{0}` of the chain is `Exact`, the late
+aggregate does not descend to it (`no_descent`), and a convex region with a
+merge outside it is not `Exact` (`corner_not_exact`). Which regions are `Exact`
+is open.
+
+`FutureEvidenceDelayedUnit` proves the delayed unit law. At a point whose
+profile is `delayed fe v`, the extension is the action on the delayed singleton,
+along the lifted birth arrow, of the extension at the birth point
+(`extend_delayed`). Before an isomorphism the evidence at the point is empty
+(`evidence_delayed_empty`). The pin `delayed_unit_pin` meets the premises on the
+injection diagram of `FutureEvidenceDiscardChart`, at the profile P3, with a
+birth arrow that is not an isomorphism. A cut of the evidence profile to a
+cosieve that holds the birth arrow leaves the extension unchanged
+(`extend_delayed_mask`). This is cut invariance only; determination of the
+extension by data on the cosieve is not stated.
+
+== Invariants
+
+* No theorem assumes a stronger order structure for proof convenience.
+* Positive constructions and impossibility witnesses remain adjacent and explicit.
+* `sorry` and `admit` are forbidden.
+* Axiom reports are pinned to the declared Lean foundation, principally `propext`,
+  `Classical.choice`, and `Quot.sound` where required.
+
+The shared Mathlib revision and Lean toolchain are pinned in the parent package.
+From this directory, run `../verify-lean.sh MinervaOrder`; see
+xref:README.md[`README.md`] for the concise reading map.

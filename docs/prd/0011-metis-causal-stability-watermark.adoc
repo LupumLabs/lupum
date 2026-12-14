@@ -1,0 +1,271 @@
+= PRD 0011: Mētis Causal Stability (the Meet and the Watermark)
+:toc: macro
+:toclevels: 2
+:status: Implemented (S78), first-contact hardened against Alma's committed fixed-view transport (`93ca2744`, `0a779100`) on 2026-07-20 and independently confirmed by Stokes's witnessed-convergence and durable-retirement slices (`1b37f98`, `4615cdd`). `VersionVector::meet` and the roster-fixed `Stability` tracker ship as the *mechanism* half under owner ruling R-6 (`owner-comments.adoc`); reclamation policy, membership change, report persistence, and transport stay caller-side. Both consumers adopted the existing witnessed surface without requesting a shape change.
+
+Specifies the fourth `metis` primitive: the *causal-stability watermark* `min_n D_n`, the
+greatest cut every member of a declared roster has delivered, hence the prefix of the
+causal order that is *stable*, safe to forget. Two pieces ship: `VersionVector::meet`,
+the greatest lower bound that promotes the vector order from join-semilattice to
+(distributive) lattice, and `Stability`, the cross-node tracker that join-folds each
+roster member's reported delivered cut and exposes the n-ary meet. Chartered as the one
+buildable signal of xref:0010-metis-spectrum-algebraic-geometry-horizon.adoc[PRD 0010]
+(S29b); grounded, per that PRD's own guard, in Mattern's lattice of consistent cuts and
+matrix-clock garbage collection, *not* in the spectral reading. The order-theoretic
+foundation is xref:../cut-lattice-and-frontier.adoc[the cut-lattice note].
+
+[quote, Agathon, quoted by Aristotle at NE VI.2 1139b10-11]
+____
+Of this alone even god is deprived: to make undone whatever has been done.
+____
+
+The same lines the xref:../metis-revision-boundary.adoc[revision boundary] reads forward
+(a decided release cannot be reopened), the watermark reads backward: only what is
+irrevocable everywhere may be forgotten anywhere. Forgetting is the one operation harder
+to unwind than deciding, which is why the meet's family must be declared, not inferred.
+
+toc::[]
+
+== The problem: retention is the last unbounded axis
+
+The crate's resilience posture is bounded resources with caller-owned policy. Two faces
+already ship: the backlog bound (`Ideal::try_insert` / `AtCapacity`, S30) and the skew
+bound (`Clock::try_observe` / `SkewExceeded`, S41). The third face, *retention*, had no
+enabling mechanism: any consumer that retains delivered history (for retransmission, for
+audit replay, for rebuilding a crashed peer) must eventually reclaim it, and no retention
+bound is _safe_ without answering "what has every peer already passed?" That answer is
+the pointwise infimum of the members' delivered cuts, `min_n D_n`: an event at or below
+it is delivered everywhere, so no member can ever again need it re-sent.
+
+The quantity is standard (Mattern 1989: consistent cuts are closed under pointwise min;
+the matrix-clock GC line), but hand-rolling it has a failure asymmetry the join never
+has. A wrong `merge` self-heals: knowledge is re-learnable. A wrong `meet` fails in the
+unrecoverable direction: state a peer still needs is gone. The two hand-rolling traps are
+type-shaped:
+
+[horizontal]
+the wrong family:: folding mins over "peers heard from so far" silently computes
+  stability over whoever happened to gossip first, over-approximating the watermark
+  (the unsafe direction) whenever an unheard member is behind.
+the empty family:: the meet over an empty family is the lattice top, "everything is
+  stable", vacuously true and maximally unsafe; the `VersionVector` lattice has no
+  representable top, so a naive fold silently seeds itself from its first report,
+  which is the same trap in different clothes.
+
+`metis` owns the lattice math and its law tests; the traps above are exactly the kind of
+error a type boundary can refuse. That is the materials case for the mechanism living
+here, ahead of the policy.
+
+== The structural move: promote the semilattice, pin the family
+
+Two pieces, deliberately separated:
+
+`VersionVector::meet`::
+The binary greatest lower bound: pointwise `min`, keeping only stations both sides have
+observed (canonical form is preserved for free, `min(x, 0) == 0`). With `merge` it makes
+the vector order a *distributive lattice*; the absorption and distributivity laws the
+cut-lattice note called "inherited but never exercised in code" are now pinned by
+property tests. The operation is total, panic-free, and neutral about what the vectors
+mean; it is the shape-stable half of this PRD.
+
+`Stability`::
+The cross-node tracker that makes the n-ary meet *safe to act on*. Construction takes a
+fixed roster of `station_id`s (the declared family);
+`report(Vouched::trust(station, &delivered))` join-folds a member's attributed delivered-cut
+claim into its slot, refusing non-roster reporters with the
+typed `UnknownStation` and leaving the tracker unchanged; `watermark()` computes the
+n-ary meet across every slot, with unreported members holding bottom (nothing is stable
+until everyone has vouched) and the empty roster answering bottom (the type refuses to
+fabricate the vacuous top); `reports()` exposes the per-member slots read-only, so the
+straggler pinning the watermark is observable. Join-folded reporting makes the tracker a
+fold of joins under a meet: idempotent, commutative, monotone, so duplicated, reordered,
+or stale reports are absorbed and the watermark never regresses, which is exactly the
+license a forgetting caller needs once it warrants report truth and durability.
+
+The division of labor follows S30/S41 verbatim. `metis` owns the *mechanism*: the meet,
+the family honesty, the monotone read. The caller owns the *policy*: what (if anything)
+is reclaimed below the watermark, when membership changes (a joiner, a leaver, a crashed
+member that pins the watermark forever, the availability cost every meet pays), and how
+reports travel (the PRD 0007 `VersionVector` frame is the natural carrier; this PRD adds
+no wire form).
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | `VersionVector::meet` is the greatest lower bound of the vector order: pointwise
+      minimum, commutative, associative, idempotent, canonical-form-preserving, total and
+      panic-free. | Implemented
+| R2 | `meet` and `merge` satisfy the absorption and distributivity laws (the vector
+      order is a distributive lattice, exercised in code). | Implemented
+| R3 | `Stability` ranges over a *fixed, caller-declared* roster: membership is a
+      constructor argument, a non-roster `report` is refused with a typed error and no
+      state change, and membership change is out of scope (build a new tracker).
+      *Amended by R10.* | Implemented
+| R4 | `report` folds by join: idempotent, commutative, and monotone per member, so the
+      watermark is monotone non-decreasing across any report sequence, and report order
+      or duplication cannot change the tracker's state. | Implemented
+| R5 | `watermark` is exactly the n-ary meet of the members' vouched cuts; an unreported
+      member (bottom) pins it at bottom, and the empty roster answers bottom rather than
+      the vacuous top. | Implemented
+| R6 | The tracker forgets nothing and carries no policy: no reclamation, no timeout,
+      no transport, and no failure detection. Mechanism only. Eviction *policy* stays
+      outside; the one narrowing verb R10 adds is mechanism the caller triggers, never a
+      detector. *Amended by R10.* | Fixed (constraint)
+
+| R10 | The family narrows in one direction only, through one door. `abandon(station)`
+      removes a station from the family `watermark` meets over, permanently, and returns
+      the loss (`Abandoned`, carrying the surviving members' join restricted at that
+      coordinate); it refuses a non-member and the family's last survivor. The *roster*
+      is untouched, because a departed member's dots stay lawful history that sealed
+      records name, R3 stands for the roster and is amended only for the family.
+      Irreversible, and forced to be: abandonment raises the watermark by removing a
+      floor, so an inverse would lower one, breaking R4's monotonicity. Every derived
+      quantity narrows together, the witnessed gate of R7 included (per station, not one
+      global flag). `resurgent()` reports abandoned members whose slot absorbed a report
+      afterwards, an observation, never a verdict. Arrival still means a new tracker
+      over a new roster. Ruling R-84, S336;
+      `docs/metis-membership-departure.adoc`.
+
+      *Extended S339 (ruling R-86):* `abandon_attested(&Departed)` narrows identically and
+      additionally records the bound a `Departure` round agreed, which `attested(station)`
+      reads and the epoch rounds substitute for the departed member's testimony. The
+      tracker gains one map and no new authority: a fresh attestation is minted by a
+      completed round, while `Departed::refounded` is the audited carry across re-foundation;
+      the fence that makes it true is enforced at the caller's intake
+      (xref:0026-metis-membership-departure-round.adoc[PRD 0026]). | Implemented
+| R7 | First consumer contact reviews the additive surface without weakening R3-R5.
+      Alma's certified fixed view owns one tracker across every document carrier,
+      durably persists its caller-owned `Cut` slots, rebuilds through `report_cut`,
+      and publishes only `watermark_cut`. The existing surface required no change;
+      membership authority, persistence, incarnation policy, and transport remain
+      outside Minerva. Stokes independently confirms the same boundary with a
+      membership-bound private tracker and durable terminal retirement. | Satisfied
+      (2026-07-20 intake)
+| R8 | *A report is a cut claim.* A reported vector asserts a gap-free per-station
+      prefix (a genuine cut, a down-set). Minerva's own delivered vectors satisfy this
+      by construction (gate contiguity; causally closed knowledge); a max-style
+      high-water that can run past holes (an out-of-order store's per-station maximum,
+      e.g. `pinax`'s `Horizon`, whose own docs call it "a liveness watermark, not an
+      exact have-set") is an *upper bound* of a cut, and meeting upper bounds
+      over-claims stability. The tracker cannot verify the claim; closing the gaps (or
+      tracking an exact have-set) before reporting is the caller's obligation. Added
+      S80 from the first prospective consumer's shape, one day after the PRD. Since S83
+      the obligation is constructively dischargeable: the exact have-set is in-tree
+      (`DotSet`, xref:0012-metis-dot-set-exact-have-set.adoc[PRD 0012]), and its
+      `floor()` is a genuine cut by construction. Since S264 (ruling R-51, on the
+      durability-and-recovery intake) the claim has a recorded *second face*: a report
+      is also a durability claim, "I can restore or serve this delivered cut after a crash-restart,"
+      because the join fold deliberately absorbs a post-restart regression (the masking
+      is the price of order-robustness) while the watermark may already have licensed
+      irreversible action on the higher pre-crash claim. Neither face is verifiable by
+      the tracker; the reporter's duty is to report the durably retained floor of
+      its application-delivered cut, not volatile delivery progress, and the
+      executable recipe with the falsifiers pricing each
+      violation lives in the fleet's rehydration recipe
+      (`minerva/src/metis/tests/fleet/`, xref:0024-metis-epoch-refoundation.adoc[PRD 0024]). | Fixed
+      (constraint)
+|===
+
+== Non-goals
+
+* *No reclamation policy.* Truncation, compaction, and snapshotting below the watermark
+  are the caller's; any forgetting decision trades liveness against safety in
+  application terms the crate cannot see (the S30 give-up-policy logic, one level up).
+* *No dynamic membership.* A roster change re-defines what "stable" means (a fresh
+  joiner has delivered nothing, so admitting it must regress the watermark; a leaver
+  un-pins it). Both are membership *policy*; the mechanism keeps one honest family per
+  tracker.
+* *No wire frame for the tracker.* Reports are `VersionVector`s and travel however the
+  caller gossips them (PRD 0007 frames on the tree today); the tracker is local state.
+* *No full matrix clock.* `Stability` holds N slots (each member's delivered cut), not
+  the N x N who-knows-what-about-whom estimate; the richer structure waits for a caller
+  that needs transitive knowledge, not just the meet.
+* *No spectral framing.* Per PRD 0010's own guard: the watermark is plain Mattern plus
+  matrix-clock GC; the gluing-of-sections reading stays a reading.
+
+== Alternatives considered
+
+[horizontal]
+Caller-side fold over `meet` alone:: Ship only the binary meet and let consumers fold.
+  Rejected as the default recommendation: the two type-shaped traps (the wrong family,
+  the empty family) live precisely in the fold, and a consumer hitting them loses data
+  unrecoverably. The binary meet does ship, so a consumer who owns a family abstraction
+  of its own can still fold; the tracker is the honest default, not a cage.
+A matrix-clock type:: The classical carrier (each node's estimate of every node's
+  vector). Rejected for now: the watermark needs one row per member, not the full
+  matrix, and the bigger type would encode a gossip topology minerva has no caller for.
+  R7 leaves the promotion open.
+Watermark maintained incrementally:: Cache the meet and update on `report`. Rejected:
+  `watermark()` is an `O(roster x entries)` read on demand, rosters are small, and the
+  cache would buy a consistency obligation (every mutation path must maintain it) with
+  no measured need (the S19 discipline).
+A `Gate`-shaped stability rule:: Express "stable everywhere" as a gate so an `Ideal`
+  could hold events back until globally stable. Rejected: it inverts the layer. The
+  watermark reads *delivered* cuts (application-level, behind `pop_ready`), while a gate
+  decides *delivery*; a stability gate would hold every event hostage to the slowest
+  member's gossip, a liveness cliff no caller asked for. The tracker composes beside the
+  `Ideal`, like the `Producer` does.
+
+== Invariants and their tests
+
+Tests live in `minerva/src/metis/tests/version_vector/` (the meet laws, beside the join laws
+they dualize) and `minerva/src/metis/tests/stability/` (the tracker), all `no_std`-clean.
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| Meet is commutative, associative, idempotent (R1)
+| `prop_meet_commutative_associative_idempotent`
+
+| Meet is the greatest lower bound and exactly the pointwise min (R1)
+| `prop_meet_is_greatest_lower_bound`
+
+| Absorption and both distributive laws against `merge` (R2)
+| `prop_join_meet_absorption_and_distributivity`
+
+| Named meet cases: common knowledge, bottom annihilates, disjoint concurrent pair
+  meets at canonical bottom (R1)
+| `test_meet_is_common_knowledge`, `test_meet_bottom_annihilates`,
+  `test_meet_of_disjoint_pair_is_canonical`
+
+| The watermark is the n-ary meet of the members' join-folded cuts, and a lower bound
+  of each (R5)
+| `prop_watermark_is_the_meet_of_vouched_cuts`, `test_watermark_is_common_knowledge`
+
+| The watermark never regresses under any report sequence (R4)
+| `prop_watermark_never_regresses`, `test_stale_report_is_absorbed`
+
+| Report order and duplication are immaterial (R4)
+| `prop_reports_are_order_invariant`
+
+| An unreported member pins the watermark at bottom; the empty roster answers bottom
+  (R5)
+| `test_watermark_requires_every_report`, `test_empty_roster_watermark_is_bottom`
+
+| A non-roster reporter is refused, tracker unchanged (R3)
+| `test_unknown_station_is_refused_unchanged`
+
+| The per-member read exposes the straggler (observability)
+| `test_reports_reader_exposes_the_straggler`
+|===
+
+== Open questions
+
+* *Does the tracker itself want to be a join-semilattice?* Alma and Stokes both
+  persist caller-owned report tables and deterministically rebuild `Stability`,
+  confirming that the tracker itself needs neither serialization nor a merge operation
+  at first contact. A slot-wise tracker join remains additive only if a later caller
+  replicates tracker state rather than reports.
+* *Where do `pinax`'s sections land?* Alma closed the generic first-contact question,
+  but `pinax`'s own adoption still waits on its declared membership set, reclamation
+  decision, and gap-free reports. A bulk-report constructor is now ordinary
+  consumer-specific convenience, not unfinished hardening of the base surface. What
+  `pinax` gossips today are liveness high-waters that may run past holes, not exact
+  cuts; its R9 refinement or contiguity rule must discharge R8 before adoption.
+* *A `min_deps` companion?* The dual read "the lowest dependency any pending event still
+  cites" (over the `Ideal`'s backlog) would bound how far *behind* the watermark a
+  buffer's needs can reach. No caller; noted so the idea is not re-derived.

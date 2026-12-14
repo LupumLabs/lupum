@@ -1,0 +1,7 @@
+# Six correspondence leaves: 179 guards; 20 additional new Cargo alias roots are pinned in sequence-axioms.tsv.
+SequenceCaller.lean	3
+SequenceCut.lean	44
+SequenceDriver.lean	58
+SequenceExamples.lean	8
+SequenceFactory.lean	19
+SequenceSource.lean	47

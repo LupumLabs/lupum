@@ -1,0 +1,308 @@
+= PRD 0016: Mētis Have-Set Wire Frame and Per-Station Repair Reads
+:toc: macro
+:toclevels: 2
+:status: Implemented (S98, extended S242/S243 and checked encoding). Polis S2 (`45b17aa`, Minerva S241 intake) supplies first field adoption of `holes_for` and `hole_count` under bounded sparse receipt. Polis S3 (`5d10141`) embeds v1 in its authenticated possession protocol and fixes the public expansion-budget shape: `HaveSetDecodeBudget` with `from_bytes_with_budget` / `from_prefix_with_budget`. Checked encoding replaces saturating v1 counts with `HaveSetFrameV1` and typed refusal. The v1 bytes and standalone secure default are unchanged; transport, batching, and capping stay caller-side.
+
+Specifies the canonical wire encoding of the xref:0012-metis-dot-set-exact-have-set.adoc[`DotSet`] have-set (`encode_v1` / `from_bytes` / `from_prefix`, mirroring the xref:0007-metis-event-wire-encoding.adoc[PRD 0007] `VersionVector` frame), and the two per-station repair reads (`holes_for`, `hole_count`) PRD 0012 flagged as first-contact accessors. The frame compresses each station's out-of-order exception set as maximal runs of consecutive dots, and its decode validates canonical form. Declared station and run counts are bounded by the input; run expansion is bounded by the standalone input-length default or a caller's typed ceiling, never by an untrusted wire count.
+
+toc::[]
+
+== The problem: a have-set could not travel, and repair had only whole-set reads
+
+PRD 0012 shipped the have-set as local state and deferred its wire frame with a
+named gate: "If a consumer ever ships have-sets across a boundary, a run-length
+interval frame is the obvious shape and inherits PRD 0007's
+canonical-form-validating, bounded-allocation decode obligations; chartered
+work, gated on that consumer." PRD 0014's open questions sharpened the shape (a
+run-length view is the natural batch unit for the owed set) and repeated the
+gate: "beside S84's frame if the runs ever travel." The two open questions on
+per-station reads (`holes_for(station)` and an `O(stations)` `hole_count()`)
+have stood since PRD 0012's own open-questions section as the additive
+first-contact accessors a repair loop wants.
+
+The frame is not a naive dump. A have-set's in-memory form is floor-plus-sparse-exceptions,
+optimized for sets dense from `1` upward (receipt sets); the exceptions are
+themselves runs of consecutive out-of-order dots whenever a reorder window
+spans more than one dot. The wire shape that matches is the run-length interval
+list PRD 0012's alternatives already named as "the natural wire shape": per
+station a floor and its exception runs, each run a `(start, len)` pair. The
+trap is the same one every untrusted parser carries, and it is sharper here
+than for the vector frame: the run frame is a *decompression format*, so a
+16-byte run can name arbitrarily many dots, and a decoder that expands runs
+into the sparse in-memory set without a bound is a decompression bomb. The
+frame contract and its decoder are what remove the trap.
+
+== The object: a canonical run-length frame, decoded under an expansion budget
+
+The frame is big-endian throughout, a version-tagged length-prefixed frame in
+the house style:
+
+....
+[version: u8 = 0x01]
+[station_count: u32]
+per station, in strictly ascending station_id order:
+    [station_id: u32]
+    [floor: u64]
+    [run_count: u32]
+    per run, in strictly ascending order:
+        [start: u64]
+        [len: u64]
+....
+
+The runs are the station's exception set (the out-of-order dots above the
+floor) compressed as maximal runs of consecutive dots. Canonical form is part
+of the frame contract, and the decoder *rejects* non-canonical input rather
+than normalizing it, so every accepted frame re-encodes byte-identically (the
+canonical bijection: byte-equality is value-equality). The rejected shapes are
+exactly the ones no encoder can produce:
+
+[horizontal]
+Stations strictly ascending:: unsorted or duplicate stations are refused
+  (`NonAscendingStations`), as in the vector frame.
+No empty station:: a station entry with `floor == 0` and `run_count == 0`
+  encodes nothing; canonical form holds it absent (`EmptyStation`).
+Runs strictly ascending and maximal:: the first run's start must exceed
+  `floor + 1` (else the run absorbs into the floor), and each later run's start
+  must exceed the previous run's end plus one (else the two runs absorb into
+  one). Either violation is `NonMaximalRun`.
+Positive run length:: `len >= 1`; a zero-length run is `ZeroLengthRun`.
+No overflow:: a run whose end (`start + len - 1`) exceeds `u64::MAX` names an
+  unrepresentable dot (`RunOverflow`), rejected by checked arithmetic.
+
+Allocation is bounded by the input length, never by a declared count. The
+station and run counts are checked against the remaining buffer before each
+fixed-width record is read (in `u64`, so the length computation cannot overflow
+`usize` on a 32-bit target). The run length is the extra untrusted count this
+frame carries over the vector's: decode expands each run into its dots, so a
+compact run's `len` is charged against a whole-frame *dot budget*. The secure
+standalone default sets that budget to the input length and refuses
+(`RunTooLong`) a frame that would materialize more dots than its bytes justify.
+An embedding protocol with its own validated resource ceiling supplies a
+`HaveSetDecodeBudget` to `from_bytes_with_budget` or
+`from_prefix_with_budget`. The newtype counts expanded exception dots, not
+bytes, stations, or floor-covered dots, so the resource unit cannot be confused
+at the boundary. The budget may be tighter or larger than the frame length; it
+remains a caller-owned finite bound, so dense honest frames are representable
+without making decode an unbounded decompression.
+
+`DotSet::encode_v1` returns an opaque `HaveSetFrameV1` only after the station
+count and every canonical maximal-run count fit their v1 `u32` fields. Refusal
+is typed as `HaveSetEncodeError::TooManyStations` or `TooManyRuns`; no success
+path saturates a declared count. The frame pairs its canonical bytes with the
+exact `HaveSetDecodeBudget` derived from the held in-memory value. This metadata
+is trusted local capability state, not a wire field. Consequently every
+successful frame round-trips under `from_bytes_with_budget(frame.as_bytes(),
+frame.required_budget())`. The standalone `from_bytes` remains conditional on
+the stronger byte-derived budget and may refuse a dense honest frame.
+
+== The per-station repair reads
+
+`holes_for(station)` is the per-station view of `holes()`: the missing dots
+below that station's high water, ascending, lazy, allocation-free, and equal to
+the whole-set `holes()` filtered to that station. `hole_count()` is the
+repair-debt norm, the total missing dots below the high water across all
+stations, equal to `holes().count()` but computed in `O(stations + exceptions)`
+arithmetic without enumerating a single gap: per station the high water minus
+the floor is the span above the prefix, and the parked exceptions partition
+that span into holes and held dots, so the holes are their difference. Both are
+saturating, so an adversarially high dot inflates the true count rather than
+overflowing the read.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | `encode_v1` checks every v1 count and returns `HaveSetFrameV1` carrying
+      canonical bytes plus the exact semantic decode budget: version byte, `u32` station
+      count, per station `[station_id][floor][run_count]` then `run_count`
+      `(start, len)` runs, all big-endian, stations and runs strictly ascending,
+      runs maximal. Unrepresentable station and run counts refuse through
+      `HaveSetEncodeError`; no count saturates. | Implemented (checked encoding)
+| R2 | `from_bytes` decodes exactly one frame (rejecting a trailing tail) and
+      `from_prefix` decodes one frame and returns the untouched tail, the seam
+      that composes an embedding protocol. | Implemented
+| R3 | Decode validates canonical form and rejects every non-canonical frame
+      with a typed variant (`EmptyStation`, `NonAscendingStations`,
+      `ZeroLengthRun`, `NonMaximalRun`, `RunOverflow`), never normalizing. | Implemented
+| R4 | *Canonical bijection.* Every accepted frame re-encodes byte-identically,
+      and equal encodable have-sets encode to identical bytes. Every successful
+      frame round-trips under its reported exact budget. | Implemented
+| R5 | *Bounded allocation.* Station and run counts never drive allocation past
+      the input length; run expansion is charged against the standalone
+      input-length default or an explicit typed `HaveSetDecodeBudget`
+      (`RunTooLong`), so decode is not a decompression bomb. Decode never panics
+      on adversarial input. | Implemented (public budget S242)
+| R6 | `holes_for(station)` equals the whole-set `holes()` filtered to that
+      station: same dots, same ascending order, lazy and allocation-free. | Implemented
+| R7 | `hole_count()` equals `holes().count()`, computed in
+      `O(stations + exceptions)` without enumerating a gap, saturating. | Implemented
+| R8 | Totality and no policy: every read is total and panic-free; the frame
+      carries no capacity bound, no transport, no session object; what a dot
+      *means* stays the caller's (the standing vector-meaning hazard). | Fixed (constraint)
+| R9 | First consumer contact may grow accessors without breaking R1-R7. Polis
+      S2 adopted both repair reads without change; S3 fixes the public typed
+      decode-budget seam without changing v1 bytes or default behavior, then
+      pins v1 through its landed possession protocol. | Satisfied (S241-S243)
+|===
+
+== Non-goals
+
+* *No in-place evolution of v1.* The frame is a v1 byte-identity contract. A
+  future need (a different run shape, a fourth per-station field) is a *sibling*
+  codec under a new version byte, never a mutation of v1; a v2 is a wire break
+  for any embedding consumer, shipped only with the coordinated version bump the
+  vector frame's own v1 pin documents (PRD 0007).
+* *No Kani harness.* The parser builds `BTreeMap` / `BTreeSet` collections, which
+  ruling R-9 hard-excludes from Kani (symbolic collections are out of Kani's
+  affordable scope). The canonical-form laws and the never-panics guarantee are
+  owned by the shaped proptests (which start from a valid frame and break one
+  aspect, so the deep branches are certain per case) plus the
+  `have_set_from_bytes` fuzz target, exactly as the vector frame's laws are.
+* *No `try_insert` bounded-exceptions variant.* PRD 0012's `exceptions_len` is
+  the observability read a bounding caller watches; a `try_insert`-shaped
+  refusal follows the S30 sequence (mechanism's read first, bounded variant on a
+  capacity caller). This slice ships the frame and the repair reads, not the
+  bound.
+* *No transport, session, or gap-filling protocol.* The frame is bytes; who
+  ships them to whom, when, over what transport, and with what cap is consumer
+  territory (the axis 2 pre-ruling: reads and codecs on the existing types,
+  never a protocol object). `holes_for` and `hole_count` name what to fetch and
+  how much is owed; serving it is `pinax`'s `delta`.
+* *No `DotSet`-valued difference frame.* PRD 0014's owed set travels as the
+  caller's events; this frame encodes a have-set, not an owed set.
+
+== Alternatives considered
+
+[horizontal]
+Runs rather than a raw exception list:: A frame could list every exception dot
+  as a bare `u64`, no run compression. Rejected: the exceptions are runs of
+  consecutive out-of-order dots whenever a reorder window spans more than one
+  dot, and a raw list pays one `u64` per dot for what a `(start, len)` pair
+  names; the run form is the compact shape PRD 0012's alternatives already
+  called "the natural wire shape". The cost is the decompression-bomb hazard,
+  which the input-length dot budget contains.
+Rejection rather than normalization:: A decoder could accept a non-maximal or
+  unsorted frame and *normalize* it into canonical form on the way in.
+  Rejected: normalization breaks the byte-identity contract (two frames would
+  decode to the same value, so byte-equality would no longer be value-equality,
+  and the frame would not be a content hash), and it hides encoder bugs at the
+  trust boundary instead of surfacing them. The vector frame's decode rejects
+  the same way (zero counters, unsorted stations), and this frame inherits that
+  doctrine; the shaped proptests pin each rejection to its exact variant.
+Floor-plus-exceptions in memory, runs on the wire:: The in-memory form stays
+  floor-plus-sparse-exceptions (PRD 0012's choice, optimized for receipt sets);
+  only the wire form is run-length. Kept: a future frame could choose intervals
+  independently of the in-memory form, exactly as PRD 0012 reserved, and this
+  PRD exercises that independence (the encoder compresses, the decoder expands).
+A shared error with the vector frame:: The have-set decode could reuse the
+  vector's `DecodeError`. Rejected: the run structure has its own canonical-form
+  rules (maximality, run overflow, the dot budget) with no vector analogue, so
+  the have-set frame owns `HaveSetDecodeError` rather than growing run-shaped
+  variants onto the vector's error, the same separation PRD 0007 keeps from the
+  `Kairos` stamp error.
+
+== Invariants and their tests
+
+Tests live in `minerva/src/metis/tests/wire/have_set/` (examples and properties) and
+`src/metis/tests/dot_set/properties.rs` (the repair reads), all
+`no_std`-clean. Detached targets cover both the standalone decoder
+(`minerva/fuzz/fuzz_targets/have_set_from_bytes.rs`) and the first protocol composition
+(`minerva/fuzz/fuzz_targets/polis_possession_have_set.rs`).
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| The canonical byte layout for a known set, the empty-set header, and the
+  `from_prefix` tail split (R1, R2)
+| `test_have_set_to_bytes_layout`, `test_have_set_empty_frame`,
+  `test_have_set_from_prefix_splits_the_tail`
+
+| Every rejection variant, hand-built (R3, R5)
+| `test_have_set_from_bytes_rejects_unknown_version`,
+  `test_have_set_from_bytes_rejects_short_input`,
+  `test_have_set_from_bytes_rejects_empty_station`,
+  `test_have_set_from_bytes_rejects_non_ascending_stations`,
+  `test_have_set_from_bytes_rejects_zero_length_run`,
+  `test_have_set_from_bytes_rejects_run_adjacent_to_floor`,
+  `test_have_set_from_bytes_rejects_adjacent_runs`,
+  `test_have_set_from_bytes_rejects_run_too_long`,
+  `test_have_set_from_bytes_rejects_run_overflow`
+
+| Round-trip and canonical bijection over arbitrary insertion histories (R4)
+| `prop_have_set_bytes_round_trip`, `prop_have_set_bytes_are_canonical`
+
+| V1 accepts `u32::MAX` station and run counts and refuses the first value beyond
+  each count domain without constructing an infeasible collection (R1)
+| `v1_counts_accept_the_exact_limit`,
+  `v1_counts_refuse_the_first_unrepresentable_value`
+
+| Decode is total on arbitrary bytes, on truncations at every prefix length, and
+  on flipped valid frames; accepted frames re-encode identically (R4, R5)
+| `prop_have_set_from_bytes_never_panics`,
+  `prop_have_set_truncation_never_panics`,
+  `prop_have_set_flip_byte_stays_total`
+
+| The first protocol composition passes an exact inner slice and typed receiver
+  budget; accepted inner bytes remain canonical (R4, R5, ruling R-8)
+| `prop_polis_possession_have_set_never_panics` and the
+  `polis_possession_have_set` fuzz target
+
+| Shaped rejections that break exactly one canonical aspect (R3)
+| `prop_have_set_rejects_swapped_stations`,
+  `prop_have_set_rejects_run_adjacent_to_floor`,
+  `prop_have_set_rejects_adjacent_runs`,
+  `prop_have_set_rejects_zero_length_run`
+
+| The decoder never panics, and accepted frames re-encode byte-identically,
+  driven far deeper than the proptest (R4, R5)
+| the `have_set_from_bytes` fuzz target
+
+| `holes_for` equals the whole-set holes filtered to the station (R6)
+| `prop_holes_for_is_the_whole_set_filtered`
+
+| `hole_count` equals `holes().count()`, computed without enumerating a gap (R7)
+| `prop_hole_count_equals_holes_counted`
+|===
+
+== First protocol contact
+
+Polis S3 embeds one exact have-set inside an authenticated possession envelope.
+Its `PossessionFrameLimits::max_exceptions` is the receiver's pre-validated
+ceiling on the exact quantity Minerva expands from runs. S242 therefore exposes
+the already-proven Rhapsody seam as `HaveSetDecodeBudget` and public exact and
+prefix decoders. Polis can decode under that bound before allocating the set,
+then apply its station, hole, and forward-gap checks to the decoded value. The
+ordering matters: decoding under the hidden byte-length default and checking
+`max_exceptions` afterward rejects an honest dense frame before Polis policy can
+run. Raising the budget without the outer validated limit would instead weaken
+the decompression boundary.
+
+Polis S3 landed as `5d10141`. Its possession protocol v1 now pins the exact
+`DotSet` v1 bytes under ruling R-8. Minerva's always-on
+`prop_polis_possession_have_set_never_panics` and detached
+`polis_possession_have_set` fuzz target exercise the exact inner slice under a
+receiver-owned exception budget. Polis separately fuzzes the complete
+authenticated frame, including its outer length and signature fields. The two
+repositories therefore test their own sides of the one-way dependency rather
+than importing each other.
+
+== Open questions
+
+* *The bounded-exceptions `try_insert`.* PRD 0012's capacity non-goal stands:
+  the exceptions set is unbounded by hole count, `exceptions_len` is the read a
+  bounding caller watches, and a `try_insert`-shaped refusal follows the S30
+  sequence (mechanism's read first, bounded variant on a capacity caller's ask).
+  Polis S2 fires the bounding signal with an atomic whole-batch preflight over
+  a cloned candidate context. A one-dot insertion limit would not guard its
+  actual `Composer::absorb` merge. The question is therefore re-pointed to a
+  landed measurement showing that bounded clone needs a reusable prospective
+  union read or checked merge-side mechanism.
+* *Do have-sets gossip as frames?* PRD 0012's first open question (two replicas
+  exchanging have-sets close holes strictly faster than exchanging floors) now
+  has its wire frame and Polis S3 (`5d10141`) is the first landed exchange. Whether a
+  deployed consumer ships them, and beside PRD 0014's owed set if the runs
+  travel as a batch unit, remains consumer policy. The protocol pin is recorded;
+  deployment policy remains outside Minerva.

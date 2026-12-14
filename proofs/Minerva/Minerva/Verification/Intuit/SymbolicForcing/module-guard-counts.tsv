@@ -1,0 +1,21 @@
+# Exact named foundation guards for total symbolic forcing correspondence.
+Encoding.lean	30
+Examples.lean	18
+Arithmetic.lean	23
+Gcd.lean	9
+ArithmeticExamples.lean	30
+Representation.lean	23
+Access.lean	4
+Admission.lean	18
+Demands.lean	11
+Prepare.lean	14
+Phase.lean	18
+Neutral.lean	29
+NeutralExamples.lean	6
+Predecessors.lean	30
+Rows.lean	33
+LoopExamples.lean	8
+Query.lean	12
+Readiness.lean	16
+Contract.lean	22
+ContractExamples.lean	5

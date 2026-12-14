@@ -1,0 +1,24 @@
+[package]
+name = "loup"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Deterministic gateway core for partitioned logs, leases, flow control, and model routing"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+keywords = ["gateway", "routing", "no-std", "rlvr", "flow-control"]
+categories = ["no-std", "algorithms", "network-programming"]
+
+[features]
+default = ["alloc"]
+alloc = []
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"

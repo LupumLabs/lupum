@@ -1,0 +1,25 @@
+# Exact public declaration guard census.
+SharedBoundsFrame.lean	15
+SharedBoundsFrameInterface.lean	5
+SharedBoundsBudgetArithmetic.lean	3
+SharedBoundsBudgetForward.lean	1
+SharedBoundsGenerated.lean	27
+SharedBoundsGeneratedExamples.lean	8
+SharedBoundsFutureCore.lean	7
+SharedBoundsFutureForward.lean	6
+SharedBoundsFutureControls.lean	5
+SharedBoundsFutureCapacity.lean	3
+SharedBoundsFutureExamples.lean	3
+SharedBoundsFutureCoverage.lean	7
+SharedBoundsFutureCoverageExamples.lean	3
+SharedBoundsFutureWitnesses.lean	10
+SharedBoundsNativeObservation.lean	5
+SharedBoundsWeightedExecution.lean	10
+SharedBoundsWeightedRealization.lean	8
+SharedBoundsFollowup.lean	14
+SharedBoundsFollowupJudgement.lean	5
+SharedBoundsObserverGenerated.lean	4
+SharedBoundsCompositional.lean	9
+SharedBoundsCompositionalExamples.lean	3
+SharedBoundsOccurrence.lean	11
+SharedBoundsOccurrenceExamples.lean	5

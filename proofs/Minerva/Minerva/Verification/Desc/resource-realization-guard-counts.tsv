@@ -1,0 +1,7 @@
+# Exact public axiom guards for generated resource-transition realization.
+ResourceRealization.lean	29
+ResourceRealization/Examples.lean	8
+ResourceRealization/Sequence.lean	12
+ResourceRealization/SequenceExamples.lean	9
+ResourceRealization/Forwarding.lean	68
+ResourceRealization/ForwardingExamples.lean	13

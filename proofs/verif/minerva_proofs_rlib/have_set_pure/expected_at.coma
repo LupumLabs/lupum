@@ -1,0 +1,30 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 230 0 230 54 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 231 13 231 23
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 231 13 231 30
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 232 8 232 18
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 234 8 234 18
+
+use creusot.int.UInt64
+use creusot.prelude.Any
+
+constant const_MAX: UInt64.t = (18446744073709551615: UInt64.t)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let expected_at [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 230 0 230 54] (pos: UInt64.t)
+  (need: UInt64.t) (return (x: UInt64.t)) = (! bb0
+  [ bb0 = s0
+    [ s0 = UInt64.sub [%#spure'0] {[%#spure] const_MAX} {need} (fun (_x: UInt64.t) -> [ &_5 <- _x ] s1)
+    | s1 = [ &_3 <- UInt64.gt pos _5 ] s2
+    | s2 = any [ br0 -> {_3 = false} (! bb2) | br1 -> {_3} (! bb1) ] ]
+  | bb1 = s0 [ s0 = [ &_ret <- [%#spure'1] const_MAX ] s1 | s1 = return {_ret} ]
+  | bb2 = s0
+    [ s0 = UInt64.add [%#spure'2] {pos} {need} (fun (_x: UInt64.t) -> [ &_ret <- _x ] s1) | s1 = return {_ret} ] ]
+  [ & _ret: UInt64.t = Any.any_l ()
+  | & pos: UInt64.t = pos
+  | & need: UInt64.t = need
+  | & _3: bool = Any.any_l ()
+  | & _5: UInt64.t = Any.any_l () ]) [ return (result: UInt64.t) -> (! return {result}) ]

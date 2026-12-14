@@ -1,0 +1,22 @@
+# Exact axiom guards for trajectory answers and their minting extension.
+Trajectory.lean	107
+TrajectoryMint.lean	9
+TrajectoryDefinability.lean	128
+TrajectorySupply.lean	69
+TrajectoryRouting.lean	48
+TrajectoryTwoPort.lean	69
+TrajectoryTwoPortFaithful.lean	14
+TrajectoryTwoPortRelation.lean	84
+TrajectoryTwoPortRelationComplete.lean	81
+TrajectoryTwoPortCut.lean	20
+TrajectoryTwoPortChosen.lean	63
+TrajectoryTwoPortCode.lean	30
+TrajectoryTwoPortParity.lean	57
+TrajectoryTwoPortCapture.lean	44
+TrajectoryTwoPortSymbols.lean	87
+TrajectoryRowLocal.lean	39
+TrajectoryTwoPortArity.lean	12
+TrajectoryTwoPortLegalProbe.lean	35
+TrajectoryTwoPortLegalProbeComplete.lean	40
+TrajectoryRenewal.lean	32
+TrajectoryRenewalMembership.lean	39

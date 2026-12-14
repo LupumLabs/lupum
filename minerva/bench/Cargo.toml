@@ -1,0 +1,31 @@
+[package]
+name = "minerva-bench"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[dependencies]
+minerva = { path = "..", features = ["instrumentation"] }
+serde = { version = "1", features = ["derive"] }
+toml = "=0.8.23"
+
+[dev-dependencies]
+# Trimmed to the harness alone: `default-features = false` drops `plotters`,
+# `html_reports`, and `rayon`, keeping only `cargo_bench_support`, the feature
+# that lets `criterion_group!` / `criterion_main!` drive a `harness = false`
+# bench under `cargo bench`.
+criterion = { version = "=0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+multiple_crate_versions = "allow"
+
+[[bench]]
+name = "crdt"
+path = "benches/crdt.rs"
+harness = false
+
+# The codegen-stability profiles moved to the workspace root (`../../Cargo.toml`)
+# when this crate joined the workspace: Cargo honors profiles only there.

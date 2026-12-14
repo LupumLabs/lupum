@@ -1,0 +1,29 @@
+= Module: MinervaExtract.GuardedRelease
+:toc: macro
+:toclevels: 2
+
+Theorem-only semantics for finite guarded-release scans. This module makes no Rust
+source-refinement claim.
+
+toc::[]
+
+== Purview
+
+`Semantics.lean` defines proof-keyed finite buffers, the three-way `Disposition`, exact
+release labels, sticky refusal with suffix accounting, and ordered transformer
+composition. Its central law is associativity of sequential processing with the
+intermediate progress and remaining buffer made explicit.
+
+`Counterexample.lean` gives a complete two-point model showing that positive admission
+at entry time cannot, under the baseline laws, authorize a second scalar prefix.
+
+`Scan.lean` supplies the positive boundary: a lawful infinite-progress rule whose
+constant-dimensional `Summary` composes associatively. Dynamic chooser labels are
+reconstructed exactly, and decoded release labels agree with the scalar scan.
+
+== Invariants
+
+Released keys name the exact occurrences removed. Refusal preserves the unprocessed
+suffix and cannot be resumed as success by convention. Summary combination must match
+list append; a compact summary is valid only when it reconstructs the complete labeled
+behavior claimed for it.

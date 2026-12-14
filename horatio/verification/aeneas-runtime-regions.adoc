@@ -1,0 +1,185 @@
+= Aeneas runtime-region repair custody
+
+Point-in-time handoff record, 2026-09-22. The companion
+link:aeneas-runtime-regions.json[provenance inventory] fixes the source,
+binary identities and locally retained evidence described here. This record
+does not admit a shared compiler revision or change a verification claim.
+
+== Ownership and invariant
+
+Horatio owns custody of this repair's provenance, verification evidence and
+coordinated adoption proposal. The OCaml implementation and compiler regression
+tests remain in Aeneas. Navier owns its source extraction and consumer proofs;
+Mary owns its distinct Petri diagnostics. Issy's governed proof lane retains
+semantic certification and acceptance policy, as specified by the
+link:../../docs/translation-repair-assurance.adoc[assurance policy].
+This assignment adds no Horatio runtime API or generic patch mechanism.
+
+Concrete runtime `tvalue.ty` must contain fully erased regions. Symbolic
+`sv_ty` retains regions needed for borrow interpretation. The repair changes
+runtime value, field and generic type erasure, including concrete builtin return
+locals. Symbolic and global-reference substitution retain their previous
+behavior. The concrete regression is `Box::new(None::<&'static u32>)`; the
+owner regression contains an opaque, statically borrowed gate.
+
+An earlier broad substitution override broke the existing static-global case
+and was rejected. The accepted patch keeps invariant checks enabled.
+Its four Lean equations check restoration and mutation framing over
+generated functions; each guarded axiom footprint contains only the opaque
+`Gate` type. They establish neither compiler adequacy nor native execution.
+
+== Accepted local source
+
+The compiler checkout is
+`$HOME/.codex/worktrees/navier-checked-lowering/aeneas`, on
+`codex/aeneas-runtime-regions`. Its clean HEAD was freshly verified as
+`81ef3220df28fa50f9640813a3ac925851d76bcd`, with parent
+`daa85d7e89400fa978be83fedbc7e475a83f0889` and subject
+`fix(interpreter): erase regions at runtime value boundaries`.
+The inventory records its six changed files and tree identity.
+
+Helen run `20260922T185418Z` committed that patch following explicit local
+risk acceptance. It reran the focused compiler command and reused the matching
+passing review from `20260922T181105Z`. Both reviewer outputs were inspected;
+no actionable finding remained. Earlier notes saying the compiler commit needs
+acceptance are superseded. That acceptance covered the local commit only.
+
+The latest summary is under the compiler checkout at
+`.helen/elenchus/iterations/20260922T181105Z--a178095eaa424250--fix-interpreter-erase-regions-at-runtime-value-boundaries/runs/20260922T185418Z/summary.md`.
+Do not rerun its commit gate or reuse its spent acceptance token for adoption.
+
+The canonical checkout `$SCRATCH_ROOT/verif/aeneas` was also freshly checked:
+it remains clean at the parent revision. Its binary and the candidate binary
+have different hashes, both recorded in the inventory. Charon remains pinned
+to `340b1af4df92608d0911fc2ba26eef3fd3a30ab4`, with Rust
+`nightly-2026-06-01` and Lean `4.31.0`.
+
+== Evidence and its limits
+
+These are audited prior results, not a fresh full compiler test run at handoff.
+Original reports and commands are retained under the compiler checkout's
+`_build/navier-runtime-erasure`. A frozen local archive preserves the text
+reports, logs, scripts, generated Lean and captured LLBC from that directory.
+The inventory gives archive and member-index hashes; the index identifies every
+member's bytes. Superseded failures remain historical evidence, not candidate
+passes. Compiled binaries and OLeans are excluded from the archive.
+
+[cols="1,2,2",options="header"]
+|===
+| Boundary | Recorded evidence | Qualification
+| Upstream extraction
+| `full-command.json`, `full-status.json`, `full-suite.log`,
+  `crate-status.json`, `crates-suite.log`
+| 98 single-file and three crate targets; 139 checked translator invocations,
+  including configured expected failures.
+| Focused compatibility
+| `baseline-output.json`, `baseline-suite.log`, `narrowed-suite.log`
+| 13 baseline cases; earlier notes record 15 byte-identical generated outputs.
+  At handoff, 12 current files match the baseline hashes; three differ in
+  whitespace. This inventory does not independently establish the earlier
+  comparison against candidate outputs.
+| Lean test graph
+| `lean-suite/report.json`, `lean-suite/sources.json`, `verify_lean.py`
+| 113 freshly compiled test modules. Their recorded source hashes still match
+  the committed files. External dependency OLeans were reused; the runner's
+  dependency paths are machine-local.
+| Final compiler gate
+| `review-al_y6gk6/report.json`, `review_checks.py`
+| All 13 commands passed: formatting, build, three extractions/translations,
+  fresh Lean compilation and guarded owner equations.
+| Current Navier diagnostic
+| Archive member `navier/local-compiler-report.json`
+| Committed compiler, fresh public extraction with checks, 32 consumer proof
+  modules, unchanged normalized generated files; `canonical_renewal: false`.
+|===
+
+The complete-suite reports identify binary
+`acd14a250a0e5f83c01df35309eb0bc96a3cc557e989d80337e5b4dbb49eab8d`.
+After the final comment-format change, the rebuilt and committed candidate is
+`f22cb9922adba3a8e1f4d963ff584f7c7c83220a4557ae724612f771f7afbdb4`.
+Fresh focused gate checks and the newer Navier diagnostic cover the latter.
+Do not describe the older full-suite run as a run of that exact binary.
+
+The three current baseline differences are `AdtBorrows.lean`,
+`LoopSharedLoanInJoin.lean` and `LoopsIssues.lean`. Their whitespace-separated
+tokens match the saved baseline files. Those observations are distinct from a
+byte-exact comparison and confer no additional semantic authority.
+
+F*, Coq and HOL4 proof replay was unavailable. Their tracked proof artifacts
+are unchanged, and their configured extraction cases ran. This is an explicit
+legacy compatibility limitation; these backends do not exercise the new owner
+regression. No result here establishes every backend's correctness.
+
+The transparent static owner still exposes a distinct missing-borrow invariant
+at `Invariants.ml:165`. Mary's shared-row selection/loan-projection failure,
+completed-owner static borrow failure and pure-global-initializer candidate
+remain separate investigations. This patch must not be used to close them.
+
+== Local recovery and reproduction
+
+The inventory's `local_custody.directory` contains an incremental Git bundle,
+a full-index mail patch, the evidence archive and its member index. The bundle
+requires the recorded parent. Bundle verification and restoration into a
+separate bare repository recovered exactly `81ef3220`; the canonical checkout
+was only read. This provides local recovery, not a published source location.
+The retained Navier patch at `proofs/fixtures/runtime-region-erasure.patch`
+remains a consumer fixture; the Aeneas commit is the implementation identity.
+
+For inspection, first verify the four artifact SHA256 values against the
+inventory. In a disposable clone containing the parent, run `git bundle verify`
+on the bundle, fetch its `HEAD` into a local branch, and verify the commit and
+tree before building. Inspect the archived scripts before execution: they use
+absolute OCamlformat, Dune and Navier dependency paths. They are records of
+the existing experiment, not a portable build entry point.
+
+The recorded focused command was
+`python3 _build/navier-runtime-erasure/review_checks.py`. Its tools include
+OCamlformat 0.27.0, Dune from the local opam switch and the pinned Rust nightly.
+The complete extraction target list is in `full-command.json`; Aeneas's
+`test-%` Makefile rule adds `-checks`. GNU Make is required. The Lean runner
+records commands, local imports and source hashes, builds into a fresh module
+directory and bounds concurrent compilation to two jobs.
+
+Before calling this package reproducibly buildable elsewhere, replace these
+machine-local paths with explicit inputs in an isolated reproduction, capture
+the OCaml/opam and Lean dependency lock state, and rebuild dependencies from
+the selected sources. Keep that work patch-specific. Record the new binary
+hash rather than assuming cross-machine bitwise binary reproducibility.
+
+== Proposed publication and adoption sequence
+
+This sequence is a proposal. No remote publication, shared installation or
+consumer pin change occurred during custody transfer.
+
+. Prepare a reviewable upstream submission of the exact six-file repair,
+  including the regression and guarded equations. Publish only to an explicitly
+  selected upstream or maintained fork. Until that destination is authorized
+  and contains the commit, shared consumers cannot depend on this local SHA.
+  Preserve a mapping if upstream rebases or changes the patch.
+. From the obtainable revision, build a separate candidate tool root using
+  Issy's source-build discipline. Retain source/tree identities, tool versions,
+  dependency locks, commands and hashes. Replay the full checked extraction
+  harness and fresh Lean graph on that final build. Preserve the static-global
+  positive and missing-borrow negative controls. Record the unavailable backend
+  replay boundary explicitly in the adoption review.
+. Coordinate a stable source snapshot with Navier and Mary before renewal.
+  Prepare one reviewed change set per affected repository, pairing translator
+  pins and binary expectations with `proofs/lakefile.toml`, `lake-manifest.json`
+  and the actual Aeneas Lean package checkout. Refresh caches from those pins;
+  an unchanged backend tree alone does not authorize mismatched package pins.
+. Discover active pins with `rg -n 'daa85d7e|340b1af4' proofs horatio` in
+  the Issy repository. Review `MinervaExtract/build-tools.sh`, main and specialized extract
+  scripts, `probe-kripke-model.py`, Vav/Issy/SemanticBridge extraction, Horatio's
+  control probe and governed claim touchpoints. Navier's extractor reads shared
+  pins and checks clean sources, binary hashes and both Lean dependencies.
+  Historical evidence retains its original tool identities.
+. Stage renewed source artifacts and proofs privately, run the corresponding
+  source checks and guarded proof gates, and inspect every changed output and
+  claim hash before shared adoption. Keep the previous tool root available.
+  On failure, retain the admitted pins and artifacts and report refusal; never
+  disable checks, hand-edit generated output or promote partial renewal.
+
+Next action: prepare the portable reproduction and upstream submission package,
+then obtain the publication destination and scope before sending it externally.
+Shared adoption needs its own review after that evidence is concrete. Current
+consumer proofs may continue under their recorded generated-model boundary.

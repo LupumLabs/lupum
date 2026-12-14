@@ -1,0 +1,71 @@
+#lang rzk-1
+
+#data Budget := none | one | two
+#data Tail := finish | refuse | fault
+#data WriteLog := no-writes | one-write (x : Bool) | two-writes (x y : Bool)
+#data ProtocolObservation
+  := first-exhausted
+   | tail-exhausted (x : Bool)
+   | tail-returned (x y : Bool)
+   | tail-refused (x y : Bool)
+   | tail-faulted (x y : Bool)
+
+#define written (observation : ProtocolObservation)
+  : WriteLog
+  := match observation
+       ( first-exhausted ⇒ no-writes
+       | tail-exhausted x ⇒ one-write x
+       | tail-returned x y ⇒ two-writes x y
+       | tail-refused x y ⇒ two-writes x y
+       | tail-faulted x y ⇒ two-writes x y)
+
+#define tail-observation (tail : Tail) (x y : Bool)
+  : ProtocolObservation
+  := match tail
+       ( finish ⇒ tail-returned x y
+       | refuse ⇒ tail-refused x y
+       | fault ⇒ tail-faulted x y)
+
+#define observe-writes (budget : Budget) (tail : Tail) (x y : Bool)
+  : ProtocolObservation
+  := match budget
+       ( none ⇒ first-exhausted
+       | one ⇒ tail-exhausted x
+       | two ⇒ tail-observation tail x y)
+
+#define forward-observation (budget : Budget) (tail : Tail) ((s , t) : vertices)
+  : ProtocolObservation
+  := observe-writes budget tail (endpoint-bool s) (endpoint-bool t)
+
+#define reverse-observation (budget : Budget) (tail : Tail) ((s , t) : vertices)
+  : ProtocolObservation
+  := observe-writes budget tail (endpoint-bool t) (endpoint-bool s)
+
+#define diagonal-agreement (budget : Budget) (tail : Tail) (t : endpoint)
+  : forward-observation budget tail (t , t) =_{ProtocolObservation}
+    reverse-observation budget tail (t , t)
+  := refl
+
+#define observation-prism (budget : Budget) (tail : Tail) (t : endpoint)
+  : ( u : 2) → ProtocolObservation
+    [u ≡ 0₂ ↦ forward-observation budget tail (t , t)
+   , u ≡ 1₂ ↦ reverse-observation budget tail (t , t)]
+  := \ u → forward-observation budget tail (t , t)
+
+#define off-diagonal-forward
+  : forward-observation two finish (0₂ , 1₂)
+    =_{ProtocolObservation}
+  tail-returned false true
+  := refl
+
+#define off-diagonal-reverse
+  : reverse-observation two finish (0₂ , 1₂)
+    =_{ProtocolObservation}
+  tail-returned true false
+  := refl
+
+#define exhaustion-erases-arguments ((s , t) : vertices)
+  : forward-observation none finish (s , t)
+    =_{ProtocolObservation}
+  reverse-observation none finish (s , t)
+  := refl

@@ -1,0 +1,5 @@
+# Exact axiom-guard counts for the affine dependent packet modules.
+Basic.lean	7
+Formation.lean	19
+Substitution.lean	22
+Examples.lean	23

@@ -1,0 +1,49 @@
+[package]
+name = "vav"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Bounded Rust fragments for Boolean lowering, dependent captures, and owned sequencing"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["formal-methods", "verification", "lowering", "agda"]
+categories = ["development-tools", "mathematics"]
+include = ["/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*", "/src", "/agda", "/rzk", "/examples", "/tests"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = []
+# Interpretation of Potentia free paths in the telescope fragment.
+quiver = ["dep:potentia"]
+
+[[example]]
+name = "quiver"
+required-features = ["quiver"]
+
+[[test]]
+name = "quiver"
+required-features = ["quiver"]
+
+[[test]]
+name = "quiver_laws"
+required-features = ["quiver"]
+
+[dependencies]
+potentia = { path = "../potentia", version = "0.2.0", optional = true }
+proc-macro2 = "1"
+syn = { version = "2", features = ["full"] }
+unicode-normalization = "0.1.25"
+
+[dev-dependencies]
+# Refusal positions in the syntax tests.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"

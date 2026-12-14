@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 93b88809934a535d55300b74e03a147ff696245748b14744cdbdc0c4586fca2a # shrinks to seeds = [Weave { station: 0, anchor: 0, side: false }]

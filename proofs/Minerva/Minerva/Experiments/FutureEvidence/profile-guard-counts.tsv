@@ -1,0 +1,5 @@
+# Exact public axiom guards for thin profiles, their classifier and ordered truth.
+ProfileClassifier.lean	27
+ProfileOrderedTruth.lean	19
+ProfilePartialElements.lean	33
+ProfilePartialElementsExamples.lean	11

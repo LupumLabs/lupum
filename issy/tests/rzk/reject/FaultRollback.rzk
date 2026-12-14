@@ -1,0 +1,6 @@
+#lang rzk-1
+#define fault-rollback
+  : written (observe-writes two fault false true)
+    =_{WriteLog}
+  one-write false
+  := refl

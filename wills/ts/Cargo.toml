@@ -1,0 +1,31 @@
+[package]
+name = "wills-ts"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Node-API bindings for the Wills verification orchestrator"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+# The extension is tested from Node.js.
+test = false
+doctest = false
+
+[dependencies]
+napi = { version = "3", default-features = false, features = ["napi8"] }
+napi-derive = "3"
+wills = { path = "..", version = "0.1.1" }
+
+[build-dependencies]
+napi-build = "2"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+# NAPI-RS builds this extension separately from the Rust workspace gates.
+[workspace]
+resolver = "3"

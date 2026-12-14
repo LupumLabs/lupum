@@ -1,0 +1,29 @@
+= Bibliography: T
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#Tar85]
+- [Tar85] Tarjan, _Amortized Computational Complexity_, article PDF as
+  archived for Princeton COS 423.
+  https://www.cs.princeton.edu/courses/archive/spr04/cos423/handouts/amortized%20comp%20complex.pdf[article PDF].
+
+[#Tar85-SIAM]
+- [Tar85-SIAM] Tarjan, _Amortized Computational Complexity_, SIAM Journal
+  on Algebraic Discrete Methods 6(2), 306-318, 1985,
+  DOI 10.1137/0606031.
+  https://epubs.siam.org/doi/10.1137/0606031[version of record].
+
+[#TT-AFS26]
+- [TT-AFS26] Tom de Jong,
+  _AlgebraicStructuresForcingSethood.Semilattices-streamlined_, self-contained
+  Agda formalization, 2026. TypeTopology commit
+  `66c36add15b0583ae0e96523f29bb6b56e68459e`; source SHA-256
+  `928ad42724512f7d4c92d3d9aa4e0f494162e064cddaa86c6b1207c35ef83494`.
+  https://github.com/martinescardo/TypeTopology/blob/66c36add15b0583ae0e96523f29bb6b56e68459e/source/AlgebraicStructuresForcingSethood/Semilattices-streamlined.lagda[immutable source].
+  Repository license: GPL-3.0.

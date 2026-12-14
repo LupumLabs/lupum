@@ -1,0 +1,507 @@
+= PRD 0007: Mētis Event and Version-Vector Wire Encoding
+:toc: macro
+:toclevels: 2
+:status: Implemented (S16b); the contract signed off and built on the Kairos codec.
+
+Specifies a stable, versioned byte encoding for the `metis` envelope: the
+`VersionVector` and the `Event` `(stamp, deps)` pairing the producer mints
+(xref:0006-metis-event-producer.adoc[PRD 0006]) and the buffer consumes
+(xref:0005-metis-causal-order-buffer.adoc[PRD 0005]). It is the `metis` analogue of
+the `Kairos` codec (xref:0002-kairos-serialization.adoc[PRD 0002]) and the one
+deferred item a transport will certainly need. Vocabulary is in
+xref:../glossary.adoc[the glossary]; the stamp codec it builds on is in
+xref:0002-kairos-serialization.adoc[PRD 0002]; the layer charter is in
+xref:0004-metis-causal-ordering.adoc[PRD 0004].
+
+[NOTE]
+====
+The contract was chartered in *S16a (design only)*, held for sign-off, and implemented
+in *S16b* once a concrete caller arrived (`plethos`/`pinax`, the principal consumer,
+needs to ship a `VersionVector` digest across a process boundary; the reconciliation's
+Conflict 2 is why `pinax` cannot just `serde` the in-memory form). This mirrors how
+PRD 0004 (S10a -> S10b), PRD 0005 (S14a -> S14b), and PRD 0006 (S15a -> S15b) were each
+signed off before code. A `VersionVector` is variable-length, so its frame layout, its
+decode validation, and the `Event` envelope composition were public-contract decisions,
+not mechanical extensions of PRD 0002; the xref:#alternatives[alternatives] are the
+rationale of record. The implementer's view is in
+xref:../../minerva/src/metis/mod.adoc#wire-encoding[`minerva/src/metis/mod.adoc`].
+
+*Status addendum (2026-07-02, S85).* The frame's trust class escalated: `pinax`'s
+sans-io anti-entropy session v1 (its S57, ADR-0011; verified against its live
+`session.rs` / `horizon.rs`) splits this frame off the head of every session body with
+`from_prefix` and carries the 17-byte `Kairos` frame inside every event, so both
+parsers now face *network* bytes, and the session's own version byte transitively pins
+frame v1 (a frame v2 is a session wire break, absorbed only by a coordinated bump
+riding the session version). Byte identity is protocol; the discipline is recorded at
+`VersionVector::to_bytes`, in the consumer guide's compatibility section, and as
+standing ruling R-8 in `owner-comments.adoc`. Coverage followed the boundary: S85
+added the second fuzz target, `envelope_from_prefix`, over exactly this composition.
+====
+
+toc::[]
+
+== Problem
+
+`metis` mints values meant to cross process and storage boundaries: a `Producer`
+broadcasts an `Event`, an event log persists one, a byte-keyed store indexes it. The
+`Kairos` half of an event already has a canonical wire form
+(xref:0002-kairos-serialization.adoc[PRD 0002]: `to_bytes` / `from_bytes`).
+The `VersionVector` half does not, and it is the harder
+half: it is variable-length (a `BTreeMap<u32, u64>` of observed stations), and its
+correctness rests on a *canonical-form* invariant (no zero counters, a station absent
+means zero; xref:../../minerva/src/metis/mod.adoc#canonical-form[canonical form]) that a naive
+byte reader would not enforce.
+
+Today the only way to move a `VersionVector` is to read its private map and hope the
+reader agrees on layout, which couples every consumer to an in-memory representation
+the crate reserves the right to change (the same coupling PRD 0002 removed for
+`Kairos`). The in-memory form is not a wire format
+(xref:../target_arch/non-goals.adoc#_non_goals[target-arch non-goals]); this PRD defines the one
+that is.
+
+A consumer needs the three things PRD 0002 identified, plus a fourth that is specific
+to `metis`:
+
+. A canonical byte form whose meaning is fixed and documented.
+. A version tag, so a future layout change is a detectable new format, not a silent
+  misread of old bytes.
+. Decode that rejects malformed or unknown input instead of fabricating a value.
+. *Decode that rejects non-canonical input.* Canonical form is the load-bearing
+  invariant of `VersionVector` (it is what makes `Eq`, `Hash`, and the concurrency
+  decision correct). A decoder that accepted a zero counter or out-of-order stations
+  would fabricate a value the type's own constructors can never produce, breaking that
+  invariant from outside. This requirement has no analogue in PRD 0002, because a
+  `Kairos` is a packed `u128` with no structural invariant beyond its fixed layout.
+
+[#contract]
+== The contract decision (sign-off)
+
+*The `VersionVector` gets a versioned, length-prefixed frame of fixed-width entries in
+canonical (strictly ascending, non-zero) order. The `Event` envelope `(stamp, deps)`
+is the byte concatenation of the PRD 0002 `Kairos` frame and that `VersionVector`
+frame; both sub-frames are self-delimiting, so the envelope is unambiguously
+decodable. The payload `T` and any outer message framing remain the caller's concern.*
+
+=== Version-vector frame
+
+Version 1 is a length-prefixed frame: a version byte, a `u32` big-endian entry count,
+then that many fixed 12-byte entries, each a `(station_id: u32, counter: u64)` pair in
+big-endian, *in strictly ascending `station_id` order with every counter `>= 1`*.
+
+[source,text]
+----
+byte 0     bytes 1..=4        then `count` entries of 12 bytes each
++---------+-----------------+--------------------------------------------------+
+| version | count (u32, BE) | (station_id: u32 BE, counter: u64 BE) x count    |
+|  = 0x01 |                 |          strictly ascending by station_id        |
++---------+-----------------+--------------------------------------------------+
+  header = 5 bytes                       entry = 12 bytes
+----
+
+Version tag:: A single leading byte, `0x01`, exactly as PRD 0002. It lets a decoder
+  reject a format it does not understand before reading further. It is a *distinct*
+  version space from the `Kairos` tag: this byte versions the vector frame, the
+  `Kairos` byte versions the stamp frame, and the two evolve independently.
+Count prefix:: A `u32` big-endian entry count. It is the decoder's allocation bound
+  (xref:#bounded[bounded allocation]) and matches the `station_id` width: a canonical
+  vector has at most one entry per distinct `station_id`, and `station_id` is a `u32`,
+  so the count never needs more than 32 bits for any vector representable in memory.
+Entries:: Each entry is a `station_id` (`u32`, big-endian) then its `counter` (`u64`,
+  big-endian). Fixed 12-byte width keeps the frame self-delimiting from the count
+  alone (no per-entry length), which is what makes the bounded-allocation check
+  `O(1)`. Entries are written in the `BTreeMap`'s ascending `station_id` order;
+  canonical form guarantees every `counter >= 1`.
+
+A concrete frame (the value `{1: 1, 2: 5}`, frozen by `test_vv_to_bytes_layout` in
+S16b):
+
+[source,text]
+----
+01                          version
+00 00 00 02                 count = 2
+00 00 00 01                 station 1
+00 00 00 00 00 00 00 01     counter 1
+00 00 00 02                 station 2
+00 00 00 00 00 00 00 05     counter 5
+----
+
+29 bytes: `5 + 2 * 12`. The empty vector (lattice bottom) is `01 00 00 00 00`, the
+five header bytes with a zero count.
+
+=== Event envelope: composition, not a new frame
+
+An `Event<T>` is `(stamp: Kairos, deps: VersionVector, payload: T)`. Its
+*envelope* is the causal header `(stamp, deps)`; the
+payload `T` is opaque (the buffer never inspects it,
+xref:0005-metis-causal-order-buffer.adoc[PRD 0005]). The envelope encoding is the byte
+concatenation of the two canonical sub-frames:
+
+[source,text]
+----
++-------------------------+------------------------------+
+| Kairos frame (17 bytes) | VersionVector frame (5+12n)  |
+| PRD 0002, self-delim.   | this PRD, self-delimiting    |
++-------------------------+------------------------------+
+  fixed width                count-prefixed
+----
+
+This is unambiguous without an outer length: the `Kairos` frame is a fixed 17 bytes
+(xref:0002-kairos-serialization.adoc[PRD 0002]), so a decoder takes the first 17 as
+the stamp and decodes the `VersionVector` from the remainder; the vector frame's own
+count prefix tells the decoder where it ends, leaving any trailing bytes as the
+caller's payload. Composing the two codecs (one shipped, one chartered here) rather than
+inventing a third frame mirrors the *compose, do not own* principle the `Producer` follows
+(xref:0006-metis-event-producer.adoc#compose[PRD 0006]): two independently versioned,
+independently decodable materials, wired by concatenation.
+
+The seam that makes the composition ergonomic is a *prefix* decoder on the vector,
+`VersionVector::from_prefix(&[u8]) -> Result<(Self, &[u8]), DecodeError>`, returning
+the decoded vector and the unconsumed tail (the payload). This is exactly the
+streaming form PRD 0002 deferred for the stamp
+(xref:0002-kairos-serialization.adoc#open-questions[its first open question]) for lack
+of a caller; the envelope is that caller. With it, decoding an envelope is two lines
+and no manual length arithmetic:
+
+[source,rust]
+----
+// `buf` is `[stamp | deps | payload...]`; the payload framing is the caller's.
+let stamp = Kairos::from_bytes(&buf[..KAIROS_WIRE_LEN])?;          // PRD 0002
+let (deps, payload_bytes) = VersionVector::from_prefix(&buf[KAIROS_WIRE_LEN..])?;
+// reconstruct Event { stamp, deps, payload: caller_decode(payload_bytes)? }
+----
+
+The envelope is specified as *documented composition*, not a first-class `Event`
+codec method, because a method returning bytes would have to take a stance on the
+payload tail, which is message framing and a crate non-goal
+(xref:#non-goals[non-goals]). Whether a thin `Event` convenience is worth adding is an
+xref:#open-questions[open question], not part of this contract.
+
+[#what-decode-validates]
+== What decode validates
+
+Decode enforces *structure* and *canonical form*, and nothing else, mirroring how
+PRD 0002 validates structure only but extended by requirement R4 above.
+
+[horizontal]
+Version:: The leading byte must be a version this build understands (`0x01`);
+  otherwise `UnknownVersion`. As in PRD 0002, checked before anything is read.
+Length:: After reading the `u32` count, the input must be *exactly* `5 + count * 12`
+  bytes for `from_bytes` (no trailing bytes, no truncation); `from_prefix` requires at
+  *least* that many and returns the rest. A buffer too short to hold the 5-byte header
+  fails the same way. Otherwise `UnexpectedLength`.
+Canonical counters:: Every decoded `counter` must be `>= 1`. A zero counter is not a
+  value any `VersionVector` constructor can produce (canonical form holds it absent),
+  so decode rejects it rather than admit a vector that violates the invariant:
+  `ZeroCounter`.
+Canonical order:: `station_id`s must be *strictly ascending*. This rejects both
+  unsorted entries and duplicates (a duplicate is not strictly greater than its
+  predecessor) in one check, and it is what guarantees the decoded `BTreeMap` matches
+  the bytes one-for-one: `NonAscendingStations`.
+
+It does *not* validate `station_id != 0`. As in PRD 0002, that is a `Clock`
+construction invariant, not a property of a `VersionVector` value: the vector type
+already admits `station_id == 0` through `observe`/`increment` (only `Clock::new` forbids
+it), so decode round-trips whatever a valid encoder produced and stays aligned with
+the type's own constructors.
+
+[#bounded]
+=== Bounded allocation (a security property)
+
+A length-prefixed decoder has a classic memory-exhaustion failure mode: a tiny
+adversarial frame claims a huge `count`, and a decoder that pre-reserves
+`count * 12` bytes is steered into a large allocation by a few input bytes. This
+decoder cannot be: it checks `bytes.len() == 5 + count * 12` *before* allocating, so a
+claimed count larger than the buffer can actually hold is rejected in `O(1)`, and the
+`BTreeMap` only grows as the *actually present* entries are read (bounded by
+`bytes.len() / 12`). The fixed-width entry is what makes the check exact and the bound
+structural; it is the wire-format reason fixed-width beats a varint encoding for a
+footprint-grade, untrusted-input boundary
+(xref:../target_arch/boundaries.adoc#_capability_and_effect_boundaries[bounded resources]).
+
+[IMPORTANT]
+====
+The length check must compute `5 + count * 12` in `u64` (or through checked arithmetic),
+not `usize`. `usize` is 32-bit on the crate's supported `wasm32-unknown-unknown`
+target, where `count * 12` for a large `count` would overflow before the comparison
+and could wrap to a small value, defeating the bound. This is a decode hazard for
+S16b, not a layout decision, but it is recorded here because the bounded-allocation
+guarantee depends on it and the `no_std` 32-bit target is a verified one.
+====
+
+== Order preservation: no analogue, and why
+
+PRD 0002 R2 is the property that byte-wise comparison of two `Kairos` frames equals
+their `Ord`: big-endian makes the wire sort causally. *This PRD deliberately makes no
+such promise*, and the contrast is the sharpest design point here. A `VersionVector`
+is only *partially* ordered (xref:../../minerva/src/metis/mod.adoc#_the_lattice_versionvector[the
+lattice]): two vectors can be concurrent, hence incomparable, so there is no total
+order for a byte order to preserve. Byte comparison of two vector frames is a total
+order over bytes; happens-before is not, so the two cannot coincide and a consumer
+must never read one as the other.
+
+What the frame *does* guarantee is *canonicality*: equal vectors encode to identical
+bytes, and decode accepts a frame only if it is canonical, so encode is a bijection
+between values and valid frames (R2 below). That is the property worth having for a
+vector: byte-equality is value-equality, so an encoded vector is a sound content
+hash, dedup key, or equality probe, even though it is not a sortable causal key. Where
+PRD 0002 bought free *sorted* storage, this PRD buys free *equality* storage; the
+difference is exactly the difference between a total and a partial order.
+
+== Requirements
+
+All Done (S16b).
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | `VersionVector` has a canonical, versioned, variable-length byte frame with
+       defined (big-endian) endianness and a `u32` length prefix of fixed-width
+       `(station_id, counter)` entries. | Done
+| R2 | *Canonical bijection.* Equal vectors encode to identical bytes; decode accepts a
+       frame iff it is structurally valid and canonical (counters `>= 1`, stations
+       strictly ascending) and then reconstructs the exact value. Byte-equality is
+       value-equality. (This replaces PRD 0002 R2 order-preservation, which has no
+       analogue for a partial order.) | Done
+| R3 | The encoding carries a version tag; decode rejects unknown versions, in a
+       version space distinct from the `Kairos` tag. | Done
+| R4 | Decode is fallible and validates version, length, and canonical form before
+       producing a value; it never panics on adversarial input, and allocates bounded
+       by the input length, never by the untrusted count. | Done
+| R5 | Encode and decode are `no_std` (+ `alloc`): the frame is a `Vec<u8>` (`metis`
+       already uses `alloc`); no `std`. | Done
+| R6 | Round-trip is total: `from_bytes(to_bytes(v)) == v` for every `VersionVector`
+       `v`. | Done
+| R7 | The `Event` envelope `(stamp, deps)` is the byte concatenation of the PRD 0002
+       `Kairos` frame and the `VersionVector` frame, unambiguously decodable through the
+       fixed stamp width plus the vector's count prefix. The payload `T` and outer
+       framing are out of scope. | Done
+|===
+
+== Design
+
+=== Types and API (as implemented)
+
+[source,rust]
+----
+// no_std + alloc, in `metis`. The variable-length frame is an owned Vec<u8>, unlike
+// the fixed [u8; 17] of Kairos::to_bytes, because a vector's length is data-dependent.
+impl VersionVector {
+    /// Canonical version-1 encoding: version byte, u32 count, then ascending
+    /// (station_id, counter) entries. Infallible; allocates the frame.
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8>;
+
+    /// Decode a frame that is exactly one canonical encoding. Validates version,
+    /// length, and canonical form; rejects trailing bytes.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError>;
+
+    /// Decode a canonical encoding from the start of `bytes`, returning the vector
+    /// and the unconsumed tail. The seam that composes the Event envelope; `from_bytes`
+    /// is `from_prefix` plus "the tail must be empty".
+    pub fn from_prefix(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError>;
+}
+
+/// Decode failure for a `VersionVector` frame. Distinct from `kairos::DecodeError`:
+/// canonical form is a `metis` concept, so `metis` owns this type rather than growing
+/// a `metis`-specific variant onto the `kairos` error (the dependency runs metis -> kairos,
+/// never the reverse). `#[non_exhaustive]` so a future version's failure is additive.
+#[non_exhaustive]
+pub enum DecodeError {
+    UnknownVersion(u8),
+    UnexpectedLength { expected: usize, found: usize },
+    ZeroCounter { station: u32 },
+    NonAscendingStations { previous: u32, found: u32 },
+}
+----
+
+Encode is infallible and owned, matching `Kairos::to_bytes` and the allocation-free-
+where-possible posture (the only allocation is the result frame). Decode is fallible
+with a typed, `#[non_exhaustive]` error, matching `kairos::DecodeError`
+and the layered error model
+(xref:../target_arch/boundaries.adoc#_error_model[error model]): a malformed frame is a condition
+the caller acts on (reject, fall back, log), and the distinct variants are specific
+enough to diagnose which rule failed. `from_bytes` is defined in terms of `from_prefix`
+(decode a prefix, then require an empty tail), so there is one parser.
+
+=== Layering
+
+`metis` already depends on `kairos`; the envelope's composition reads
+`kairos::Kairos::from_bytes` and `KAIROS_WIRE_LEN`, adding no new dependency and
+staying `no_std`. `metis::DecodeError` may wrap `kairos::DecodeError` if a future
+first-class envelope codec wants a unified error, because the dependency runs
+`metis -> kairos`; the reverse (teaching `kairos` about canonical vectors) would invert
+the DAG (xref:../target_arch/layers.adoc#_layered_architecture[the layered architecture]) and
+is rejected below.
+
+== Invariants and their tests
+
+The contract is a parser-plus-canonical-form contract, and proptest over the existing
+`arb_vv()` generator is the right tool, extending the harness PRD 0002 established (S7)
+and reusing the `metis` test module. S16b shipped these:
+
+[cols="1,3,2",options="header"]
+|===
+| Invariant | Meaning | Guarding test
+
+| Round-trip (R6) | `from_bytes(to_bytes(v)) == v` for arbitrary `v` |
+  `prop_vv_bytes_round_trip`
+| Canonical bijection (R2) | value-equal vectors built differently (for example through a
+  redundant `observe(_, 0)`) encode to identical bytes | `prop_vv_bytes_are_canonical`
+| Canonical layout (R1) | the exact frame for `{1:1, 2:5}` and for the empty vector is
+  frozen | `test_vv_to_bytes_layout`
+| Version rejection (R3) | a leading byte other than `0x01` yields `UnknownVersion` |
+  `test_vv_from_bytes_rejects_unknown_version`
+| Length rejection (R4) | a frame whose length is not `5 + count*12`, or shorter than
+  the header, yields `UnexpectedLength` | `test_vv_from_bytes_rejects_bad_length`
+| Canonical-counter rejection (R4) | an entry with `counter == 0` yields `ZeroCounter`
+  | `test_vv_from_bytes_rejects_zero_counter`
+| Canonical-order rejection (R4) | unsorted or duplicate stations yield
+  `NonAscendingStations` | `test_vv_from_bytes_rejects_unsorted_stations`
+| Bounded allocation (R4) | a short frame claiming a huge count is rejected without a
+  large allocation | folded into the length-rejection test
+| No panic on junk (R4) | arbitrary byte slices decode to `Ok` or `Err`, never panic;
+  an accepted frame re-encodes identically | `prop_vv_from_bytes_never_panics`
+| Envelope round-trip (R7) | `(stamp, deps)` survives concatenate-then-split-decode for
+  arbitrary stamps and vectors | `prop_envelope_round_trips`
+|===
+
+`prop_vv_from_bytes_never_panics` is the metis analogue of `prop_from_bytes_never_panics`
+and carries more weight here: unlike the `Kairos` parser (a length check plus one tag
+byte), this parser is *variable-length*, which is precisely the condition PRD 0002's
+fuzz open question named as the trigger for a dedicated corpus target
+(xref:0002-kairos-serialization.adoc#open-questions[PRD 0002]). S16b therefore added the
+crate's first `cargo-fuzz` target, `minerva/fuzz/fuzz_targets/vv_from_bytes.rs`: it asserts the
+same two invariants (decode never panics; an accepted frame re-encodes identically) under
+libFuzzer's coverage-guided search. The fuzz crate is its own workspace with an isolated
+`libfuzzer-sys` dependency, so it never enters `minerva`'s own dependency graph or its
+`clippy::cargo` gate. An initial 30-second run cleared ~6.5M executions with no crash.
+
+When the frame's trust class escalated from durable to network (the status addendum
+above), coverage followed the boundary (ruling R-8): S85 added a second target,
+`minerva/fuzz/fuzz_targets/envelope_from_prefix.rs`, over the envelope *composition* itself,
+the 17-byte stamp frame then `from_prefix` under an adversarial tail, asserting that
+neither parser panics, that an accepted frame re-encodes to the exact bytes it
+consumed (byte identity, the property preimages and protocol frames rely on), and that
+the tail comes back untouched. The always-on twin under `cargo test` is
+`prop_envelope_from_prefix_never_panics`, beside the valid-input
+`prop_envelope_round_trips`. An initial 45-second run cleared ~8.7M executions with no
+crash.
+
+S86 (ruling R-9, as amended by the owner the same day) settled the assurance
+division for this parser by tool fit. Kani proves the *heap-free fragment*, the
+laws that hold before the map is ever built: the IMPORTANT-box length-check
+arithmetic totally (`length_check_arithmetic_cannot_overflow`: the
+`5 + count * 12` bound cannot overflow `u64` for any claimed `u32` count) and
+sub-header rejection for every input shorter than the header
+(`from_prefix_rejects_sub_header_input`), both in
+`minerva/src/metis/version_vector/proofs.rs`, each verifying in seconds. The
+map-touching laws (accept-path bijection, mid-parse canonical-form rejection)
+are deliberately *not* Kani targets: a bit-blasting solver must model the
+`BTreeMap`'s insert, node structure, iteration, and drop glue for every
+consistent content, and three successively smaller harness shapes failed to
+produce verdicts in workable wall time (the map is deterministic; the cost is
+symbolic-structure modeling, which no determinism patch touches). Those laws
+are owned instead by *shaped* property tests
+(`prop_vv_decode_total_on_mutated_frames`, mutations of valid frames, so the
+deep branches are walked every case instead of at uniform-random odds;
+`prop_vv_rejects_shaped_non_canonical_frames`, non-ascending and zero-counter
+two-entry frames asserting the exact error variants) beside the original
+uniform-random and round-trip properties, with the two fuzz targets driving the
+same invariants unbounded. Creusot is chartered as the future deductive rung
+for the heap-backed laws (ruling R-9), though the S94 probe
+(horizons (`docs/miscellany/horizons.adoc`, local, untracked) Axis 5) refined which
+those are: a deductive
+prover treats the sink `insert` opaquely, unlike the bit-blaster, so under
+Creusot only the accept-path bijection needs a map model, while totality and
+canonical rejection are reachable without one (probed to 11 of 12 totality
+verification conditions, then deferred on the shipped-parser rewrite cost).
+Until a rung lands, the parser's assurance is proof below the map, shaped
+sampling and fuzz above it.
+
+[#non-goals]
+== Non-goals (this slice)
+
+* *No payload encoding or message framing.* The envelope stops at `(stamp, deps)`;
+  serializing `T` and delimiting a larger message are the transport's concern (the
+  crate non-goal PRD 0002 already drew). `from_prefix` hands back the payload bytes
+  untouched.
+* *No dependency compression.* Each vector carries every observed station as a full
+  12-byte entry. Varint counters, station-delta encoding, or direct-predecessor lists
+  cut wire cost for sparse causality but are an optimization over this primitive (the
+  DVV-style follow-up PRD 0005 already deferred,
+  xref:0005-metis-causal-order-buffer.adoc#non-goals[its non-goals]), and they trade
+  away the `O(1)` bounded-allocation check. Deferred until a caller measures wire cost.
+* *No sort guarantee, intra- or cross-version.* Unlike PRD 0002, vector frames do not
+  sort causally (the order is partial). Mixing versions in a store also groups by
+  version byte first, as in PRD 0002, but the point is moot: there is no causal byte
+  order to preserve within a version either.
+* *No `serde` integration in the core.* A `serde` feature may wrap this canonical form
+  later; the `no_std` core owns the byte layout regardless (as for PRD 0002).
+* *No first-class `Event` envelope codec method in the contract.* Specified as
+  documented composition plus `from_prefix`; a convenience method is an open question
+  because it edges into payload framing.
+
+[#alternatives]
+== Alternatives considered (the sign-off)
+
+[horizontal]
+Length-prefixed fixed-width entries (recommended):: `[version][u32 count][(u32,u64) x
+  count]`, ascending and non-zero. Self-delimiting from the count, `O(1)` bounded
+  allocation, canonical by sorted entries, and a near-mechanical mirror of PRD 0002
+  extended with a count. xref:#contract[The contract above].
+Terminator-delimited entries (no count):: Stream `(station, counter)` pairs until a
+  sentinel. There is no spare sentinel in a `(u32, u64)` entry space, and without a
+  leading count a decoder cannot bound its allocation before reading the whole frame.
+  Rejected: it loses the bounded-allocation property the count buys.
+Presence bitmap over the station space:: A bitmap marking which stations are present,
+  then dense counters. Compact when the station space is small and densely used, but
+  catastrophic for sparse high `station_id`s (a `u32` space): a single station near
+  `u32::MAX` implies a 512 MiB bitmap. Rejected: `station_id` is sparse by design.
+Varint / station-delta compression:: Encode ascending station *deltas* and counters as
+  LEB128 varints. Real wire savings for sparse vectors, but variable per-entry width
+  defeats the `O(1)` length check (the bound becomes a running parse), complicates
+  canonical validation (a varint has non-canonical encodings of its own), and is
+  premature without a caller measuring wire cost. Deferred as the compression follow-up,
+  the same posture PRD 0005 took for dependency compression.
+Reuse `kairos::DecodeError`, extended with a canonical-form variant:: Share one error
+  type across both codecs. Rejected: canonical form is a `metis` concept, so a
+  `NonCanonical` variant does not belong on the `kairos` stamp error; `metis` owns
+  `metis::DecodeError` and may *wrap* the `kairos` one for the envelope, keeping the
+  dependency direction `metis -> kairos`.
+Encode the whole `Event<T>` including payload:: A `to_bytes` over `T: AsRef<[u8]>` or a
+  `serde` bound. Rejected: payload framing is the transport's concern (a crate
+  non-goal); the envelope stays payload-agnostic and stops at `(stamp, deps)`.
+
+Recommendation: *the length-prefixed fixed-width vector frame, with the `Event`
+envelope as composition over a `from_prefix` seam.* It is the smallest encoding that
+ships the variable-length half a transport needs, it reuses the shipped `Kairos` codec
+unchanged, and it keeps the canonical-form invariant intact across the untrusted-input
+boundary. _Signed off and implemented in S16b._
+
+[#open-questions]
+== Open questions
+
+* _Deferred (S16b did not need it)._ *A `write_to(&mut Vec<u8>)` encode dual of
+  `from_prefix`*, for a caller batching many vectors or envelopes into one buffer without
+  an allocation per structure. The encode analogue of the streaming decode, and the
+  second half of PRD 0002's first open question. `to_bytes` (owned `Vec`) was sufficient
+  for the first caller; add `write_to` when batching wire cost is measured.
+* _Resolved by the candidate (2026-07-02)._ *A first-class `Event` envelope codec*
+  (`Event::<T>::envelope_bytes` plus a decode that takes a payload decoder, or returns
+  `(stamp, deps, &[u8] tail)`). Convenient, but it must take a stance on the payload
+  tail, which is message framing. It was deferred to a slice with a concrete transport,
+  naming the `pinax` replication transport as the candidate; that transport has now
+  landed (its S57 session) *on documented composition*, framing its own canonical event
+  around the stamp frame and splitting the vector frame with `from_prefix`, and asked
+  for no convenience method. The candidate answered: composition suffices. Stays
+  deferred, now with a consumer on record declining rather than an absence.
+* _Resolved for decode (S402)._ *Back-porting `from_prefix` / `write_to` symmetry to
+  `Kairos`* (PRD 0002's streaming form). S16b made
+  `KAIROS_WIRE_LEN` (`minerva/src/kairos/mod.rs`) *public* so the envelope splits the fixed-width
+  stamp prefix from the vector frame with a plain `Kairos::from_bytes(&buf[..KAIROS_WIRE_LEN])`,
+  no `Kairos::from_prefix` needed. Plethos later needed early nested-version validation for a
+  future-completable outer prefix, so S402 added `Kairos::from_prefix`. The `write_to` encode dual
+  remains deferred until batching wire cost is measured.
+* *Varint / delta compression* as a `v2` frame or a sibling codec, once a caller shows
+  that sparse-vector wire cost matters. Would reuse the version byte.

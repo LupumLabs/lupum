@@ -1,0 +1,10 @@
+# Isolated on purpose: a tool-side model, not a Minerva subject, built by Lake alone.
+name = "WorkspaceResolution"
+version = "0.1.0"
+defaultTargets = ["WorkspaceResolution", "WorkspacePortability"]
+
+[[lean_lib]]
+name = "WorkspaceResolution"
+
+[[lean_lib]]
+name = "WorkspacePortability"

@@ -1,0 +1,20 @@
+= Bibliography: M
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#Maillard19]
+- [Maillard19] Maillard et al., _Dijkstra Monads for All_, ICFP 2019.
+  https://arxiv.org/pdf/1903.01237[author PDF].
+
+[#MPW92-I]
+- [MPW92-I] Robin Milner, Joachim Parrow, and David Walker, _A Calculus of
+  Mobile Processes, I_, Information and Computation 100(1), 1-40, 1992,
+  DOI 10.1016/0890-5401(92)90008-4.
+  https://doi.org/10.1016/0890-5401(92)90008-4[version of record].
+  https://www.pure.ed.ac.uk/ws/portalfiles/portal/16426053/A_Calculus_of_Mobile_Processes_I.pdf[archival PDF].

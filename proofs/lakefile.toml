@@ -1,0 +1,312 @@
+name = "Lupum"
+version = "0.1.0"
+defaultTargets = ["Lupum", "Minerva", "MinervaOrder", "MinervaProcess", "MinervaTransition", "MinervaPetri", "MinervaExperiments", "DcbpvMinusChallenge", "DcbpvPlusChallenge", "Desc", "Span", "Pure", "HaveSetAdapter", "HaveSetSession", "Hlc", "Producer", "Reader", "ReaderComposition", "DecodeVector", "ResultModel", "VersionVector", "DotFun", "Dot", "Influence", "Envelope", "Petri", "Ranked", "Station", "Scholia", "Fifo", "Ideal", "Epoch", "EpochBasis", "Titania", "GuardedRelease", "Retention", "ExactHistory", "EvidenceQuery", "NameWorld", "Adapter", "Affectus", "Cubical", "Potentia", "DependentPayload", "Kripke", "Intuit", "Intuitif", "BelleNamedFormula", "Helly", "Vav", "Issy", "SemanticBridge"]
+
+[leanOptions]
+pp.unicode.fun = true
+relaxedAutoImplicit = false
+maxSynthPendingDepth = 3
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/AeneasVerif/aeneas.git"
+rev = "daa85d7e89400fa978be83fedbc7e475a83f0889"
+subDir = "backends/lean"
+
+[[lean_lib]]
+name = "Lupum"
+srcDir = "Lupum"
+globs = ["Lupum", "Lupum.*"]
+
+[[lean_lib]]
+name = "MinervaExperiments"
+srcDir = "Minerva"
+roots = ["Minerva.Experiments"]
+globs = ["Minerva.Experiments.*"]
+
+[[lean_lib]]
+name = "Minerva"
+srcDir = "Minerva"
+globs = ["Minerva", "Minerva.Order.*", "Minerva.Affect.*", "Minerva.Intuit.*", "Minerva.Issy.*", "Minerva.Integration.*", "Minerva.Verification.*"]
+
+[[lean_lib]]
+name = "MinervaTransition"
+srcDir = "Minerva"
+roots = ["Minerva.Transition"]
+globs = ["Minerva.Transition.*"]
+
+[[lean_lib]]
+name = "MinervaProcess"
+srcDir = "Minerva"
+roots = ["Minerva.Process"]
+globs = ["Minerva.Process.*"]
+
+[[lean_lib]]
+name = "MinervaPetri"
+srcDir = "Minerva"
+roots = ["Minerva.Petri"]
+globs = ["Minerva.Petri.*"]
+
+[[lean_lib]]
+name = "MinervaOrder"
+srcDir = "MinervaOrder"
+
+[[lean_lib]]
+name = "DcbpvMinusChallenge"
+srcDir = "challenges"
+roots = ["dCBPVminus.Challenge"]
+
+[[lean_lib]]
+name = "DcbpvPlusChallenge"
+srcDir = "challenges"
+roots = ["dCBPVplus.Specification", "dCBPVplus.ExistingModel", "DcbpvPlus", "DcbpvTopes"]
+
+[[lean_lib]]
+name = "SemanticBridge"
+srcDir = "SemanticBridge"
+
+[[lean_lib]]
+name = "Desc"
+srcDir = "MinervaExtract"
+globs = ["Desc.*"]
+
+[[lean_lib]]
+name = "Span"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Pure"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "HaveSetAdapter"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "HaveSetSession"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Hlc"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Producer"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Reader"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ReaderComposition"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "DecodeVector"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "SliceModel"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ResultModel"
+srcDir = "MinervaExtract"
+globs = ["ResultModel.*"]
+
+[[lean_lib]]
+name = "OptionModel"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ArrayIntoIterModel"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "BoolModel"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ByteVec"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ScalarCasts"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ScalarSaturation"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ScalarLiterals"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "CollectionModel"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "CollectionBounds"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "OrderedEntries"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ListChain"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "FixedBitRows"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "WireWords"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "VersionVector"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "DotFun"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Dot"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Influence"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Kripke"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Envelope"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Petri"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Ranked"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Station"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Scholia"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Fifo"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Ideal"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Epoch"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "EpochBasis"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Titania"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "GuardedRelease"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Retention"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "ExactHistory"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "NameWorld"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Adapter"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "DependentPayload"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Intuit"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Intuitif"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "BelleNamedFormula"
+srcDir = "MinervaExtract"
+roots = ["Belle.NamedFormula.Types", "Belle.NamedFormula.FunsExternal", "Belle.NamedFormula.Funs", "Belle.NamedFormula.Shared", "Belle.NamedFormula.Representation"]
+
+[[lean_lib]]
+name = "Helly"
+srcDir = "MinervaExtract"
+globs = ["Helly", "Helly.*"]
+
+[[lean_lib]]
+name = "Vav"
+srcDir = "Vav"
+
+[[lean_lib]]
+name = "EvidenceQuery"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Issy"
+srcDir = "Issy"
+globs = ["Issy", "Issy.Bisimulation.+"]
+
+[[lean_lib]]
+name = "Affectus"
+srcDir = "MinervaExtract"
+globs = ["Affectus.*"]
+
+[[lean_lib]]
+name = "Cubical"
+srcDir = "MinervaExtract"
+
+[[lean_lib]]
+name = "Potentia"
+srcDir = "MinervaExtract"
+globs = ["Potentia.*"]
+
+[[lean_lib]]
+name = "CausalStore"
+srcDir = "MinervaExtract"
+roots = ["CausalStore.Types", "CausalStore.Funs"]
+
+[[lean_lib]]
+name = "StructuralAdmission"
+srcDir = "MinervaExtract"
+roots = ["StructuralAdmission.Types", "StructuralAdmission.Funs"]
+
+[[lean_lib]]
+name = "StationSummary"
+srcDir = "MinervaExtract"
+roots = ["StationSummary.Types", "StationSummary.Funs"]

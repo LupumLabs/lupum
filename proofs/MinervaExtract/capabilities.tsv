@@ -1,0 +1,24 @@
+src/metis/version_vector/bounds.rs	1	read	for (&station, &observed) in &self.counters {
+src/metis/version_vector/lattice.rs	1	construct	let mut counters = BTreeMap::new();
+src/metis/version_vector/lattice.rs	1	construct	let mut counters = self.counters.clone();
+src/metis/version_vector/lattice.rs	1	mutate	let _ = counters
+src/metis/version_vector/lattice.rs	1	mutate	let _ = counters.insert(station, count);
+src/metis/version_vector/lattice.rs	1	read	.any(|station| !self.counters.contains_key(station))
+src/metis/version_vector/lattice.rs	1	read	.counters
+src/metis/version_vector/lattice.rs	1	read	for (&station, &count) in &other.counters {
+src/metis/version_vector/lattice.rs	1	read	for (&station, &count) in &self.counters {
+src/metis/version_vector/lattice.rs	1	read	for (&station, &here) in &self.counters {
+src/metis/version_vector/lattice.rs	2	construct	Self { counters }
+src/metis/version_vector/lattice.rs	2	read	for (&station, &counter) in &self.counters {
+src/metis/version_vector/mod.rs	1	construct	counters: BTreeMap::new(),
+src/metis/version_vector/mod.rs	1	decl	counters: BTreeMap<u32, u64>,
+src/metis/version_vector/mod.rs	1	mutate	let _ = self.counters.insert(station_id, counter);
+src/metis/version_vector/mod.rs	1	mutate	let _ = self.counters.insert(station_id, next);
+src/metis/version_vector/mod.rs	1	read	Iter::new(self.counters.iter())
+src/metis/version_vector/mod.rs	1	read	for (&station, &counter) in &self.counters {
+src/metis/version_vector/mod.rs	1	read	self.counters.get(&station_id).copied().unwrap_or(0)
+src/metis/version_vector/wire.rs	1	construct	Ok((Self { counters }, tail))
+src/metis/version_vector/wire.rs	1	construct	let mut counters = BTreeMap::new();
+src/metis/version_vector/wire.rs	1	mutate	let _ = counters.insert(station, counter);
+src/metis/version_vector/wire.rs	1	read	Self::for_entries(vector.counters.len(), VV_MAX_FRAME_LEN)
+src/metis/version_vector/wire.rs	1	read	for (&station, &counter) in &self.counters {

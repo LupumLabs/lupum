@@ -1,0 +1,146 @@
+= Reproducing the runtime-region repair
+
+This patch-specific recipe builds Aeneas `81ef3220` and its pinned Charon from
+source, replays checked extraction, and compiles the Aeneas Lean backend and
+test modules into fresh directories. It does not publish tools or change
+consumer pins. The link:aeneas-runtime-regions.adoc[custody record] identifies
+the repair and its earlier evidence.
+
+== Inputs and authority
+
+Use Python 3.11 or newer on a POSIX host, Git, GNU Make, rustup with
+`nightly-2026-06-01` and its `rustc-dev`, `llvm-tools-preview` and `rust-src`
+components, OCamlformat 0.27.0, and an installed opam switch matching
+link:../../proofs/MinervaExtract/toolchain.opam.export[the package lock].
+The runner compares the switch export with this lock and retains a full frozen
+export containing package metadata and source checksums. This records the
+installed toolchain; it does not rebuild the OCaml compiler or all opam packages.
+
+Supply the exact parent-dependent bundle listed in the
+link:aeneas-runtime-regions.json[custody inventory], a local Aeneas repository
+containing its parent, and a local repository containing Charon's pinned commit.
+The recipe clones both without hardlinks into a new output directory. It never
+builds in the supplied repositories. The Charon Cargo build uses `--locked`;
+Cargo may obtain missing locked dependencies through its normal registry cache.
+Network-free replay therefore requires that cache to be populated in advance.
+
+Lean verification takes the Lean 4.31.0 executable and an explicit directory of
+external package checkouts, named as in Aeneas's `backends/lean/lake-manifest.json`.
+Their revisions and clean tracked sources must match the manifest. Already-built
+external Lean objects are read-only inputs, with every file under each package's
+`lib/lean` artifact directory hashed before and after the run. These include
+mathlib and its dependencies. Lean's own `lib/lean` files are also inventoried
+and rechecked. This is artifact-backed reproduction; the recipe
+does not rebuild mathlib, prove cached objects correspond to their sources, or
+claim cross-platform binary identity. Rebuilding those external packages is a
+separate way to reduce this recorded trust boundary.
+
+No Navier project, cached Aeneas backend, or prior upstream test OLean is on the
+Lean search path. Both the backend and generated test modules compile from
+source with the supplied Lean executable. Native code generation and the
+backend's extractor executable are outside this Lean replay.
+
+== Commands
+
+Run from the Issy repository root. Replace the paths below with explicit
+local inputs; all output directories must be absent. The scripts reject reuse
+to keep failed attempts and accepted results separate.
+The extraction directory must be outside any enclosing Cargo workspace.
+Executable paths may contain spaces, dollar signs and shell punctuation; the
+runner escapes both Make expansion and shell parsing. Make executable paths
+cannot contain line breaks. Directories placed on Lean's search path cannot
+contain the platform's path separator (`:` on POSIX hosts).
+
+[source,sh]
+----
+python3 -B horatio/verification/reproduce_runtime_regions.py build \
+  --bundle /path/to/aeneas-81ef3220.bundle \
+  --aeneas-source /path/to/aeneas-parent-repository \
+  --charon-source /path/to/charon-repository \
+  --opam-switch selected-switch \
+  --ocamlformat /path/to/ocamlformat-0.27.0 \
+  --output /path/to/new-compiler-build
+
+python3 -B horatio/verification/reproduce_runtime_regions.py extract \
+  --build-output /path/to/new-compiler-build \
+  --make /path/to/gmake \
+  --output /path/outside-any-cargo-workspace/new-extraction
+
+python3 -B horatio/verification/verify_runtime_regions_lean.py \
+  --extraction-output /path/outside-any-cargo-workspace/new-extraction \
+  --lean-packages /path/to/pinned-external-packages \
+  --lean /path/to/lean-4.31.0/bin/lean \
+  --output /path/to/new-lean-replay
+----
+
+The first command checks the bundle digest, compiler parent and Charon pin,
+records tool versions, checks fixture formatting, builds Charon, Aeneas and the
+upstream test runner, and requires clean tracked sources after building.
+The extraction command requires the completed semantic build checkpoint and
+checks compiler, Charon and test-runner binary hashes,
+then clones fresh test sources and executes the fixed 98 single-file and three crate tests using the
+upstream harness. Expected failures remain part of that harness. All 139
+translator invocations must retain `-checks`. Generated outputs and their diff
+are preserved, and the extraction receipt binds the generated source inventory
+by digest; the runner does not reset or edit generated files.
+
+Build and extraction have separate receipts. Build validation becomes complete
+only after source-cleanliness checks pass. Command exit codes alone cannot
+establish that invariant. Historical combined attempts and earlier receipts
+without this checkpoint remain evidence; the current runner refuses them.
+A fresh final build supplies all four executable hashes and the checkpoint.
+
+The transparent-static fixture is an explicit negative control. A nonzero exit
+must retain the missing-borrow diagnostic at `interp/Invariants.ml:165`.
+A successful translation or unrelated failure refuses the replay.
+
+The Lean command admits only a passing extraction report and matching binary,
+compares tracked backend sources against the pinned commit, refuses untracked
+Lean sources, checks package identities, records artifact hashes, and compiles backend and
+test modules in dependency order. Every compiled test must appear in the bound
+extraction inventory, match it when compilation begins, and retain its expected
+hash before the receipt can pass. Prior extraction receipts without the inventory
+binding require a new extraction run. Import scanning only schedules pinned sources;
+Lean itself checks every actual import. The four owner equations compile with
+warnings denied so their exact axiom guards remain effective.
+
+Every command records its arguments, working directory, exit code and log hash.
+Reports start as `running` and become `passed` only after all stage checks.
+An error, interruption or timeout leaves a nonpassing report and retained logs.
+Inherited Make control flags, included Makefiles and recursive overrides are
+removed so they cannot suppress failed translator commands.
+The Make invocation binds Rust inputs and LLBC outputs to the fresh clone and
+sets translator options explicitly. Inherited paths cannot redirect extraction
+or reuse a prior crate's LLBC.
+Git checks discard inherited repository selectors and disable external diff
+and text-conversion drivers. Executable hashes are rechecked before each stage
+can pass, so a persistent mid-stage change refuses its receipt.
+Timeouts, SIGTERM and keyboard interruption terminate the active process group,
+including compiler children. The single-threaded runner defers SIGINT and SIGTERM
+while acquiring a child, restores the child's original signal mask before exec,
+and registers cleanup before delivering pending cancellation. Launch failures
+and interrupted commands retain their diagnostic receipts.
+Builds use two jobs; Lean compilation is sequential with two
+runtime threads. The recipe does not write any shared tool or package cache
+through its Lean phase.
+
+== Review boundary
+
+Compare new source, binary, toolchain and dependency identities with the custody
+inventory. A different freshly built binary hash is a new observation, not an
+automatic refusal or a claim of bitwise reproducibility. Inspect generated
+changes and retain the positive static-global and negative transparent-static
+controls. F*, Coq and HOL4 proof replay remains outside this recipe; their
+configured extraction targets still run.
+
+The higher-order mutable-borrow callback lowering failure reported by Navier on
+2026-09-22 is separate: an `FnOnce` instance advertised output `R` while its
+generated body destructured a tuple carrying returned mutable owners. Checked
+translation succeeded but fresh Lean compilation rejected it. Navier owns the
+immediate source redesign and original reproducer; Horatio tracks evidence
+custody separately. No success in this recipe closes that defect.
+
+Before publication, select the upstream repository or maintained fork and the
+submission scope. Before shared adoption, coordinate stable consumer source
+snapshots, paired compiler/Lean dependency pins, and full source/proof renewal.
+Local reproduction alone changes none of those acceptance states.

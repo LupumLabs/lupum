@@ -1,0 +1,442 @@
+= PRD 0010: Mētis and the Spectrum, the Algebraic-Geometry Horizon
+:toc: macro
+:toclevels: 2
+:status: Chartered (S29a); design only, held for sign-off. The spectral lens re-presents the Priestley duality (S28), not a fourth foundation. Its one buildable signal, the cross-node meet, fired in S78: `VersionVector::meet` and the roster-fixed `Stability` tracker ship per xref:0011-metis-causal-stability-watermark.adoc[PRD 0011] under owner ruling R-6 (mechanism only; reclamation and membership policy stay caller-side). The rest of this charter stays a held reading.
+
+This historical charter proposes a spectral interpretation. The current
+xref:../cut-lattice-and-frontier.adoc[cut-lattice reference] corrects the
+finite/limit and topological-boundary claims: Priestley duality is meaningful
+for finite lattices, and the runtime frontier is an order cover. A spectral
+model still needs its own carrier and correspondence; this proposal does not
+supply them.
+
+
+Charters, as a held horizon, the algebraic-geometry reading of the `metis` cut lattice: the
+correspondence between order ideals and closed loci, prime elements and points, that makes the
+xref:../cut-lattice-and-frontier.adoc[cut-lattice note]'s order theory resemble the spectrum of a
+ring. The resemblance is real, and this PRD pins exactly how real: which parts are an _exact but
+coarse_ recovery, which are _vacuous_ on the running object, which are an _analogy_ and not an
+identification, and which (one) names a concrete future primitive. It is the dual companion to the
+cut-lattice note: where that note named the join, the leading frontier, and the finite theorem
+(Birkhoff), this names the meet, the gluing of sections, and the dual/limit theorems (Stone,
+Hochster). Vocabulary is in xref:../glossary.adoc[the glossary]; the order-theoretic foundation is
+the xref:../cut-lattice-and-frontier.adoc[cut-lattice note]; the resolver this leans on for the
+multiplicity axis is xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008]; the gate whose
+weighted form it sharpens is xref:0009-metis-ideal-gate-generic.adoc[PRD 0009].
+
+[NOTE]
+====
+*Design-only charter, the most speculative direction in the repo.* No type, trait, or behavior is
+added; this is documentation that grounds an analogy and fixes the invariants any future primitive
+in this register must preserve. It is held for sign-off like every `metis` charter (S10a, S14a,
+S23a, S27a), and its one buildable signal, the cross-node meet (xref:#gluing[the stability
+watermark]), is additionally *gated on a concrete caller*, mirroring
+xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008]'s strongest hold-back. The honest
+posture is sharper than enthusiasm: by Stone duality and Hochster's theorem the spectrum of the
+cut lattice *is* the Priestley dual the cut-lattice note already scopes (S28), so algebraic geometry
+re-skins the third duality rather than adding a fourth foundation. The reason to write it down is
+that the resemblance invites exactly the over-claims the verification below caught (citing a literal
+scheme structure `metis` has no ring for, calling the faithful finite spectrum "vacuous", calling a
+cut a "frontier"); the charter exists to keep a future doc in its lanes.
+====
+
+toc::[]
+
+== The resemblance, and why it is a charter not a foundation
+
+The cut-lattice note observed that ideal-versus-topology has "an eerie similarity to algebraic
+geometry in form." It does, and the similarity is not loose. For a commutative ring `R`, the map
+`I |-> V(I) = { prime p : I subset-of p }` turns ideal operations into topological ones
+(`V(I + J) = V(I) cap V(J)`, `V(IJ) = V(I) cup V(J)`, `V(I) = V(sqrt I)`), so the radical ideals of
+`R` are order-dual to the closed sets of `Spec R`, and prime containment becomes the specialization
+order of a space. That is the Zariski machine, and the cut lattice exhibits its shape.
+
+The discipline this PRD enforces, in the cut-lattice note's own register, is *one demotion and one
+promotion*:
+
+* *Demotion.* The spectrum of the cut lattice is not a new, fourth duality beside Birkhoff, Scott,
+  and Priestley. It _is_ Priestley/Stone, viewed through algebraic geometry. So everything the note
+  says about the spectral lane (limit-only, vacuous boundary on finite cuts) governs here too, and
+  this PRD must not smuggle a live structure past it.
+* *Promotion.* Within that constraint, the algebraic-geometry view does surface two things the
+  order-theoretic note left implicit: the *structure sheaf* (what the space forgets, the multiplicity
+  axis) and *gluing* (the one genuinely new operation, the cross-node meet). Neither is a fourth
+  foundation; both are readings that point at already-known `metis` material (the no-dedup buffer,
+  the matrix-clock watermark) and give it a precise name.
+
+[#two-legs]
+== The two legs (what is literally true)
+
+The bridge from the cut lattice to a ring is two theorems, and conflating them is the first
+over-claim to avoid.
+
+[horizontal]
+Leg 1, Stone duality (spectral-space form):: The down-set lattice `O(E)`
+  (xref:../cut-lattice-and-frontier.adoc[the cut-lattice note]) is a *bounded distributive lattice*
+  (a finite distributive lattice is automatically bounded: bottom is the empty down-set, top is
+  `E`). Every bounded distributive lattice has a prime spectrum, the set of its prime filters under
+  the hull-kernel topology, and that spectrum is a *spectral space*. This is the leg that does the
+  work; it is Stone duality, not Hochster.
+Leg 2, Hochster's theorem (1969):: Every spectral space is homeomorphic to `Spec R` for some
+  commutative ring `R`. So a ring witness for the cut lattice's spectrum *exists*, which is why the
+  resemblance is more than analogy. But the witness is a non-constructive existence with no canonical
+  form and no distributed-systems meaning: `metis` carries no natural ring, and even Hochster's `R`
+  is abstract. The crate instantiates the _space_, never the ring.
+
+One topology caveat rides on Leg 1. `Spec R` is in general not Hausdorff, so it matches the lattice's
+*Stone / spectral (hull-kernel)* topology; the *Priestley* space is the same prime-filter set under
+the strictly finer patch topology (compact Hausdorff, with an order). They share points and
+specialization order; only the Stone side equals `Spec R`. The cut-lattice note's "Priestley" name is
+correct for the dual _space_; "spectral / `Spec`" is the same space under the coarser topology that
+algebraic geometry uses.
+
+[#exact-but-coarse]
+== Exact but coarse, not vacuous (the load-bearing correction)
+
+The single most dangerous over-claim, and the one the verification flagged hardest, is to equate the
+spectrum with the note's "vacuous on finite cuts." They are different objects.
+
+* *The spectrum of `O(E)` is exact.* For a finite run, `Spec(O(E))` is a finite spectral space, and
+  by Birkhoff its specialization poset is _exactly_ the event poset `E` (the join-irreducibles of
+  `O(E)` are the single events). This is a *faithful* recovery of the whole causal order, the
+  reverse-direction Birkhoff the note already leans on, not a vacuity.
+* *But it is coarse.* That faithful recovery is a _bare topological space_: `E` with its Alexandrov
+  topology, carrying *no structure sheaf, no nilpotents, and only principal closed sets*. It recovers
+  `Spec R` as a _space_, never as a locally ringed space. So the literal-`Spec` resemblance is itself
+  a sheaf-free, reduced shadow.
+* *The note's "vacuous" is a third, separate fact.* The cut-lattice note's `d(U_J) = empty` is the
+  empty Priestley _boundary_ of a single principal cut-ideal `J`, empty because every finite ideal is
+  principal. That is a statement about the _boundary operator at one cut_, not about the spectrum of
+  the lattice. The spectrum is faithful; one cut's spectral boundary is empty; these do not
+  contradict and must not be merged.
+
+The slogan to keep: *the spectrum recovers the order exactly and coarsely; the boundary at a finite
+cut is empty; neither is the other.*
+
+[#correspondence]
+== The correspondence, with each row's honest status
+
+[cols="2,2,1,2",options="header"]
+|===
+| Algebraic geometry | `metis` object | Status | Why
+
+| `Spec R` of a ring `R`
+| no natural ring; `Spec(O(E))` through Stone + Hochster
+| coarse
+| The space exists and recovers `E` faithfully (xref:#exact-but-coarse[above]); the ring is a
+  non-constructive witness `metis` never carries.
+
+| radical ideals, order-dual to closed sets `V(I)`; `V(-)` antitone
+| down-sets / closed sets of the spectrum
+| no-map (in code)
+| The antitone vanishing-locus map `V(-)` is the one arrow `metis` never instantiates
+  (xref:#specialization[below]); the crate's maps are all monotone.
+
+| prime point; specialization `p ~> q` iff `p subset-of q`
+| a delivered ideal `I` is a _point_; `I \|-> D` is an order-iso onto reachable cuts
+| exact, limit-only
+| Monotone throughout; on a finite cut the specialization order is trivial (principal), so this is a
+  horizon, not live (xref:#specialization[below]).
+
+| Zariski frontier `boundary V(I)`
+| coarse; on the live cover `frontier()`, no-map
+| coarse
+| `boundary V(I) = V(I)` for proper closed in an irreducible spectrum; the informative reducible case
+  lives in the _trailing_ structure inside `I`, which the buffer never materializes
+  (xref:#frontier[below]).
+
+| structure sheaf; nilpotents (`V(I) = V(sqrt I)`)
+| the no-dedup twin-count
+| analogy, one axis
+| `D` is reduced _only_ along the duplicate-copy axis; the forgotten datum is operational, not an
+  intrinsic invariant (xref:#sheaf[below]).
+
+| gluing local sections; global sections / equalizer
+| the cross-node meet `min_n D_n` = the stability watermark
+| the one buildable signal
+| The genuinely new operation; needs no ring, a presheaf of cuts (xref:#gluing[below]).
+|===
+
+[#frontier]
+== The Zariski frontier is coarse (corroborating, not extending)
+
+For a _proper_ closed subset `V(I)` of an _irreducible_ spectrum (proper meaning `sqrt I` strictly
+above the nilradical, so `V(I) != X`), every nonempty open is dense, so `V(I)` has empty interior and
+`boundary V(I) = V(I)`: the set is its own frontier. If `I` is nilpotent instead, `V(I) = X` is clopen
+and its boundary is empty; the properness hypothesis is load-bearing.
+
+This is the *empty-interior* degeneracy, and it is the same phenomenon as the cut-lattice note's
+*Alexandrov synthetic-top* warning (adjoin a greatest end-cut and every proper prefix's boundary
+swells to the whole prefix), not the same as Priestley's _vanishing_ boundary. The two are dual faces
+of one root cause (trivial interior): irreducible-Zariski and Alexandrov-top swell the boundary to
+the whole set; Priestley on a finite cut empties it. Pair the Zariski case with the note's no-synthetic-top
+caveat, never with its `d(U_J) = empty`.
+
+The informative Zariski frontier needs a _reducible_ spectrum. The textbook case is `Spec k[x,y]/(xy)`:
+two components `V(x)`, `V(y)`, with `Int V(x) = D(y)` and `boundary V(x) = V(x,y)`, the single point
+where the components meet. And the cut spectrum _is_ generically reducible: `Spec(O(E)) = E` has
+multiple minimal elements whenever the run starts concurrently, so the component intersections
+correspond to *synchronization events* (an event that covers two concurrent predecessors, a join in
+the event poset). The honest narrowing: that informative frontier lives in the *trailing* structure
+inside the delivered ideal `I` (the `max(I)` side, the synchronization joins already delivered), which
+the buffer never materializes, so it has *no map to* `frontier()`, the live _leading_ cover. Reducibility
+maps to something real; it just does not map to the buffer's outgoing edge set.
+
+[#specialization]
+== The specialization order is monotone and dual-free
+
+In `Spec R`, `q` is a specialization of `p` iff `q` lies in `closure{p}` iff `p subset-of q`, so the
+specialization order _on points_ is prime-inclusion (monotone), and every
+irreducible closed set is `V(p)` for a unique generic (minimal) point `p`. Separately, the
+ideal-to-geometry map `V(-)` is order-_reversing_ (antitone): `I subset-of J` gives
+`V(I) superset-of V(J)`. A loose reading fuses these and inherits the wrong variance.
+
+The `metis` picture is monotone throughout and carries no antitone arrow:
+
+* `I |-> D` (the down-set to its delivered vector, `delivered`) is an *order-isomorphism*
+  onto reachable cuts: a larger down-set gives a pointwise-larger `D`.
+* down-set inclusion on `O(E)`, the happens-before order recovered by Birkhoff, and the
+  `merge`-join order on the version vector are therefore *one order up to isomorphism*. None is dual
+  to another.
+* under the correspondence a delivered ideal `I` plays the role of a *point* of the spectrum, matching
+  the monotone point-level specialization arrow, _not_ a Zariski ideal fed through the antitone
+  `V(-)`. The only antitone map in the whole picture is `V(-)`, and `metis` never instantiates it
+  (it ships `merge`, the join; no meet, no `Ord`, no vanishing locus).
+
+This also corrects a tempting mis-statement. The indicator `chi_I` of a down-set `I` is *monotone* in
+`I` (`I subset-of J` gives `chi_I <= chi_J` pointwise), not antitone. The "membership in an ideal is
+order-reversing" reading is true only for the _vanishing-locus_ object `V(I)` under a fixed reverse
+convention, a different function this crate never builds. State the variance or do not state it.
+
+As with everything spectral, this is limit-only: on every finite cut the spectrum is principal and its
+specialization order is trivial, so cite it for the completed or never-completing run, never for the
+live buffer (the note's "cite Priestley for the limit, never for the running code").
+
+[#sheaf]
+== What the dual forgets: the structure sheaf (an analogy, one axis)
+
+The one idea algebraic geometry adds beyond Priestley is the *structure sheaf*. The Zariski topology
+sees only the radical, `V(I) = V(sqrt I)`, so `(x)` and `(x^2)` cut out the same point but
+`k[x]/(x)` and `k[x]/(x^2)` are different local rings (length one versus two). The topological space
+forgets a multiplicity; the structure sheaf restores it. That forgotten datum, scheme-theoretic
+length / nilpotents, is an *intrinsic ring invariant* of the point.
+
+`metis` has a faithful image of this, on *exactly one axis*, and the dis-analogy is the headline, not
+a footnote:
+
+* *The reduced datum.* The delivered vector `D` records _which_ dots are delivered (the down-set). It
+  is blind to the count of physical *duplicate copies* of a single dot, the no-dedup twin
+  (xref:../../minerva/src/metis/mod.adoc#buffer-hazards[buffer note 1]: a pre-delivery duplicate shares its
+  dot, both buffer, one releases, the twin fails contiguity forever and sits in `pending`). So along
+  the duplicate-copy axis, `D` is the reduced image and the twin-count is the nilpotent shadow.
+* *The dis-analogy.* `D[s]` is itself a per-station *count*, so `D` is not "multiplicity-free" tout
+  court. That sequence-count is the analogue of the *reduced locus* (which dots are closed/delivered),
+  _not_ of a nilpotent. The two axes are orthogonal: `D[s]` (how far station `s` has advanced, kept by
+  `D`) is reduced structure; the twin-count (how many copies of one dot a lossy channel replayed,
+  forgotten by `D`) is the nilpotent analogue. Only the second maps to nilpotents.
+* *The borrowed shape, not the nature.* A nilpotent is an intrinsic invariant of a scheme; the
+  twin-count is *operational and transport-contingent* (a replay artifact of an un-pruned `pending`,
+  with `pending_len` only an upper bound, xref:../../minerva/src/metis/mod.adoc#buffer-hazards[buffer note 1]).
+  The analogy borrows the _form_ "topology forgets a multiplicity the sheaf could restore", never the
+  _kind_ of the forgotten thing.
+* *The reduction.* Collapsing twins to their shared dot is idempotent, identity on already-distinct
+  events, and universal among maps that kill duplicate-copy multiplicity, the shape of `R |-> R_red`.
+  But it reduces along that one axis only (it must not touch `D`'s sequence counts), and it is
+  *hypothetical*: the quotient-twins-by-dot move is the cut-lattice note's remark and a resolver `PRD
+  0008` _could_ apply, not a shipped resolver. `metis` ships no nonreduced layer.
+
+[#gluing]
+== The one genuinely new operation: gluing, the cross-node meet
+
+Single-run, algebraic geometry gives only a bare reduced space. The place `metis` instantiates
+something genuinely *sheaf-shaped*, sections over a cover rather than one space, is the *multi-node*
+regime, and it is the one place the AG reading earns a future primitive.
+
+Each node `n` carries its own delivered ideal `I_n` with coordinate image `D_n`: a *local section*,
+the analogue of a section of the structure sheaf over a chart. The system-wide *causal-stability
+watermark* is the pointwise infimum `min_n D_n`. Two facts make it the gluing limit, not just a number:
+
+. *It is a consistent cut.* Mattern (1989) shows the consistent cuts of a run form a *distributive
+  lattice* under both pointwise max (join) and pointwise min (meet), a sublattice of the product of
+  chains `N^stations`. So `min_n D_n` is itself a consistent cut: a *point* of the same cut lattice,
+  reached by the meet. The per-node cuts being met are generally not a chain; closure under min is
+  what makes their infimum a cut at all.
+. *It is the equalizer of the local sections.* `min_n D_n` is the largest cut on which all nodes
+  agree, the global section obtained by gluing the `D_n`. The sheaf condition (local sections agreeing
+  on overlaps glue to a unique global section) is the order-theoretic content of *"an event is stable,
+  safe to forget, once every node has delivered it"*, the standard matrix-clock garbage-collection
+  quantity. This is strictly more than "the meet exists": it says _why_ the meet is the right object.
+
+Crucially this needs *no ring*: it is a presheaf of cuts (a functor from the node-cover to the cut
+lattice, valued in `O(E)`), so it honors the no-scheme-machinery invariant while being the one truly
+sheaf-shaped structure in the correspondence.
+
+Two guards keep it in its lane:
+
+* *The meet is the order dual of the join, not the spectral dual.* It is a finite `min` in the finite
+  Mattern / Birkhoff cut lattice, the same _operative_ lane as the join, dual to it _there_. The
+  spectral (Priestley / Stone / Hochster) lens is vacuous on finite cuts and does *not* supply this
+  primitive; plain Mattern plus matrix-clock GC does. Do not frame the meet as spectral.
+* *The watermark is a cut, not a frontier.* `min_n D_n` is a *point* in the cut lattice (a version
+  vector). It is not a "lower frontier": `frontier()` (xref:../cut-lattice-and-frontier.adoc[the
+  note]) is an antichain of cover _edges_ outside the ideal, and the genuine order-dual of
+  `frontier()` is `max(I)`, the trailing generating antichain, not the watermark. Call it the
+  *stability watermark* or the *meet of cuts*. It is the n-ary infimum (a distinguished,
+  monotone-non-decreasing point), distinct from the binary meet operation, and that monotonicity over
+  time is exactly what licenses safe-to-forget.
+
+A third guard prevents the local-to-global vocabulary from collapsing its own
+types. A prime filter is a point of the spectrum and reconstructs an event of
+`E`; a section is a value of a presheaf over a declared context; a stalk is a
+colimit of local sections at a point. None is another, and `metis` ships no
+stalk. Likewise, a compatible family and its static glue carry no transition
+law. A trajectory, recurrence, or attractor would require a separate dynamics
+whose state, evolution, and observations are named independently.
+
+This is the one useful discipline retained intake. Static gluing
+answers whether declared local observations agree and extend. It neither
+selects one compatible state nor explains how one is reached or maintained.
+`Stability` does have temporal laws, but they come from its join-folded reports
+and fixed-family meet: idempotence, reorder tolerance, and a monotone watermark.
+They do not follow from the sheaf reading, and they carry no subject, identity,
+or consciousness interpretation.
+
+This watermark is the semilattice-to-lattice promotion the cut-lattice note flagged as its open
+question, and it is the single buildable signal in this PRD: a `metis` *meet* (and likely a cross-node
+section / matrix-clock type), built when a concrete safe-to-forget caller draws it (S29b), in the
+spirit of Mattern's lattice of global states and Garg's predicate detection.
+
+_Built (S78)._ The signal fired under owner ruling R-6 rather than a consumer ask: the meet is the
+third face of the crate-wide bounded-resources boundary (backlog, skew, now retention), and the
+hand-rolled fold's failure mode is unrecoverable in a way the join's never is. The shipped shape is
+xref:0011-metis-causal-stability-watermark.adoc[PRD 0011]: `VersionVector::meet` plus the
+roster-fixed `Stability` tracker, mechanism only, with both of this section's guards intact (the
+watermark is documented as a cut, not a frontier, and grounded in Mattern, never framed as
+spectral).
+
+[#weighting]
+== Composition with PRD 0009: weighting as multiplicity (corrected)
+
+The structure-sheaf axis is not idle; it is the lens on
+xref:0009-metis-ideal-gate-generic.adoc[PRD 0009]'s deferred R6, the *weighted or tiered*
+participation gate. An unweighted threshold `|S| >= k` counts _distinct_ contributors (a set, the
+reduced datum); a weighted threshold `sum w_i >= W` adds a *multiplicity overlay* (a function to a
+value monoid, a measure on the set). The parallel to the reduced/nonreduced axis is one *idempotent
+forgetful map* (multiset to underlying set, paralleling `R |-> R_red`); it is a *loose analogy*, never
+an identification, because a weight is a monoid-valued measure with no ring, nilpotent, or local-length
+structure behind it.
+
+The analogy carries one concrete correction back to the cut-lattice note. The note attributes the loss
+of Scott-continuity for a weighted threshold to "an unbounded contributor universe." That is the wrong
+cause. `|S| >= k` over an _infinite_ contributor universe is still compact-generated (its minimal
+members are `k`-subsets, which are finite hence compact) and therefore Scott-continuous; the size of
+the universe is not what breaks it. A weighted threshold `sum w_i >= W` fails Scott-continuity
+precisely when crossing `W` can require *infinitely many positive contributions*, that is when the
+infimum of positive weights is `0` (weights accumulating to `0`, e.g. `1/2^i` with `W = 1`) or `W` is
+itself a limit value. With positive weights bounded below and `W` finite, a finite subsum already
+crosses `W`, the up-set stays compact-generated, and the gate stays Scott-continuous, including the
+*finitely tiered* case (finitely many classes with bounded per-class weights is a finite positive
+combination). So "tiered" is not a breaking case; only vanishing weights or a limit threshold are.
+
+== Requirements
+
+The fixed requirements are the invariants any future primitive in this register, and any future doc
+citing the spectral lens, must preserve. The rest is deferred to sign-off and to a concrete caller.
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | *The running object stays the finite Birkhoff cut.* The live structure is and remains the
+       finite down-set lattice `O(E)` / the version vector `D`. The spectral / algebraic-geometry lens
+       (`Spec`, Zariski `V(I)`, Hochster) is *limit-only* and is the *same* third duality the
+       cut-lattice note scopes as Priestley, not a fourth foundation. | Fixed (constraint)
+| R2 | *Exact but coarse, never "vacuous".* On every finite cut the spectrum `Spec(O(E))` recovers the
+       event poset `E` _faithfully_, as a bare topological space (no structure sheaf, no nilpotents,
+       only principal closed sets). This is distinct from, and must never be conflated with, the S28
+       empty-boundary fact `d(U_J) = empty`. | Fixed (constraint)
+| R3 | *`metis` ships only the join.* No meet, no `Ord`, no antitone `V(-)` map, and no ring / scheme /
+       nilpotent machinery in code. The correspondence is documentation. The only algebraic-geometry
+       arrow that would promote the semilattice to a lattice is the cross-node meet / gluing
+       (xref:#gluing[the watermark]), chartered only when a safe-to-forget caller appears.
+       _Amended (S78): the meet arrow fired; `VersionVector::meet` and `Stability` ship per
+       xref:0011-metis-causal-stability-watermark.adoc[PRD 0011] (owner ruling R-6). The rest of R3
+       stands unamended: still no `Ord`, no antitone `V(-)`, no ring / scheme / nilpotent machinery._
+       | Amended (S78)
+| R4 | *The nonreduced datum is the twin-count, one axis only.* The single nilpotent-analogue the lens
+       points at is the operational, transport-contingent duplicate-copy count of the no-dedup buffer,
+       faithful on the duplicate axis only (`D[s]`, the per-station sequence count, is the reduced
+       _locus_, not a nilpotent). Its "reduction" is the already-chartered PRD 0008 quotient-twins-by-dot,
+       hypothetical, not a shipped resolver. | Fixed (constraint)
+| R5 | The exact shape of the cross-node meet primitive (a `VersionVector` meet, a matrix-clock /
+       cross-node section type, the stability gate), and where the per-node sections live. _Resolved
+       (S78): the binary `VersionVector::meet` plus the roster-fixed `Stability` tracker (N slots,
+       not a matrix clock, and deliberately not a gate); per-node sections live wherever the caller
+       gossips them. Shape provisional-additive per PRD 0011 R7._ | Resolved (S78)
+| R6 | Whether the weighted-gate multiplicity (xref:#weighting[above]) ever ships, and with the
+       Scott-continuity side condition (positive weights bounded below, finite `W`) made explicit in
+       PRD 0009. | Deferred (caller / sign-off)
+| R7 | Whether any of this is ever more than documentation, that is, whether a caller needs the spectral
+       or sheaf structure as a runtime object rather than a reading. | Deferred (caller)
+| R8 | *Points, sections, stalks, and dynamics stay distinct.* A future sheaf-shaped claim names its
+       base or cover, section carrier, restriction maps, compatible family, and glue. A future dynamic
+       claim separately names its state and transition law. Neither may infer realization, identity,
+       or policy from static compatibility. Added by the S497 assessment. | Fixed (constraint)
+|===
+
+== Non-goals
+
+* *No scheme machinery in code.* No ring, no `Spec`, no structure sheaf, no nilpotent or
+  local-length computation. R3 is a hard line; this PRD adds zero runtime structure.
+* *No fourth foundation.* The spectral lens does not stand beside Birkhoff/Scott/Priestley; it _is_
+  Priestley re-presented. A future doc must not cite it as an independent correspondence.
+* *No meet carved here.* The cross-node watermark is named and motivated, not built; its primitive is
+  S29b, gated on a caller, exactly like the resolver seam (PRD 0008 S23b). _(S29b has since fired:
+  the primitive is carved in xref:0011-metis-causal-stability-watermark.adoc[PRD 0011], not here;
+  this PRD remains documentation.)_
+* *No multiplicity layer.* `metis` ships no nonreduced / twin-counting structure; the twin-count is an
+  un-pruned `pending` artifact, and pruning it is the deferred PRD 0008 resolver, not this PRD.
+* *No re-derivation of the order theory.* Birkhoff, Scott, the three frontiers, and the join all live
+  in the cut-lattice note; this PRD adds only the dual/sheaf reading on top of it.
+* *No dynamics from gluing.* A compatible family and its glue are one static observation. Repetition,
+  persistence, selection, and attractors require a separately specified machine and caller meaning.
+
+== Alternatives considered (the home question)
+
+[horizontal]
+A design-only PRD horizon-charter (recommended):: Charter the correspondence as a held horizon in the
+  PRD 0008/0009 mold, fixing the invariants (R1-R4) and gating the one buildable signal (the meet) on a
+  caller. Justified because there _is_ one nameable future-primitive signal with a caller-shape (the
+  safe-to-forget watermark), which is the real discriminator between a charter and a reference, not
+  "does it ground present code". _This PRD._
+Extend the cut-lattice note instead:: Fold the spectral/sheaf material into the existing reference
+  note as an appendix. Tempting because the note already carries non-grounding Priestley horizon
+  material, so prospective-ness alone does not force a separate doc. Rejected because the note is
+  scoped as the _order-theoretic_ foundation of shipped code, and a buildable future primitive (the
+  meet) wants the charter's invariant/gating form, not a reference's. The two are kept linked: this
+  PRD cites the note for the order theory and the note forward-points here for the dual.
+A reference note of its own:: A second `docs/*.adoc` reference beside the cut-lattice note. Rejected:
+  a reference grounds present vocabulary, and this material grounds none of it; it charters a future
+  direction, which is the PRD form.
+
+Recommendation: *the horizon-charter*, with the meet as its single gated signal and the rest as a
+disciplined reading.
+
+== Open questions
+
+* *Does any caller need the meet?* The watermark is a real, standard distributed-systems quantity, but
+  `metis`'s thesis is materials-not-framework: the meet ships only when a caller needs safe-to-forget
+  GC or causal stability, not because the lattice _could_ compute it. This is the S29b gate.
+  _Answered (S78): the gate was re-scoped by owner ruling R-6, which found the mechanism half
+  justified by the crate-wide bounded-resources boundary (the S30/S41 precedent) rather than a
+  single caller; the consumer guide's double gate (membership + reclamation) survives as the
+  adoption trigger. See PRD 0011._
+* *One cut lattice or many sections?* The gluing reading wants per-node sections `D_n` to live
+  somewhere. Whether that is a `metis` cross-node type (a matrix clock) or the caller's store is the
+  R5 boundary, the same materials-versus-framework question the resolver and the gate both face.
+* *Is the twin-count ever worth restoring?* The structure-sheaf axis says the buffer _could_ carry
+  duplicate-copy multiplicity (an audit or dedup-accounting need). No caller wants it; if one did, it
+  is the PRD 0008 resolver's nonreduced layer, not a new primitive here.
+* *Does the spectral lens ever leave documentation?* R7. The most likely "yes" is the never-completing
+  run, where the spectrum gains a genuine limit point (the cut whose dependencies never arrive) and
+  `O(E)` becomes a frame; even then the object of interest is liveness, which Scott already names.

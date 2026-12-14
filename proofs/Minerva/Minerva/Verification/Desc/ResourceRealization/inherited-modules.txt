@@ -1,0 +1,19 @@
+# Exact inherited local cone below Desc.FrameSchedule.
+Desc.Admission
+Desc.Allocation
+Desc.Discriminant
+Desc.Evaluation
+Desc.Frame
+Desc.FrameSchedule
+Desc.Funs
+Desc.Ownership
+Desc.OwnershipEvaluation
+Desc.Provenance
+Desc.SingleStep
+Desc.Store
+Desc.StoreEvaluation
+Desc.StoreInvariant
+Desc.Substitution
+Desc.SubstitutionEvaluation
+Desc.Trace
+Desc.Types

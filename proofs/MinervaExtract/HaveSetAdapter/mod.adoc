@@ -1,0 +1,61 @@
+= Module: MinervaExtract.HaveSetAdapter
+:toc: macro
+:toclevels: 2
+
+Source-derived relation for the public `DotSet` decoders.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are selected from the production adapter root.
+`Proofs.lean` relates every returned generated result to the exact map-free
+decoder invocation, canonical flat frame, concrete generated `BTreeMap` and
+`BTreeSet` fold, unused allowance, untouched suffix, and constructor-preserving
+public error.
+
+`Materialize.lean` proves all three generated collection loops terminate on
+the decoder's bounded vectors. The innermost range inserts exactly its inclusive
+counter interval, the station loop consumes exactly one contiguous run block,
+and strict frame order makes the outer map insertion append-only. Canonical
+machine words, flat row runs, and their validity come from `Pure/CanonicalWire`;
+station-run prefix algebra comes from `Pure/Encoder`; only generated-loop state and
+cursor segmentation remain local. The resulting map is
+`WholeCanonical` and denotes the decoder's exact canonical frame.
+
+`Reachability.lean` brands successful map-backed decodes as `DecodedReachable`. Its
+only constructor is an exact returned invocation of the public budgeted prefix
+adapter; the derived contract retains the flat canonical frame, allowance,
+tail, concrete fold, underlying decoder origin, and exact map-backed frame
+refinement.
+
+`Wrappers.lean` closes `from_prefix`, `from_bytes_with_budget`, and
+`from_bytes` over that origin. The default wrappers derive their budget exactly
+from the input length. Whole-frame results preserve prefix errors unchanged and
+introduce `UnexpectedLength` only after a successful prefix leaves a nonempty
+tail. Only successful wrapper results inherit decoder provenance.
+
+`Completeness.lean` packages a public allowance with its semantic cost bound as
+`SufficientBudget`. Every such budget accepts the checked encoder's exact canonical
+frame through the prefix and whole-frame adapters and materializes to its originating
+map; the encoder-derived budget is the exact specialization. `Range.lean` identifies
+whole-frame acceptance with canonical V1 bytes and uses one shared sufficient budget
+to prove that equal canonical bytes or overlapping checked ranges determine the same
+canonical admissible map. Independently, any two successful whole-frame calls on the
+same bytes materialize the same map even when their caller budgets differ; this
+functionality theorem needs no caller-supplied canonicality or encoder-capacity proof.
+
+The relation remains conditional on the translated source contacts and their
+external collection models. It does not claim allocation-cost bounds,
+translation adequacy, non-decoder production, or Rust collection internals. The
+separate `HaveSetSession` module composes this decoder origin with admitted
+source-linked producers.
+
+== Extraction boundary
+
+Aeneas rejects the promoted `&[]` fallback even though decoder success proves
+the preceding slice lookup succeeds. Horatio admits the exact four-root source
+graph and rewrites only that unselected fallback operand. The pinned extraction
+then reuses the canonical `Pure` and `Station` declarations and qualifies four
+generated monadic calls shadowed by the domain error-lift name. Every repair is
+exact-anchor and fail-closed.

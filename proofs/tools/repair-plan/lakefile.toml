@@ -1,0 +1,7 @@
+# Isolated on purpose: a tool-side model, not a Minerva subject, built by Lake alone.
+name = "RepairPlan"
+version = "0.1.0"
+defaultTargets = ["RepairPlan"]
+
+[[lean_lib]]
+name = "RepairPlan"

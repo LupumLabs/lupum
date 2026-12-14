@@ -1,0 +1,315 @@
+= Imagined primitives: the unasked questions
+:toc: macro
+:toclevels: 2
+
+Part of xref:index.adoc[the target architecture]. A scoped charter of primitive
+families the crate could honestly grow under its standing constraints (`no_std`
+plus `alloc`, monotone folds and reads, typed refusals, caller-owned policy, the
+machine never chooses), written so the design thinking is not re-derived on the
+day one of them earns a caller.
+
+*Status: imagination-grade throughout.* Nothing here has a firing signal, so
+nothing here is backlog: the horizons map (`docs/miscellany/horizons.adoc`, local,
+untracked) admits an avenue
+only with signal, distance, and intuition, and this charter is deliberately the
+step before that. Each family below records the question it answers, the object
+and its algebra, the division of labor, what it interlocks with, the hazard it
+would make unrepresentable, what a firing signal would look like, and the
+anti-avenue boundary it must never cross. When a signal appears, the family
+moves: a horizons entry cites this charter, a PRD carves the contract, and the
+R-6 discretion test (with its counterweight paragraph) decides whether anything
+ships ahead of the caller.
+
+The organizing observation: every shipped primitive answers one question a
+replica asks about the causal order. _What have I received, exactly_
+(`DotSet`). _What came before what_ (`Kairos`, the `VersionVector`). _What may
+I apply now_ (the `Ideal`). _What may I claim when I speak_ (the `Producer`).
+_What may I forget_ (`Stability`). _What survives, given everything seen_
+(`Dotted`, family 1's firing, S96). The families below are the recurring
+questions that remain, ranked by conviction.
+
+toc::[]
+
+== 1. The causal-context algebra: "what does this write depend on, exactly"
+
+*Fired (S96).* The signal arrived as an owner directive naming a prospective
+multiplayer-editor consumer (the canonical genuinely-concurrent-writes shape),
+and the family shipped as the sixth primitive, the *causal store algebra*:
+`Dotted<S>` over the open `DotStore` axis, with `DotSet` as bare presence,
+`DotMap<K, S>` as caller-keyed composition, `next_dot` as context-based dot
+assignment, and the survivor law making "never seen" versus "seen and removed"
+structural. The charter's design survived contact intact with one deliberate
+revision: the boundary sentence ("minerva never ships a CRDT: no register, no
+set, no map type with merge semantics") was redrawn by ruling R-12 at
+*payloads and application semantics* rather than at composition, because the
+open axis keeps every value caller-side while the dot-shaped composition is
+the part whose hand-roll fails unrecoverably. The record is
+xref:../prd/0015-metis-causal-store-algebra.adoc[PRD 0015] and ruling R-12
+(`owner-comments.adoc`); what remains held there is the payload-valued store
+(`DotFun<V>`, waiting on a real `V` and its value-join ruling) and the
+sequence/display interlocks (element ids are dots; sibling display order is
+the kairotic tag's expected second act, the axis-8 convergence this entry
+always predicted).
+
+== 2. The knowledge matrix: "what do you know that I know"
+
+*The question.* The crate walked from first-person knowledge (the vector,
+"what I have") to the universal floor (the meet, "what we all have"). Between
+them sits transitive knowledge: what I believe each peer has, and what that
+implies everyone knows everyone knows.
+
+*The object and algebra.* Per-peer vector estimates, `station -> VersionVector`,
+folded by join from gossip exactly as `Stability::report` folds today (the
+tracker already holds this object's diagonal-and-rows shape). The new reads:
+per-peer *lag* (my cut minus my estimate of yours), gossip *targeting* (the
+events you provably lack), estimate *staleness* (how far behind my estimate of
+you must be), and the *common-knowledge cut*, the floor everyone is known to
+know everyone knows, which is the correctness threshold for acting irrevocably
+in public rather than merely forgetting privately.
+
+*Division of labor.* Minerva owns the matrix folds and reads; the caller owns
+gossip transport, piggybacking policy (matrix rows ride messages, and how many
+is a bandwidth choice), and every action taken on a read.
+
+*Interlocks.* `Stability` is the matrix's meet-of-diagonal special case and
+would likely become a view over it; `DotSet::holes` composes with targeting for
+repair; reports still travel as PRD 0007 frames. The matrix's algebra is
+already worked out one document over: it is the two-base structure of
+xref:../prd/0013-metis-relative-base-change.adoc[PRD 0013] (rows are local
+sections over the member cover, valued in families over the station base;
+the common-knowledge cut is the twice-iterated global section), so the firing
+slice cites that charter rather than re-deriving the reading.
+
+*The hazard made unrepresentable.* The same family as the meet's vacuous-top
+trap (ruling R-6's grounds): hand-rolled matrix folds get the unknown-peer row
+and the empty-estimate cases wrong, and an over-claimed estimate steers
+irrevocable action the way an over-claimed cut steers reclamation. The
+roster-fixed, bottom-defaulting fold makes both unrepresentable.
+
+*A firing signal.* A gossip-mesh consumer whose topology is not all-pairs (the
+`pinax` driver's relay layer is the plausible first), or a retention consumer
+whose meet stalls on quiet peers and who needs lag evidence to page or evict.
+
+*The boundary.* N-by-N state must answer to the bounded-resources boundary: the
+matrix ships with its memory shape stated up front, and never grows a failure
+detector; deciding a peer is *dead* stays membership policy (ruling R-4's
+instinct, one layer up).
+
+== 3. Verifiable causality: "can I believe your deps"
+
+*The question.* A dependency vector is an assertion, not an observation (the
+consumer guide's hazard 5): an authenticated peer can still lie about its
+causal past, and today the defense is composition discipline. The evidential
+mechanism turns lying into something *detectable*.
+
+*The object and algebra.* Per-station hash chains over the canonical frames the
+crate already pins byte-identically (rulings R-8; the S81/S85 work is the
+preimage half of this design, already shipped): a chain head is
+`(station, dot, digest)`, extension is a fold over frame bytes, and deps that
+reference *heads* instead of bare counters make a forged dependency require a
+forged chain. The reads: does your claimed head extend my recorded prefix; is
+this dep consistent with the chain I hold. Crucially, minerva never learns what
+a hash function is: a `Digest` seam, exactly as `TimeSource` keeps the crate
+ignorant of clocks and the consumers keep Ed25519 to themselves.
+
+*Division of labor.* Minerva owns the chain fold, the canonical preimages
+(shipped), and the consistency reads. The caller owns the digest function, key
+management, what to do about a detected lie (the adversarial deinotēs reading
+of xref:../prd/0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008]), and
+whether chains are stored, gossiped, or spot-checked.
+
+*Interlocks.* The wire frames as preimages (byte identity is already contract);
+`DotSet` as the record against which inclusion is checked; hazard 5's
+composition discipline remains the default posture, with evidence as the
+escalation.
+
+*The hazard made unrepresentable.* Undetectable deps poisoning: today a
+poisoned knowledge join is permanent and silent (a join cannot be undone, and
+the lie is well-formed). With heads, the lie is inconsistent with some honest
+chain and surfaces at the first cross-check.
+
+*A firing signal.* A consumer needing *transferable* trust in causal claims:
+third-party audit of a ledger's ordering, or cross-organization replication
+where "the peer said so" is not evidence. `ethos`, whose domain is attestation,
+is the natural first puller.
+
+*The boundary.* No crypto in the crate, ever: no hash, no signature, no key
+type. The seam is the whole point. And no verdicts: the reads report
+inconsistency, the caller decides what a lie costs.
+
+== 4. Interval stamps: "when did it happen, within what error"
+
+*The question.* A `Kairos` erases the uncertainty of the reading that minted
+it. Deployments with real clock-error bounds (NTP dispersion, PTP class, or a
+caller-measured envelope) sometimes need the uncertainty first-class: did A
+*definitely* precede B, or only probably.
+
+*The object and algebra.* A pair `(earliest, latest)` of stamps with
+`earliest <= latest`: the interval order as the crate's third order structure,
+beside the total (`Kairos`) and the partial (the vector). `definitely_before`
+(`a.latest < b.earliest`) is the safe relation; overlap is honest ignorance.
+The folds: intersection across quorum readings (the Marzullo shape) for
+agreeing what time it is from disagreeing sources, and interval join for
+conservative envelopes. The clock's integration is one method: mint an interval
+from a reading plus a caller-supplied error bound.
+
+*Division of labor.* Minerva owns the interval type, its relations, and the
+intersection fold. The caller owns the error model (where the bound comes from
+is a deployment fact), and every wait: commit-wait and external-consistency
+policies are built *on* `definitely_before`, never inside it (the machine never
+chooses to sleep).
+
+*Interlocks.* `Kairos` endpoints keep the total-order tiebreaks; `chronos`
+would grow an uncertainty-aware source seam under `std`; the kairotic tag rides
+in the endpoints untouched.
+
+*The hazard made unrepresentable.* Treating a point reading as truth: the
+overlap case is exactly the case hand-rolled comparisons silently misorder, and
+the interval type makes "unknown order" a value rather than a bug.
+
+*A firing signal.* A consumer with a measured clock-error envelope and an
+external-consistency requirement; realistically the furthest of the five, since
+no consumer today runs synchronized clocks with stated bounds.
+
+*The boundary.* No waiting, no sleeping, no deadline machinery in the core; and
+no promotion of the interval order to a default (the total order stays the
+crate's spine; intervals are a reading beside it, the same posture as the
+vector).
+
+== 5. Admission credits: "how much may you send me"
+
+*The question.* The backlog bound refuses at the last moment (`AtCapacity`);
+flow control refuses *before* the bytes move. Sessions over real transports
+need the proactive form.
+
+*The object and algebra.* A pair of grow-only counters per peer edge, granted
+and consumed, with `available` their difference, `try_consume(n)` refusing
+overdraw with the deficit in the typed error, and grant/consume both monotone,
+so the pair gossips safely (join is pointwise max) and survives retries
+idempotently. The fourth face of the bounded-resources boundary in the exact
+resilience-pattern shape.
+
+*Division of labor.* Minerva owns the counter pair and its refusal; the caller
+owns grant policy (window sizes, replenishment cadence), what a deficit means
+(queue, drop, backpressure signal), and the transport it governs.
+
+*Interlocks.* Composes in front of `Ideal::try_insert` (admission before
+memory); per-`station_id` edges reuse the identity spine; the counters are
+`u64` monotone in the crate's existing sea.
+
+*The honest counterweight, up front.* This one currently *fails* the R-6
+hand-roll prong: two counters and a subtraction fail recoverably, so it stays a
+recipe unless replicated-credit semantics (credits surviving restarts or split
+across replicas) make the lattice angle load-bearing. It is listed because the
+question recurs, not because the crate should ship it on present evidence.
+
+*A firing signal.* The `pinax` driver's first profile showing flood-shaped
+backlog rejections, or any consumer asking how to stop a fast peer from
+consuming a slow peer's capacity, *plus* the replication angle; without the
+latter, the answer is the recipe.
+
+*The boundary.* No transport, no scheduling, no fairness policy: credits are
+state about flow, never the flow itself.
+
+== 6. Mergeable summaries: "how big is it, roughly"
+
+*The question.* Operating a fleet of stations raises questions no exact
+lattice answers at acceptable cost: how many distinct items has the swarm
+seen, what is the true fleet-wide p99, is this element probably already
+held, how far apart are two replicas without shipping either. Exact answers
+require shipping state; the field's answer is the mergeable sketch, a
+fixed-size summary whose combination is lawful.
+
+*The honest counterweight, up front (the family-5 convention).* This is the
+first family where *causality is incidental*: the lattice mathematics and
+every discipline transfer, but nothing here orders events, so the thesis
+sentence does not cover it. The firing ruling must either widen the thesis
+explicitly (the R-12 move: materials for monotone distributed state, of
+which causal ordering is the founding instance) or place the family in a
+sibling crate that shares the discipline but not the roof. Undecided on
+purpose; a family that enters by stealth instead of by ruling is exactly
+what this charter exists to prevent.
+
+*The object and algebra.* Fixed-size summary states in three algebraic
+tiers, each reusing shipped machinery. Tier 1, true join-semilattices
+(HyperLogLog by register-wise max, Bloom filters by bitwise OR,
+MinHash/KMV by element-wise min): idempotent, commutative, associative,
+so they live in the monotone sea unchanged, gossip-safe under redundant
+delivery like the `DotSet` union. Tier 2, monoids whose raw merge adds and
+therefore double-counts under gossip (count-min): repaired by the
+station-indexed idiom, per-station sub-sketches joined by pointwise max
+with the read summing across stations, the G-Counter move and the
+`VersionVector`'s own shape one level up. Tier 3, mergeable-but-not-lattice
+summaries (the quantile sketches: t-digest, KLL), whose error bounds
+survive merge trees but whose merges are not idempotent: licensed over
+*delivered* streams by the `Ideal`'s exactly-once guarantee rather than
+over raw gossip. The organizing fact: for tier 1 the state is an exact
+function of the item set (`merge(sketch(X), sketch(Y)) == sketch(X ∪ Y)`
+byte-for-byte) and only the estimate read is approximate, so the error
+lives in the read and never in the merge, the
+production-recording-decision separation applied to measurement.
+
+*Division of labor.* Minerva owns the summary states, folds, reads, and
+error contracts; the hash basis rides behind a digest seam (family 3's
+posture: minerva never learns what a hash function is). The caller owns
+what is counted, the hash implementation, windowing and rotation (a
+sliding window breaks monotonicity by construction, so forgetting stays
+policy, the `Stability` reclamation line), and every dashboard and verdict.
+
+*Interlocks.* Bloom membership composes with the difference reads as a
+cheap pre-round before exact owed-dot enumeration; MinHash overlap is the
+divergence *estimate* upstream of the exact reads; family 2's lag reads
+are the exact end of the same observability face. Tier-1 merge laws are
+pure machine-word arithmetic, squarely in ruling R-9's first proof class,
+so the family could enter with machine-checked merges, which nothing
+map-backed can. Wire frames are fixed-size and canonical under ruling R-8,
+with the basis and precision parameters in the header, refusable at decode.
+
+*The hazard made unrepresentable.* Three, each the default hand-roll: the
+percentile average (the mean of per-node p99s is a number with no meaning;
+a mergeable quantile sketch makes the true fleet quantile the only
+expressible aggregate); the distinct-count sum (double-counts every shared
+item, unboundedly, invisibly); and the basis mismatch (two nodes with
+different hash seeds merge garbage that type-checks, the S16b
+station-id-space lesson recurring, closed by carrying the basis in the
+type and frame).
+
+*A firing signal.* A consumer operating a fleet of stations asks the
+swarm-scale question ("how far behind is the fleet, what is our real
+p99") that is otherwise answered by averaging percentiles; the expected
+origin is `alma`'s first multi-device deployment or a `pinax` deployment's
+first dashboard. Entry one sketch at a time, HLL first, each with its
+error contract tested against an exact oracle. The deeper scoping (tier
+arguments, hazard register, member-by-member traps, naming muse) is in
+`docs/miscellany/2026-07-07-fable-mergeable-sketches.adoc` (local and
+untracked); its *derived* claims promote here or into a PRD with tests
+when the signal fires.
+
+*The boundary.* No metrics pipeline, no telemetry transport, no dashboard,
+no alerting, and no decay policy; summaries are state about measurement,
+never the measuring. And the thesis question above is resolved by ruling
+before the first type ships, or the family ships elsewhere.
+
+== What none of these may become
+
+The families above stay inside the same refusals the shipped surface honors
+(the horizons (`docs/miscellany/horizons.adoc`, local, untracked) anti-avenues, restated
+at this charter's
+altitude): no consensus, leases, or leader election, because they choose; no
+failure detection, because deciding death is membership policy; no CRDT value
+types, because the context algebra is the honest edge of causality; no crypto,
+because seams keep the crate ignorant on purpose; no waiting or scheduling,
+because the machine never owns control flow. A family that cannot be built
+without crossing one of these lines is not an avenue; it is a different crate.
+
+== Relationship to the horizons map
+
+This charter and the map divide cleanly: horizons (`docs/miscellany/horizons.adoc`,
+local, untracked)
+carries avenues with *signals* (something observable would fire them); this
+document carries *questions* whose minerva-shaped halves are scoped but
+unsignaled. The promotion path is one-way and deliberate: a signal appears, the
+family gains a horizons entry citing this charter, and the charter entry
+shrinks to a pointer. If instead a family's question stops recurring, delete
+its entry; a charter of imagination earns its tracking the same way everything
+else here does, by changing what a future session builds.

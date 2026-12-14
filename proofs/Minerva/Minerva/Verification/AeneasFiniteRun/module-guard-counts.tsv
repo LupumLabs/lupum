@@ -1,0 +1,4 @@
+# Actual Aeneas finite-call evidence; legacy loop compatibility is separate.
+Core.lean	5
+Examples.lean	17
+LegacyAdapter.lean	2

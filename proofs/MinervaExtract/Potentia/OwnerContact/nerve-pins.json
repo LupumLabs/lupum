@@ -1,0 +1,238 @@
+{
+  "call_instantiations": {
+    "1389": "7a6829cd56ca7e60644e84c242895a6fc1ee94a9c3f873141b23ebda540a586e",
+    "1395": "a325bdf6599cf8aaf9bef1ae70fde017ee7dd1b845891302a49e78010d9a60f1",
+    "1401": "c632ff308af64faa0c75ac8ff40b8a401444fefea46f274ababd907af7aa5085",
+    "1407": "89000eb19c35aecf6fa05f50cd703c101a3b71de29f4768840e2b66e7ec3e9b3"
+  },
+  "charon_schema": "0.1.232",
+  "contracts": {
+    "callees": {
+      "30": [
+        "nervePath",
+        [
+          [
+            "ref",
+            "nerve"
+          ]
+        ],
+        [
+          "ref",
+          "path"
+        ]
+      ],
+      "31": [
+        "pathQuiv",
+        [
+          [
+            "ref",
+            "path"
+          ]
+        ],
+        [
+          "ref",
+          "quiver"
+        ]
+      ],
+      "32": [
+        "ptrEq",
+        [
+          "raw",
+          "raw"
+        ],
+        "bool"
+      ],
+      "33": [
+        "checked",
+        [
+          [
+            "ref",
+            "map"
+          ],
+          [
+            "ref",
+            "nerve"
+          ],
+          "bool"
+        ],
+        "result"
+      ]
+    },
+    "fields": {
+      "18": [
+        "quiv",
+        "source",
+        "target",
+        "word",
+        "length"
+      ],
+      "4": [
+        "source",
+        "target",
+        "vertices",
+        "substitution"
+      ],
+      "5": [
+        "path",
+        "cuts"
+      ]
+    },
+    "functions": {
+      "159": "potentia::path_mapping::{potentia::path_mapping::PathMap}::map_cuts",
+      "30": "potentia::nerve::{potentia::nerve::Nerve}::path",
+      "31": "potentia::path::{potentia::path::Path}::quiv",
+      "32": "core::ptr::eq",
+      "33": "potentia::path_mapping::{potentia::path_mapping::PathMap}::map_nerve_checked",
+      "9": "potentia::path_mapping::{potentia::path_mapping::PathMap}::map_nerve"
+    },
+    "sources": [
+      "potentia/src/lib.rs",
+      "potentia/src/quiver.rs",
+      "potentia/src/word_substitution.rs",
+      "potentia/src/path_mapping.rs",
+      "potentia/src/nerve.rs",
+      "potentia/src/error.rs",
+      "potentia/src/path.rs"
+    ],
+    "types": {
+      "0": "potentia::quiver::Incidence",
+      "1": "potentia::quiver::Quiv",
+      "13": "potentia::error::Endpoint",
+      "14": "potentia::word_substitution::ImageError",
+      "15": "potentia::error::PathError",
+      "17": "potentia::path_mapping::PathMapError",
+      "18": "potentia::path::Path",
+      "2": "potentia::word_substitution::WordSubstitution",
+      "4": "potentia::path_mapping::PathMap",
+      "5": "potentia::nerve::Nerve",
+      "53": "potentia::error::MapError",
+      "6": "core::result::Result"
+    },
+    "wrapper_arguments": [
+      [
+        "ref",
+        "map"
+      ],
+      [
+        "ref",
+        "nerve"
+      ]
+    ],
+    "wrapper_output": "result"
+  },
+  "crate": "potentia",
+  "format": "potentia-nerve-owner-contact/v1",
+  "functions": {
+    "159": {
+      "declaration_sha256": "2e46a18d696be717816ad287bb57f01433180b4c6d134c5930c54ca349a93f35",
+      "projection_sha256": "0352cc5af5d8f6b132efee97853310824aafcfceb5d5629bb043e56dfac19d9a",
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::map_cuts"
+    },
+    "30": {
+      "declaration_sha256": "f3d27a0bcd6a4beb08a784e232fb17466bccd985009a6395883dae55e90a2270",
+      "projection_sha256": "22c0d42dc4f55d97e89002f74300fcfd185f7c6a01d1fa17514d3a22b1cb0300",
+      "qualified_name": "potentia::nerve::{potentia::nerve::Nerve}::path"
+    },
+    "31": {
+      "declaration_sha256": "a8202f81e48671cd8b1023744ada93272849911ff885eecd9288606a94838794",
+      "projection_sha256": "2377f0f25a90dbedd89b76b102ac480c74ef2665421ff7ca41adabaddf596ce9",
+      "qualified_name": "potentia::path::{potentia::path::Path}::quiv"
+    },
+    "32": {
+      "declaration_sha256": "07a9a94cc41b878b72e8106cef3e9d3996a7aa566b28701a5bcc9be6743d50f8",
+      "projection_sha256": "4225a10d921f120286f213711d0e4b822d3898b4fd99bae85301a87cd21569ae",
+      "qualified_name": "core::ptr::eq"
+    },
+    "33": {
+      "declaration_sha256": "c865e77dd6a4b09ddca8e78567adc74f715b8ca75ebc2e62a9fce835837c3f64",
+      "projection_sha256": "5f4fb5e17d5e0bd1abd9a7c046f36efe1c66079d2ead827312d8ed251f608c9e",
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::map_nerve_checked"
+    },
+    "9": {
+      "declaration_sha256": "791e151ee1e6e6bb592e0a49d1f6123589a9c2f0dff967c6991de3b82431bb27",
+      "projection_sha256": "caa47c65c98711b300409235b42d73021b3eeef2834b03caa033b62c6b6f97f1",
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::map_nerve"
+    }
+  },
+  "options_sha256": "1ca5341ce2911cd53f646a992ca16a5155ae27cac01ec72ba783f590b686c0fd",
+  "sources": {
+    "potentia/src/error.rs": {
+      "bytes": 7519,
+      "sha256": "f91a2a2ecd4862e438ccd7ccb6203aabed5de9289a06cf4d4f7814072d7288ad"
+    },
+    "potentia/src/lib.rs": {
+      "bytes": 2190,
+      "sha256": "4af2f72cbc717a899ace8426ad619047f81c2e5c4dfde89a8c0377cc46668dbd"
+    },
+    "potentia/src/nerve.rs": {
+      "bytes": 5740,
+      "sha256": "775158ff84115689aac0ef842491dbe952affab54ccee73f6e589aaa257ba3de"
+    },
+    "potentia/src/path.rs": {
+      "bytes": 8046,
+      "sha256": "058bf7e76c0b97112fbf9b767736ce89e96c602d307a85aa2094d92254cd8be1"
+    },
+    "potentia/src/path_mapping.rs": {
+      "bytes": 11778,
+      "sha256": "30aa386c3402f46a009de0e73ea4d777e77fdc8f4546d85cb92c942bfbd8e308"
+    },
+    "potentia/src/quiver.rs": {
+      "bytes": 6567,
+      "sha256": "1cf12bad9e7b2daf082fbb3de45c1d2bb4a2a4e7f3f1e1248f76a83fb8ed232d"
+    },
+    "potentia/src/word_substitution.rs": {
+      "bytes": 6994,
+      "sha256": "fc410a45468d0fae62bb4846d18eec64713677f0e02ea529590f885840d13bb7"
+    }
+  },
+  "types": {
+    "0": {
+      "projection_sha256": "1b88231f13b2f0e69240ce0460590d4f07029a2081c364d932a5510e2e7adae5",
+      "qualified_name": "potentia::quiver::Incidence"
+    },
+    "1": {
+      "projection_sha256": "d7b56cc7b01b0a0820823fa8e1d0c8f62184664bbe047235fa95ac5dd83a185e",
+      "qualified_name": "potentia::quiver::Quiv"
+    },
+    "13": {
+      "projection_sha256": "ba23a70b542512329b162099e671ed45e8a8fe5ea4d5748513937adc72ab4018",
+      "qualified_name": "potentia::error::Endpoint"
+    },
+    "14": {
+      "projection_sha256": "c77df7aac6925a7e2f9cf23d09cbbdb52ee8bdc916e30c8476910992b805f6a3",
+      "qualified_name": "potentia::word_substitution::ImageError"
+    },
+    "15": {
+      "projection_sha256": "dd887fc2b0e8201bd3b84bb25cc96239ca852b70f1926bb08c96920acebf2b7c",
+      "qualified_name": "potentia::error::PathError"
+    },
+    "17": {
+      "projection_sha256": "e6e88467c5ddb7ea47576b88908fc1d53f6799077d35a1affbf3ef528cbc278b",
+      "qualified_name": "potentia::path_mapping::PathMapError"
+    },
+    "18": {
+      "projection_sha256": "b0e5921c5a06ebbf96745f7550eb112619061357332320095e49f6c57e948277",
+      "qualified_name": "potentia::path::Path"
+    },
+    "2": {
+      "projection_sha256": "ceea34470beb3f370c3f14145beb718acd6b537747d194c8a548aa3ccc74f2ac",
+      "qualified_name": "potentia::word_substitution::WordSubstitution"
+    },
+    "4": {
+      "projection_sha256": "ee9a84fa5bcedf484fe92b151c45310ff1a8b622f04a2a8c3a4dfecc1efabe3a",
+      "qualified_name": "potentia::path_mapping::PathMap"
+    },
+    "5": {
+      "projection_sha256": "d45f486db265bf5d324d27e6be4eef57a7ce80a163b29e0823e6d472466ab2d0",
+      "qualified_name": "potentia::nerve::Nerve"
+    },
+    "53": {
+      "projection_sha256": "b8cf007d515461017eba365a3716fef2b9d580143fc4a45913e5db77a43bfd79",
+      "qualified_name": "potentia::error::MapError"
+    },
+    "6": {
+      "projection_sha256": "b5688acc3e4beb9509bbe4e3bf9df424de47d36386894fa043a493a4e4eeaa1c",
+      "qualified_name": "core::result::Result"
+    }
+  }
+}

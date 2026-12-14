@@ -1,0 +1,14 @@
+= Bibliography: L
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#Leroy09]
+- [Leroy09] Leroy, _A Formally Verified Compiler Back-end_, Journal of
+  Automated Reasoning 43, 363-446, 2009.
+  https://xavierleroy.org/publi/compcert-backend.pdf[author PDF].

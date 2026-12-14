@@ -1,0 +1,5 @@
+# Exact public axiom guards for endpoint Prepared commit custody.
+PreparedCustody.lean	72
+PreparedCustodyExamples.lean	7
+PreparedCustodyHandoff.lean	9
+PreparedCustodyNative.lean	38

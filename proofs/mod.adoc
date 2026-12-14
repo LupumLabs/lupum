@@ -1,0 +1,50 @@
+= Module: proofs
+:toc: macro
+:toclevels: 2
+
+Implementer's map of Minerva's deductive assurance lanes. These artifacts sharpen
+specific contracts; none substitutes for the Rust type system, tests, or production
+build.
+
+Project terms follow xref:../docs/glossary.adoc[`docs/glossary.adoc`]. In particular,
+the proof lanes preserve the glossary's distinctions between total stamp order, causal
+order, exact have-sets, cuts, and caller-owned policy.
+
+toc::[]
+
+== Purview
+
+`proofs/` contains these proof boundaries:
+
+* xref:src/mod.adoc[the Creusot/Why3 lane] verifies dual-homed Rust pure cores;
+* xref:MinervaExtract/mod.adoc[the Aeneas/Lean lane] proves properties of models
+  extracted from selected production call graphs;
+* xref:MinervaOrder/mod.adoc[the order-theory lane] establishes unbounded algebraic
+  results independently of Rust representation;
+* link:Minerva/Minerva/Experiments/README.md[checked mathematical research] retains separable
+  model exploration outside foundational imports, with default build coverage;
+* xref:MinervaCubical/mod.adoc[the Cubical Agda lane] checks the higher-equality
+  boundary for quotient evidence; and
+* xref:Vav/mod.adoc[Vav's implementation proofs] verify the sibling crate's
+  Boolean lowerer within the shared Lean project.
+
+No theorem transfers between lanes by filename or resemblance. Each lane states its
+own source relation, assumptions, and trusted computing base.
+
+== Repository invariants
+
+* The Lean lanes share the root package's kernel and dependency graph; the other
+  proof systems retain lane-local pins.
+* Generated Lean is regenerated from production sources, never edited as a shadow
+  implementation.
+* Axiom-footprint guards are part of the claim, not diagnostic decoration.
+* Property, model, and proof checks remain complementary evidence.
+* `verif/` contains tracked Creusot certificates; `.why3find/`, `.lake/`, and
+  `MinervaCubical/.cache/` are tool state, not source modules.
+
+== Gates
+
+Run the narrow gate owned by the changed lane: `cargo creusot` here,
+`MinervaExtract/verify.sh`, `./verify-lean.sh MinervaOrder` from `proofs/`, or
+`MinervaCubical/verify.sh`, or `Vav/verify.sh`. See xref:README.adoc[`README.adoc`] for the Creusot
+inventory and each lane's local note for its claim boundary.

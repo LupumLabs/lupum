@@ -1,0 +1,171 @@
+= Checked payload continuation
+:revdate: 2026-09-10
+
+== Invariants
+
+The second pack call consumes the first successful return's index, payload,
+and remaining work. Only the Boolean world is replaced. A first refusal
+short-circuits with its exact error and remainder. A later refusal is retained
+as the final outcome. There is no implicit retry or replenishment.
+
+The source client composes two existing generated `dependent_payload.pack`
+calls through `ResultModel.State.chain`. It is not an extracted Rust wrapper.
+The Rust harness exercises the corresponding composition and checks borrowed
+world, index, and payload identity at both successful returns.
+
+== Proof boundary
+
+`SemanticBridge/PayloadClient.lean` checks one client certificate indexed by
+the original typed inputs, complete first return, replacement world code, and
+complete final return. Accepted first-success packets yield a checked second
+call at the actual returned record and remainder. Final success preserves the
+original index and payload, records the replacement world, and consumes exactly
+twice the input's syntactic work. Eight exact axiom guards cover the interface.
+
+`PayloadClient.agda` constructs a safe Cubical dependent history. Its tail is
+indexed by the actual first outcome. The history erases to the ordinary
+two-call evaluator on success and refusal; final remaining work cannot exceed
+the initial allowance. The successful-work theorem counts both calls. Complete packet checking
+decodes the replacement Boolean world and binds the entire final outcome.
+
+`SemanticBridge/PayloadClientNative.lean` reconstructs the second successful
+return's semantic payload record. Its layout is indexed by the replacement
+world's length. Its scope and `WorldAgrees` premise refer to that replacement
+world, not the original one. Bits, input formula, interpreted index, canonical
+tag, and packing equality remain connected to the exact checked source return.
+The caller retains the checked client and its actual remainder; this adapter
+is a semantic view, not a replacement execution result.
+
+The converse readiness and semantic-refusal laws require valid names and enough
+actual remaining work. They then determine the ordinary client's second outcome
+and exact remainder from semantic packing. Without those premises, a work or
+name refusal can take precedence. Eight further exact axiom guards cover this
+native adapter. Here, native means the existing semantic record interpretation;
+it does not mean compiled machine-code preservation.
+
+== Verification
+
+The standalone runner is:
+
+[source,sh]
+----
+cd proofs
+AENEAS_ROOT=$SCRATCH_ROOT/verif/aeneas \
+  CARGO_INCREMENTAL=0 \
+  CARGO_TARGET_DIR=$SCRATCH_ROOT/rs-tgt/minerva-cubical \
+  python3 SemanticBridge/verify_payload_client.py
+----
+
+The runner regenerates the pinned payload extraction, builds the client and
+native adapter, checks complete client packets in both kernels, and runs the
+corresponding Rust composition at optimization levels zero and three. Its
+source-change snapshot includes the new modules and the imported state and
+dependent-result contracts.
+
+The corpus contains 436 clients spanning entry-to-two-call-completion budgets,
+world changes, empty payloads, repeated occurrences, hidden invalid names,
+first refusals, and second refusals. A successful lower witness can lose admission
+at the replacement world, producing second-call `NotAdmitted` with zero or one
+unit remaining. Nineteen packet corruptions test original,
+intermediate, and final binding, forbidden retry, and replenished work. Three
+target controls reject a stale world contract, stale work, and an altered
+returned index.
+
+The native controls construct a successful `UpperInput` to `Lower` transition
+and a successful first call followed by semantic refusal. Five negative controls
+reject stale world agreement, wrong semantic target, stale canonical tag,
+replenished work, and name validity at a shortened world. Rejection diagnostics
+must originate at the intended assertion and have the expected type-mismatch
+class; import, elaboration, or process failures do not count as rejection.
+
+Before the dev rebase, the focused 1,845-job native-adapter build, 1,854-job
+umbrella build, complete standalone runner, and full 4,335-job Lean build passed.
+That runner checked the original 400 clients, nineteen
+packet corruptions, three target witness controls, and five native boundary
+controls. Pinned payload regeneration is byte-identical, and both Rust
+optimization levels pass. Python syntax and changed-file whitespace checks
+also pass. All forty active marcellus checks and eighteen proof-hygiene checks
+pass; marcellus retains four existing ignores. The staged merge remains
+byte-for-byte unchanged.
+
+The aggregate contact runner also passes after the wiring change. It checks
+the existing 873 complete payload calls, eighteen semantic corruptions, twelve
+malformed-code controls, and five payload witness controls before the new
+client suite. Its reservation portion retains four published calls, 158 general
+cases, ten corruptions, twenty-three codec controls, 162 sequential clients,
+twelve client corruptions, five witness controls, and five diagnostic-provenance
+controls. All paired checks run in both kernels; Rust tests pass at both
+optimization levels.
+
+== Review and integration status
+
+The earlier dev merge passed Helen as `391d4328` after explicit human acceptance
+of its incoming API and decoder risks. Its review found no actionable defect.
+Helen preserved all nine continuation files exactly while committing that merge.
+
+`SemanticBridge.lean` imports the client and native adapter. The aggregate
+verifier invokes the client runner, and `mod.adoc` links this progress record.
+Helen passed the continuation as `bd4a7389`, with no actionable correctness
+finding and no risk override. Its subject was:
+
+[source,sh]
+----
+helen elenchus "feat(proofs): bind payload continuations to native returns"
+----
+
+Helen's non-blocking suggestion to cover second-call semantic refusal in the
+shared corpus is addressed by thirty-six added clients, including two completed
+refusals with distinct remaining work. The newer extraction root also compiles
+the transform module, so the source-change snapshot now includes `transform.rs`
+and `transform_tests.rs`.
+
+The read-only audit found no correctness defect in the explicit semantic-view
+contract. Its conditional umbrella-export finding is addressed by the aggregate
+imports and runner wiring. Native input, index, and repacking examples now
+exercise all adapter laws. Work and name refusals are covered by the complete
+source client, not by the converse semantic-selection lemmas whose premises
+exclude those earlier failures. No general native classification of all errors
+is claimed. Exact first/final packet mismatch controls remain in the shared
+client corruption corpus. The final read-only integration audit found no
+remaining P1/P2 defect.
+
+== Dev rebase
+
+The reviewed tip `bd4a7389` is retained at
+`codex/cubical-before-dev-rebase-20260910T220738Z`. Cubical was rebased onto dev
+`a0bd96f0`; the payload and continuation commits became `13200f5b` and `1b53a611`.
+No source conflict occurred. The linear replay omitted forty-three lines of
+merge-only progress documentation, which were restored from the precomputed
+automatic combined tree. Before the added refusal corpus and expanded source
+snapshot, the working tree exactly matched that combined tree.
+
+The incoming packer declarations are unchanged, and the new transform sources,
+matching generated definitions, extraction root, and hand proofs are present
+together. No evidence-ledger or shared-build-anchor reconciliation was needed.
+The combined tree passes all 4,355 Lean jobs, forty active marcellus checks,
+eighteen proof-hygiene checks, and the complete aggregate contact runner,
+including all 436 continuation cases and nineteen corruptions in both kernels.
+Both Intuit and dependent-payload extraction are byte-identical to pinned
+regeneration. Rust tests pass at optimization levels zero and three.
+
+The integration review subject is
+`chore(cubical): sync reviewed payload continuations with dev`. Before any dev
+fast-forward, recheck ancestry and overlap with the other task's working paths,
+save their contents and staged diff, and verify both after the update.
+
+== Remaining boundary
+
+The dev rebase integrated the transform source, matching extraction script,
+generated definitions, and hand proofs together. The source-facing extension
+in `PayloadTransform.adoc` now connects the actual second-pack return to the
+transform's complete output buffers and remainder, proves whole-pipeline frame
+and work laws, and supplies the replacement-world native interpretation.
+Its verification and review are recorded there. The dCBPV connection still needs an actual evaluator
+and state judgment plus an explicit interpretation of this dependent history.
+Neither ordinary `chain` nor these two-call proofs establishes a general
+dependent bind rule.
+
+This slice does not prove a byte decoder, universal cross-foundation agreement,
+host capability delivery, native compiler preservation, or an incremental-cache
+optimization. The external prompt in the dev checkout asks when future
+evidence reuse can preserve canonical results, refusal precedence, and budget.

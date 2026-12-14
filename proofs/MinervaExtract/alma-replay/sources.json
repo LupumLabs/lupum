@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "repositories": [
+    {
+      "name": "alma",
+      "directory": ".",
+      "revision": "e58bd2bb326ecff3141056f164253281e668a637"
+    },
+    {
+      "name": "minerva",
+      "directory": "../minerva-alma-ed724177",
+      "revision": "ed724177509663b158eb20bce52763a5e5ffeb3c"
+    },
+    {
+      "name": "kalos",
+      "directory": "../kalos-alma-9e135c07",
+      "revision": "9e135c079b8785838be3830cb003fd9b46ad1656"
+    },
+    {
+      "name": "luff",
+      "directory": "../luff-alma-0.9.0",
+      "revision": "c4cc2bed2e07a85b5749087cd57fe2d0a69def94"
+    },
+    {
+      "name": "mary",
+      "directory": "../mary-alma-20e278c",
+      "revision": "20e278c8566bc2c5353213f5b3dcaadf124ac603"
+    }
+  ],
+  "packages": [
+    {
+      "name": "adaemon",
+      "repository": "alma",
+      "manifest": "crates/adaemon/Cargo.toml"
+    },
+    {
+      "name": "alma",
+      "repository": "alma",
+      "manifest": "Cargo.toml"
+    },
+    {
+      "name": "command-group",
+      "repository": "alma",
+      "manifest": "vendor/command-group/Cargo.toml"
+    },
+    {
+      "name": "kalos-display",
+      "repository": "kalos",
+      "manifest": "crates/kalos-display/Cargo.toml"
+    },
+    {
+      "name": "luff",
+      "repository": "luff",
+      "manifest": "crates/luff/Cargo.toml"
+    },
+    {
+      "name": "luff_sys",
+      "repository": "luff",
+      "manifest": "crates/luff_sys/Cargo.toml"
+    },
+    {
+      "name": "mary",
+      "repository": "mary",
+      "manifest": "rust/mary/Cargo.toml"
+    },
+    {
+      "name": "minerva",
+      "repository": "minerva",
+      "manifest": "Cargo.toml"
+    },
+    {
+      "name": "walkdir",
+      "repository": "alma",
+      "manifest": "vendor/walkdir/Cargo.toml"
+    },
+    {
+      "name": "window-vibrancy",
+      "repository": "alma",
+      "manifest": "vendor/window-vibrancy/Cargo.toml"
+    }
+  ],
+  "lock_sha256": "7430e27d680ee8b8b61f07cca8f0b8feb67dc3fc72cea3bd93d0eb92a8667917"
+}

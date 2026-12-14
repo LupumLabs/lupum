@@ -1,0 +1,112 @@
+= Instrument session: longevity and paste/import
+:date: 2026-07-10
+
+The scoped step-one record from `todos.adoc`. The deterministic reports came
+from `cargo run --release --manifest-path bench/Cargo.toml --bin longevity` and
+`cargo run --release --manifest-path bench/Cargo.toml --bin paste_import`.
+Wall-time readings came from Criterion on an arm64 macOS 26.5.2 laptop with
+`rustc 1.98.0-nightly (f28ac764c 2026-06-23)`. They describe this machine state
+and date only. The largest outlier share was 9%, below the rig's double-digit
+rerun threshold.
+
+== Longevity: fixed-live churn
+
+Seed `0x6A09E667F3BCC909`; stations 1, 2, and 3; one million events represents
+one simulated year. Each 1,000 events contains 700 weaves in 20-character
+station runs, 250 deletion bursts removing exactly 700 characters (200 bursts
+of three and 50 of two, alternating backspace and interior punches), 40 move
+testimonies, 10 maintenance ticks, and five new marks. Text deltas reach the
+other replicas after fixed 17- and 113-event delays. The reading is collated at
+each log-spaced checkpoint. No state is condensed.
+
+[cols="19*1",options="header"]
+|===
+| Events | Live | Snapshot bytes | Bytes/live | Skeleton | Explicit loci | Explicit share | Canonical fragments | Reading fragments | Reading fill | Visible pages | Visible exceptions | Woven exceptions | Testimonies | Marks | Retired | Record-pinned retired | Condensable after quiescence | Condensable share
+| 10,000 | 65 | 131,930 | 2,029.69 | 7,000 | 2,528 | 36.11% | 4,483 | 4,551 | 1.54 | 6 | 65 | 0 | 400 | 50 | 7,000 | 474 | 4,885 | 69.79%
+| 30,000 | 56 | 397,646 | 7,100.82 | 21,000 | 7,654 | 36.45% | 13,595 | 13,833 | 1.52 | 8 | 56 | 0 | 1,200 | 150 | 21,000 | 1,413 | 14,691 | 69.96%
+| 100,000 | 65 | 1,323,674 | 20,364.22 | 70,000 | 25,494 | 36.42% | 45,281 | 46,143 | 1.52 | 7 | 65 | 0 | 4,000 | 500 | 70,000 | 4,771 | 49,194 | 70.28%
+| 300,000 | 56 | 3,972,398 | 70,935.68 | 210,000 | 76,557 | 36.46% | 136,012 | 138,616 | 1.51 | 6 | 56 | 0 | 12,000 | 1,500 | 210,000 | 14,211 | 147,606 | 70.29%
+| 1,000,000 | 65 | 13,239,562 | 203,685.57 | 700,000 | 255,160 | 36.45% | 453,256 | 461,675 | 1.52 | 7 | 65 | 0 | 40,000 | 5,000 | 700,000 | 47,318 | 494,039 | 70.58%
+|===
+
+The ballooning claim is confirmed. At effectively fixed live size, snapshot
+bytes and the retained skeleton rise linearly with history. The identity-plane
+explicit share stays near 36.45%, so degradation is not an accelerating
+coalescing failure; retained tombstone identity is the dominant term. The move
+reading adds about 1.9% more fragments at the final checkpoint. The reclamation
+read quiesces cloned replicas by delivering every pre-checkpoint in-flight
+delta, asserts convergence and removal application, excludes every text dot
+still named by the live move and mark records, then counts the exact excisions
+performed by `Rhapsody::condense` under that audited simulation witness. At one
+million events, 47,318 retired dots remain record-pinned and 494,039 of 700,000
+(70.58%) pass the remaining sterility rules and are excised. This is a large
+mechanically demonstrated reclaimable window, without treating a causal
+watermark as removal evidence. The longevity gate for the epoch charter is
+open; that charter still waits on its recorded owner directive.
+
+== Paste/import: deterministic size
+
+`TickCounter`; writer station 2; fresh and 65,536-dot churned backgrounds. The
+witnessed store fragment contains the pasted run only. Its causal context still
+carries every prior removal, as the pair contract requires. Identity-plane
+pages retain one explicit locus per 64 dots while the snapshot codec spells the
+entire paste as one maximal run.
+
+[cols="9*1",options="header"]
+|===
+| Background | Pasted chars | Plane explicit loci | Plane inline steps | Snapshot runs | Store snapshot bytes | Context bytes | Exchange bytes | Exchange bytes/char
+| fresh | 0 | 0 | 0 | 0 | 14 | 5 | 19 | n/a
+| fresh | 1,000 | 16 | 984 | 1 | 6,070 | 21 | 6,091 | 6.091
+| fresh | 10,000 | 157 | 9,843 | 1 | 60,070 | 21 | 60,091 | 6.009
+| fresh | 100,000 | 1,563 | 98,437 | 1 | 600,070 | 21 | 600,091 | 6.001
+| churned | 0 | 0 | 0 | 0 | 14 | 524,293 | 524,307 | n/a
+| churned | 1,000 | 16 | 984 | 1 | 6,070 | 524,309 | 530,379 | 530.379
+| churned | 10,000 | 157 | 9,843 | 1 | 60,070 | 524,309 | 584,379 | 58.438
+| churned | 100,000 | 1,563 | 98,437 | 1 | 600,070 | 524,309 | 1,124,379 | 11.244
+|===
+
+The store half is maximally factored. The complete churned exchange is not:
+its removal context is a fixed 524,293 bytes before one pasted character is
+added, because every odd tombstone must be carried and the have-set codec spells
+those isolated removals explicitly. Recording possession trims skeleton loci,
+not causal removal testimony. Run-grade ingest addresses the pasted store and
+mint work; it does not erase this independent retention/context term. The
+longevity result shows the corresponding safe exit: 70.58% of retired text
+identities are already condensable after quiescence, applied-removal evidence,
+record-pin exclusion, and the current sterility rules.
+
+== Paste/import: wall time
+
+Criterion point estimates from the same session. Per-character values are
+derived from the total point estimate. The steady typing comparison is 78.481
+microseconds for 64 characters at a 65,536-character document, or 1.226
+microseconds per character.
+
+[cols="5*1",options="header"]
+|===
+| Arm | Characters | Total | Per character | Frame-budget read
+| local, fresh | 1,000 | 1.1294 ms | 1.129 us | within 16 ms
+| local, fresh | 10,000 | 11.263 ms | 1.126 us | within 16 ms
+| local, fresh | 100,000 | 121.87 ms | 1.219 us | fires
+| local, churned | 1,000 | 3.9790 ms | 3.979 us | within 16 ms
+| local, churned | 10,000 | 14.971 ms | 1.497 us | within 16 ms
+| local, churned | 100,000 | 125.40 ms | 1.254 us | fires
+| absorb fresh baseline | 0 | 50.076 ns | n/a | within 16 ms
+| absorb fresh | 1,000 | 0.30209 ms | 0.302 us | within 16 ms
+| absorb fresh | 10,000 | 3.4148 ms | 0.341 us | within 16 ms
+| absorb fresh | 100,000 | 37.928 ms | 0.379 us | fires
+| absorb churned baseline | 0 | 2.1579 ms | n/a | within 16 ms
+| absorb churned | 1,000 | 2.6069 ms | 2.607 us | within 16 ms
+| absorb churned | 10,000 | 6.2764 ms | 0.628 us | within 16 ms
+| absorb churned | 100,000 | 45.376 ms | 0.454 us | fires
+|===
+
+The paste store is already optimal under the existing factoring, and local
+paste amortizes to the steady typing rate. The door still fires because 100,000
+characters take roughly 122 to 125 ms locally, 37.9 ms to absorb into a fresh
+pair, and 45.4 ms to absorb into the churned pair. Each is well past the 16 ms
+frame budget. The churned zero-paste baseline attributes about 2.16 ms of its
+total to the fixed removal context. The selected step-two slice remains the
+pre-ruled run-grade ingest boundary: one run mint, one store insertion, and one
+run-grade delta; the removal-context term stays explicit and belongs to the
+epoch/retention track.

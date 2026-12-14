@@ -1,0 +1,6 @@
+name = "DcbpvCore"
+defaultTargets = ["DcbpvCore"]
+
+[[lean_lib]]
+name = "DcbpvCore"
+roots = ["DcbpvCore"]

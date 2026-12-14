@@ -1,0 +1,4 @@
+#lang rzk-1
+#define uncovered-interval (t : 2)
+  : Bool
+  := recOR(t ≡ 0₂ ↦ false , t ≡ 1₂ ↦ true)

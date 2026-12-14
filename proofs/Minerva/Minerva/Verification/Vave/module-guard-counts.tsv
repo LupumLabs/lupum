@@ -1,0 +1,4 @@
+# Exact public axiom guards for request-derived caller-return correspondence.
+ProtectedCaller.lean	13
+ProtectedCallerExamples.lean	9
+ProtectedDenial.lean	5

@@ -1,0 +1,21 @@
+= Bibliography: W
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#Warn26-Idem]
+- [Warn26-Idem] David Wärn, _Idem_, self-contained Agda formalization of
+  sethood forced by an associative, commutative, idempotent binary operation,
+  2026-02-17. Checked with Agda 2.6.4.3 under `--safe --without-K`.
+  https://dwarn.se/agda/Idem.html[rendered source].
+
+[#Winskel87]
+- [Winskel87] Glynn Winskel, "Event Structures," in _Advances in Petri Nets
+  1986_, Lecture Notes in Computer Science 255, Springer, 1987.
+  https://doi.org/10.1007/3-540-17906-2_31[DOI];
+  https://www.cl.cam.ac.uk/~gw104/Winskel1987_Chapter_EventStructures.pdf[author PDF].

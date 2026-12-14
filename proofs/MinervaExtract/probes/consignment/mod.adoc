@@ -1,0 +1,59 @@
+= Consignment iterator diagnostic
+
+`iterator-clause.rs` reduces a pinned Charon failure reached by materialization.
+It is a diagnostic, not an assurance gate or a substitute model of Rhapsody.
+
+== Reproduction
+
+Use the Charon revision and binary recorded by `extract-epoch-basis.sh`:
+`340b1af4df92608d0911fc2ba26eef3fd3a30ab4`, rustc `nightly-2026-06-01`.
+From this directory, with an empty scratch directory:
+
+[source,sh]
+----
+charon rustc --lift-associated-types '*' --error-on-warnings --abort-on-error \
+  --start-from crate::combined --dest-file /tmp/iterator-combined.llbc \
+  -- iterator-clause.rs --crate-type lib --edition 2024 --out-dir /tmp
+----
+
+The pinned result exits 101: the final type check expects the owned map iterator
+as `Iterator<&'a T>` and observes its actual `Iterator<(K,V)>` implementation.
+Selecting `crate::owned` or `crate::borrowed` separately succeeds. Selecting
+`crate::combined` without associated-type lifting also succeeds. The Aeneas
+preset enables the failing transformation. Do not disable type checks or erase
+regions to turn this diagnostic into purported proof evidence.
+
+Native controls:
+
+[source,sh]
+----
+rustc +nightly-2026-06-01 --edition 2024 --test iterator-clause.rs \
+  -o /tmp/iterator-clause-tests
+/tmp/iterator-clause-tests
+----
+
+With the Aeneas preset, the owned-only output also reaches Lean generation.
+The copied-slice-only output passes Charon but Aeneas rejects the remaining
+associated-type constraint in the generic Iterator method signature. These are
+separate translator boundaries; neither diagnoses invalid Rust iterator behavior.
+
+== Source contact
+
+`Rhapsody::from_parts` passes its owned skeleton to
+`IdentityPlane::extend_ascending`; that generic consuming fold selects the map
+iterator. Derived thread construction also reaches copied slice iterators.
+The reduced failure occurs without any Rhapsody representation, store trait,
+custom iterator implementation, or allocation-dependent control flow.
+
+A materialization-only loop probe passes Charon. A concrete borrowed slot cursor
+and a fold taking `&OrderThread` directly pass both pinned translators while
+retaining source ownership and regions. The production fold uses that boundary;
+full index construction still requires a supported translation of the owned map
+contact and proofs of its maintained coordinates.
+
+The likely repair boundary is Charon's default trait-method materialization and
+associated-type lifting. Reaching `Iterator::copied` retains its conditional
+default method slot on the owned map iterator, whose Item cannot satisfy the
+copied-reference constraint. A repair must retain the conditional generic binder
+or correctly omit an inapplicable method slot. This diagnosis is not an upstream
+fix, a toolchain pin change, or a claim of translation adequacy.

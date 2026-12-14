@@ -1,0 +1,20 @@
+[package]
+name = "potentia"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Finite quivers and admitted free paths for directed semantics"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["quiver", "category-theory", "simplicial", "no-std"]
+categories = ["mathematics", "no-std", "no-std::no-alloc"]
+exclude = ["/ASSURANCE.md"]
+
+[dependencies]
+affectus = { path = "../affectus", version = "0.2.0" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(potentia_direct_extraction)'] }

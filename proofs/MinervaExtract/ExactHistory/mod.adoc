@@ -1,0 +1,411 @@
+= Module: MinervaExtract.ExactHistory
+:toc: macro
+
+Checked physical configurations and replay, causal batches, and exact contextual records.
+
+toc::[]
+
+== Purview
+
+`exact_history.rs` is a proof-local kernel. Pair, output Site, and input Site
+remain distinct; an Offer retains seed or event provenance, while a Lost fact
+requires an event. `Fact::initial` and `Fact::between` construct the complete
+per-opportunity fact for supplied availability and consumption observations.
+Consumption excludes loss. Restoration retains both its old loss and new offer.
+
+`physical.rs` validates immutable endpoint, selected-event, and prerequisite
+tables. Births and prerequisites reference existing events. Selected Pairs
+reference complementary endpoints, and no endpoint is selected twice. Subjects
+are concrete `usize` identities. Validation allocates nothing and charges each
+endpoint row, event row, earlier event pair, and prerequisite row. For output,
+input, event, and prerequisite counts `o,i,n,p`, successful work is exactly
+`o+i+n*(n+1)/2+p`. Typed errors identify the offending rows; exhaustion precedes
+the next charged inspection. Cycles, self prerequisites, and birth at consumption
+remain structurally valid configurations with no complete legal execution.
+Duplicate prerequisite rows retain their set meaning and are each charged.
+
+`replay.rs` validates a borrowed event word against that checked configuration.
+Each event is in range and fresh, and its prerequisites and selected endpoint
+births occur in the strict earlier word. The table's one-use matching invariant
+makes these checks equivalent to physical enabledness. The empty word and legal
+partial words are accepted; no complete-event-support claim is implied.
+For position `t`, successful work is `1+t+p+t*d+e+t*b`, where `p` is the
+prerequisite-row count, `d` counts incoming rows including duplicates, `e` is
+two for a selected Pair and zero for a silent event, and `b` counts its
+nonseed endpoint births. Every prefix scan finishes after finding a match.
+The total is the sum over the word. Exhaustion precedes the next charged
+inspection; refusal order is event bounds, freshness, prerequisites, output
+birth, then input birth. Validation allocates nothing and mutates neither
+registry nor word, so failure leaves no partial execution witness.
+
+`completion.rs` promotes checked replay to a private `CompletedReplay` only
+when its length equals the registry's event count. Replay has already checked
+freshness and bounds, so this constant-work check establishes full support.
+`Registry::complete` exposes a branded `CompleteExecution`; its word remains
+borrowed, and `into_prefix` forgets only completeness. `IncompleteExecution`
+retains the actual and required counts. Empty registries admit empty complete
+words; nonempty registries reject proper prefixes. Existing replay work and
+refusal ordering are unchanged. No ledger is implied by either execution type.
+
+`observation.rs` derives Pair and Site availability at the seed and each atomic
+before/after event boundary. Endpoint activity requires birth in the prefix and
+no selected consumer in that prefix. Site support scans actual complementary
+endpoints. `Registry::observe` borrows a same-registry `CompleteExecution` and
+caller-owned fact storage, returning a `ProducedLedger` that retains both the
+execution witness and immutable output prefix. The execution can be reused after
+a resource refusal. Scratch can be partially written on either refusal; no
+ledger is returned until the complete scan succeeds. Retrying overwrites scratch
+from its beginning. `WorkBudget` and `OutputCapacity` remain distinct.
+
+The observer allocates nothing. For `o` outputs, `i` inputs, and `n` events, set
+`b=n+1`, `q=o*i+o+i`, and `e=4*o*i+o+i`. Successful work is
+`b*(1+o+q)+e*b*b`. Each boundary and output pair row costs one; each opportunity
+costs one plus its endpoint inspections. An endpoint inspection costs one plus
+the prefix length. Opposite endpoints are scanned even after support is found.
+The expression is mathematical; Rust loops avoid aggregate size multiplication.
+Output uses seed then execution order, with Pairs, output Sites, and input Sites
+in table order within each boundary. Only the emitted prefix is a ledger;
+unused caller storage is unchanged. Exact record equality remains set equality.
+
+The private `Configuration` constructor admits only checked tables.
+`IdentitySpace` derives output, input, and event cardinalities from that
+configuration. Record validation checks every fact's indices before admitting
+an immutable borrowed slice.
+Duplicate and reordered facts denote the same set; comparison checks both
+inclusions without allocating or changing either input. Validation charges one
+unit per supplied fact. Comparing lengths `m,n` charges exactly `m+n+2*m*n`,
+including duplicate rows and both scans after a mismatch. Each operation returns
+remaining work or a typed refusal. Work exhaustion is checked before reading
+the next fact. An invalid fact includes its position and offending index kind.
+
+The public `with_registry` façade follows the repository's invariant lifetime
+brand convention. Checked ledgers from different invocations cannot be compared,
+even when their configuration coincides, and branded values cannot escape the
+invocation. Physical tables remain borrowed throughout the registry scope;
+neither their subjects nor their topology can change underneath a record.
+The fact slice cannot change while a ledger remains live. `Registry::replay`
+returns an `Execution` carrying the same registry brand and an immutable word
+borrow. Its `events()` projection is a raw address slice without registry
+identity. These ledgers are structurally
+checked records, not reachability certificates. The proof-local public API
+intentionally changes: `with_registry` takes a validated `Configuration`, and
+`Registry` retains its table lifetime in addition to its generative brand.
+
+`Types.lean` and `Funs.lean` are unpatched pinned Charon/Aeneas output for the
+concrete table/record/replay validation, completion, observation, comparison, and
+fact constructors. The
+translator rejects the function type in the invariant brand. The HRTB façade is therefore outside
+these extraction roots and is checked by Rust and compile-fail tests. The
+extracted private `Checked` type contains neither brand nor configuration;
+semantic theorems explicitly fix one configuration for both records.
+Table validation uses slice helpers and copied rows so nested borrows and loops
+stay within the pinned translator's supported surface. Replay likewise validates
+through slice helpers before constructing the borrowed success carrier; no tool
+upgrade, generated patch, or additional external model is needed. Observation
+passes its copied immutable table/word view by value and separates each scan
+into a helper. This avoids nested shared borrows and unsupported loop exits in
+the pinned translator while retaining caller-owned mutable output.
+
+`Validation.lean` proves generated scalar/constructor equality, total validation,
+the exact first-refusal model, and constructor acceptance in both directions,
+including the original slice and remaining budget. `Equality.lean` proves total
+generated scans and exact fact-set equality at the stated work threshold.
+
+`Refinement.lean` uses the canonical finite endpoint and event indices of a fixed
+`CommunicationHistory.Configuration`. Its encoding is injective, and its image
+contains exactly the structurally valid facts. Accepted records have unique full
+ledger interpretations. Configuration-indexed `Record` evidence connects actual
+generated comparison to semantic ledger equality. Generated seed and boundary
+facts agree with the operational initial ledger and delta. `csl_comparison`
+then connects comparison of represented complete runs to C1's extracted order,
+under supplied CSL and replay/representation evidence.
+
+`BudgetScan.lean` shares the charged scan and sequential budget-composition
+proofs across physical table and replay validation.
+`PhysicalValidation.lean` proves total generated table validation, exact success
+work, and acceptance exactly when the physical invariants hold and work fits.
+Rust regressions separately pin the precise first-error variant and precedence.
+`PhysicalRefinement.lean` constructs the semantic configuration directly from
+accepted tables: subjects, births, matching, and prerequisite membership all
+retain their supplied identities. It then gives accepted exact records their
+unique full ledger interpretation under that configuration, without requiring
+an independently supplied physical interpretation.
+
+`ReplayValidation.lean` and `ReplayExecution.lean` prove total generated replay
+validation, acceptance exactly when the word is legal and its work fits, and
+exact remaining work on success. Rust regressions pin the first-error variants
+and precedence; the whole-word theorem does not specify their exact payloads.
+`ReplayRefinement.lean` decodes accepted addresses into the configuration's
+canonical finite events without changing the word. Each generated legal step
+is equivalent to semantic enabledness, and every accepted word has a semantic
+replay from the initial state to its executed-event set and a semantic ledger.
+The Rust replay checker does not construct that ledger; observation is a separate
+operation. `ReplayExamples.lean` guards
+both selected orders at exactly seven work units, insufficient work, and
+repeated-event refusal at every budget.
+
+`Sequencing.lean` applies `ResultModel.Dependent` to these same generated calls.
+The first certified return provides validity of its actual configuration to
+the replay proof. Both stages consume one work counter. The final evidence
+retains that configuration's tables, the exact word, legal replay, and the sum
+of physical work, replay work, and final remaining work. Acceptance holds
+exactly when both predicates and the combined budget hold. Erasing evidence
+recovers the Lean composition of the original generated calls on every branch;
+physical and replay refusals keep separately labelled original payloads.
+`ExecutionEvidence` carries decoded events and a semantic replay ledger as
+Type-valued data, indexed by the actual certified return. `executionEvidence`
+reads the ledger from semantic replay rather than choosing it from an existential
+proof. `checkWithExecution` packages that data in a dependent pair. Its projections
+recover both the certified composition and the raw generated composition,
+including every labelled refusal payload. Its acceptance criterion is unchanged.
+This is a Lean composition, not an additional extracted Rust entry point or ledger
+producer; the existing normal-return source boundary remains in force.
+The work counter accounts for the two generated validators; it does not provide
+a cost theorem for constructing the semantic evidence.
+
+`Completion.lean` proves exact acceptance and refusal for the actual generated
+completion function. Legal decoded words with the checked cardinality contain
+every canonical event. `completeRun` constructs the existing semantic
+`CompleteRun`, preserving the generated word's encoding. Generated carriers
+remain forgeable Lean data, so validity and legal replay are explicit premises.
+
+`CompleteSequencing.lean` composes completion after the existing two-validator
+pipeline. Its accepted value retains the exact tables, word, and unchanged
+remaining work. `ExecutionEvidence` attaches a semantic complete run to that
+specific certified return. Acceptance is exactly physical validity, legal
+replay, sufficient existing work, and full support. Evidence erases to the
+three generated calls, preserving each validation or incompleteness refusal.
+This remains a Lean composition; it does not invoke the Rust observer.
+`CompletionExamples.lean` checks the fourteen-unit boundary, thirteen-unit
+refusal, incomplete words, generated carriers without replay evidence, and
+rejected evidence reuse across returned words or budgets.
+
+`ObservationState.lean` proves total generated endpoint scans, exact activity,
+and the exact `1+prefix length` work threshold. `ObservationRefinement.lean`
+connects raw selected consumers and births to the validated configuration's
+`activeEndpoint`. Its final theorem describes the actual returned endpoint
+state, decoded physical prefix, subject, and remaining budget. These theorems do
+not yet establish the whole observer's emitted ledger or whole-scan work bound.
+
+`ObservationStorage.lean` proves the generated `Observer.append` equations.
+No-fact, capacity refusal, and record refusal preserve its input storage; a
+successful write replaces exactly the next slot and advances the used count.
+`AppendEvidence` retains the actual optional record and remaining counter,
+indexed by the exact returned buffer. Its prefix theorem appends that optional
+fact to the existing used prefix; its frame theorem preserves every other slot.
+The used-length invariant requires the explicit input capacity bound.
+`appendWithEvidence` erases to the full generated result, including refusal
+state, outer failure, and divergence. Every `AppendEvidence` entails the actual
+generated success equation. Fourteen guards cover the laws and evidence
+construction; a compilation control rejects evidence at another returned buffer.
+
+`ObservationPairs.lean` composes append evidence through the generated
+`Observer.pairs_loop` for one output, including all normal Rust returns.
+`PairsEvidence` retains successful optional records, exact intermediate buffers
+and counters, and either exhausted inputs or the refusing append. With the
+initial used-length bound, it reconstructs from each actual return; every
+certificate entails that exact return. Prefix, used-count,
+capacity, frame, input-range, and stopping laws hold on success and refusal.
+On refusal, the final budget is the one passed into the refusing call; no
+post-refusal remaining counter is claimed. `pairsWithEvidence` certifies both
+Rust branches and erases to the entire original Aeneas result, retaining outer
+failure and divergence. Eleven guards cover the public laws and constructions.
+
+`ObservationPairsExamples.lean` checks empty inputs, no-fact traversal with no
+storage, ordered two-fact success with an untouched spare slot, work and capacity
+refusals after a write, certification of refusal, and an invalid output that
+remains an outer failure. Seven guards cover every public theorem.
+Availability scans, site/boundary enumeration, whole-observer
+mutation, and actual-result ledger evidence remain the next refinement obligations.
+No successful-termination, exact refusal-cost, or finite-choice adequacy claim
+follows from a local traversal certificate.
+
+`ObservationAllPairs.lean` composes pair traces through the generated
+`Observer.all_pairs_loop`. The certificate distinguishes exhaustion, refusal
+before an outer precharge, and a charged output whose pair traversal refuses.
+Each entered output carries the exact one-unit charge and its entire child
+trace. Reconstruction and erasure retain the actual returned Rust branch and
+buffer; outer failure and divergence remain unchanged. Prefix, frame, capacity,
+used-count, output-range, and stopping laws hold. All returned branches carry
+the exact contiguous list of charged outputs and its length. Completed traversals
+count one outer precharge for each traversed output. Twenty guards cover all public
+definitions and theorems. Pair-internal work and post-refusal remaining counters
+are not inferred from this count.
+
+`ObservationAllPairsExamples.lean` checks zero-output completion, refusal before
+the first pair, ordered two-output success with a preserved spare slot, outer
+and inner work refusals after a write, capacity refusal, refusal certification,
+and charging outputs whose pair results are empty. An unavailable pair continues
+to a later fact; a refusing child retains its own write. Ten guards cover all
+public theorems. These certificates do not prove whole-ledger completeness,
+resource sufficiency, or a finite-evidence interpreter's adequacy.
+
+`SequencingExamples.lean` accepts fourteen combined work units, refuses thirteen,
+and rejects competing selected tables and repeated events. A generated
+`Configuration` with invalid tables and a rejected cross-table certificate reuse
+pin why validity is attached to the checked return. The evidence-bearing result
+also accepts exactly fourteen units and retains both decoded events; thirteen
+units are refused. Compilation controls reject reuse of actual evidence at
+another return or budget. Twenty guards cover sequencing and its examples,
+including the footprint of evidence construction.
+
+`ResultModel/Dependent.lean` supplies arbitrary dependent tails through
+`extendTail`; `extend` specializes it to a unit tail. Composition pulls the whole
+tail family along the intermediate computation, and substitution accepts any
+fibrewise map without inverse transport. `certifyType` retains actual witness
+data, with exact erasure and continuation laws. Its return law names the selected
+witness; the Prop certificate's arbitrary-witness equivalence does not apply.
+Twenty-three guards cover the generic laws. `ResultModel/DependentExamples.lean`
+adds three guards for result-dependent finite tails and targets, empty target
+fibres on refusal/failure/divergence, and distinct Boolean witnesses. Two
+compilation controls reject a tail or target from the wrong fibre.
+
+`ResultModel/State.lean` normalizes the generated carrier
+`Result ((RustResult A E) × S)` to the existing dependent-result carrier with
+success `A × S` and refusal `E × S`. Two inverse equations recover every branch.
+Sequencing passes the actual returned state to its continuation and preserves
+the state of a later refusal. Existing `certifyType` then attaches evidence to
+the entire success pair; proof erasure restores the original generated return.
+Thirteen guards cover these equations. The ordinary result-tail interface keeps
+its unrestricted fibrewise substitution contract.
+
+`Contextual.lean` connects the independent-activation fragment to those
+same generated definitions. `Source` carries an output-address equivalence
+between a declared idle context assembly and the configuration derived from
+checked tables. Subjects, births, matching, and prerequisites must coincide;
+matching cardinalities alone supply no such evidence. `Source.Record` fixes
+that source, its executed-event set, a nonrepeating word, and its full encoded
+ledger. Generated comparison is exactly equality of the unseeded context-input
+heads at the existing work threshold. Generated validation accepts every encoded
+record, and the seed/boundary constructors produce the corresponding facts.
+
+`ContextualExamples.lean` supplies concrete accepted tables and faithful records.
+The generated checker accepts their seven facts; comparison at 112 work units
+accepts equal heads and separates different heads, while 111 units refuses.
+A seeded context with permuted output addresses accepts nine facts and merges
+different component heads at 180 work units. Ten guards cover these regressions;
+eight guard the contextual bridge.
+
+`Causality.lean` derives the enabled selected frontier from those same accepted
+tables. `CommunicationBatch` supplies all physical cuts, unique residuals with
+unchanged event addresses, coherent nested faces, and replay of every
+nonrepeating batch order from any ledger. The generated address encoding is
+injective on actual selected occurrences. This is a semantic operational
+interpretation of generated tables. The separate replay checker validates a
+chosen word; it does not enumerate or execute a batch.
+
+`CausalityExamples.lean` checks a two-by-two frontier with four Pair
+opportunities and two selected physical steps. Both disjoint orders remain
+legal; their different cross-Pair loss anchors produce unequal generated exact
+records at 220 work units. Three independent activations admit every order,
+with both merging and separation in the existing generated comparisons.
+The selected matching cannot represent competing physical partner choices;
+an open occurrence producer needs a separate carrier.
+
+`OpenInteraction.lean` embeds this checked two-event matching into the
+independently composed `MinervaOrder.OpenInteraction.Examples.Race`.
+Executed-event states and enabled occurrences map injectively; initial state,
+atomic target, and endpoint labels are preserved at every selected cut.
+The selected events choose the diagonal partners, while a competing
+nonselected partner is provably outside the image. Eight guards cover the
+occurrence construction and seven theorems. This is a concrete selected-branch
+embedding, not a generic source adapter.
+
+`Exchange.lean` connects the exact local exchange calculus to the existing
+generated `Fact.between` and `Checked.equal_facts`. Pointwise equality of the
+generated boundary facts is exactly equality of semantic deltas. For two legal
+adjacent words, generated record comparison decides that local commutation at
+the existing work threshold and retains `WorkBudget` on exhaustion. The record
+representation premises remain explicit; no Rust ledger producer is implied.
+`ExchangeExamples.lean` uses the actual validated physical tables to distinguish
+competing Pair loss from selected consumption, and first support from later
+same-polarity activation. Nineteen new guards across the semantic and extracted
+modules exclude external-model axioms. The owning integration plan is
+xref:../../../docs/metis-component-orders.adoc[exact communication components].
+
+`ExchangeClassification.lean` refines the same generated comparison to the
+complete single-channel rule: neutral exchange, or equal-polarity activations
+with existing own support or absent opposite support. Legal swapped replays
+and faithful records remain premises. `ExchangeClassificationExamples.lean`
+checks both support guards on validated tables, the generated input-side Site
+Offer, mixed activations, and birth/consumption obstruction. Six extracted
+guards cover this boundary; eight more guard the semantic classification and
+its normalized activation Offer laws.
+
+`Components.lean` connects the derived single-channel component order to the
+actual generated comparator. Complete runs respecting a representative's order
+have equal ledgers, so faithful records compare successfully at the same exact
+work threshold. Acceptance alone cannot identify a component. `ComponentExamples.lean`
+checks guarded-head membership and the exact 112-unit comparison threshold over
+the existing validated physical tables. Matching missing-Pair orientations make the generated comparison decide
+component membership, under the explicit complete-run and faithful-record
+premises. A different-head regression retains both the negative answer and
+budget exhaustion. Observing every Pair discharges the orientation premise
+for the entire fiber, including configurations outside CSL. Six guards cover
+these consequences; no bit encoding, block descriptor, key validator, or Rust
+ledger producer is introduced.
+
+`Channels.lean` feeds local availability and consumption into the actual
+generated `Fact.initial` and `Fact.between`, preserving the original table's
+endpoint indices and event identities. The fact encoding remains injective.
+Global record comparison retains its exact budget and characterizes equality
+of every projected complete ledger. It neither enumerates channels nor checks
+separate local records. `ChannelExamples.lean` retains cross-channel atomic
+consume/birth, an original nonzero endpoint address, projected prefixes, empty
+channel prerequisites, and competing-Pair Losses over validated physical
+tables. Nine guards cover this extracted boundary; twenty-four guard the
+semantic projection and regressions.
+
+`ChannelComponents.lean` connects the coupled order to global generated record
+comparison. Membership entails acceptance; matching channel-local orientations
+make the funded Boolean result characterize membership. Both results retain
+exact comparison work and `WorkBudget`, without enumerating subjects.
+`ChannelComponentExamples.lean` uses a validated two-channel table with a shared
+activation event and a neutral event. Its exact 220-unit comparison accepts
+preserved heads and rejects a changed head. Five extracted guards cover these
+results; eighteen more pin semantic intersection, counted paths, and regressions.
+The semantic keys remain premises, not a Rust bit validator or producer.
+
+One hundred fifty-six exact axiom guards cover every public theorem and the open
+occurrence embedding; three further guards
+reject cross-configuration, cross-source, and cross-event-support `Record` reuse.
+None uses an external-model axiom
+or admission. Source transfer remains conditional on Charon/Aeneas; the Rust
+façade's brand guarantee is separate from the generated-model proof.
+
+There is no Rust occurrence producer, ledger generator, serialized certificate,
+nominal alignment checker, or production caller yet. The contextual evidence
+proves correspondence; the table/replay validators do not infer this source
+shape or mint a reachable `Source.Record`. The next lowering boundary constructs
+bounded Rust exact-ledger construction for accepted prefixes.
+Failure of CSL will remain distinct from malformed input,
+nonposet evidence, and exhausted coverage.
+Existing history equality, Retention APIs, runtime policy, dependencies, and tool
+versions are unchanged. The original guard enrollment renewed four existing
+claims' shared guard-sentry hashes and extended their append-only history commitment;
+their contracts, scope, and grades are unchanged. No ExactHistory production
+claim is established.
+
+== Verification
+
+Run `../extract-exact-history.sh` for pinned standalone Rust tests, five compile-fail
+scope/borrow checks, and byte-identical regeneration. `--write` adopts intentional
+generated changes. Thirteen tests cover all forty facts of a two-output/two-input/
+two-event registry, all 7,225 pairs of words through length three over four facts,
+exact and insufficient work, every index kind, empty domains, eventless seed
+offers, consumption, and restoration. Physical tests exhaust 17,776 subject and
+selected-matching tables against an independent bounds/set oracle, including
+every insufficient budget for accepted tables. Named regressions cover every
+table refusal, validation precedence, and structurally valid unschedulable tables.
+Replay tests exhaust 5,760 combinations of words, endpoint births, and
+prerequisite tables against an independent physical oracle, including every
+insufficient budget for accepted words. Named checks cover duplicate-edge
+charging, disjoint orders, precise refusals, and reuse after failed attempts.
+The contextual regression compares all six activation orders with and without
+a context seed partner, including exact and insufficient work. The extractor
+rejects additional generated support files rather than accepting
+opaque model obligations.
+
+From `proofs/`, run `./verify-lean.sh MinervaOrder ExactHistory Retention NameWorld`.
+The default Lake targets, complete `MinervaExtract/verify.sh` lane, and an enrolled
+`proof_hygiene` test include this boundary.

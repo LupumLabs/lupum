@@ -1,0 +1,42 @@
+= Bibliography: R
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#Raussen10]
+- [Raussen10] Raussen, _Simplicial models of trace spaces_, Algebraic &
+  Geometric Topology 10, 1683-1714, 2010.
+  https://msp.org/agt/2010/10-3/agt-v10-n3-p15-s.pdf[publisher PDF].
+
+[#RefinedRust24]
+- [RefinedRust24] Gäher et al., _RefinedRust: A Type System for High-Assurance
+  Verification of Rust Programs_, PLDI 2024.
+  https://iris-project.org/pdfs/2024-pldi-refinedrust.pdf[author PDF].
+
+[#Rust-BTreeMap]
+- [Rust-BTreeMap] Rust standard library, `BTreeMap` API documentation.
+  https://doc.rust-lang.org/std/collections/struct.BTreeMap.html[API reference].
+
+[#Rust-BTreeMap-Iter]
+- [Rust-BTreeMap-Iter] Rust standard library, `btree_map::Iter` API
+  documentation.
+  https://doc.rust-lang.org/std/collections/btree_map/struct.Iter.html[API reference].
+
+[#Rust-Reference]
+- [Rust-Reference] Rust project, _The Rust Reference_.
+  https://doc.rust-lang.org/reference/[language reference].
+
+[#RustBelt18]
+- [RustBelt18] Jung et al., _RustBelt: Securing the Foundations of the Rust
+  Programming Language_, POPL 2018.
+  https://plv.mpi-sws.org/rustbelt/popl18/paper.pdf[author PDF].
+
+[#RustHornBelt22]
+- [RustHornBelt22] Matsushita et al., _RustHornBelt: A Semantic Foundation for
+  Functional Verification of Rust Programs with Unsafe Code_, PLDI 2022.
+  https://people.mpi-sws.org/~dreyer/papers/rusthornbelt/paper.pdf[author PDF].

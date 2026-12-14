@@ -1,0 +1,478 @@
+= PRD 0008: Mētis Deinotēs, the Concurrency-Resolution Dimension
+:toc: macro
+:toclevels: 2
+:status: Selective-release mechanism built (S234); general resolution charter remains design only
+
+Charters a fourth `metis` concern: the *deinotēs* dimension, a caller-defined,
+typed skill for what concurrency should _do_, woven into the layer's core
+operation the way the _kairotic_ is woven into ordering. It is the `metis`-side
+mirror of the kairotic and the place the layer stops shrugging at a genuinely
+concurrent frontier. Vocabulary is in xref:../glossary.adoc[the glossary]; the
+layer charter is in xref:0004-metis-causal-ordering.adoc[PRD 0004]; the frontier
+this dimension acts on is specified in
+xref:0005-metis-causal-order-buffer.adoc[PRD 0005]; the stamp it composes with is
+in xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001].
+
+[NOTE]
+====
+*The general resolution charter remains deliberately held back.* No
+`Resolver<T>` trait or built-in merge catalog ships. One concrete caller did draw
+one smaller boundary: stokes must skip a ready irreversible command while releasing
+an eligible concurrent command. S234 therefore adds only
+`Ideal::pop_ready_event_where`, an atomic filter over the live ready set. The gate
+still decides readiness, the buffer alone advances progress, and eligible events
+retain canonical `Kairos` order. This is a delivery mechanism, not authorization.
+The broader keep-siblings / pick-winner / fold-join framework remains design only
+for the reasons in xref:#why-charter[Why charter, not build].
+====
+
+toc::[]
+
+== Problem: detection without resolution
+
+`metis` already does two of the three things a causal-concurrency layer can do, and
+neither is the third.
+
+* It *perceives* concurrency. The `VersionVector`
+  (xref:0004-metis-causal-ordering.adoc[PRD 0004]) decides happens-before versus
+  concurrent exactly, the distinction the `Kairos` scalar gives up.
+* It *follows a protocol*. The `Ideal` and `Producer` (PRD 0005, PRD 0006)
+  carry out causal broadcast: events are delivered so no effect precedes its cause.
+
+What it has no caller-expressible way to do is *resolve* concurrency: to say what a
+genuinely concurrent set of events should become. Today the buffer reaches the
+exact moment where that question is live and answers it with a fixed, silent
+policy. Several pending events can be deliverable at once; they are mutually
+concurrent (no causal edge orders them); and `next_deliverable`
+flattens them to the `Kairos`-minimal first, then
+`pop_ready` releases them one by one in that order. The
+linearization is correct (it never contradicts causality, because `a -> b` implies
+`a.stamp < b.stamp`) and deterministic, which is exactly what a *delivery* buffer
+owes. But it is a shrug at the level of *meaning*: the caller never gets to say that
+two concurrent writes to the same key should be kept as siblings, or that the
+later-kairotic one wins, or that they should be folded into one converged value.
+
+That shrug is the missing deinotēs. Detecting concurrency is perception; resolving
+it cleverly is the formidable skill the layer is named for and does not yet expose.
+
+== The name: what deinotēs is
+
+[horizontal]
+δεινότης (deinotēs):: The formidable, effective skill: the raw capacity to bring
+  something off. Aristotle describes a neutral capacity that becomes _phronesis_
+  (practical wisdom) only when it has a good aim. The capacity can reach a
+  proposed aim. It is praiseworthy when the aim (σκοπός) is good and villainy
+  (πανουργία) when the aim is bad. Phronēsis requires this capacity but is not
+  identical to it (NE VI.12 1144a23-30). In the myth it is what makes Mētis
+  the wiliest of all, the shapeshifting cunning that prevails against a hostile,
+  deceptive world, and what Zeus contains rather than releases: he swallowed
+  Mētis "that the goddess might counsel him in both good and evil" (Theogony
+  900), the neutrality this charter answers with a gate.
+
+That Bekker page is this PRD's discipline in miniature: the crate may ship the
+δύναμις (the machine, the observable frontier), but only a caller can supply the
+σκοπός, and a resolver built without one would be capability passing itself off
+as wisdom. Hence held for sign-off and gated on a concrete caller.
+
+Mapped onto the layer the contrast is sharp. `metis` is _named_ for cunning
+intelligence, yet at the one moment cunning is called for, the concurrent frontier,
+it has none to offer the caller. Perception (the version vector) and protocol (the
+buffer) are in place; the formidable skill, _what to do about_ what was perceived,
+is the gap. This PRD charters that skill as a first-class dimension rather than
+leaving it as application code the caller writes around the buffer.
+
+== The structural move: the mirror of the kairotic
+
+The kairotic is the precedent, and the thing to copy is not the tag, it is the
+_shape_ of the idea: *a caller-defined semantic dimension, typed by the caller's
+needs, woven into the primitive's core operation.* `kairos` weaves such a dimension
+into _ordering_ (the `kairotic` field ranks a caller's "which kind of moment" inside
+the total order; xref:../target_arch/core-invariant.adoc#_the_core_invariant_the_kairos_stamp[the
+core invariant]). The `metis` mirror weaves a caller-defined dimension into
+`metis`'s core operation, which is _resolving concurrency_.
+
+The Stevens framing ports almost exactly. For the kairotic, the caller's
+_measurement level_ says what they MEAN by the tag's place in the order. The
+`metis` analogue is a *levels of merge*: what the caller's concurrent _values_
+support determines which resolution is even well-defined, the same way a variable's
+measurement level determines which statistic is valid.
+
+[#levels]
+=== The levels of merge (one developed instance)
+
+This is the resolution algebra: the cleanest, most type-shaped reading of the
+dimension. The caller declares the algebraic level of their payload, and `metis`
+adapts its resolution discipline.
+
+[cols="1,3,2",options="header"]
+|===
+| Level | What the values support | Resolution
+
+| Nominal
+| Only distinguishable: you can tell concurrent values apart, but neither rank nor
+  combine them.
+| *Keep them all.* A multi-value outcome that surfaces the conflict to the caller
+  (the MV-register). You cannot merge nominal data, so you must not pretend to.
+
+| Ordinal
+| Rankable: there is a winner, even if no meaningful combination.
+| *Last-writer-wins.* Pick the winner; the ranking is already in hand (the `Kairos`
+  order, or the `kairotic` itself, see xref:#composition[composition below]).
+
+| Combinable
+| A commutative, associative, idempotent join exists (the interval/ratio analogue,
+  where an operation is meaningful).
+| *Fold* the concurrent set into one converged value through the caller's join. That is
+  a CRDT.
+|===
+
+The level determines which resolution is well-defined, exactly as it determines
+which statistic is valid: you cannot average ranks, but you can take the max; you
+cannot merge nominal data, so you keep it multi-valued; combinable data folds. This
+is the deinotēs as a _toolkit for expressing concurrency semantics_, not one
+hardcoded policy.
+
+== The truer myth: the dimension left open
+
+The levels-of-merge are the most legible instance, but they are not the whole of
+the dimension, and pinning the charter to them would betray the name. The
+animating reading is the *truer myth*: deinotēs as the formidable capability,
+cunning against a hostile, deceptive world, of which a clean resolution algebra is
+only the most domesticated case. Mētis was cunning precisely _against deception_;
+the most name-resonant skill is therefore not "fold a lattice" but "be shrewd about
+peers that lie."
+
+So the dimension is chartered *open and contextually dependent*: the caller, in
+their context, declares what the formidable skill _is_ for their data and their
+threat model. What `metis` standardizes is the _shape_ (a typed dimension woven into
+the resolve-concurrency operation), not a fixed catalog. This is the difference
+between an ordinary event-sourcing model, where concurrency resolution is ad-hoc
+application code bolted onto a log, and something *minerval in form*, where it is a
+first-class, typed part of the primitive's contract, the same status the kairotic
+gives "which kind of moment."
+
+[#readings]
+=== The readings (the open fork)
+
+Three readings of "deinotēs" sit on the map. None is mandated here; the concrete
+caller picks, and the seam should not foreclose any of them prematurely.
+
+[horizontal]
+A caller-typed resolution dimension (the direct kairotic mirror):: The
+  xref:#levels[resolution algebra] above (keep-all / pick-winner / fold). This is
+  the cleanest structural match for the kairotic move and the easiest to make
+  type-safe. It is the lead _shape_.
+A formidable capability against adversaries (the truer myth):: Trust-aware causal
+  reasoning: Byzantine or authenticated causal broadcast in which `metis` is shrewd
+  about lying peers rather than assuming an honest channel. The version vector and
+  buffer today trust every `deps` they are handed; a cunning `metis` would not. This
+  is the most name-resonant reading and the one the charter is animated by, but it
+  is a _hardening capability_, not a caller-parameterized merge, so it shapes the
+  seam differently (see below). It meets `pinax`'s deferred *P4 peer-authentication
+  boundary* from the other side of the import (the
+  reconciliation (`docs/miscellany/kairos-minerva-reconciliation.adoc`, local,
+  untracked) notes foreign stamps
+  stay that boundary's concern); a threat model would need sketching before any
+  code.
+Anticipatory delivery (cunning as timing):: Deadline-aware or speculative release,
+  degrade-on-miss: cleverness expressed as _when_ to act on the frontier rather than
+  _what_ to make of it. The weakest of the three, and it reaches for the time seams
+  the layer has so far stayed clear of (`metis` reasons over counts and stamps, not
+  wall time).
+
+The first and third are caller-parameterized dimensions in the kairotic mould; the
+second is a capability that hardens the existing primitives. A faithful charter
+keeps all three reachable rather than collapsing the dimension into the algebra just
+because the algebra types most neatly.
+
+== Where it plugs in (not invented from nowhere)
+
+The dimension is an _extension of a seam that already exists_, not a new structure.
+
+. *The payload is already opaque.* `Event<T>` carries a
+  payload the buffer never inspects (it orders by `stamp`, gates on `deps`). A
+  resolver is the first thing that would look _inside_ `T`, and the type already
+  leaves room for it.
+. *The frontier is already isolated, and now observable.* `Ideal` already computes
+  the concurrent frontier and is the one place a resolution would live: the deliverable
+  set (`is_deliverable`) is exactly "the events that are mutually concurrent and ready
+  right now," and `Ideal::frontier` (S25) now surfaces that set read-only. The
+  dimension replaces the implicit "release the `Kairos`-minimal" with a caller-supplied
+  "so do _this_ with the set," over input the buffer already hands back.
+. *The input is already computed.* The version vector supplies the "these are
+  concurrent" judgement for free; all that is missing is the typed "so do this."
+. *`metis` already dogfoods the discipline.* The `VersionVector` _is_ a
+  join-semilattice, merging by pointwise max (`merge`). The
+  combinable level is just exposing that same lattice discipline for the caller's
+  payload that `metis` already runs on its own internal knowledge. The crate would
+  not be learning a new trick, only lending an existing one.
+. *The destination is already chartered.* PRD 0004 names "conflict detection" and
+  "CRDT-style merge" among the richer primitives the version vector founds
+  (xref:0004-metis-causal-ordering.adoc#first-primitive[PRD 0004]); `target_arch`
+  lists the same. The deinotēs dimension is the _framing_ that unifies them: a
+  caller-parameterized typed dimension, the `metis` mirror of the kairotic, rather
+  than a fixed catalog of built-in CRDTs shipped one at a time.
+
+So the move is small in surface and large in meaning: a caller `Resolver<T>` (or a
+typed enum of the xref:#levels[levels]) applied at the frontier, reporting the
+multi-value, picking the winner, or folding the join, over input the buffer already
+has in hand.
+
+[#composition]
+== Composition with the kairotic
+
+The two dimensions compose, and the composition is the point. *Last-writer-wins by
+kairotic* makes the qualitative tag the conflict-resolution rule: a caller's notion
+of "which kind of moment" (the kairotic, ranked above station identity in the order)
+becomes _how its concurrent writes are reconciled_ (the ordinal resolution's ranking
+key). The "opportune moment" a stamp records and the "what to do when two are
+concurrent" a resolver decides are then the same caller-defined dimension read at
+two stages: woven into the order at mint time, and read back out as the tiebreak at
+resolve time. A charter that ignored this would leave the crate's two cleverness
+dimensions as strangers; naming it keeps them one idea.
+
+[#seam]
+== The selective-release seam and the uncarved resolver
+
+The one carved seam is narrower than a resolver:
+
+[source,rust]
+----
+pub fn pop_ready_event_where<F>(&mut self, eligible: F) -> Option<Released<T, G>>
+where
+    F: FnMut(&Event<T, G::Dep>) -> bool;
+----
+
+The predicate sees only the live frontier. It may skip ready events, but cannot
+release a blocked event, mutate progress, or carry a selection past a buffer
+mutation. Selection and release occur under one mutable borrow; the returned `Released<T, G>` is
+minted only after removal and progress advancement. `pop_ready_event` is the all-eligible
+specialization, so the default stream is unchanged. The gate
+is rechecked before and after each policy call, before removal and progress
+advancement, because `Gate::Dep` deliberately permits interior-mutable caller
+types. The ordered scan restarts after each callback while retaining that event's
+decision. A callback may block a later candidate, enable an earlier one, or
+re-enable an admitted one without violating canonical selection or receiving a
+second policy call for the same event.
+
+The broader shapes below remain illustrative general-resolution design. The
+charter does not commit to either.
+
+[source,rust]
+----
+// Shape A: a caller trait at the frontier (open-ended; fits all three readings).
+// The buffer hands the resolver the concurrent, deliverable set; the resolver
+// decides what the application observes. `Outcome` is the resolver's, not metis's:
+// a single value, a sibling set, a folded value, a rejection of an untrusted peer.
+pub trait Resolver<T> {
+    type Outcome;
+    fn resolve(&mut self, frontier: &[Event<T>]) -> Self::Outcome;
+}
+
+// Shape B: a typed enum of the levels (closed; fits only the resolution algebra,
+// but maximally type-safe, the "make illegal states unrepresentable" reading).
+pub enum Merge<T> {
+    Nominal,                              // keep all -> MV-register (multi-value)
+    Ordinal(fn(&T, &T) -> core::cmp::Ordering),  // pick winner -> LWW
+    Combinable(fn(T, T) -> T),           // fold -> CRDT join
+}
+----
+
+Whatever the shape, the *invariants any resolution must preserve* are fixed even
+though the resolution is not (see xref:#requirements[Requirements]): it must never
+contradict causality, it must stay deterministic given the event multiset, it must
+remain total and `no_std`, and the current `Kairos`-minimal linearization must
+remain the *default* when no resolver is supplied (the buffer's existing contract is
+a behavior the dimension extends, not replaces).
+
+[#why-charter]
+== Why charter, not build (the discipline)
+
+This is the same discipline the rest of `metis` followed, applied with extra
+caution because this direction earns it.
+
+* *Most framework-shaped direction in the crate.* A resolver seam is the closest
+  `metis` comes to owning application semantics. The thesis is _materials, not a
+  framework_ (xref:../target_arch/index.adoc#_thesis[target arch]); a speculative
+  `Resolver<T>` would invert it. The dimension belongs in the crate only if a caller
+  pulls it in.
+* *The kairotic precedent is double-edged.* The kairotic is the distinguishing
+  cleverness of the crate, _and_ `pinax`, the first real consumer, opts out of it
+  (constant tag, semantics in the opaque payload; `plethos` ADR-0009, the
+  reconciliation (`docs/miscellany/kairos-minerva-reconciliation.adoc`, local,
+  untracked)). The honest lesson:
+  even the crate's headline dimension is not universally wanted, so a second such
+  dimension must be _pulled_ by a caller, not _pushed_ by the library.
+* *The caller draws the boundary.* Which xref:#readings[reading], which shape
+  (xref:#seam[trait or enum]), and where converged state lives are all decisions a
+  concrete caller answers and a speculative design would only guess. A CRDT-backed
+  store, a collaborative-edit log, or an adversary-facing replicator would each draw
+  a different exact boundary, and the right one is theirs to draw.
+* *Nothing is lost by waiting.* The seam extends an existing one (the opaque payload,
+  the isolated frontier); the input is already computed; the lattice discipline is
+  already in the crate. Charting it now keeps the design coherent and the
+  destination explicit without committing a line of code to a caller that does not
+  exist.
+
+The single signal that should *un-gate* this work is a concrete caller with a
+real payload algebra or a real threat model. Absent one, the dimension stays
+charted and unbuilt, exactly like a deferred primitive, not a TODO.
+
+NOTE: *Caller status (2026-06-21).* The named prospective caller `ethos` (the deliberation layer
+xref:0009-metis-ideal-gate-generic.adoc[PRD 0009] also names) has declared its level on the
+xref:#levels[resolution algebra]: *combinable* (a fold), with converged state living in its revocable
+κυρία view over an immutable, signed, grow-only endorsement set (a G-Set) in the `plethos` / `pinax`
+append-only store. But it has also *scoped its need*: the κυρία verdict is a pure fold over that G-Set
+(strong eventual consistency for free), so it needs no `Resolver` for the verdict; the `Resolver` is,
+for `ethos`, purely an *enactment*-layer concern (ordered, exactly-once action over a frontier of
+newly-κυρία proposals), which it does not yet want. So the un-gate signal is *sharpened but not
+fired*: when `ethos` wants once-only enactment it will file one combined request, this `Resolver`
+(merge level *fold*) plus the keyed-`Progress` shape of
+xref:0009-metis-ideal-gate-generic.adoc[PRD 0009]. The seam stays charted and unbuilt.
+
+NOTE: *Caller status (2026-07-01, supersedes the above).* The combined request was withdrawn, not
+filed; both halves dissolved on contact with the shipped seam, and the correction is from the
+caller's own mouth (`ethos` `docs/minerva-feedback.adoc`, 2026-07-01 addenda). (a) *Keyed
+`Progress` was mooted by S27b's genericity:* `Event<T, D>` is generic over the descriptor and a
+`Gate` impl chooses both `Dep` and `Progress`, so `ethos`'s enactment gate (`ΠύληΚυρώσεως`)
+carries the endorser identity in its own fused `Dep`, keys its own `Progress` per proposal, and
+leaves the `u32` sender unused; nothing was owed upstream, and the per-key-or-per-frontier open
+question below got its first caller answer: *per-key, caller-side, inside the gate's own
+`Progress`*. (b) *The recorded merge level (fold) conflated the verdict with enactment.* The
+verdict folds (the revocable κυρία LWW view over a G-Set); *release* is not a merge at any level
+(every κυρία proposal, once each, in `Kairos` order, the machine default, which the generic
+`Ideal` over the caller's gate already provides); and *conflict* among concurrent κύριαι is
+*ordinal*, applied by the caller above the release stream (rank by weighted κῦρος, tiebreak
+lex-posterior by `Kairos`, the xref:#composition[composition] reading in the wild). `ethos` then
+built the full consumer (`ἦθος::νόμος`, a per-matter prevailing-decree register whose pick is a
+strict total order, making the layer above the release stream again an order-independent fold),
+so the first *real* conflict-consumer is on record, and it needed *no selective release*. The
+un-gate signal is therefore *refined, still unfired*: the one capability a carved seam would add
+that caller code cannot express is selective release at the frontier (choose which deliverable
+event releases next, against the machine's `Kairos`-minimal rule), and the caller that fires it
+is one that must *skip* releases ahead of irreversible external effects. The seam stays charted
+and unbuilt, now against a consumer on record rather than an absence.
+
+NOTE: *Caller status (2026-07-13, supersedes the above).* Stokes fired the exact
+selective-release signal. Its effect delivery holds an ineligible irreversible
+command while releasing an eligible concurrent command, and applies command-class
+precedence above the buffer. S234 ships the narrow filter needed for that caller.
+No general resolver, merge catalog, or authority type moved into minerva.
+
+[#requirements]
+== Requirements
+
+Most requirements are deliberately deferred to sign-off-with-a-caller. The few that
+are fixed now are the _invariants any future resolution must preserve_, so that
+whatever a caller draws cannot violate the layer's existing guarantees.
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | *Causality-preserving.* No resolution may release, fold, or surface a value
+       in a way that lets an effect be observed before its cause. Resolution acts
+       only _within_ a mutually concurrent, already-stable frontier; the gate
+       (PRD 0005 R2/R3) is upstream of it and unchanged. | Fixed (constraint)
+| R2 | *Deterministic given the multiset.* A given set of concurrent events resolves
+       to the same outcome regardless of arrival order, preserving the
+       property-testability the buffer has today (PRD 0005 R4). | Fixed (constraint)
+| R3 | *Total and `no_std`.* Resolution is infallible (or carries its error in its
+       own `Outcome`, not as a buffer panic) and adds no ambient authority, matching
+       the layer's total operations. | Fixed (constraint)
+| R4 | *Opt-in, default-preserving.* With no resolver supplied, the buffer behaves
+       exactly as today (the `Kairos`-minimal linearization). The dimension is an
+       extension, never a silent change to the existing contract. | Fixed (constraint)
+| R5 | The reading (resolution algebra / adversarial capability / anticipatory
+       timing) and the seam shape (trait vs enum). | Deferred (caller / sign-off)
+| R6 | Where converged or sibling state lives, and whether the resolver sees `deps`
+       and `stamp` or only payloads. | Deferred (caller / sign-off)
+| R7 | The relationship to a wire encoding (a resolved/sibling value may need its own
+       framing; cf. xref:0007-metis-event-wire-encoding.adoc[PRD 0007]). | Deferred (caller / sign-off)
+|===
+
+== Non-goals
+
+* *No `Resolver<T>` trait or `Merge<T>` enum carved in this slice.* The
+  xref:#seam[sketches] remain illustrative. The only public addition is the narrow
+  `Ideal::pop_ready_event_where` mechanism above.
+* *No built-in CRDT catalog.* The dimension is the _framing_ for caller-supplied
+  resolution, not a library of registers, counters, and sets shipped one at a time.
+  A caller brings its own algebra.
+* *Not a framework.* `metis` does not gain ownership of application semantics,
+  control flow, or storage. Resolution is a caller capability the layer makes
+  expressible, not a policy it imposes.
+* *Not ordinary event sourcing.* The charter is explicitly _minerval in form_: a
+  typed, first-class dimension, not ad-hoc reconciliation code wrapped around a log.
+* *No change to the buffer's current behavior.* The `Kairos`-minimal frontier
+  linearization (PRD 0005) remains the default and the floor; this dimension only
+  adds a caller-chosen alternative on top of it.
+* *No transport or persistence* (crate non-goal), and no adversarial / Byzantine
+  hardening _implemented_ here; the truer-myth reading is named and held, its threat
+  model unwritten until a caller needs it.
+
+== Alternatives considered (the sign-off space)
+
+[horizontal]
+Charter the open dimension (recommended):: Name the deinotēs dimension and its three
+  readings, fix the invariants any resolution must preserve, and hold the seam for a
+  concrete caller. Keeps the design coherent and the destination explicit at zero
+  code cost, and does not prejudge which reading a caller needs. _This PRD._
+Ship the resolution algebra now (the levels-of-merge):: Carve `Merge<T>` (or
+  `Resolver<T>`) and wire it into the frontier immediately. Rejected: it is the most
+  framework-shaped move in the crate, it guesses the caller's boundary, and the
+  kairotic precedent warns that even a headline dimension may be opted out of. Build
+  it when a merge-having caller appears, not before.
+Ship a CRDT catalog:: Provide concrete registers/counters/sets. Rejected harder: it
+  is a library-of-policies, the opposite of the materials thesis, and commits to
+  payload shapes no caller has asked for.
+Do nothing (leave the `Kairos` shrug):: Keep the buffer's silent linearization as
+  the only behavior. This is the _honest default_ and remains in force until a
+  caller arrives; the cost of leaving it _undocumented_ is that the gap reads as an
+  omission rather than a deliberate, charted deferral, which this PRD fixes.
+
+Recommendation: *charter the open dimension and gate the build on a caller.* It is
+the smallest move that turns a silent shrug into a named, type-shaped capability
+on the map, while honoring the discipline that kept every other `metis` primitive
+from being built before it was wanted.
+
+== Open questions
+
+* *Which reading does the first caller need?* The xref:#readings[fork] is genuine:
+  a CRDT store wants the resolution algebra, an untrusting replicator wants the
+  adversarial capability, a deadline-driven consumer wants anticipatory timing. The
+  seam should be chosen to fit the one that actually arrives.
+* *Trait or enum* (xref:#seam[the two shapes]). The trait is open-ended and fits all
+  three readings; the enum is closed and maximally type-safe but fits only the
+  algebra. The choice trades extensibility against "make illegal states
+  unrepresentable."
+* *Does the resolver see `deps`/`stamp`, or only payloads?* The adversarial reading
+  needs the causal metadata (to distrust it); the pure algebra needs only the
+  values. The signature follows from the reading.
+* *Where does resolved state live?* The buffer is stateless with respect to `T`
+  today (it releases payloads and forgets them). A folding resolver needs somewhere
+  to keep the converged value, which may be the caller's store rather than the
+  buffer, another boundary the caller draws.
+* *Per-frontier or per-key?* The frontier is a flat concurrent set; many resolution
+  models (registers, last-writer-wins) are _per-key_. Whether `metis` knows about
+  keys at all, or hands the whole frontier to a caller that demultiplexes, is a
+  design question only a caller settles.
+* *Resolution as a path cost over the lattice of cuts (the trellis reading).* The deliver
+  history forms the lattice of consistent cuts; each ready *antichain* is the outgoing
+  edge set from the current cut, a linearization is a path through that graded DAG, and
+  the buffer's `Kairos`-minimal rule is the _greedy_ policy on it. A caller with a global
+  objective could instead run a min-cost path DP (a Viterbi over the cut lattice; cf.
+  Mattern's lattice of global states, Garg's predicate detection). It is sound but
+  generally intractable (the cut space is exponential) and needs the per-edge cost to be
+  memoryless over the cut, which a join-semilattice fold and last-writer-wins satisfy and a
+  resolver whose cost depends on linearization order need not (the MV-register _outcome_ is
+  itself cut-determined, so it is order-dependence, not nominal-ness, that breaks the DP).
+  "Memoryless over the cut" means the per-edge cost factors through the join: a function of the
+  cut `D` and the event, not of the path that reached `D`. The structural precondition is
+  exactly PRD 0009 R1 (a monotone-join `Progress`), which makes `D` a path-invariant sufficient
+  statistic, so the trellis reading is gate-generic, resting on R1 rather than the causal gate.
+  Named as a horizon the `antichain` reader keeps open, not a slice: the intractability is sharp,
+  the number of saturated paths is the number of linear extensions of the event poset, #P-hard to
+  count (Brightwell-Winkler) and exponential in the concurrency width, so a DP needs both a
+  cut-factoring cost and a width bound the caller brings. See
+  xref:../cut-lattice-and-frontier.adoc[the cut-lattice note].

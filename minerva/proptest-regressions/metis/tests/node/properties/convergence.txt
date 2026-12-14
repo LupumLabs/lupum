@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f572917f267a3a7c3a34190a446d12b9fd46ac041e4f9c1e1d95b7282ad55b18 # shrinks to ops = [Tag { author: 0, key: 0, kind: 0 }, Tag { author: 0, key: 0, kind: 0 }, Tag { author: 0, key: 0, kind: 0 }, Tag { author: 0, key: 0, kind: 0 }, Tag { author: 0, key: 0, kind: 0 }, Tag { author: 0, key: 0, kind: 0 }, Tag { author: 0, key: 0, kind: 0 }, Weave { author: 1, key: 1 }, Tag { author: 0, key: 0, kind: 0 }, Tag { author: 0, key: 0, kind: 0 }, Retract { author: 1, key: 1 }, Deliver { pick: 10, to: 2 }]

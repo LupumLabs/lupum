@@ -1,0 +1,291 @@
+= PRD 0027: The arrival round
+:toc: macro
+
+*Status: historical prototype, superseded in part.* The S340 implementation
+remains on `archive/s340-arrival-unshipped` at `c7d6a2c`. Its durable endorsement
+fence could not be added without changing epoch state and wire contracts.
+The production replacement is implemented under
+xref:0028-metis-recorded-membership.adoc[PRD 0028].
+
+The round structure, joiner refusals, family scope, and one-round-per-base
+requirement survive. PRD 0028 replaces the endorsement payload, concord scope,
+standalone admit operations, and the no-wire/no-machine-state constraints.
+Its R1–R3 and R7 define that replacement. The current integration is in
+xref:../metis-membership-arrival.adoc[the arrival reference]; the archived
+branch is evidence, not a merge candidate.
+
+*What R-87 measured, and why this is a charter rather than a build:* every
+requirement below is sound and was implemented, except R5's first clause. An
+endorsement is a promise to open no window on the base it names until the
+round settles, and a replica that breaks it seals the successor generation
+over the narrow roster *before* any refusal can fire. The machine's later
+`Elapsed` cannot undo a retained seal. Closing that needs the endorsement
+recorded as durable epoch-machine state, carried in the checkpoint and
+re-proved at rehydration, a wire change. Everything else here is ready to
+build the moment that is affordable.
+
+xref:0026-metis-membership-departure-round.adoc[PRD 0026] closed departure:
+the family a meet ranges over narrows on a bound that is agreed and enforced,
+and a member silent on every channel no longer freezes the fleet. It left the
+charter's next item open, and R-86 named it in one sentence, "joining
+grows the family and cannot be a flag on a member already present."
+
+This charter specifies that growth. It is not the mirror of departure, and
+the ways it fails to be a mirror are the whole content: departure narrows the
+*family* and must never narrow the *roster*, while arrival grows the roster
+and must do so at an instant every replica agrees on; departure buys
+liveness, arrival spends it; departure's agreed value is a coordinate and so
+a join, arrival's is an address and so a concord.
+
+toc::[]
+
+== The problem, exactly
+
+Two objects carry a family, and they answer different questions.
+
+`Stability`'s family is what the meet ranges over. Growing it at bottom
+*lowers* the watermark, which is the safe direction, under-claiming costs
+only reclamation.
+
+`Epochs`' roster is what the two rounds range over and what a retained
+lineage is validated against. Growing it changes which testimony a seal
+waits for, and therefore what the sealed join contains. If two honest
+replicas widen at different generations, one seals generation `g` over three
+stations and the other over four; the records differ at the joiner's
+coordinate; and the consignment door then refuses one of them, *after* the
+lineage has advanced. That is S334's durable wedge, reached by a liveness
+operation, the same shape R-84 measured for a locally computed
+abandonment bound.
+
+So the safety question for arrival is not "what value do we agree" but
+"*when* does the roster change take effect", and the answer must be a
+function of state every replica has identically.
+
+=== Why growth is admissible at all, and shrinking is not
+
+`Epochs::bootstrap` re-proves, per retained entry, that every station named
+by a candidate address, by a ledger dot, and by the sealed join's support is
+on the caller's roster. That containment is *monotone in the roster*: a
+roster that grew still contains everything the lineage names, and one that
+shrank may not.
+
+This is the structural reason R-84 refused to remove a departed member from
+the roster, and it is the same fact read forwards: growth is the one
+direction a retained lineage crosses without being re-proved, re-signed, or
+dropped. Nothing in the sealed record moves when a station is admitted.
+
+== R1. The object
+
+An *arrival round* over one **boundary**, the whole set of stations joining
+at a sealed base, and the incumbency that admits them. Each incumbent
+contributes one endorsement, naming the sealed epoch after which those
+stations are members; the round's outcome is an `Arrived`, carrying the
+joiner set, that base, and the incumbency that agreed it.
+
+The unit is the boundary rather than the station, and R3b is why: per-station
+rounds compose badly enough to diverge two honest replicas. Every clause
+below reads over the set.
+
+`Arrived` is minted only by a completed round, and that is the whole of its
+authority: holding one is evidence that every incumbent promised to widen.
+
+*No joiner endorses.* A joining station has no lineage to endorse over,
+that is what it is joining to obtain, so its claim would be the one
+endorsement resting on nothing. `ArrivalRefusal::SelfArrival` at the opening
+door, for any joiner already among the incumbents, and
+`ArrivalRefusal::UnknownStation` at the folding door.
+
+== R2. The agreed value is an address, and therefore a concord
+
+A departure agrees a coordinate, so its value is a *join* over the family,
+and R-86's tenth review round found that a round which ranged wider can agree
+a higher one, whence `Departed::binds`' second half.
+
+An arrival agrees an *address*. Two members that sealed generation `g`
+honestly latched the same winner, by the fixed public `(rank, dot)` rule, so
+a second base is not a disagreement to average but a **fork**. The round
+therefore refuses it (`ArrivalRefusal::Discordant`) rather than folding it,
+the agreed value is fixed by the first endorsement recorded, and a wider
+round agrees exactly what a narrower one would. Coverage is all `Arrived`
+owes.
+
+The refusal is worth naming as a capability rather than a guard. Every other
+comparison a replica makes is against its *own* shadow, `Consigned`,
+`ForeignSeal`, the consignment coverage check. This is the first door in the
+crate that measures one member's claim against *another member's*, which is
+the kind of cross-member evidence R-83's counterweight said `Consigned` does
+not supply.
+
+Its scope is narrower than that sentence invites, and the narrowing is
+mandatory rather than modest. An `EpochAddress` is a generation and a winning
+declaration dot, not a digest of the record. Two replicas that latched the
+same winner and then sealed different *joins*: the divergence
+`fleet::byzantine::an_understated_adoption_diverges_the_seal_record` exhibits,
+endorse the same address and pass this door. So it catches a forked
+winner, which no honest pair can hold, and not a forked record under one
+winner. It is also not a detector: it fires only where an arrival is running,
+and `Vouched` still cannot tell an equivocating voice from a diverged one.
+Nothing in R3 or R4 rests on the stronger reading. Binding endorsements to a
+seal digest would buy it, and is 0.2.0 wire work.
+
+== R3. The instant
+
+`Epochs::admit` widens the roster at exactly one point: this machine has
+sealed the base, has not sealed past it, and has no window open. The joiner
+is then a member for every generation after the base and for none before it,
+at every replica, without any replica consulting another.
+
+The refusals are ordered so each answers the question the caller asked, and
+one of them is recoverable while the rest fail closed:
+
+`AlreadyPresent`:: a joining station is already a member. Also the idempotent
+  answer to a replayed admission,
+  and, because abandonment never leaves the roster, what makes departure
+  irreversible *at a door* rather than by argument.
+`Premature`:: this machine has not sealed the base. **Recoverable**: hold the
+  attestation and retry, the same lane a departure sealed against a
+  momentarily unservable bound already uses.
+`Elapsed`:: this machine has sealed past the base. Terminal: agree the
+  arrival again over a base the fleet has not passed.
+`WindowOpen`:: the window's rounds have already fixed their roster.
+`Discordant`:: this machine's own record of that generation is a different
+  epoch. A fork, not a mistake.
+`FamilyMismatch`:: the round did not cover this machine's family, naming the
+  member it missed.
+
+The family checked is the one the *meet* ranges over, the roster minus
+what the caller has abandoned, which is why the door reads the tracker. An
+abandoned station cannot endorse anything, so a coverage condition over the
+whole roster would mean no fleet that has ever evicted could ever admit.
+
+== R3b. A round is over a boundary, not over a station
+
+`Arrival` opens on the whole *set* of stations joining at a base, and that is
+forced rather than tidy.
+
+Unanimity is per joiner, so nothing stops two per-station rounds sealing over
+one base, and every incumbent that could seal either sealed both, it
+endorsed both. Applying them one at a time makes the resulting roster a
+function of the order: the first joiner enters the family the second
+attestation is checked against, and is missing from it because it was not an
+incumbent when that round ran. Two honest replicas taking the same pair in
+opposite orders then enter one generation over different rosters.
+
+Batching the *application* does not fix this, and the distinction is the
+design. A batch is a cure only if the batch is agreed; a replica may apply
+`[A]` before B's endorsements reach it and be permanently unable to take B.
+So the agreement moves rather than the application: the boundary is the unit,
+one `Arrived` carries its whole admission, and applying it is one act.
+
+What the round *can* enforce is that two rounds do not share words. An
+`Endorsement` names its boundary, the base *and* the joiner set, so a
+round over another admission refuses it (`ArrivalRefusal::ForeignBoundary`),
+and a second round needs a second endorsement from every incumbent. A member
+that gives both has equivocated attributably rather than been misrouted.
+
+The residual is then a duty, and it must be stated over the *base* rather
+than over the boundary, since two rounds naming different joiner sets at one
+base are two boundaries by that word and exactly the schedule to be excluded:
+**at most one arrival round per sealed base**. Two rounds agreed over one base each name an incumbency that
+predates the other's joiners, and the machine can only refuse rather than
+reconcile. That refusal is loud, terminal, and leaves the roster untouched
+(`the_duty_this_design_replaces` pins it), and the executable discharge is
+the recipe.
+
+== R4. The two families widen in one act
+
+`Stability::admit` adds a slot at bottom, idempotently, and it is the one
+door in that type that can *lower* a watermark. It exists rather than the
+caller rebuilding for a safety reason: while the roster is wide and the
+tracker narrow, the meet claims stability *for* the joiner nobody witnessed,
+and forgetting below a wrongly-high watermark is the unrecoverable direction.
+
+So it is **crate-private**, and `Epochs::admit` takes `&mut Stability` and
+widens both past every fallible check. There is no order for a caller to get
+right, no pair of calls to be interrupted between, and no way to reach a
+half-applied admission, the failure the split surface would otherwise have
+made reachable by cancellation, panic, or a replay that stops at
+`AlreadyPresent`. Growing a family is an epoch-boundary operation; there is
+no such thing as growing it on its own.
+
+Idempotence is still a guard. A replayed admission that reset a reporting
+member to bottom would un-vouch what that member delivered.
+
+== R5. What the caller still owes
+
+*The endorsement's promise, and the clause this charter fails.* Endorsing
+is a promise to open no window on the base named until the round settles.
+Nothing in the mechanism holds a replica to it, and what the machine's
+refusals do is *less than it is tempting to write*: `WindowOpen` and
+`Elapsed` stop a replica widening **late**, and they fire only after that
+replica has already opened and sealed the successor generation over the
+narrow roster. A retained seal is not undone by a later refusal. So the
+failure is not fail-closed; it is detected, once, too late, and only if an
+attestation happens to arrive afterwards.
+
+This is the requirement that makes arrival a wire-cut item. Closing it means
+recording the endorsement as durable epoch-machine state, blocking the
+successor window until that arrival is admitted, or until the incumbency
+has *agreed* to abandon it, over the same base and joiner set and by the same
+unanimity, since a locally cancelled fence is the fork all over again: one
+replica seals narrow while its peers admit and seal wide. Cancellation is a
+round, not a decision. And carrying that state through the checkpoint and its
+rehydration proof. Nothing additive
+reaches it.
+
+*The joiner's state.* The joiner installs the base through
+`Epochs::bootstrap` over the widened roster and holds the checkpoint under
+it. Nothing here serves it and nothing here can check that it holds the base,
+the same unverifiable claim every stability report makes, stated at
+`Stability` and unchanged by admission.
+
+*Re-declaration across a boundary.* A departure attestation names the family
+that agreed it, and a joiner was not in that family, so
+`Departed::refounded` takes the family the new plane opens with, and the
+consigned base, from which it derives the *bound*: the evictee's compacted
+prefix (amended at S343, ruling R-90: the original bottom carry understated
+a surviving evictee's coordinate and wedged the second post-attestation
+seal). Per-member entries part from the bound deliberately. An old-family
+member carries the prefix as its proposal, because it sealed over the base
+and holds it. An admitted joiner's entry is *zero*: coverage for the family
+check, never possession evidence, its admission cannot prove it holds
+anything (this PRD's own R5), and a fabricated proposal would let the
+tracker's serving check count an offline joiner as a holder while every
+actual holder is abandoned. The joiner earns holder status through its own
+report, once its floor genuinely covers the bound.
+
+== Non-goals
+
+* *No detector.* Whom to admit is a caller decision, exactly as whom to
+  abandon is.
+* *No wire frame.* An endorsement is one epoch address per incumbent and it
+  travels however the caller gossips, like every report this crate takes. A
+  consumer needing a frame fires the registry
+  (xref:0025-metis-joint-epoch-transport-registry.adoc[PRD 0025]).
+* *No state on `Epochs`.* The pending arrival lives in the caller's round
+  object, not in the machine, so a machine that never hears of an arrival is
+  byte-identical to one from before this slice.
+* *No seal-record field*: in this charter's original shape, which R-87
+  overturned on exactly this point. Making the roster change ride the sealed
+  record makes it unmissable, and the refusals above do *not* buy the same
+  safety. It is the design a 0.2.0 wire cut should reach for, together with
+  the durable endorsement fence of R5.
+* *No incarnation.* A returning station is refused as `AlreadyPresent`,
+  because departure left it on the roster. Re-admission is arrival plus a
+  distinguishable identity, and that is the charter's third item.
+* *No fleet carriage.* Carrying a joiner through the shipped replica recipe
+  needs the harness's retirement round, dot allocator, and checkpoint
+  re-stamping. It is also the only executable discharge the endorsement fence
+  could have had, which is part of why R-87 declined to ship without it.
+
+== Where the evidence is
+
+The S340 implementation carried twenty-eight pins in three halves, the
+round's own doors, the machine door, and what the widened roster does to the
+rest, and twenty-one catalogued mutants, every guard verified. None of it
+shipped, and the reason is R5's first clause rather than any of them. A
+session rebuilding this should expect the pins to port unchanged and should
+add, first, the fence R5 names.
+
+The argument is xref:../metis-membership-arrival.adoc[the thirteenth
+foundations note]. Historical ruling R-87 records the original disposition.

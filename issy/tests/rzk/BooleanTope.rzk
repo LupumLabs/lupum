@@ -1,0 +1,88 @@
+#lang rzk-1
+
+#data Bool := false | true
+
+#define choose (condition yes no : Bool)
+  : Bool
+  := match condition (false ⇒ no | true ⇒ yes)
+
+#define meet (x y : Bool)
+  : Bool
+  := choose x y false
+
+#define commute (x y : Bool)
+  : meet x y =_{Bool} meet y x
+  := match x
+       ( false ⇒ match y (false ⇒ refl | true ⇒ refl)
+       | true ⇒ match y (false ⇒ refl | true ⇒ refl))
+
+#define Meet (f : Bool → Bool → Bool)
+  : U
+  := Σ (value : (x y : Bool) → f x y =_{Bool} meet x y)
+     , ( ( x y : Bool) → f x y =_{Bool} f y x)
+
+#define meet-contract
+  : Meet meet
+  := ((\ x y → refl) , commute)
+
+#define endpoint
+  : 2 → TOPE
+  := \ t → t ≡ 0₂ ∨ t ≡ 1₂
+#define vertices
+  : ( 2 × 2) → TOPE
+  := \ (s , t) → endpoint s ∧ endpoint t
+
+#define endpoint-bool (t : endpoint)
+  : Bool
+  := recOR(t ≡ 0₂ ↦ false , t ≡ 1₂ ↦ true)
+
+#define meet-tope ((s , t) : vertices)
+  : Bool
+  := recOR(s ≡ 0₂ ∨ t ≡ 0₂ ↦ false
+         , s ≡ 1₂ ∧ t ≡ 1₂ ↦ true)
+
+#define meet-tope-value ((s , t) : vertices)
+  : meet-tope (s , t) =_{Bool} meet (endpoint-bool s) (endpoint-bool t)
+  := recOR(s ≡ 0₂ ∧ t ≡ 0₂ ↦ refl
+         , s ≡ 0₂ ∧ t ≡ 1₂ ↦ refl
+         , s ≡ 1₂ ∧ t ≡ 0₂ ↦ refl
+         , s ≡ 1₂ ∧ t ≡ 1₂ ↦ refl)
+
+#define meet-tope-commute ((s , t) : vertices)
+  : meet-tope (s , t) =_{Bool} meet-tope (t , s)
+  := recOR(s ≡ 0₂ ∨ t ≡ 0₂ ↦ refl
+         , s ≡ 1₂ ∧ t ≡ 1₂ ↦ refl)
+
+#define meet-tope-diagonal (t : endpoint)
+  : meet-tope (t , t) =_{Bool} endpoint-bool t
+  := recOR(t ≡ 0₂ ↦ refl , t ≡ 1₂ ↦ refl)
+
+#define meet-tope-bottom (t : endpoint)
+  : meet-tope (0₂ , t) =_{Bool} false
+  := refl
+
+#define meet-tope-top (t : endpoint)
+  : meet-tope (1₂ , t) =_{Bool} endpoint-bool t
+  := recOR(t ≡ 0₂ ↦ refl , t ≡ 1₂ ↦ refl)
+
+#define axes
+  : ( 2 × 2) → TOPE
+  := \ (s , t) → s ≡ 0₂ ∨ t ≡ 0₂
+
+#define axes-value ((s , t) : axes)
+  : Bool
+  := recOR(s ≡ 0₂ ↦ false , t ≡ 0₂ ↦ false)
+
+#define axes-extension
+  : ( ( s , t) : 2 × 2) → Bool [axes (s , t) ↦ axes-value (s , t)]
+  := \ (s , t) → false
+
+#define TopeMeet (f : vertices → Bool)
+  : U
+  := Σ (value : ((s , t) : vertices)
+     → f (s , t) =_{Bool} meet (endpoint-bool s) (endpoint-bool t))
+     , ( ( ( s , t) : vertices) → f (s , t) =_{Bool} f (t , s))
+
+#define meet-tope-contract
+  : TopeMeet meet-tope
+  := (meet-tope-value , meet-tope-commute)

@@ -1,0 +1,4 @@
+# Exact theorem guards for finite fixed publication.
+FixedAliasPublication.lean	9
+FixedAliasPublicationExamples.lean	10
+FixedAliasPublicationReplay.lean	4

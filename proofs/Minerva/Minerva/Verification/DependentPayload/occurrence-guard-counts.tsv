@@ -1,0 +1,13 @@
+# Exact public guards for selected head, shared admission/navigation, local weights and anchored cardinalities.
+OccurrenceKernel.lean	22
+Occurrence.lean	19
+OccurrenceExamples.lean	5
+OccurrenceSharedMaps.lean	20
+OccurrenceSharedSeedMaps.lean	16
+OccurrenceSharedSeed.lean	6
+OccurrenceSharedCost.lean	12
+OccurrenceSharedEvaluation.lean	35
+OccurrenceSharedNavigation.lean	87
+OccurrenceSharedAdmission.lean	62
+OccurrenceSharedWeights.lean	17
+OccurrenceSharedPrefixCounts.lean	5

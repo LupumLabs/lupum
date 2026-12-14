@@ -1,0 +1,546 @@
+= stateful contacts between Lean and Cubical Agda
+:date: 2026-09-10
+
+== Claim boundary
+
+This proof-only experiment connects pinned Charon/Aeneas extractions to total
+evaluators in Lean and checks complete reservation and dependent-payload calls
+against independent contracts in safe Cubical Agda. Its external background is the
+ research memo,
+"Sound proof exchange between independently checked program models"
+(2026-09-10), which is not part of the reproducible source closure. The
+contract and assumptions are stated here. The reservation fixture has no exported
+Rust items. These contacts add no production API and issue no host evidence capability.
+
+`root.rs` increments an attempt counter before choosing the first free slot.
+A full vector returns a domain refusal with its updated counter and unchanged
+slots. Explicit checked addition makes counter overflow a panic in both debug
+and optimized Rust. At this Aeneas pin that branch is `fail panic`, with no
+returned state. It is not `fail integerOverflow` or a rollback assertion.
+The owned entry point closes the mutable call before returning its entire state.
+
+The Lean contact proves allocation, nonempty refusal, overflow and empty-vector
+refusal equations about the generated `reserve_owned` definition. `Scan`
+records exact generated loop-body equations, and `scan_exact` derives their
+completed loop result. Seven axiom guards permit only `propext`,
+`Classical.choice` and `Quot.sound`. No new foreign model or normalization
+is used. A message-bearing `expect` was avoided because its generated string
+construction introduces a native-decide axiom at this pin.
+
+`Reservation.lean` extends that contact to every model `Vec Bool` and `U8`
+state. Its first-free and all-occupied scan invariants derive exact generated
+loop steps, including checked index increments. `reserve_owned_eq` proves
+that the actual generated call equals a total structural evaluator;
+`reserve_owned_contract` derives first-free allocation, exact full refusal
+or counter-overflow panic. These source theorems need no 1,024-slot premise.
+Fifteen further axiom guards retain the same allowed axioms.
+
+The Agda `Contract` independently states first-free selection, the exact
+one-slot update, exact refusal payload and state, and the overflow condition.
+`CheckedRun` requires bounded-input admission, an execution path and a witness
+at that particular input and outcome. `FirstFree` retains all untouched slots
+and the occupied prefix. Its allocation witness also carries a Boolean route;
+both routes are valid for the same output. This reconstructs target witness
+data and does not recover an original source witness.
+`reserve-contract` and `check-reserve` construct that contract and checked
+run for every admitted input, including empty, full and overflow states.
+
+Both lanes also check a second call from the first allocation's returned state,
+where the updated counter causes overflow. Both also check refusal
+short-circuiting with the exact returned state. These are equations for the
+existing stateful sequencing and its stated Agda counterpart, not a general
+dependent Kleisli rule or an extraction of a native two-call client.
+
+== Witness-consuming client
+
+`ReservationClient.agda` constructs a sequential client from a `CheckedRun`.
+`at-return` transports its contract along that run's execution path to the
+actual `reserve input`. `Tail` fixes the continuation's input to the complete
+returned state and fixes its selected slot and route to the allocation witness.
+The two handlers store the passed slot and their distinct route constructors;
+both perform a second reservation. First-call refusal and panic have no
+handler. The client retains the first run and its witness as dependent history.
+
+`client-exact` proves that erasure equals the ordinary two-call computation
+for every such client. A later refusal retains its complete payload and state;
+a later panic supplies no returned state. `client-route-exact` proves that
+the handler observes the first witness's route after actual-return transport.
+Its path argument is retained explicitly; the proof uses neither proof
+irrelevance nor an assumed setness theorem for the outcome carrier.
+
+`EncodedClient` is indexed by one particular `EncodedRun`. Its continuation
+and final word code retain that first evidence, including the intermediate
+return and witness. The final-word checker is complete for every such first
+run, and accepted final words decode to the ordinary target composition.
+`Client.lean` independently checks the complete composition of two actual
+generated `reserve_owned` calls through the existing stateful `chain`.
+Its checker retains one decoded input with both first-return and final-return
+word indices, and accepts exactly those actual source computations. No extracted two-call
+Rust wrapper or cross-foundation witness map is introduced.
+
+Both handler receipts erase to the same ordinary computation but remain
+distinguishable by route. `no-route-decoder` proves that complete return words
+cannot recover every original route, even at one fixed input. The ordinary
+word checker still reconstructs route `false`; a separately supplied valid
+`CheckedRun` may carry `true`. The word format does not acquire a plan field.
+This demonstrates usable computational target evidence and its information-loss
+boundary. It does not establish that this client requires higher paths or
+offers an advantage unavailable to a data-bearing Lean type.
+
+== Dependent-payload contact
+
+`Payload.agda` independently evaluates the metered DNF packer already extracted
+in `MinervaExtract/DependentPayload`. It charges entry, lower clauses and atoms,
+extension clauses and atoms, input clauses and atoms, then packaging, in that
+order. Name validation follows its atom charge. Neither a true clause nor an
+empty payload skips later validation. Empty conjunction and disjunction retain
+their distinct meanings; duplicate clauses and atoms retain their charges.
+
+Every `Step` carries a remaining-work bound, including refusal. A successful
+`Sealed subject tag` contains validated meanings for all three regions and a
+selection witness at those exact meanings and payload bits. `Selection` fixes
+the Empty, Lower, UpperInput priority. Erasure retains the entire subject in
+the returned record. `Contract subject budget outcome` retains the actual
+execution equation, admission evidence, remaining-work bound, and exact
+successful charges. Its execution field fixes refusal tags, name payloads,
+and remaining work even when the contract is consumed separately from a packet.
+`clause-cost`, `region-cost`, and `pack-cost` establish the exact successful
+charges independently in the target.
+
+`PayloadPrefixModel.agda` gives a budget-independent weighted summary and a
+separate scan of the ordered charge trace. `PayloadPrefix.agda` proves exact
+complete-outcome refinement, identifies the earliest invalid occurrence and
+its paid ordinal, and proves full charge accounting for name-valid success and
+semantic refusal. Its packet theorem binds the normal form to the checked
+call's actual subject and budget. `PayloadPrefix.adoc` records the invariants,
+verification, and limits of this first reuse prerequisite.
+
+`CappedWork` and `PayloadCapped` add bounded budgets and guarded capped counters.
+The direct capped folds preserve the complete exact outcome and distinguish
+valid syntax from an invalid name beyond the allowance horizon. Their checked
+packet theorem retains the call's actual subject and allowance. `PayloadCapped.adoc`
+records the representation and target verification.
+
+`DependentPayload/Prefix` now proves the exact normal form against the actual
+source model. Its independent scan characterizes complete validity and the
+earliest invalid occurrence, with exact full-work semantic refusal.
+`SemanticBridge/PayloadPrefix` transfers the law through generated returns
+and the existing `CallAt` at its own operands and allowance. `SourcePrefix.adoc`
+records this boundary.
+
+`DependentPayload/Capped` constructs guarded capped summaries directly and
+proves exact refinement through the same source model and actual returns.
+Allowances and remainders carry bounds at an explicit maximum; names retain
+their exact `Usize` values. Independent validity and first-invalid facts
+distinguish valid and invalid traces beyond that maximum. The
+`SemanticBridge/PayloadCapped` facade retains the `CallAt` operands and budget.
+`SourceCapped.adoc` records these laws and their controls. Machine-operation
+refinement and a common cross-foundation interpretation remain separate.
+
+`PayloadEncoding.agda` decodes structured natural-word packets and constructs
+a `CheckedCall` at their exact input and complete output. These packets preserve
+list nesting; they are neither the reservation's flat word format nor a byte
+stream. World and payload bits are encoded as zero and one; each region is its
+ordered list of ordered natural-number clauses. The forms are:
+
+[cols="2,4",options="header"]
+|===
+| Value | Packet
+| Input | `[[[budget]], [worldBits], lower, extension, input, [payloadBits]]`
+| Success | `[[[0, seal, remaining]], [worldBits], lower, extension, input, [payloadBits]]`
+| Work refusal | `[[[1, 0, remaining]]]`
+| Name refusal | `[[[1, 1, name, remaining]]]`
+| Semantic refusal | `[[[1, 2, remaining]]]`
+|===
+
+Seal codes are zero for Empty, one for Lower, and two for UpperInput. Each
+packet is one complete object. No outer-failure or divergence code is admitted:
+the existing generated pack theorem establishes a returned result for every
+modeled input and budget. This establishes no native allocation or panic law.
+Target round trips and injectivity retain every operand, seal, error field,
+and remaining-work value. The target checker accepts its computed outcome for
+every finite target subject and budget. These natural values need not fit a
+source `Usize`; a joint source call supplies that separate representation bound.
+
+Lean's `SemanticBridge.Payload.checkAt` takes a typed generated-model input
+witness and checks both its complete input encoding and its modeled return
+encoding. `checkAt_iff` identifies acceptance with `CallAt`, which retains the
+actual generated `dependent_payload.pack` equation at those operands and budget.
+It reuses `DependentPayload.pack_outcome_iff` and introduces no foreign model.
+Input and return encodings are injective over the complete source values.
+`accepted_return` therefore identifies any supplied returned value having the
+accepted code with the actual generated return. `accepted_success` additionally
+derives valid names, exact successful charges, and the full returned-record
+binding. The source interface deliberately requires that typed input witness;
+it is not a packet-only source decoder or an imported Agda receipt.
+
+`PayloadNative.nativeRecord` consumes a source `CallAt` whose output code names
+a particular successful record and remainder. It obtains that actual return
+equation before invoking the existing native dependent-record constructor.
+Its type retains the callable derived from the checked source input. Four laws
+identify the decoded bits, input meaning, callable meaning, and canonical
+native repacking with the actual returned record. The naming layout, future
+scope, and agreement of the Boolean world with that scope remain explicit
+premises. No Agda witness is translated into Lean by this constructor.
+
+The literal runner submits the same packets to both kernels and to Rust tests.
+Lean also receives a source-value witness, whose input encoding is checked in
+the kernel. Thus changing the host's source renderer cannot silently rebind a
+checked call. The Python corpus, literal delivery, and test encoders remain
+orchestration; they supply no universal cross-foundation interpretation or
+native/compiler adequacy theorem. The runner bounds literal components and
+natural words, while the generic target codec handles finite lists structurally.
+The existing process deadlines and Agda heap/stack limits still apply. The
+logical remaining-work bound is not a bound on kernel normalization or native
+physical cost.
+
+The negative-check classifier requires a mismatch at a generated proof assertion
+in the exact temporary module. Lean diagnostics are parsed as JSON; Agda error
+headers identify the source range and mismatch category. An unrelated error,
+including another error alongside an intended rejection, invalidates the run.
+Five compiler-driven controls exercise that provenance requirement across both
+kernel lanes.
+
+== Finite-word boundary
+
+`cases.json` supplies four input and complete outcome cases. `verify.py`
+converts each case once to input and output lists of natural words, then
+renders those same lists in both kernels. The kernels decode the words;
+there are no separate host renderers for Lean and Agda states or outcomes.
+
+The grammar is `attempt :: occupancyBits` for a state, with false encoded
+as zero and true as one. Allocation prefixes the returned state with
+`0 :: index`; refusal prefixes it with `1 :: capacity :: refusalAttempt`.
+Panic is exactly `[2]`. Each word list is a complete object. Concatenating
+objects into a stream would require separate framing.
+
+`Encoding.lean` and `ReservationEncoding.agda` prove admitted-value round
+trips and encoding injectivity. Accepted decoding retains the exact code
+and establishes representation bounds. Agda's parser returns its indexed
+`StateCode` or `OutcomeCode` witness with the decoded value. Both parsers
+use a 1,024-step occupancy budget and reject nonbits, truncated headers,
+unknown tags, panic suffixes and out-of-range integers.
+
+Representation checks retain independent refusal fields. A bounded capacity
+or refusal attempt can disagree with the returned state; only the separate
+reservation contract rejects that semantic disagreement. Parsing does not
+normalize or repair a proposed result.
+
+Lean's `CheckedCall` ties both decoded word lists to the actual generated
+`reserve_owned` call. Agda's `EncodedRun` retains one `CheckedRun` and codes
+at that very input and outcome. `contract-admitted` derives output bounds
+from the existing contract; `encode-checked` preserves its execution and
+computational witness.
+
+Lean's `checkWords_iff` proves that the Boolean word checker accepts exactly
+`CheckedCall`. Its computation uses the evaluator justified by
+`reserve_owned_eq`. Agda's `check-words` returns an `EncodedRun` and has an
+acceptance theorem for every admitted input and its computed output. It
+decodes one input, constructs its checked run and compares the complete
+encoded result. A successful comparison transports only the output code's
+word index; the input, outcome and contract witness stay fixed. Neither
+checker selects a theorem by case name.
+
+The representation relation is structural:
+
+[cols="2,3",options="header"]
+|===
+| Source model | Target value
+| Ordered `Vec Bool` values | The same ordered Boolean list
+| `U8.val`, `Usize.val` | The same natural number; input counters are at most 255
+| Inner `Ok` and returned state | Allocated index and complete returned state
+| Inner `Err Full` and returned state | Capacity, refusal attempt and complete returned state
+| Outer `fail panic` | `panic`, with no returned state
+| Other outer failures or `div` | No admitted word code
+|===
+
+The kernels establish source evaluation, word reconstruction and target
+contracts. Successful joint checks establish the relation at the supplied
+input and output words. Python's JSON reader, case-to-word conversion and
+delivery of natural literals remain trusted local orchestration. These word codecs are
+not byte decoders or an Agda interpretation of Lean terms. Selected source
+and manifest hashes are compared before and after this local check; they do
+not guarantee immutability or provide a portable attestation. Source-to-model,
+library, compiler and checker-execution assumptions remain separate.
+
+The 1,024-slot and u8 bounds are admission conditions for the word contact.
+Both checkers cover arbitrary admitted inputs. Their separate correctness
+and acceptance theorems do not constitute a machine-checked universal
+agreement theorem between foundations or interpreters.
+Timeouts abort verification without a capability; they do not establish
+divergence. Heap/stack limits on Agda and process deadlines are operational
+limits, not a physical-cost theorem or a sandbox.
+
+== assessment
+
+The research report's pointwise complete-return gate fits this lane: checked
+equations about the actual source and target calls, at the same admitted
+input and complete outcome codes, precede a universal interpreter theorem.
+Exact refusal payloads and returned state are necessary for later composition.
+Fresh target witness reconstruction does not preserve an original route bit;
+the word format intentionally omits that source-witness claim.
+
+Keep the initial core specific to this reservation function. A general syntax,
+proof importer or Rust host capability would introduce obligations without
+strengthening the reservation relation. Shared ownership is not yet
+needed. A later evidence owner must bind its subject, returned value and
+witness through a justified checker-result delivery path.
+
+The report inspected a newer Aeneas revision with an interaction-tree result.
+This checkout's pinned result is inductive, and the fixture's explicit panic
+differs from the report's schematic integer-overflow fault. Neither change is
+silently imported. The proposed dCBPV extension still requires its own value
+interpretation, evaluation judgment, state indices and substitution laws.
+
+== Verification and progress
+
+Requirements: Python 3.10 or newer, Rustup with `nightly-2026-06-01`, the
+existing pinned Aeneas checkout, Lean 4.31.0 and Agda 2.8.0.2. Python's match
+syntax is used by the literal validator.
+
+From the workspace root:
+
+[source,sh]
+----
+AENEAS_ROOT=/path/to/aeneas python3 proofs/SemanticBridge/verify.py
+cd proofs
+lake build
+----
+
+The contact runner checks the translator commits, clean source checkouts,
+binary digests, Charon Rust toolchain and byte-identical generated files.
+It requires Lean 4.31.0 and Agda 2.8.0.2. The target uses only Agda builtins,
+with safe Cubical checking, interfaces ignored and user libraries disabled.
+Temporary target modules and Rust test executables are removed on exit.
+
+Completed checks:
+
+* Four published shared word cases pass both kernels using the general checkers.
+* Another 158 cases pass both kernels: every Boolean vector of lengths zero
+  through four at counters zero, one, 127, 254 and 255, plus 1,024-slot
+  last-free allocation, full refusal and overflow cases.
+* Ten separate input/outcome corruptions are rejected by each kernel:
+  input slots/counter, selected index, returned slots/counter, refusal
+  capacity/attempt/state, and confusion between domain refusal and panic.
+* Twenty-three codec controls pass in both kernels, including maximum admitted
+  states, one-slot excess, malformed headers, exact panic framing and bounded
+  but semantically inconsistent refusal data.
+* Both kernels check all 162 sequential clients and reject twelve client
+  corruptions, including changed intermediate returns with the same final panic.
+  Five target controls reject a wrong handler route, returned state, selected
+  slot, continuation after refusal, or route observation. A separate valid
+  alternate-route receipt exposes route `true` with the same erased outcome.
+* Rust tests cover every Boolean vector of lengths zero through eight at
+  counters zero and 254, plus a named overflow regression, at optimization
+  levels zero and three. Both builds also run all 162 shared literal cases
+  and all 162 sequential cases against the unchanged Rust fixture. The
+  sequential test driver invokes that fixture twice with refusal short-circuiting;
+  it is a test harness, not an extracted source wrapper.
+* The focused Lean target passes 1,708 jobs and 41 exact axiom guards:
+  seven contact laws, thirteen encoding/reconstruction laws and contacts,
+  fifteen general reservation laws and six sequential-client laws.
+* The full contact runner passes translator pin checks and byte-identical
+  extraction, both kernels' cases and controls, and both Rust builds.
+* The full Lean build passes all 4,289 jobs. All 40 active marcellus and
+  17 proof-hygiene checks, the closed claim schema and `git diff --check` pass.
+* A separate rerun of the external report's Python experiment reproduces its
+  deterministic counts: 2,537 accepted receipts, 28 receipt controls, four
+  admission controls and 16,740 algebra checks. This is bounded protocol
+  testing, independent of the kernel contact's claim.
+
+The initial contact's shared build-file digest renewed fourteen existing evidence records without
+changing their contracts or using this experiment as new supporting evidence.
+At that review, the append-only history contained 2,391 rows with checkpoint 323.
+The commit gate is
+`helen elenchus "feat(proofs): check stateful reservation returns in both kernels"`.
+Helen passed and committed the proof slice as `f848a70c`. The fixture's
+unneeded exports were made private before that review. Both read-only reviews
+found no blocking correctness or soundness defect; the external-background
+and Python-prerequisite documentation observations are resolved here.
+
+The finite-word slice adds no Rust API, dependency or extraction change.
+It requires no existing evidence-ledger renewal. A read-only codec audit found
+no in-scope soundness or binding defect. Native-output correspondence and
+portable artifact identity remain excluded, as stated above.
+Its review subject is
+`feat(proofs): reconstruct stateful returns from finite words`.
+Helen passed and committed that slice as `e0d1961d`.
+
+The general reservation slice retains the Rust fixture, generated extraction,
+word grammar, admission bounds and dependencies. It replaces fixed case-law
+selection with general checked-call construction in both kernels. No existing
+evidence-ledger renewal is needed. A read-only invariant audit found no
+in-scope soundness or binding defect. Its review subject is
+`feat(proofs): certify every admitted reservation call`.
+Helen passed and committed that slice as `5a12f742`; both review and all
+2,022 Rust tests passed, with five existing ignores and no risk override.
+
+The sequential-client slice adds target dependent history, route-consuming
+handlers, actual-return transport and a checked source composition. It retains
+the production APIs, Rust fixture, extraction, word grammar and dependencies.
+No evidence-ledger renewal is required. Its review subject is
+`feat(proofs): bind witnessed clients to actual reservation returns`.
+The read-only audit's intermediate-word binding finding is resolved by the
+single source client certificate with all three word indices and the added
+intermediate-return controls. The target audit found no soundness defect.
+Helen passed and committed the slice as `fbee43b1`, replayed below as `6239d0ce`.
+The review found no actionable defect; all 2,022 Rust tests passed with five
+existing ignores and no risk override.
+
+== Dev integration
+
+The thirteen reviewed Cubical commits were replayed onto dev commit
+`b9d77a010a6f6bbf1cc840eb5995fe261a88b55e`. The original reviewed tip remains at
+`codex/cubical-before-dev-sync-20260910-client` (`fbee43b1`). The ledger sentry
+checks every historical version across all ancestors, so merging divergent
+ledger suffixes would violate its prefix invariant. Linear replay preserves
+that invariant without changing the sentry or accepting the old divergent rows.
+
+All 2,341 dev rows remain exact prefixes of their respective claim histories.
+Replay appends 86 fresh review events and renews the three shared integration
+anchors: `proofs/lakefile.toml`, `proofs/MinervaExtract/verify.sh`, and
+`minerva/tests/proof_hygiene.rs`. The resulting history has 2,427 rows and root
+`3d7ae34883d0c1fbe3fdf5b7756036e71f5ae775083c37fa15d6429c527251a2`.
+Checkpoint 323 is retained, with a regenerated consistency proof at every
+replayed ledger commit. Original source-side review records remain available
+through the backup branch.
+
+Before this integration note, the complete replayed tree was compared with
+the automatic three-way combination of the original reviewed tip and pinned
+dev. Only the reconciled ledger, checkpoint proof, and Lake configuration
+differed. Lake retains the exact union of default targets and libraries,
+including SemanticBridge and DependentPayload.
+
+The pinned integrated tree passes the full 4,326-job Lean build, all 40 active
+marcellus checks, and all 18 proof-hygiene checks. Intuit regeneration, including
+the newly arrived dense-coordinate access, is byte-identical. EpochBasis and
+DependentPayload pinned regeneration and the complete contact runner passed
+on the combined tree before replay; their source closures are unchanged by
+the subsequent dev additions. The integration review subject is
+`chore(cubical): sync reviewed proofs with dev`.
+
+Helen passed that record as `60688353`. Dev then committed materialization
+proofs as `c351ff85`, with no ledger or shared-anchor changes. A conflict-free
+replay onto that commit produces exactly the automatic combination of both
+reviewed trees. The prior integration tip is retained at
+`codex/cubical-before-materialization-sync-20260910`. This final combined tree
+passes all 4,328 Lean jobs and the same 40 active marcellus and 18 proof-hygiene
+checks. The client commit is now `aafbffb7`.
+
+== Payload progress
+
+The payload contact adds a total target evaluator, exact successful-work laws,
+complete structured packet checking, source input/return injectivity, and
+construction of the existing native dependent record from an actual checked
+source return. Fifteen new exact source axiom guards retain the existing
+allowed axioms. The Rust fixture, generated extraction, dependencies, existing
+reservation grammar, and production APIs are unchanged.
+
+The read-only audit's refusal-contract and diagnostic-provenance findings
+are addressed in the types and checker, and an exact target successful-work
+theorem is now present. Focused safe Cubical checks, the 1,852-job SemanticBridge
+build with 56 total exact guards, the full 4,330-job Lean build, all 40 active
+marcellus checks, and all 18 proof-hygiene checks pass. The payload corpus has
+873 complete calls, eighteen semantic corruptions, twelve malformed-code
+controls, and five target witness controls. It varies every entry-to-completion
+budget for its small Boolean/DNF domain and exercises empty worlds, duplicate
+charging, hidden invalid names, and name 65,535. Final combined verification
+passes all payload and reservation cases, semantic and malformed-code controls,
+target witness controls, and five diagnostic-provenance regressions. Pinned
+payload regeneration is byte-identical; Rust contract tests pass at optimization
+levels zero and three. The follow-up audit finds all three earlier findings
+resolved within the stated interfaces. Helen passed and committed the slice as
+`da7a9ce5` with no actionable correctness or soundness finding and no risk override.
+Formatting, workspace Clippy with warnings denied, and all-feature workspace
+tests pass. The review subject is
+`feat(proofs): check dependent payload returns across kernels`.
+
+== assessment
+
+The research package at
+`docs/lit-review/2026-09-10-semantic_bridge_research/` in the dev checkout
+supports reconstruction of a target witness at one complete actual return.
+That is the appropriate first boundary: exact refusal data and returned state
+support subsequent calls, while arbitrary source proof translation is unnecessary
+for a consumer that accepts any valid reconstructed witness. The report's
+pointwise gate still requires carrier adequacy and exact input/output binding;
+matching artifacts or aggregate test counts cannot discharge those obligations.
+
+The report inspected a newer Aeneas revision with an interaction-tree result.
+This checkout's `daa85d7e` pin instead defines the inductive `ok`, `fail`, and
+`div` carrier used here. Its illustrative reservation overflow is
+`integerOverflow`; the actual extracted checked-add fixture returns `panic`.
+The contact follows the pinned generated definition. Neither difference
+requires an upstream migration or a change to the source fixture.
+
+The report's Python measurements establish neither kernel checking bounds nor
+native costs. This contact proves exact successful payload charges and checks
+bounded literal corpora under process limits; these are distinct claims.
+Likewise, the reservation client's distinguishable routes establish useful
+computational witness data, but do not establish a need for higher paths or
+an advantage unavailable to data-bearing Lean types. The next discriminating
+case should reuse an actual returned dependent payload at a changed world,
+with explicit state indices and continuation agreement. A general dependent
+Kleisli rule remains a separate language-semantics obligation.
+The continuation below now supplies that concrete changed-world case.
+
+== Payload integration
+
+The reviewed payload commit `da7a9ce5` combines without conflict with dev's
+Intuit decoding commit `82a7b603`. The merge preserves both reviewed histories.
+The payload source closure, shared integration anchors, and evidence ledger
+are unchanged by the incoming Intuit work, so no ledger renewal is required.
+The combined tree passes all 4,333 Lean jobs, and Intuit extraction remains
+byte-identical to pinned regeneration. Helen passed the merge as `391d4328`
+after explicit human risk acceptance under
+`chore(cubical): sync reviewed payload proofs with dev`. Its merge-only progress
+notes are preserved through the later linear rebase.
+
+== Next slice
+
+The checked two-call continuation and native-return adapter are implemented.
+`PayloadClient.adoc` records their invariants, checks, and review assessment.
+The aggregate Lean import and contact runner include both additions. The earlier
+merge passed Helen as `391d4328` after explicit human risk acceptance, preserving
+the continuation work. Its review found no actionable defect.
+
+The continuation passed Helen as `bd4a7389` and was rebased onto dev `a0bd96f0`
+as `1b53a611`. `PayloadClient.adoc` records the replay, retained review history,
+additional semantic-refusal controls, and combined verification.
+The rebased tree passes all 4,355 Lean jobs, the full contact runner with 436
+continuation cases, all forty active marcellus checks, and eighteen proof-hygiene
+checks. Intuit and dependent-payload regeneration are byte-identical to the pins.
+
+The source-facing transformation continuation is implemented in
+`PayloadTransform.adoc`. It retains the actual second return, complete buffers,
+refusal counts, and remaining work, with whole-pipeline frame and budget laws
+and a replacement-world native interpretation. Its verification and review are
+recorded there. The independent safe Cubical evaluator, indexed history, frame
+and work bounds, and complete structured output checker are now implemented.
+Its universal success laws identify exact materialization, counts, original
+suffixes, and combined work through the actual checked second record and output
+packet. The completion laws now characterize exact capacity and work
+requirements, including existing written prefixes, and transfer complete output
+through readiness at the actual second return. The charged-prefix normal form
+is now implemented in safe Cubical Agda; `PayloadPrefix.adoc` records its exact
+refusal and completion laws. The capped refinement is also implemented in
+`PayloadCapped.adoc`. `SourcePrefix.adoc` supplies the exact all-outcome source
+counterpart and generated-call binding. `SourceCapped.adoc` now implements
+direct capped construction with bounded remainders and actual-call binding.
+`PayloadReuse.adoc` records the native comparison with construction, updates,
+endpoint validation, fallback, and storage included. Structural reuse is the
+first extraction candidate; its generated-model refinement is still required.
+Finite full-state comparisons do not establish a universal
+cross-kernel interpretation.
+A packet-only source decoder with a proved admitted-value round trip remains
+a separate interface improvement. Then connect the witnessed client to the
+dCBPV evaluator and state judgment.
+The continuation must retain the actual intermediate return and complete-outcome
+erasure agreement, as in Lean's `StateDependent.extendTail_erases` boundary.
+General certified composition additionally needs agreement and associativity
+laws for its continuation and history representation. Universal cross-foundation
+agreement still needs an explicit common interpretation and its justification.
+
+The current production receipt gate remains unmet: there is no proved byte
+decoder/checker, universal cross-foundation interpretation, justified host
+capability delivery, native preservation theorem, or dCBPV interpretation.

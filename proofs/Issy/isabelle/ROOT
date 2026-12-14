@@ -1,0 +1,4 @@
+session Issy_Exact = HOL +
+  options [document = false, threads = 2, parallel_proofs = 0, timeout = 120]
+  theories Exact_Subject
+  export_files (in "export") "*:**.bin" "*:**.txt"

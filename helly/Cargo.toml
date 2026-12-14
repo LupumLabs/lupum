@@ -1,0 +1,18 @@
+[package]
+name = "helly"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Bounded certificates for finite compatibility constraints"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["helly", "combinatorics", "verification", "no-std"]
+categories = ["mathematics", "no-std", "no-std::no-alloc"]
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"

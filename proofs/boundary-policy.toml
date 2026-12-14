@@ -1,0 +1,342 @@
+# Declarative monotone import-boundary policy for `proofs/`.
+#
+# Checked by `merci lean --workspace proofs --policy proofs/boundary-policy.toml`
+# without spawning Lean. Formalized in `proofs/tools/boundary-policy/Model.lean`.
+
+forbid_dangling = true
+forbid_unread = true
+
+# --- Package lakefile.lean stand-ins (bound by SHA-256) ---
+
+[stand_ins.aeneas]
+sha256 = "43504207e4a34e55be916327f7ef3189981fc68752abea691a3c4dda680087c6"
+[stand_ins.aeneas.lakefile]
+name = "aeneas"
+[[stand_ins.aeneas.lakefile.require]]
+name = "mathlib"
+[[stand_ins.aeneas.lakefile.lean_lib]]
+name = "Aeneas"
+[[stand_ins.aeneas.lakefile.lean_lib]]
+name = "AeneasMeta"
+
+[stand_ins.mathlib]
+sha256 = "a2bffc44a8baa126d9098117dfc28d77040a8a4aee78fe4ba491274b97cba551"
+[stand_ins.mathlib.lakefile]
+name = "mathlib"
+[[stand_ins.mathlib.lakefile.require]]
+name = "batteries"
+[[stand_ins.mathlib.lakefile.require]]
+name = "Qq"
+[[stand_ins.mathlib.lakefile.require]]
+name = "aesop"
+[[stand_ins.mathlib.lakefile.require]]
+name = "proofwidgets"
+[[stand_ins.mathlib.lakefile.require]]
+name = "importGraph"
+[[stand_ins.mathlib.lakefile.require]]
+name = "LeanSearchClient"
+[[stand_ins.mathlib.lakefile.require]]
+name = "plausible"
+[[stand_ins.mathlib.lakefile.lean_lib]]
+name = "Mathlib"
+[[stand_ins.mathlib.lakefile.lean_lib]]
+name = "Cache"
+globs = ["Cache.+"]
+[[stand_ins.mathlib.lakefile.lean_lib]]
+name = "MathlibTest"
+globs = ["MathlibTest.+"]
+[[stand_ins.mathlib.lakefile.lean_lib]]
+name = "Archive"
+[[stand_ins.mathlib.lakefile.lean_lib]]
+name = "Counterexamples"
+[[stand_ins.mathlib.lakefile.lean_lib]]
+name = "docs"
+roots = ["docs"]
+
+[stand_ins.proofwidgets]
+sha256 = "0a319fffbf511dab4c3307dc105f8e8fdb4f6160020995cef5f442061cc0abca"
+[stand_ins.proofwidgets.lakefile]
+name = "proofwidgets"
+[[stand_ins.proofwidgets.lakefile.lean_lib]]
+name = "ProofWidgets"
+[[stand_ins.proofwidgets.lakefile.lean_lib]]
+name = "ProofWidgets.Demos"
+globs = ["ProofWidgets.Demos.+"]
+[[stand_ins.proofwidgets.lakefile.lean_lib]]
+name = "test"
+globs = ["test.+"]
+
+# --- Target classes (first match wins; unmatched nodes fall into "other") ---
+
+[[class]]
+name = "core"
+origin = "core"
+
+[[class]]
+name = "mathlib"
+origin = "package"
+packages = ["mathlib", "batteries", "Qq", "aesop", "proofwidgets", "importGraph", "LeanSearchClient", "plausible", "Cli"]
+
+[[class]]
+name = "lupum"
+origin = "workspace"
+prefixes = ["Lupum"]
+
+[[class]]
+name = "chain_contraction"
+origin = "workspace"
+prefixes = ["Minerva.Experiments.ChainContraction"]
+
+[[class]]
+name = "experiments"
+origin = "workspace"
+prefixes = ["Minerva.Experiments"]
+
+[[class]]
+name = "petri"
+origin = "workspace"
+prefixes = ["Minerva.Petri"]
+
+[[class]]
+name = "petri_net"
+origin = "workspace"
+modules = ["MinervaOrder.PetriNet"]
+
+[[class]]
+name = "process"
+origin = "workspace"
+prefixes = ["Minerva.Process"]
+
+[[class]]
+name = "transition"
+origin = "workspace"
+prefixes = ["Minerva.Transition"]
+
+[[class]]
+name = "spine"
+origin = "workspace"
+modules = [
+  "MinervaOrder.Spine",
+  "MinervaOrder.SpineOutcomes",
+  "MinervaOrder.SpineRelabel",
+  "MinervaOrder.SpineProgress",
+]
+
+[[class]]
+name = "verification"
+origin = "workspace"
+prefixes = ["Minerva.Verification"]
+
+[[class]]
+name = "dcbpv_spec"
+origin = "workspace"
+modules = ["dCBPVplus.Specification"]
+
+[[class]]
+name = "semantic"
+origin = "workspace"
+prefixes = ["Minerva", "MinervaOrder", "dCBPVminus", "dCBPVplus", "DcbpvPlus", "DcbpvTopes"]
+
+# --- Source lanes (first match wins) ---
+
+[[lane]]
+name = "lupum"
+origin = "workspace"
+prefixes = ["Lupum"]
+allows = ["core", "mathlib", "lupum"]
+
+[[lane]]
+name = "chain_contraction"
+origin = "workspace"
+prefixes = ["Minerva.Experiments.ChainContraction"]
+allows = ["core", "mathlib", "chain_contraction"]
+
+[[lane]]
+name = "petri_foundation"
+origin = "workspace"
+modules = ["MinervaOrder.PetriNet"]
+allows = ["core", "mathlib", "petri_net"]
+
+[[lane]]
+name = "petri"
+origin = "workspace"
+prefixes = ["Minerva.Petri"]
+allows = ["core", "mathlib", "petri_net", "petri"]
+
+[[lane]]
+name = "transition_foundation"
+origin = "workspace"
+modules = [
+  "MinervaOrder.Spine",
+  "MinervaOrder.SpineOutcomes",
+  "MinervaOrder.SpineRelabel",
+  "MinervaOrder.SpineProgress",
+]
+allows = ["core", "mathlib", "spine"]
+
+[[lane]]
+name = "transition"
+origin = "workspace"
+prefixes = ["Minerva.Transition"]
+allows = ["core", "mathlib", "transition", "spine"]
+
+[[lane]]
+name = "process"
+origin = "workspace"
+prefixes = ["Minerva.Process"]
+allows = ["core", "mathlib", "transition", "process", "spine"]
+
+[[lane]]
+name = "research"
+origin = "workspace"
+prefixes = ["Minerva.Experiments"]
+allows = [
+  "core",
+  "mathlib",
+  "lupum",
+  "chain_contraction",
+  "experiments",
+  "petri",
+  "petri_net",
+  "process",
+  "transition",
+  "spine",
+  "semantic",
+]
+
+[[lane]]
+name = "semantic"
+origin = "workspace"
+prefixes = ["Minerva", "MinervaOrder", "dCBPVminus", "dCBPVplus", "DcbpvPlus", "DcbpvTopes"]
+exclude_prefixes = ["Minerva.Verification", "Minerva.Experiments"]
+allows = [
+  "core",
+  "mathlib",
+  "lupum",
+  "petri",
+  "petri_net",
+  "process",
+  "transition",
+  "spine",
+  "semantic",
+]
+[[lane.exceptions]]
+from = "dCBPVplus.ExistingModel"
+to = "dCBPVplus.Specification"
+
+# --- Research isolation (Experiments imported only by Experiments + documented exceptions) ---
+
+[[no_edge]]
+name = "research-imported-by-research"
+[no_edge.from]
+origin = "workspace"
+exclude_prefixes = ["Minerva.Experiments"]
+[no_edge.to]
+origin = "workspace"
+prefixes = ["Minerva.Experiments"]
+[[no_edge.exceptions]]
+from = "Minerva.Verification.DependentPayload.WriterRestorationEvents"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidencePrincipal"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.DependentPayload.WriterRestorationObservation"
+to = "Minerva.Experiments.FutureEvidence.ProfileOrderedTruth"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.EndpointFactorization"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidenceGateSourceOriginEndpoint"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.LiveCutPayload"
+to = "Minerva.Experiments.RunKoszul.LiveHidingPayloadExamples"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.LiveCutRecord"
+to = "Minerva.Experiments.RunKoszul.LiveCutWorlds"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.NestedLetReplay"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidenceGateSourceDemand"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.ReceiptEndpointReplay"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidenceGateSourceOriginEndpoint"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.ReceiptJoinReplayExamples"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidenceGateSourceOriginExamples"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.AllocationReplayRefinement"
+to = "Minerva.Experiments.RunKoszul.ReplayRefinement"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.IssuedProjectionLastUse"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidenceGateLastUseExamples"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.IssuedProjectionShareCover"
+to = "Minerva.Experiments.FutureEvidence.ReceiptShareDischarge"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.IssuedProjectionSpace"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidenceGateProjectionSpace"
+[[no_edge.exceptions]]
+from = "Minerva.Verification.ReceiptRelabeling"
+to = "Minerva.Experiments.FutureEvidence.FutureEvidenceGateSourceOriginQuotient"
+
+# --- Public Lake anchors never reach opt-in leaves or VavFinite/VavSequenceFamily ---
+
+[[no_path]]
+name = "public-roots-opt-in-leaves"
+from_anchors = true
+[no_path.to]
+origin = "workspace"
+prefixes = [
+  "Minerva.Verification.VavFinite",
+  "Minerva.Verification.VavSequenceFamily",
+]
+modules = [
+  "Minerva.Verification.LiveCutPayload",
+  "Minerva.Verification.LiveCutRecord",
+  "Minerva.Verification.LiveCutRecordReplay",
+  "Minerva.Verification.LiveCutRecordNative",
+  "Minerva.Verification.ReceiptEndpointReplay",
+  "Minerva.Verification.Vave.SuffixReservationRetry",
+  "Minerva.Verification.Vave.SuffixReservationRetryExamples",
+  "Minerva.Verification.Vave.SuffixStart",
+  "Minerva.Verification.Vave.SuffixStartExamples",
+  "Minerva.Verification.EndpointFactorization",
+  "Minerva.Verification.NestedLetReplay",
+  "Minerva.Verification.ReceiptJoinReplay",
+  "Minerva.Verification.ReceiptJoinReplayExamples",
+  "Minerva.Verification.CubeRouteContact",
+  "Minerva.Verification.CubeRouteContactExamples",
+  "Minerva.Verification.Vave.ReceiptIndexedBind",
+  "Minerva.Verification.Vave.ReceiptIndexedBindExamples",
+  "Minerva.Verification.PublishedReceiptCustody",
+  "Minerva.Verification.PublishedReceiptCustodyExamples",
+  "Minerva.Affect.Geometry.VertexDescent",
+  "Minerva.Affect.Geometry.DuplicationDescent",
+  "Minerva.Transition.ObservationGame",
+  "Minerva.Transition.ObservationCoding",
+  "Minerva.Transition.ObservationCodingExamples",
+  "Minerva.Transition.ObservationCover",
+  "Minerva.Transition.ObservationCoverExamples",
+  "Minerva.Experiments.FutureEvidence.FutureEvidenceGateReservationGame",
+  "Minerva.Experiments.FutureEvidence.FutureEvidenceGateSourceOriginQuotient",
+  "Minerva.Experiments.FutureEvidence.FutureEvidenceGateSourceOriginQuotientExamples",
+  "Minerva.Verification.ReceiptRelabeling",
+  "Minerva.Verification.ReservationRetry",
+  "Minerva.Experiments.FutureEvidence.FutureEvidenceGateProjectionSpace",
+  "Minerva.Verification.IssuedProjection",
+  "Minerva.Verification.IssuedProjectionSpace",
+  "Minerva.Verification.ProjectionQuota",
+  "Minerva.Experiments.FutureEvidence.FutureEvidenceGateLastUse",
+  "Minerva.Experiments.FutureEvidence.FutureEvidenceGateLastUseExamples",
+  "Minerva.Verification.IssuedProjectionLastUse",
+  "Minerva.Verification.IssuedProjectionLifetime",
+  "Minerva.Experiments.FutureEvidence.ReceiptShareDischarge",
+  "Minerva.Experiments.FutureEvidence.ReceiptShareDischargeExamples",
+  "Minerva.Verification.IssuedProjectionShareCover",
+  "Minerva.Verification.ShortLetReplay",
+  "Minerva.Verification.ShortLetShare",
+  "Minerva.Verification.Desc.OnceTwoSlot",
+  "Minerva.Verification.Desc.OnceTwoSlotBudget",
+  "Minerva.Verification.Desc.OnceTwoSlotObservation",
+  "Minerva.Verification.Desc.OnceTwoSlotPostedPrice",
+  "Minerva.Verification.Desc.OnceTwoSlotSolver",
+  "Minerva.Verification.ReceiptLetJoin",
+  "Minerva.Verification.ReceiptLetJoinExamples",
+  "Minerva.Verification.Issy.SignedReceiptLet",
+  "Minerva.Verification.Issy.SignedReceiptLetExamples",
+]

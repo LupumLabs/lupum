@@ -1,0 +1,58 @@
+= Bibliography
+:toc: macro
+:toclevels: 2
+
+Canonical identities and stable links for external sources cited in Issy.
+Entries are partitioned by the first character of the citation key and ordered
+case-insensitively by the complete key.
+
+toc::[]
+
+== Catalog
+
+* xref:a.adoc[A]
+* xref:b.adoc[B]
+* xref:c.adoc[C]
+* xref:f.adoc[F]
+* xref:h.adoc[H]
+* xref:i.adoc[I]
+* xref:j.adoc[J]
+* xref:k.adoc[K]
+* xref:l.adoc[L]
+* xref:m.adoc[M]
+* xref:n.adoc[N]
+* xref:r.adoc[R]
+* xref:s.adoc[S]
+* xref:t.adoc[T]
+* xref:v.adoc[V]
+* xref:w.adoc[W]
+
+Create a bucket only when it has an entry. Use `0-9.adoc` for a key that starts
+with a digit.
+
+== Entry contract
+
+* A citation key is a stable identifier. Do not reuse it for another source or
+  silently retarget it to another edition.
+* Include the publication year in keys for fixed scholarly works, using two or
+  four digits consistently within a source family. Append a record
+  discriminator when needed, as in `CP19` and `CP19-JAR`. Use descriptive or
+  versioned keys only for living references without a fixed publication year.
+* Put an explicit anchor with the exact citation key immediately before its
+  entry. Display the same key in brackets.
+* Record enough metadata to distinguish the work and edition. Prefer a DOI or
+  publisher record, then add an accessible author or archival copy when useful.
+* A separately cited manuscript, formalization, artifact, or publication
+  record receives its own key. Do not pretend that distinct records are one
+  source.
+* Keep entries factual and brief. The citing document owns page loci, the
+  reason for citation, claim scope, corrections, and known silences.
+* Keep each bucket in case-insensitive lexicographic key order. The index lists
+  non-empty buckets in filename order.
+
+An entry begins with an anchor such as `[#Key24]`, followed immediately by a
+list item whose text begins `- [Key24]`.
+
+From another repository document, cite the entry as
+`xref:docs/bib/k.adoc#Key24[Key24]`, adjusting the relative path from the
+document's directory.

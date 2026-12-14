@@ -1,0 +1,1142 @@
+= Module: proofs/Vav
+:toc: macro
+
+Implementation proofs for the workspace's `vav` crate, using Minerva's shared
+Lean kernel, dependency graph, and result-specification primitives.
+
+toc::[]
+
+== Boundary
+
+The optional `Vav.NativeContact` family retains one source-derived native
+interpretation cut before functional extraction. `extract-native-contact.sh`
+runs pinned Charon Cargo extraction on the actual native method and asks
+Horatio to admit the complete document and exact sources, project the cut, and
+independently decode the named structural controls. The generated Artifact and its
+normal-edge checker have their own generator-owned boundary. Optional
+`Minerva.Verification.VavNativeContact` leaves prove the positive contact and
+named rejections under exact axiom guards; they do not enter the Vav umbrella.
+
+This lane is separate from canonical Types/Funs, Cell and owned-client extraction.
+Its kernel property concerns source origins, branch selectors, terminal
+bindings, ordering and selected cleanup places. Native callee/adapter semantics,
+owner/frame realization, destructor and unwind behavior, and the complete fold
+remain separate obligations. Complete-document provenance and projection are
+trusted Rust boundaries; the kernel does not prove a decoder or compiler.
+
+Run `AENEAS_ROOT=/path/to/pinned/aeneas ./extract-native-contact.sh` to check
+regeneration and the strict optional leaves. `--write` adopts intentional
+generated projection changes before the same kernel checks; `--source-built`
+uses independently built Charon with the pinned clean source/toolchain checks.
+That mode records an operator-supplied executable hash rather than attesting
+that the executable was built from the checkout. The default mode requires the
+pinned binary hash.
+
+`root.rs` imports the actual `vav/src/boolean/core.rs` lowerer and
+`vav/src/boolean/encoding/check.rs` byte checker. It also imports
+the actual `term.rs`, `program.rs`, `encoding.rs`, `assignment.rs`, and
+`boolean/substitution.rs` implementations. `substitute_assignment` selects the
+bounded constructor; three roots expose its limits, owned condition, and
+borrowed declaration.
+The `lower_term`, `check_encoding`, and `admit_assignment` roots retain the
+term wrapper, checked byte view, and finite assignment admission. Four roots
+expose the declaration's condition, parameters, lengths, and checked bytes.
+`quote_encoding` selects the owned quotation constructor; four more roots expose
+its source/view and the source's lowering/arity. The parser-independent
+`program.rs` owns the existing `boolean::Program` representation. The Rust
+parser and public import paths remain unchanged.
+The private term module separates this parser-independent boundary without
+changing the public `boolean::Term` path or the canonical `core` and `check`
+namespaces. The standalone `boolean` alias refers to the actual checked type;
+it copies no admission logic. The same root imports
+`vav/src/owned.rs`; `admit_owned` and `reindex_owned` select actual finite
+source admission and Cartesian substitution without copying them.
+The three `arity_owned`, `first_owned`, and `then_owned` roots call the existing
+program accessors. Their generated methods live under
+`vav_core.owned.Program.impl` to distinguish them from structure projections.
+The same extraction selects actual `owned::sequence` admission, capture and
+accessor methods. Its source is one First followed by ordered Tail values, with
+an explicit caller invocation bound and complete all-tail scope checking.
+`owned::continuation::TailView` shares record binding and selection with the
+unchanged two-call Captured source. Admission and captured inputs contain no
+runtime authority.
+`extract.sh` translates these entry points with
+the pinned Charon/Aeneas tools into exactly `Vav/Types.lean`
+and `Vav/Funs.lean`. The shared `vav_core.core.Term` prevents a second extracted
+copy from weakening type identity or colliding with generated instances.
+The generated lowerer namespace intentionally moves from `vav_core` to
+`vav_core.core`; its handwritten theorem names and statements are preserved.
+Generated enum instances use the same strict qualification step as Desc.
+The shared `Desc.Discriminant` support qualifies anonymous instance names;
+enum definitions, discriminant readers, and function bodies are unchanged.
+This applies to every Vav enum and permits joint imports with Intuit's `Error`.
+Previously anonymous Vav instance names intentionally become type-qualified.
+
+`Vav/Semantics.lean` supplies mathematical interpretations; `Vav/Proofs.lean`
+proves generated-model totality, scope and meaning preservation, and a linear
+target-node bound. The combined contract reuses Minerva's `ResultModel`.
+`Vav/Checker` proves six entry/exit laws: the byte cap, whitespace classification,
+size/arity refusals, and acceptance/trailing-input conditions on actual returned
+cursors. `Cursor.lean` proves scanner and token-checker termination and bounds.
+`Traversal.lean` composes those results through index loops and recursive terms,
+then proves validator totality and a bounded accepted cursor path. `CursorStep`
+retains exact input bytes and monotone offsets within the original input length,
+including domain refusal paths. The ten new theorems reason about actual calls;
+no executable model or generated definition is replaced.
+
+`Grammar.lean` defines independent byte-list intervals and lexical/literal
+relations. `Scanners.lean` proves exact maximal-run endpoints in both directions.
+`Lexical.lean` proves token acceptance is equivalent to the specified bytes at
+legal separators with the exact returned offset. `Literal.lean` composes both
+directions through literal terms, retaining intermediate offsets and the
+original input bytes. Its validator equivalence includes the byte cap, matching
+arity, literal spelling, and a maximal whitespace suffix ending at the original
+input length. Grammar bounds justify every intermediate machine offset. The
+two reusable byte-access/comparison specs are shared with the cursor proofs.
+
+`Index.lean` proves both generated index loops recognize exactly the prescribed
+number of opening-parenthesis/`fsuc` pairs and closing parentheses. `IndexSpells`
+composes them around one `fzero`; the successful returned cursor is exact.
+`Parameter.lean` adds the outer `param` syntax and proves full validator
+equivalence, including cap, arity, and trailing whitespace. These independent
+relations retain all accepted whitespace. Scope is supplied by admission and
+lowering, not by syntactic index acceptance. Cursor composition and boundedness
+helpers live with `CursorStep`; `expect_step` shares combined cursor and lexical
+guarantees across literal and index/parameter proofs.
+
+`Term.lean` composes literal and parameter recognition through branch children
+in their exact order. `TermSpells` is independent of the generated calls;
+`validate_term_iff` characterizes full structural acceptance for every finite
+generated term. `Contract.lean` combines actual lowering and validator success
+on the same term with source scope, the node bound, meaning preservation, and
+the accepted byte grammar. `AcceptedState` remains the operational cursor
+relation used beneath that structural result. Runtime tree recursion relies on
+public admission bounds; generated-model totality makes no native stack claim
+for arbitrary trees.
+
+`Indexed.lean` constructs an intrinsic `Term arity` from each scoped extracted
+term, preserving its exact `Usize.val` as a `Fin arity` slot. `Encodes` is
+constructor-preserving and canonical; a term has an encoding exactly when it
+is scoped. The nested-product environment has declaration-ordered lookup,
+with a proved construction from every numbered source valuation. Related terms
+have equal node counts and evaluation under agreeing inputs.
+`Checker/Indexed.lean` transports the exact byte grammar in both directions.
+`CheckedLowering` retains a computational indexed subject alongside those laws,
+indexed by the source expression, source scope, extracted term, submitted
+arity, and original bytes. `ofResults` constructs that subject canonically
+from the actual successful lowering and validation equations. The existing
+`checked_indexed_lowering` proposition follows from this data-bearing result.
+Transport preserves arbitrary `Sort`-valued witnesses over the exact indexed
+syntax, with identity, inverse, and composition laws. `ContractExamples.lean`
+checks that the subject and tagged data reduce without inspecting acceptance
+evidence, and that wrong source results, arities, scopes, and domain refusals
+cannot inhabit the successful result type.
+
+This is a success-only interface. Spelling endpoints remain proposition-valued;
+checker errors, outer Aeneas failures or divergence, and returned cursor state
+are not data fields. Future computation contracts must preserve those outcomes
+at their own extracted boundary.
+
+`Certified.lean` uses the shared `ResultModel.Dependent` certification and
+sequencing primitives to return this type from the actual checker. Its `lower`
+also invokes the generated lowerer, retaining its exact target in a dependent
+pair. Erasing the added evidence recovers the actual checker result and composed
+generated calls on every branch. Domain errors retain their kind and offset;
+outer failure and divergence remain distinct. Success returns the particular
+canonical witness constructed from those calls. `CertifiedExamples.lean`
+checks arity refusal, byte-limit precedence, successful return, and a downstream
+numeric witness attached to that return. This is a Lean composition, not a newly
+extracted Rust pipeline or a native proof capability.
+
+`IndexedSubstitution.lean` supplies intrinsic Cartesian substitution with
+identity, composition, and evaluation laws. Lifting reserves slot zero for a
+supported witness and preserves the remaining declaration order. This is a
+specification operation; it does not implement Rust Boolean substitution or
+certify replacement source bytes. Seventeen guards cover this boundary.
+
+`IndexedRewrite.lean` supplies context-closed pure branch selection and
+same-branch elimination. Every step decreases tree size and preserves evaluation;
+ordinary intrinsic substitution preserves reductions. A reachable, irreducible,
+idempotent normalizer constructs joins for arbitrary reduction paths. Reduction
+also constructs a representation of the target from the original `Encodes`
+evidence, without a new machine-index bound. Twenty exact guards cover this
+boundary. These are Boolean syntax laws, not rules for erasing effectful guards.
+
+`IndexedGrowth.lean` measures nonempty tree size with positive depth bounded by
+node count. Weighted measurement gives the exact substituted size without
+constructing that tree; renaming preserves size. Witness lifting assigns slot
+zero one node and measures every ordinary replacement occurrence. If every
+replacement has at most `B` nodes and depth `D`, with both bounds positive,
+the result has at most `nodes(condition) * B` nodes and depth at most
+`depth(condition) + D - 1`. Fifteen exact guards cover this specification.
+
+`IndexedEncoding.lean` defines concrete canonical byte lists and proves their
+exact lengths. Weighted byte measurement composes with substitution without
+constructing the expanded tree or bytes. Reserving the witness adds seven bytes
+per parameter occurrence in each replacement; slot zero itself costs thirteen
+bytes. Constants and repeated replacements follow the same law. Fifteen exact
+guards cover the serialization specification and its cost equations.
+
+`SubstitutionContract.lean` transfers node/depth measurements through `Encodes` to
+the actual extracted target type. Its node/depth budget equivalence requires
+an output encoding the intrinsic lifted substitution; it does not construct
+that output. Structural quotation creates a fresh numbered source, preserving
+scope, nodes, depth, and meaning. The actual extracted lowerer returns exactly
+the quoted target. `CheckedLowering.ofQuotedTarget` still requires successful
+validation of the actual candidate bytes and retains the same indexed target.
+Fifteen exact guards cover these declarations.
+
+`EncodingContract.lean` transfers canonical bytes through `Encodes` to the
+extracted `core.Term`. Its combined budget equivalence binds all three limits
+to the same output and a candidate whose actual bytes equal that output's
+canonical serialization. Exceeding the computed byte budget implies the
+extracted validator's exact `ByteLimit` refusal, including precedence over
+arity. Six exact guards cover this boundary. These mathematical byte-list
+definitions are connected to actual extracted emission by `SubstitutionEmission`
+below and to checker acceptance by `Checker.Canonical`. Correspondence with
+the Rust `String` printer remains a separate obligation.
+Arbitrary accepted caller bytes can contain extra whitespace, so their size
+must still be checked directly. The existing accepted-witness fixture now uses
+this canonical byte definition through its checker, quotation, assignment, and
+native-record realization proofs.
+
+`Quotation.lean` identifies the extracted `core::quote` with `quoteTarget`.
+The owned constructor checks the supplied vector through the existing byte
+validator before quoting. Its acceptance equivalence retains the exact moved
+bytes, lowering, arity, and fresh source; erasure preserves every checker
+outcome and constructor totality follows from checker totality. Accessors return
+that same source and checked view. Successful quotation preserves source scope,
+nodes, depth, and the complete lowered tree. Scoped successful construction
+produces `CheckedLowering`; actual assignment admission from the owner's view
+produces `AssignmentRealization.Realizes`. Thirteen exact guards exclude custom
+and `sorry` axioms. The vector borrow uses the existing Aeneas model.
+Physical allocation and Rust lifetime enforcement remain outside these
+value-level theorems. Supplied bytes are target syntax, not Rust source text.
+
+`SubstitutionExecution.lean` proves checked addition and overflow, exact
+acceptance of the three scalar budgets, and the actual Rust shift and expansion
+against intrinsic witness-lifted substitution. Successful construction factors
+through the actual context check, measurements, expansion, byte emission,
+arity addition, and quotation call. The returned owner's fresh source and
+checked bytes realize an assignment with both original lengths. Its checked
+code equals intrinsic reindexing and transports the complete dependent filled
+record, including the actual witness. Fifteen exact axiom guards retain only
+standard axioms. Raw extracted inputs require explicit scope and replacement
+provenance; the proofs do not assume their private Rust fields enforce it.
+
+This module supplies successful-return correspondence. The constructive
+measurement, emission, and canonical-acceptance proofs compose into bounded
+public-constructor acceptance in `SubstitutionConstruction.lean` below.
+Rust preflight bounds expansion to 193 nodes, depth 32, and 256 KiB before tree
+and byte allocation. The separate limits count duplicated replacements and
+lifted indices. Physical allocator success remains outside the model. No
+primitive model, axiom, translator pin, or dependency is added. The new emitter
+uses existing vector models; the old String printer remains outside extraction.
+
+`SubstitutionPreflight.lean` proves constructive exact machine costs under the
+three independent budgets. Scalar constructors, recursive shifted and
+substituted measurements, and the actual vector loop all terminate with the
+specified costs. The loop retains one measured entry for each replacement,
+including unused entries, and bounds each push and index increment. The final
+theorem connects both successful measurement passes to actual Rust expansion,
+with exact target nodes, target depth, and canonical byte-list length. Every
+lifted replacement must fit, as must the complete substituted output; the
+premises do not assume successful execution. Twelve exact axiom guards exclude
+custom and `sorry` axioms. Canonical grammar acceptance is proved separately
+below; complete resource-refusal classification remains open.
+
+`SubstitutionEmission.lean` proves that the actual extracted emitter appends
+`targetCanonicalBytes` to an arbitrary initial byte vector. The complete length
+bound implies room for every intermediate append and push. Both index loops
+terminate by their remaining count; their prefix and closing-parenthesis order
+matches the recursive canonical index representation. The proof reuses the
+existing shared `ByteVec.extendFromSlice_exact` theorem and Aeneas push model.
+Its preflight integration constructs the actual measured, expanded, and emitted
+values and identifies the emitted length with the measured byte cost, within
+256 KiB. Bounded empty-vector emission also constructs acceptance by the actual
+checker through `Checker.Canonical`. Three exact axiom guards exclude custom
+and `sorry` axioms. Capacity is abstract in the vector model; allocator success
+is outside these theorems. The full public-constructor proofs compose this
+emission result with metadata validation and quotation.
+
+`Checker/Canonical.lean` constructs `TermSpells` for every canonical target
+list. Segment lemmas retain arbitrary surrounding bytes, whitespace runs,
+token boundaries, and separators. Literal, nested index, parameter, and branch
+spellings compose into the existing checker-completeness theorem. The byte
+budget and matching declared arities then imply actual validation success.
+This byte checker compares a candidate with the supplied target; it does not
+establish source-scope admission. Three exact guards cover spelling, trailing
+whitespace, and validation. `IndexSuffix.snoc` in `Grammar.lean` is shared with
+the existing index-checker proof and has its own exact guard.
+
+`SubstitutionConstruction.lean` proves the complete context-validation loop
+terminates after checking every replacement's target arity. Explicit source
+arity agrees with the indexed context; source and target parameter counts are
+at most seven. Independent budgets cover every lifted replacement and the
+complete output. These premises construct successful actual substitution,
+canonical bytes, matching output arity, a fresh quoted source, and checker
+acceptance. The assignment wrapper constructs its owner's returned borrow and
+proves fresh-source realization, retained lengths, and intrinsic substitution.
+An additional theorem takes existing source realization and derives its
+source metadata, scope, and indexed condition. Four exact axiom guards exclude
+custom and `sorry` axioms. This proves the extracted calls under the existing
+vector model; physical allocator success and complete refusal classification
+remain separate. It does not recover the original source constructors.
+
+`SubstitutionExamples.lean` checks duplicated growth from four-node inputs to
+ten output nodes, exact node/depth boundaries, zero-parameter substitution,
+source evaluation, checked quotation, and distinct original/quoted syntax
+with the same lowering. Byte fixtures cover literals, first/last slots,
+constants, zero parameters, and all three budgets for the duplicated output.
+That output costs 128 bytes; ignoring witness lifting undercounts it by fourteen.
+Sixteen exact guards cover these examples. The machine fixtures invoke
+both extracted measurement passes and prove the exact result: ten nodes,
+depth three, and 128 bytes. Actual emission returns the canonical 128-byte list
+including both lifted replacements and passes the actual arity-two byte checker.
+The public assignment fixture constructs the owner with those same 128 bytes,
+realizes its returned declaration, and retains arbitrary supplied lengths.
+The witness-only fixture in `SupportedAssignmentExamples.lean` uses general
+construction instead of locally unfolding each pass, and its realization
+fixture starts from existing source evidence.
+The other measurements remain mathematical specifications. Structural source
+depth does not model the Rust parser's parentheses, groups, or block traversal. The actual output constructor is
+covered above.
+Rust fixtures match the concrete byte costs, and a property test checks the
+seven-byte shift law against actual parser/lowerer/printer execution for all admitted Boolean constructor forms.
+
+`SupportedAssignment.lean` pairs a checked Boolean condition with two static
+natural lengths. Its `Checked` value retains the actual source expression,
+scope, lowerer result, arity, bytes, and canonical indexed condition. The arity
+equality reserves one of the eight input slots for the witness, leaving at
+most seven parameters. Its composed `lower` preserves all original outcomes
+on erasure; lookup agrees with the source meaning. The intrinsic `Code` may
+be reindexed without manufacturing a new checked source packet. Fifteen guards
+cover these declarations.
+
+`NativeAssignment.lean` interprets that code using an explicit natural Boolean
+readout of value witnesses and immutable parameter inputs. It gives every
+supported future witness a coherent assignment, preserving world transport,
+inclusion restriction, and parameter substitution. Filled records retain the
+actual witness and exact finite index, including under world transport and
+substitution of the complete dependent pair. The full native extension at a
+future context contains exactly the filled records of that context's supported
+witnesses. Sixteen guards cover the interpretation. The dependency points from
+Vav implementation proofs to the native semantics, never the reverse.
+
+`UniformAssignment.lean` packages that same interpretation as a family uniform
+under world restriction and behavior inclusion. MinervaOrder's independent
+`Uniform.equivalence` identifies such families with natural parameterized length
+readouts. The instance's readout is exactly the checked code's evaluation.
+`assignment_uniform` composes the existing actual-return, owner-view, encoding,
+and realization premises with `assignment_code`: the entire returned family is
+parameter precomposition of the source family. Four exact guards exclude custom
+and `sorry` axioms. Generated definitions, translator pins, and primitive models
+are unchanged; the separate full-record law retains the computational witness.
+
+`ObservationDescriptor.lean` gives intrinsically scoped Boolean observations
+with nested label binders and a separate pure length body. Every descriptor
+factors through its finite label type. Lifted substitution traverses all
+conditions and bodies, preserving immutable captures, bound slots, and the whole
+label tuple. Eleven exact guards cover finiteness, factorization, and substitution laws.
+`ObservationAssignment.lean` constructs the natural observation and uniform
+family. The checked Boolean instance retains source evaluation and actual
+returned substitution correspondence. Ten exact guards pin this bridge.
+The supplied natural Boolean readout remains a premise; no general descriptor
+lowerer or new primitive is claimed.
+`ObservationExamples.lean` has six guards for nested diagonal substitution,
+constant captures, a future-born witness, and distinct zero-length records.
+
+`ObservationContinuation.lean` binds an entry body to the descriptor's
+observation context and evaluates it at `Fin` of the actual produced length.
+The body can inspect captures, labels, and first/last positions. Its fourteen
+guards cover the dependent representation, lifted substitution, and complete
+record-code identity, composition, and evaluation laws.
+`ObservationRecord.lean` has ten guards for the native record construction,
+witness retention, world/inclusion transport, and their substitution squares.
+`ObservationSource.lean` has six guards connecting this fragment to the
+actual checked condition and returned substitution owner. Two new guards in
+`SupportedAssignment.lean` retain the observed condition itself before length
+selection; equal static lengths do not identify the labels used by entries.
+`ObservationRecordExamples.lean` has eight guards, including equal lengths
+with different entries and a successful actual diagonal substitution with a
+nonconstant record at a late witness.
+
+The canonical extraction also includes `record::Body` construction and
+`record::Program` admission/binding, along with the actual Boolean evaluator,
+syntax measurement, and record accessors. `Evaluation.lean` relates the capture
+slice to the intrinsic environment and proves uniqueness of that environment
+for fixed captures. `RecordSource.lean` retains each Boolean
+source and actual lowering and interprets every bounded entry.
+`RecordConstruction.lean` establishes complete node/depth counts and constructor
+acceptance. `RecordAdmission.lean` proves the converse checking direction for
+successful generated constructors: exact measures, checked bodies, and the
+realized assignment and reindexed body returned by actual substitution. Its
+nine exact guards require no construction budgets; intrinsic source encoding
+and encoded replacements remain premises. `RecordBinding.lean` connects the fresh owned assignment constructor
+to source realization and identifies the actual bound witness, length, and
+all entries with the native record. `RecordExamples.lean` exercises actual
+construction and binding for equal lengths with different entries.
+
+`RecordSigma.lean` connects the existing record to generic strong-sum display
+and elimination. Expanded source records commute with capture substitution;
+value and full algebra elimination agree with the branch at the actual record.
+The complete lowered read observation retains witness, label, length, and all
+machine-indexed reads, including out-of-bounds results. At representable length,
+these observations determine the semantic record. Ten guards pin the
+interface and its proofs. `RecordSigmaExamples.lean` adds three controls for
+empty-vector witness identity and equal-length vectors with distinct ordered
+reads. No native allocation, owner identity, or loan closure follows from this
+representation.
+
+`RecordAggregate.lean` lifts complete labeled record generators into a chosen
+full algebraic motive. The projection recovers witness, label, and dependent
+ordered entries; beta and capture substitution commute with lifting. Labels
+remain distinct even for empty records. Natural generator lifts over the free
+unit now construct the branch certificate; `lift_generated` identifies the
+result with the chosen lift of the exact labeled record. `lift_index_change`
+transports a full section through a transparent algebra-index map and computes
+the target image while retaining the original record. `lift_world` transports
+the full section along unique future lifts; its projection retains the same
+ambient generator, with value, capture-substitution, and label-distinction
+laws. `labeled_reindex` exposes equality of the complete generator before
+lifting. Fifteen guards. The resulting element remains semantic evidence.
+
+`RecordWorld.lean` compares that ambient generator with the complete record
+rebuilt over the restricted worlds. The natural isomorphism preserves the
+full assignment context, selected witness, label, dependent length, and each
+ordered entry. The induced free-algebra isomorphism preserves generators and
+satisfies identity and composition. Full sections and branch lifts transport;
+`lift_rebuilt_world` identifies the value obtained from the rebuilt record
+with the original lift. Twenty guards pin all public declarations. Unique
+future lifts suffice; no executable reconstruction or new native claim follows.
+
+`RecordReturnWitness.lean` fixes the motive to the free exact-return family
+on complete labeled records. The natural generator map constructs the branch
+lift. `RecordCode.returnWitness_value` identifies its payload with the pure
+witness of that exact generator. Indexed-parameter substitution commutes; distinct labels
+remain distinct even for empty records. `signedReturn` interprets the constructed
+unit-tail signed derivation at the complete generator; `returnWitness_signed`
+identifies it with the coupled result. Nine guards pin all declarations.
+No arbitrary motive, generator-map, or branch-lift premise remains for this
+form. Postcomposition still requires an explicit positive-map preservation law.
+
+`RecordRead.lean` admits an indexed read while retaining the complete returned
+record. Read naturality uses the assigned length and transported entries, and
+constructs the graph's positive map. The graph stores the actual observation
+equation. Every read returns an `Option Bool`; outside and empty reads return
+`none`. Signed read witnesses commute with indexed-parameter substitution.
+Nine exact guards cover these declarations. No generated API or source grammar
+changes, native allocation, or general handler checker is introduced.
+
+`RecordConsumer.lean` admits the existing closed two-entry consumer as a
+signed observation of the complete record. Its dependent payload is natural
+under world transport. Empty and singleton equations distinguish the explicit
+empty case from the same entry occupying both nonempty binders. Realization
+is unique for a fixed checked quotation, and the actual constructor refuses
+exactly the arities other than two. The graph's positive map retains the
+original return witness; indexed-parameter substitution commutes with it.
+The natural payload observation factors through `consumerFromPayload` to the
+same `consumerMap`. Its pure equation computes the Boolean from the stored row;
+the signed map is unique among maps preserving the original computation.
+Seventeen exact guards pin these declarations. No additional operation syntax
+or semantic erasure permission is introduced.
+
+`OwnedContinuationSubstitution.lean` transports actual record refusals through
+the owned source constructor. `substitute_parameter_arity_refused` rejects every
+target above seven parameters with the exact nested condition error, without
+assuming success budgets or source checking. Under producer scope and matching
+replacement count, `substitute_result` factors every outer Aeneas result through
+record substitution and producer classification. Exact iff laws characterize
+success, wrapped record errors, producer refusal, outer failure, and divergence.
+They require no upstream success or construction-budget premises and assert
+neither upstream termination nor semantic admission of every raw success.
+
+These proofs retain the parser's scoped-source premise and the supplied natural
+readout. The Rust result borrows its source, captures, and witness; lookup creates
+no output vector. A machine-maximum length is therefore supported without a
+corresponding allocation. Raw extracted values still require their explicit
+source and checked-body relations. An effectful continuation consuming this
+record has a separate implementation bridge in
+link:../MinervaExtract/Desc/Vave/Record.lean[`Desc.Vave.Record`].
+Twenty-six new exact guards cover the five implementation-bridge modules and
+the complete record-code evaluation equation. They retain only the existing
+foundational axioms. The canonical/Cargo-client replay, complete semantic
+dependency audit, and combined `Minerva MinervaOrder Desc Vav` build pass.
+
+`RecordSubstitution.lean` connects the actual complete-record constructor to
+that entry interpretation. Each leaf uses the existing bounded Boolean
+substitution, canonical emission, and fresh quotation. The complete body
+preflight proves exact node/depth measurements before expansion, including
+inactive branches. The constructor substitutes the condition and body through
+the same capture map, retains both static lengths, and returns a fresh owner.
+Its borrowed declaration realizes the returned source; binding and every lookup
+agree with the original native record under parameter precomposition.
+
+`RecordSubstitutionExamples.lean` exercises actual diagonal construction with
+equal lengths and label-dependent entries, and distinguishes witnesses in
+empty returned records. Ten exact axiom guards cover the construction,
+measurement, interpretation, and examples. Independent replacement and leaf
+encoding budgets remain explicit. Physical allocation success, complete
+resource-refusal classification, and the supplied readout's naturality remain
+outside this constructor proof. the chosen-computation contract is met by
+the retained code and these schema proofs; no generic certificate registry or
+stronger conversion rule is introduced.
+
+`RecordContinuation.lean` interprets the actual finite record consumer. Its
+empty case is a Boolean; its nonempty case retains an arity-two checked
+quotation whose local inputs are the first and last entries of the same record.
+Admission, quotation realization, and extracted evaluation are connected to
+that intrinsic meaning. The nonempty proof establishes both index bounds and
+the safe predecessor before invoking the existing entry/evaluator correspondence.
+The complete substitution theorem retains the selected Boolean together with
+the internal branch label, actual bound witness, length, and every indexed
+entry. Label equality is explicit even when both branches have equal lengths
+and entries. Its accepted-call variant requires no construction budgets; the
+budgeted constructor wraps it. Ten exact guards
+exclude custom and `sorry` axioms. The consumer is closed over these entry
+binders; capture substitution acts on the record's condition and body.
+It borrows the record and neither allocates its vector nor confers authority.
+The actual-return readout binding and effectful source interpretation remain
+separate from this pure constructor. Four extraction roots cover its admission,
+application, and two retained components without replacing executable code.
+
+`SupportedAssignmentExamples.lean` starts from concrete accepted bytes for
+`(param fzero)` and the actual successful extracted lowerer. Its assignment
+gives `false` length zero and `true` length two. A later witness contributes
+its whole record despite empty current root support; the zero-length record
+retains its witness in extension. Diagonal and constant substitutions keep
+the first witness slot and preserve complete dependent records. The zero-length
+record also survives nonidentity world transport. The fixture now starts
+from the extracted owned quotation, its checked view, and assignment admission
+through `Quotation.realizes`. Three new fixtures retain the quotation's actual
+return, view, and source lowering. Exact missing-witness and excessive
+scope refusals on raw generated records and an unrealizable forged parameter
+count supplement the existing checker-arity refusal. The diagonal and constant
+substitutions remain intrinsic Lean examples, without replacement Rust source
+bytes. The concrete witness bytes also inhabit the fresh-quotation factory;
+wrong output arity retains the actual checker refusal. Four further fixtures
+run the actual empty substitution through preflight, emission, byte checking,
+and owner construction, retain its borrowed view and source realization, and
+refuse an excessive target scope. Thirty-four guards cover these examples.
+
+`AssignmentAdmission.lean` proves the wrapper lowerer's exact correspondence,
+checked-byte identity and erasure, totality of both checking stages, and
+assignment acceptance in both directions. Scope refusal is exactly arity zero
+or greater than eight; success retains both lengths and derives the parameter
+count without underflow. The accessors return those same fields.
+`AssignmentRealization.lean` requires source scope plus actual lowering,
+validation, and assignment-admission equations to construct the existing
+`SupportedAssignment.Checked` value. Its static indices are the original
+machine lengths embedded in `Nat`; its source-evaluation and native-lookup
+laws compose with the complete record interpretation. Seventeen exact guards
+cover these two modules and exclude custom and `sorry` axioms.
+
+The Rust declaration uses shared borrows for term and byte identity. The
+generated model erases these to values; arbitrary records still require the
+realization premises. The owning text API delegates to the same byte validator
+but is outside this extraction boundary. Extracting `String::as_bytes` would
+require an additional primitive model, which this boundary does not introduce.
+
+This is a finite declaration interpreted from the existing checked
+Boolean source subject. It supplies no Rust assignment parser, complete Klei
+formation checker, general representation of coherent assignments, or new
+conversion rule. Rust lengths form the machine-representable subset of the
+mathematical naturals, without runtime allocation bounds. Record filling uses
+a natural section of the entry family.
+
+`OwnedSubstitution.lean` characterizes actual source reindexing, including
+validation of unused replacements and successful source re-admission. Twelve
+exact guards retain only the stated standard axioms. The separate
+`Desc.SourceSubstitution` proof connects both generated calls and the enriched
+dependent result at their actual returned support. Its map is Cartesian and
+does not impose an injectivity restriction or a new native equality rule.
+
+`Owned.lean` characterizes the extracted owned-source checker's acceptance as
+exact quotation of a scoped program, including all owner and support bindings.
+It proves checker totality and the three exact accessor projections. Thirteen
+exact axiom guards cover its definitions and theorems.
+The link:../../docs/owned-source-fragment.adoc[owned-source contract]
+describes its separate dependent interpretation at the generated store boundary.
+The link:../MinervaExtract/Desc/README.md[Vave extraction lane] connects that
+interpretation to the production Rust dispatcher. Textual elaboration remains open.
+
+The link:../Minerva/Minerva/Verification/Vave/README.md#finite-residual-sequences[finite residual sequence contact]
+owns six separate implementation-correspondence leaves. `SequenceSource` proves
+actual finite admission and exact capture recovery. `SequenceCut` proves
+compilation, initialized journal contents and source-to-pending provenance;
+`SequenceFactory` proves local call and emitted body cases. `SequenceDriver`
+derives finite actual-call histories in both directions from the emitted loop,
+preserving current-cut denials and installing each receipt before another call.
+`SequenceCaller` assembles the actual admitted source, stored plan, progress,
+frame, trace and provider bound on one run. `SequenceExamples` remains opt-in.
+
+Static scope and record-realization evidence do not establish current ownership.
+Fresh Owns and logical room are required for each resume's frame law. At a paused
+cut k, the complete k-receipt prefix is retained; another owner may have appended
+Store events between attempts. The provider bound is `6 * (N - k)` per returning
+resume, separate from upfront storage, physical allocation and repeated retries.
+Return existence is a local ReturningCalls premise. Native Heap/Invoker
+attachment, capacity/backing, custody and translation adequacy remain separate.
+The legacy two-call interpretation and inline native API remain in place.
+
+The family has 197 exact guards: 177 roots in the six correspondence leaves,
+including selected generated source/runtime declarations, and twenty new Cargo
+aliases. Each footprint uses only propext, Classical.choice and Quot.sound, or a
+subset. No external template is installed as an axiom. The pinned Aeneas `toStr`
+default bound proof uses native decisions, so the finite runtime's three invariant
+Option checks use explicit matches whose emitted None branches fail panic.
+These private checks retain reachable results and change only impossible-state
+panic text. Native Rust execution and kernel correspondence remain distinct.
+
+The five lowerer, fifty-six checker, ten representation, fifteen composition,
+and thirteen owned-source declaration axiom guards are part of the boundary.
+Parsing, compilation and extraction adequacy, printer representation, and Lean-to-Agda correspondence
+remain explicit assumptions.
+No production capability or assurance-ledger claim is introduced.
+`vav/agda/Vav/Encoding.agda` proves the separate mathematical encoding relation
+preserves indexed interpretation and its curried function. `Vav.Function`
+proves the finite-environment conversion round trips; `Cubical.Contract`
+transports predicate witnesses along that function path. Those Agda theorems
+do not compose Lean and Agda judgments.
+The new indexed carrier is a Lean value, not the value elaborated by Agda.
+The explicit `python3 issy/verify.py` gate checks that Agda boundary separately.
+The link:../../issy/tests/agda/README.md[corpus notes] state the source, compilation,
+and translator correspondence assumptions for that transfer.
+
+== Dependent vector capture
+
+Seven roots select the actual `vav/src/vector.rs` environment and site admission,
+capture, application, and borrowed accessors. Environment admission checks the
+supplied length against the owned vector; immutable access then recovers that
+dependent index without storing a redundant scalar. Site admission requires a
+checked unary quotation. Out-of-range application returns `None` before body
+evaluation, including for constant bodies and empty vectors.
+
+`Vector.lean` decodes the owner to `Sigma n. Fin n -> Bool`. Its `Realizes`
+predicate binds the actual quotation, unary scope, and indexed body. The
+generated application returns that same owner, the actual bounded argument,
+and the checked source's value. The result and source accessors retain those
+components. Nineteen exact axiom guards cover admission, construction, complete
+application, and coverage in the generated vector model. `admitted_realizes`
+derives the indexed body and retained-quotation relation from actual quotation
+and site admission, with the term's scope invariant explicit. Coverage is not a
+physical allocator-success theorem, and extracted record values do not replace
+Rust's borrowed-lifetime invariant.
+
+The pinned standard-library contact does not model `Vec::is_empty`, so the
+wrapper tests the already modeled length. Explicit bounds precede indexing.
+Canonical regeneration still rejects every additional external template.
+No new external model, capability, conversion rule, or shared closure backend
+is introduced. General dependent capture substitution and effectful application
+need their own source forms and implementation correspondence.
+
+== Ordered telescope formation
+
+Four roots select the production `telescope::Context` and `Environment`
+constructors and their borrowed inspection. Contexts contain Boolean fields,
+machine lengths, and vectors indexed by earlier length declarations. Value
+admission checks every field at its actual preceding prefix, retains the exact
+context and complete values, and performs no vector-entry traversal or allocation.
+
+`Telescope.lean` proves totality and exact success conditions for both generated
+validation loops. `admitted` connects the actual public calls to formation,
+retained source/value identity, and complete interpretation. The decoder retains
+Boolean and length values and represents each vector as `Sigma n. Fin n -> Bool`,
+with its index tied to the declared preceding field. Seventeen exact guards
+exclude new external and `sorry` axioms. Rust's context lifetime remains a
+separate invariant, protected by a compile-fail example.
+
+The pinned extractor requires result-accumulator loops and borrowed enum
+matching here. The generated namespace also requires a Boolean variant name
+that does not shadow Lean's Boolean type. These source choices preserve the
+admission contract; generated definitions are not rewritten. Source substitution,
+literal-copy resource accounting, and effectful integration remain subsequent
+boundaries. Canonical sharing recognizes this namespace without extending the
+older owned-client API.
+
+== Ordered dependent substitutions
+
+Five additional roots select production substitution admission, inspection,
+application, composition, and identity. An admitted map borrows its source and
+target contexts and owns one parameter projection or complete literal per target
+field. Vector admission compares source-normalized length expressions. Distinct
+length coordinates remain distinct even when their supplied values coincide;
+an empty literal vector still requires its literal zero length.
+
+Application constructs owned target values, and composition constructs owned
+target terms. Both preflight a shared allowance for copied Boolean entries.
+Every repeated vector occurrence consumes its full length. Composition charges
+resulting literal vectors; application charges projected and literal vectors.
+Exact declaration sequences determine context compatibility. Refusal borrows
+and preserves the inputs. These limits do not reserve allocation backing or bound
+total work, container storage, or recoverable physical allocation failure.
+
+`TelescopeSubstitution.lean` proves exact generated admission conditions,
+dependent-prefix reconstruction, and closure of well-typed maps under logical
+composition. Complete evaluation composes, retaining every scalar and vector
+entry. Thirty-four exact guards cover this boundary; two additional guards
+cover the reused scan and indexing lemmas. Eleven Rust tests,
+including two property tests, cover complete identity/composition behavior,
+re-admission, exact copy budgets, irregular contexts, and output lifetime.
+
+The API is additive and leaves conversion policy and effectful source grammar
+unchanged. Canonical sharing recognizes the substitution namespace without
+adding these types to either older consumer interface.
+
+`TelescopeExpansion.lean` connects all five public roots to their actual
+generated implementations. Complete materialization and replacement preserve
+the admitted target fields, while exact context checks reject incompatible
+declaration sequences. The private output constructors are justified by
+reconstruction and composition closure. Successful identity application equals
+the complete input environment; successful composed and sequential applications
+return equal complete environments.
+
+The shared budget proof characterizes successful preflight by the sum of every
+copied vector occurrence and retains the failing field, required entries, and
+remaining allowance on refusal. It proves bounded subtraction and terminating
+indexed loops, rather than summing machine lengths with overflow. Twenty-nine
+additional exact guards cover these operational laws. The extracted model still
+assumes allocator backing; neither logical copy limits nor successful-route
+equality establish native allocation recovery, equal physical costs, or equal
+resource refusals between different execution routes. Effectful integration and
+representation optimizations require their own contracts.
+
+== Native-private literal-entry charging
+
+The actual `vav/src/quiver/charging.rs` helper debits complete literal-vector
+occurrences in declaration order after a successful substitution composition.
+The public adapter still rejects the wrong path carrier before identity or
+composition, threads one allowance across path occurrences, and wraps an
+`Entries` refusal with its existing path position and arrow. The helper reads
+lengths without copying vectors or changing the adapter's public signatures.
+Its five native controls cover exact remainders, every first-refusal threshold,
+prefix conservation, zero-cost fields and retained borrowed vector storage.
+
+The canonical `root.rs` includes that exact source module and exposes
+`charge_telescope_literal_entries`; `extract.sh` selects it alongside the existing
+roots. The generated types remain the canonical Telescope types. The actual
+helper loop, body, entry and caller are generated without new external operations.
+
+`Minerva.Verification.VavTelescopeCharging` imports only `Vav.TelescopeExpansion`
+and proves the actual helper return equivalent to the existing complete
+`Model.Spending` invariant for every raw term slice and machine allowance.
+Success is exactly full Nat literal cost at most the allowance, with the exact
+residual. Refusal retains the least over-budget field, its complete required
+length and prefix remainder. The proof establishes terminating bounded machine
+indices and subtraction without requiring the aggregate Nat cost to fit `Usize`.
+Raw parameter indices charge zero; this does not admit them in a context.
+
+Seven numeric correspondence exports and eight numeric examples retain nineteen
+exact guards over four generated roots. The optional
+`Minerva.Verification.VavTelescopeChargingSuccessExecution` leaf adds twenty-six
+guarded declarations, and its examples add seven: fifty-two guards across four
+Vav charging leaves. The new core imports only the numeric correspondence and
+`Minerva.Integration.SuccessExecution`; its examples import only that core leaf.
+Both example modules remain outside `Minerva.Verification`'s umbrella. The Minerva
+glob and `Vav/verify.sh` build these leaves explicitly. The import gate and exact
+family inventory reject unowned dependencies and leaves.
+
+The new success graph uses the generated `Slice Term` and `Usize` allowance.
+Its only operation fixes the exact input term slice at both endpoints, and an
+edge exists exactly when the actual generated helper returns `ok (.Ok residual)`.
+The local Quiver instance is scoped and selected explicitly with
+`open scoped Minerva.Verification.VavTelescopeChargingSuccessExecution`; it sets
+no policy for other slice operations. Recorded executions require supplied actual
+residual values and helper-return equations. Two-call records feed the first
+actual residual to the next call on the same unchanged slice, retaining the two
+occurrences and middle allowance. A normal refusal gives no success edge; it is
+not converted into a zero-cost transition. These are helper-return records, not
+a discovery of native call sites or a returned Vav packet.
+
+This is an exact numeric generated-model boundary. Source translation and native
+borrow, storage and owner adequacy remain external. The helper graph does not
+establish adapter call placement, wrong-carrier precedence, context formation,
+or the complete `Telescope::interpret` fold. The optional
+`Minerva.Verification.VavTelescopeComposeChargeContract` pair adds a separate
+value-level contract for actual generated composition and charging returns. Its
+scoped `Joint.compose` carries a complete generator; the indexed endpoints are
+complete substitutions. Success requires the actual composition root to return
+the complete changed substitution and the existing charger to charge its actual
+terms with that same original allowance. Under admitted generator/input maps and
+matching declaration contexts, the proof derives composition semantics,
+success-domain equivalence, and exact output-cost/residual conservation.
+Constructive two-step records supply the actual intermediate substitution and
+residual, preserving both generator occurrences, complete endpoints, and the
+allowance passed to each operation. The examples exercise changed outputs,
+exact exhaustion, a second-step refusal, double-debit rejection, and refusal
+precedence. The pair adds twenty-eight plus seven guards in its own inventory;
+it leaves the existing four-leaf, fifty-two-guard charging family unchanged.
+
+This is a correspondence over generated values, not a joined native caller or
+proof that `Telescope::interpret` selects or invokes these functions. Source
+formation, native owner/borrow/drop/authority fidelity, adapter call placement,
+all-channel failure behavior, and the complete fold remain separate. No
+source-to-generated adequacy, whole-path execution, resource bound, or metric
+claim follows. The pinned full-fold probe still encounters an unsupported RawPtr
+borrow before the loop; extracting these value proofs does not
+establish extraction or correctness of that fold. Entry allowance does not
+bound container storage, total work or physical allocator failure.
+
+== Owned composition handoff
+
+The native-private `vav/src/quiver/composition.rs` helper consumes the accumulated
+map and calls the existing composition once. Success returns the actual next map
+and implicitly releases the old map. Refusal returns the complete original map
+and exact error by move. It does not clone, reconstruct or charge either map.
+The interpreter now invokes it through the private iteration helper below.
+Composition refusal returns before charging. Success retires old storage in the
+owned helper frame. Public APIs and complete error payloads are unchanged.
+
+The canonical extraction includes this exact source and selects
+`compose_owned_telescope_substitution`. Regeneration adds the helper and wrapper;
+all pre-existing generated declaration bodies remain byte-identical. The optional
+`Minerva.Verification.VavTelescopeOwnedComposition` pair imports only the existing
+joint contract and its own core respectively. Its twenty core guards cover
+eighteen exports and both generated roots; six constructor-backed controls retain
+exact changing outputs, substituted-retained-map rejection, context precedence,
+and the cost-two/cost-four allowance-six/allowance-five behavior. Vav verification
+builds this pair explicitly, and both leaves remain outside public umbrellas.
+
+The return equation is universal over generated values and forwards typed
+refusal, outer failure and divergence without fabricating a map on nonreturns.
+Erasing the retained refusal map recovers the original composition return.
+Admission and matching-context premises yield the existing composition semantics
+and exact output-cost domain. Supplied actual charge returns link one- and two-step
+records to the complete actual middle map, residual and ordered occurrences.
+
+This certifies the lowered helper's value contract, not native call selection or
+installation. Extraction pins and Drop options are unchanged. Conditional LLBC
+Drop and the existing generated Drop interpretation do not establish destructor,
+deallocation, unwind or stack-slot equivalence. Native owner/borrow/frame
+adequacy, source formation and the complete interpreter fold remain separate
+obligations; no harmonic, metric or physical resource claim follows.
+
+== Actual iteration return
+
+The native-private `vav/src/quiver/iteration.rs` helper takes the selected complete
+generator, owned accumulated map, entry allowance, position and arrow index.
+It calls owned composition once. Refusal returns the original map and complete
+contextual error before charging. Success charges the actual returned map's
+terms with the same entry allowance, then returns that map with the actual
+residual or contextual error. The caller installs the complete returned map
+before `?` propagates refusal or updates the remaining allowance.
+
+Charging and error wrapping occur in the iteration frame before caller
+installation. This deliberately relocates the private frame boundary while
+preserving public value returns and diagnostic positions. The five native
+controls retain original storage on composition refusal, distinguish changed
+outputs and nonuniform costs, and cover zero-cost outputs and machine-boundary
+allowances. Native cleanup, allocation and unwind equivalence are separate.
+
+The canonical extraction imports the exact source and selects
+`advance_telescope_substitution`. Its generated return is a complete substitution
+paired with the existing typed `Result Usize InterpretError`, inside the pinned
+Aeneas `Result` carrier. The new error type and terms projection reuse actual
+source definitions. Existing generated function bodies are unchanged; the terms
+accessor is reordered before its new caller.
+
+`Minerva.Verification.VavTelescopeIteration` imports only the owned-composition
+contract. Its universal return equation keeps both callees' complete channels.
+Success is equivalent to the existing joint success relation; typed refusal
+retains either the original input or actual successful composition output and
+the full error. Outer failure and divergence produce no retained map or receipt.
+Admission and matching contexts establish complete composition semantics and
+exclude a subsequent typed charging refusal after affordable composition.
+
+One actual helper return constructs the existing success record. Two actual
+returns use the first returned map and residual as the second input, preserving
+ordered generator occurrences and deriving exact accounting and coefficient
+differential laws. Those records label generator values; native position/arrow
+origins are checked separately. Twenty exact core guards and eight
+constructor-fed controls cover the cost-two/cost-four example, stale maps and
+allowances, full second-step errors, context precedence and zero cost. The direct
+charger control for a hypothetical double preflight debit is separate from the
+actual admitted helper domain. Both leaves remain outside public umbrellas.
+With the optional native-contact family, `Vav/verify.sh` selects nineteen targets.
+
+The renewed native-contact cut retains the actual caller, iteration and owned
+composition bodies, including all five moved arguments, returned tuple
+projections, terminal allowance/error origins and selected cleanup places. Its
+normal-edge checker does not execute callees or prove opaque Result-adapter
+branch fidelity. The retained `Sub/Panic` suffix expression is uninterpreted.
+Source/compiler attachment, projection correctness, native ownership, cleanup,
+unwind behavior and the complete interpreter fold remain explicit obligations.
+
+== Borrowed dependent views
+
+`Substitution::view` admits a view over the map's literals and an immutable input
+with the exact source declaration sequence. `View::context` retains the target;
+`View::get` exposes every complete target field by borrowing its original storage.
+Both owners remain borrowed. Returned fields can outlive the temporary view but
+cannot escape either owner. Diagonal projections share one value; literals keep
+the map's actual allocation. Discarding a parameter does not free its input owner.
+
+View construction scans declarations without allocating or traversing entries;
+lookup is constant time. The owned application API and copied-entry refusal
+semantics remain separate. The native tests distinguish a direct composed view's
+aliases from a sequential view over independently copied intermediate values.
+
+`TelescopeView.lean` constructs a total decoder by proved field availability,
+then reuses the existing dependent reconstruction and composition laws. Its
+nineteen guarded declarations cover actual construction, exact lookup and bounds,
+complete interpretation, actual dependent headers, owned agreement, identity,
+diagonals, and composition. The value model does not encode reference identity:
+aliasing and lifetimes are source/Rust-test evidence, not a heap-model theorem.
+
+The pinned extraction selects these three production methods directly. Adding
+forwarding wrappers around the nested shared references triggers a translator
+internal error. Direct method selection has no generated repairs or new external
+models. Canonical sharing recognizes `View` while continuing to reject it from
+the older owned-client boundary. Physical field removal, independent shared
+owners, and recoverable post-effect allocation remain separate integration work.
+
+== Checked code over borrowed captures
+
+`vector::Program::capture_view` owns the existing checked unary body and a complete
+borrowed telescope view. Admission selects one actual vector field and caches its
+slice. The view and slice borrow external input/map storage; neither borrows a
+field of its enclosing capture. An absent or non-vector coordinate returns `None`
+and consumes the supplied program and view, following the owning constructor
+convention. Binding performs no allocation or entry traversal.
+
+Applications check the actual selected vector bound, read one entry, and evaluate
+the retained checked body. `ViewApplication` borrows the entire captured site and
+retains the actual index and result. Empty vectors admit a capture but no
+application, including for constant bodies. Unused fields and independent length
+coordinates remain observable through the retained environment.
+
+`VectorView.lean` proves the cache/environment invariant from the actual admission
+call. Its fifteen guarded declarations derive the selected field's preceding
+length header, source evaluation, total bounds behavior, and complete site
+retention. Readout laws compare index/result observations with owned vector
+execution and with another complete field action realizing the same code and
+coordinate. They do not identify the returned sites or their ownership/resource
+behavior. The generated value model does not add a heap or lifetime theorem.
+
+`VectorSource.lean` defines complete source agreement by checked program,
+declared context, selected field and every field action. Its decoder law retains
+the whole environment, including unused fields. Actual admitted composition,
+view and capture calls establish this agreement between direct and sequential
+capture routes. Seven exact guards cover agreement, reconstruction and
+composition; the successful bounded calls remain explicit premises.
+
+The eight production methods are selected directly for extraction. Sharing checks
+recognize both new types and reject their use at the older owned-client boundary.
+The native owned vector API, dependent copied-entry budgets, conversion policy,
+and effectful source grammar are unchanged. This pure binding closes the selected
+code seam; receiving effectful producer returns still needs its own resource and
+retention contract.
+
+== Cargo accessor and public enum boundary
+
+`probes/owned-client` calls the actual Cargo dependency's three program
+accessors. Cargo names use `vav.owned`; the canonical standalone extraction
+uses `vav_core.owned`. `Cargo/Types.lean` supplies four reducible type aliases
+and seven constructor aliases. `Cargo/Funs.lean` supplies three reducible
+method aliases. All fourteen aliases are guarded and axiom-free; matching
+uses the canonical constructors and discriminant readers. The three guarded
+`Client/Proofs.lean` equations identify each
+generated Cargo call with the corresponding canonical wrapper exactly.
+The projection laws therefore apply to the same program and returned values.
+
+The Vave record bridge also uses canonical aliases for `record.Program`,
+`record.Record`, `record.Error`, its six constructors, and `Program.bind`.
+Ten additional exact guards cover these aliases; the two owner/view aliases
+use `propext`, the method uses the three standard axioms, and the error aliases
+are axiom-free. These are the canonical implementation, not duplicate external
+models. The Vave boundary compares the public `record.Error` declaration in
+addition to the three owned enums. The owned-client probe still requires
+exactly its original three-enum boundary.
+
+Finite sequences add ten carrier aliases for TailView and the sequence source,
+admission and capture types, plus ten method aliases for their actual selected
+entry points. The generated external method inventory matches these ten aliases.
+The Vave sharing check compares the complete selected canonical layouts and
+metadata before reuse. Cargo aliases are handwritten; the extraction/sharing
+pipeline regenerates and checks the generated dependency declarations. It adds
+no duplicate source, record or runtime carrier.
+
+The finite Petri client shares `vector.CapturedView` and
+`vector.ViewApplication`, plus the actual application and two scalar accessors.
+Five exact guards cover these aliases. The type and accessor aliases use
+`propext`; application uses the three standard axioms. Charon includes the
+outer `ViewApplication` layout while keeping its capture and accessor bodies
+opaque. The sharing check compares its complete canonical record body and
+source metadata before removing the client declaration. This avoids duplicate
+models and requires no translator change. Vave's boundary tests reject changed
+capture payloads, missing attributes and incorrect source paths.
+
+`extract-owned-client.sh` first checks canonical regeneration and translator
+pins, then extracts the locked Cargo probe offline. `Program` and its accessor
+methods remain opaque. The three public enums `Operation`, `Pure`, and `Body`
+are extracted and compared with the canonical declarations before reuse.
+`share-client-types.py` requires exactly this public boundary, preserves
+variant order and payload types, and checks source metadata and discriminant
+attributes. It qualifies the canonical type references to the expected Cargo
+namespace and compares the unchanged Cargo body; alternate qualification is
+rejected. Only the checked discriminant or record type attribute is removed.
+It removes complete declaration blocks only after every
+comparison succeeds; `Client/TypesShared.txt` retains the original declarations.
+Twelve tests exercise actual generated output, payload and variant changes,
+discriminant drift, namespace spelling, extra commands, metadata, opacity,
+and CLI failure atomicity. The canonical assignment, term-wrapper, and
+checked-byte namespaces, including the explicit `record::continuation` module,
+are recognized without admitting any of their types
+into the owned-client boundary; unknown canonical namespaces remain errors.
+
+The resulting type module contains no declarations; the two external modules
+may contain only the canonical Cargo imports. The script checks those imports
+before invoking any translator, rejects unexpected artifacts, and compares
+the generated client and all interface snapshots byte for byte. The template
+snapshots contain generated axioms as interface records; no `.txt` snapshot
+is a Lean input. Absolute dependency source-comment paths and final newlines
+are normalized before comparison. No executable definition is rewritten.
+
+This boundary proves accessor call correspondence with checked public enum
+declaration reuse. The private program representation stays behind admission.
+It does not establish a dispatcher theorem, Rust ABI layout, or native adequacy.
+The Cargo probe adds no production dependency edge or Rust API change.
+
+== Typed sequential reduction
+
+`Sequential.lean` indexes commands by operation input/output interfaces. Identity,
+sequence, and pure Boolean branches form a first-order grammar. Substitution acts
+on the guard context and preserves reduction. Node count plus left-sequence
+weight decreases under every contextual rule, including oriented association.
+
+`SequentialNormalization.lean` constructs reachable common normal forms and proves
+idempotence, irreducibility, and confluence, covering mixed guard/sequence peaks.
+It uses classical equality of arbitrary operation codes; this proof normalizer is
+not an executable optimizer. Atoms are never exchanged, duplicated, or erased by
+an effect-specific rule. Execution preservation is proved separately on pinned
+result/state carriers in `MinervaExtract/ResultModel/SourceExecution.lean`.
+The dependent retained-history instance and existing generated caller bridge are
+in `MinervaExtract/DependentPayload/RetainedSource.lean`. These interfaces do not
+claim arbitrary dependent substitution or a new production source API.
+
+== Executed cell replacement
+
+`cell.rs` imports the production `vav::cell::Replace` command and
+`vave::cell::replace` executor. The command owns the requested value; the caller
+supplies the exclusive target borrow. Replacement moves out the previous value
+without allocating or dropping either value. The returned receipt retains that
+previous value and borrows the actual updated cell. Its fields are private in
+Rust. The borrow prevents another replacement while used; it does not freeze
+interior mutability or certify an arbitrary externally constructed Lean value.
+
+`Vav/Cell/Proofs.lean` relates the generated constructor, executor, and complete
+caller to the independent meaning `((previous, requested), requested)`. It also
+checks the actual receipt accessors and tuple-field frame preservation. Distinct
+writes to the same cell do not exchange. Eight exact axiom guards cover these
+claims. Translation and the existing `core::mem::replace` model remain trusted;
+these are value-level execution theorems, not allocator or binary adequacy.
+
+Pinned regeneration in `extract.sh` includes the separate cell roots and rejects
+unexpected external-model artifacts. This is an additive production execution
+interface, independent of the existing Affectio protocol. An editor's target
+resolution, message conversion, scheduling, and other owners still need their
+own correspondence arguments. The next consumer slice connects this operation
+to Alma's existing status owner and tests targeting, refusal, and publication
+order without claiming those tests are a proof of the entire ECS runtime.
+
+`Vav/Cell/Independent.lean` checks two extracted Rust callers that replace the
+two fields of an exclusively borrowed pair in opposite orders. Both retain the
+old values and return receipts in fixed left/right order. The theorem constructs
+equality of the complete generated result, including both previous/current
+receipt values and final state. The `framed_pair` caller preserves an arbitrary
+outer frame for either order. Seven exact guards are axiom-free. The same-cell
+nonexchange theorem remains the conflicting-write control.
+
+The continuation theorem preserves a dependent payload indexed by that identical
+returned result, including failure or divergence of the continuation. It is a
+congruence law for ordinary sequencing, not an unrestricted dependent Kleisli
+extension or a new extracted continuation. No compatibility premise assumes the
+exchange being proved.
+
+The contract starts after argument evaluation. Both replacement values already
+exist; their producers need not commute. These callers have no trace, shared
+allowance, or fallible admission. Their fixed receipt order is part of the public
+proof-client observation, not a quotient of a chronological trace. Generic
+interior mutability, reference identity, destructors, timing, and native binary
+adequacy are outside the pure generated equality. Native tests check receipt
+identity, absence of destructor calls during either body, fixed subsequent drop
+order, and the untouched frame. `extract.sh` runs this standalone production-
+source test harness with regeneration. Production Vav/Vave APIs are unchanged.
+
+== Bounded finite-code normalization
+
+`root.rs` imports the actual `vav/src/finite.rs`. Fifteen `finite_*` roots
+select budget admission, the maximal budget, ordinal/sum/product construction,
+complete code metrics, index checking, borrowed normalization, owned decoding,
+normal-form accessors and consuming refusal recovery. `extract.sh` includes
+these roots in canonical `Vav/Types.lean` and `Vav/Funs.lean`; no copied
+normalizer or hand-edited generated body substitutes for them.
+
+Rust keeps `Code`, its recursive `Node`, cached metrics, `Budget` and `Normal`
+fields private. Handwritten correspondence therefore needs explicit validity
+predicates for the generated raw carriers. Admitted codes require exact caches,
+all-subcode machine cardinalities, at most 193 complete nodes and root-inclusive
+depth 32. A zero product still retains both children and their structural cost.
+Budgets apply to each complete construction and are not stored in codes.
+Consuming joins preflight checked arithmetic, nodes and depth before allocation;
+refusal retains the two original operands.
+
+The chosen product rank is `i * right_width + j`. Decoding checks width and
+index before product division/remainder. Normalization borrows ordinary supplied
+`Value` data and follows only the admitted code; decoded value size is bounded
+by that code. Physical allocation failure and arbitrary caller-value destruction
+remain outside the generated value model. This boundary adds no source family,
+native dispatcher, receipt or resource authority.
+
+Pure normalizer mathematics belongs to
+`Minerva.Affect.DependentCode.FiniteNormalizers`; implementation correspondence
+belongs to the optional `Minerva.Verification.VavFinite` family, separately from
+the legacy Vav proof tree. Computational source capture is not by itself a proof
+of refinement or a native-binary adequacy result. Canonical-header recognition
+admits the `finite` namespace without widening the older owned-client sharing
+boundary. The Python sharing checks are separate from the native canonical
+extraction lane.
+
+== Finite families over sequence observations
+
+`root.rs` imports the actual `vav/src/sequence_family.rs`. Thirteen roots
+select family construction, the refusal error and operand recovery, the
+borrowed source, both selector rows, the collapse bit, count-selected
+normalization, the bound-normal accessors and same-count decoding.
+`extract.sh` includes these roots in canonical `Vav/Types.lean` and
+`Vav/Funs.lean`; no copied family or hand-edited generated body substitutes
+for them.
+
+The constructor borrows one `owned::sequence::Captured` and evaluates every
+submitted tail at both Boolean readouts with the original captures. It checks
+the doubled tail count for overflow and the profile-entry allowance before it
+allocates a row. Equal rows require equal code widths. Each refusal returns
+both original codes. The relation between a supplied witness and its count is
+a caller premise. This boundary adds no native dispatcher, receipt,
+cross-count transport or runtime authority. Canonical-header recognition
+admits the `sequence_family` namespace. The Python sharing checks stay
+separate from the native canonical extraction lane.
+
+Implementation correspondence belongs to the optional
+link:../Minerva/Minerva/Verification/VavSequenceFamily/README.md[`Minerva.Verification.VavSequenceFamily`]
+owner, separately from the legacy Vav proof tree. Its README lists the leaves,
+the exact guards and their evidence boundary.
+
+== Gates
+
+From the repository root, `proofs/Vav/verify.sh` checks canonical and Cargo
+accessor and public enum extraction drift and delegates to `proofs/verify-lean.sh Vav`.
+Intentional regeneration uses
+`proofs/Vav/extract.sh --write` for the canonical definitions and
+`proofs/Vav/extract-owned-client.sh --write` for the Cargo client and interface
+snapshots. Vav is also a default Lake target and part of
+`proofs/MinervaExtract/verify.sh`'s extraction replay. The bounded Verus
+comparison in xref:checker/README.md[checker/README.md] copies the runtime source
+bytes under the pinned verifier. Its positive control passes; its bounded
+literal proof remains incomplete. It is a comparison of source contact, not a
+successful checker verification gate.
+
+On a fresh machine, run
+`cargo fetch --locked --manifest-path proofs/Vav/probes/owned-client/Cargo.toml`
+from the repository root before offline client extraction. The standalone
+probe lockfile uses the existing workspace's dependency versions.

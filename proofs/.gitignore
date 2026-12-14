@@ -1,0 +1,5 @@
+/target
+/.lake
+# The content-addressed solver result cache; the tracked session baseline is
+# verif/**/proof.json, this is only memoization.
+/.why3find

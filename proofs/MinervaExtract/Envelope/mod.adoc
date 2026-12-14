@@ -1,0 +1,82 @@
+= Module: MinervaExtract.Envelope
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of the signed dependency envelope and the exact fork-freedom
+decision.
+
+toc::[]
+
+== Purview
+
+Generated `Types.lean` and `Funs.lean` carry the shipped `SignedEnvelope`: a station
+count and two sixty-four-row arrays, the raises and the lowerings a tail may cause at a
+head, with the empty envelope, the two arc admissions, the two arc queries, the union,
+the two composition masks, the admission decision, its refusal, and the monotone test,
+selected through eleven private roots. No external file is needed: every operation is
+scalar arithmetic over the fixed row arrays.
+
+`Proofs.lean` gives the envelope its meaning. A well-formed envelope denotes a signed
+graph on `Fin n`; the generated queries decide its arcs; the generated `inhibited` and
+`retaining` denote the heads with a negative cross in-arc and the stations with a
+positive self-arc; the generated `admits` decides that the two sets are disjoint; the
+generated `refusal` returns the least offending pair; the generated `union` denotes the
+union of the denoted graphs; the generated `is_monotone` decides the absence of negative
+arcs. Every loop is discharged by an invariant and a decreasing measure.
+
+`Admission.lean` composes the decisions with `MinervaOrder.SignedEnvelope` (S834
+and intake). Acceptance by the shipped `admits` means that every inflationary
+network on any positive heights whose raw signed arcs lie inside the denoted envelope is
+fork-free from every seed under unit updates and reaches its least fixed point on every
+fair schedule; refusal means the denoted envelope permits a fork, realized by the
+inhibited-station carrier on the refused pair; acceptance by `is_monotone` extends the
+least-fixed-point guarantee to the jump discipline. The claims are relative to
+translation adequacy only. Which arcs an arbitrary door can show remains the caller's
+declaration, never a claim of this decision theorem.
+
+`Certified.lean` distinguishes raw certificates for the original target
+from operational certificates for its canonical unit target. Both compose with the
+generated admission decision; operational transfer uses equality of the entire unit
+action family. A fixed-input version-vector merge instance derives raw containment
+from its pointwise-maximum target and connects it to the generated merge theorem under
+an explicit full-box encoding contract. A separate jump theorem covers target writes.
+The merge instance inherits the existing collection-model and translation boundary;
+the scalar decision's assumptions are unchanged. Eight guards pin the public theorem
+footprints. This initial theorem-only instance introduces no extraction root.
+
+`Execution.lean` binds the exact generated evaluator, action family, and representation
+relation as certificate indices. Step correspondence composes over every finite word
+and transfers least closure to observations of fair executed traces. Unit and whole-target
+programs have distinct interfaces and require the corresponding generated decision.
+Six guards pin the public theorems.
+
+`Completion.lean` binds a fallible terminal checker to the same action family
+and representation as the execution certificate. Its finite-word operation
+retains the returned state for both unconfirmed and completed results, and
+propagates evaluation or checking failure and divergence. Successful completion
+implies represented leastness under a barrier and reachable inflationarity,
+without fairness, a finite carrier, or an injective representation. Ranked-demand
+and literal-program corollaries use a sound absence-of-deficits check. Nine
+guards pin the public theorems. The operation is defined in Lean; no new Rust
+evaluator or terminal checker correspondence is asserted.
+
+`CompletionExamples.lean` exercises an infinite carrier with unobserved concrete
+bookkeeping. Two guards pin completed-observation soundness and rejection of an
+unconditional terminal checker. Eight executable examples cover incomplete and
+already completed empty words, conservative checking, repeated steps, and
+failure/divergence propagation.
+
+`BoxEncoding.lean` constructs every bounded box state through generated constructor
+and observe histories, with explicit injective keys and `u64` height bounds. It proves
+both the observation and the canonical collection invariant. Four guards pin the public
+theorems.
+
+`CausalAdvance.lean` selects the shipped causal gate mutation through the new
+`causal_advance_extraction_root`, extracted in the VersionVector lane. It connects
+that exact evaluator to synthesized whole-target certificates, discharges full-box
+encoding premises, and proves generated evaluation of every finite advancement word.
+A covering word of fixed canonical inputs reaches their least common fixed point;
+fair executed histories stabilize at that exact canonical vector. Ten guards pin the
+public theorems. Deliverability, the buffer's selection policy, changing inputs, and
+source liveness are excluded. The new caller claim retains the collection and
+translation boundaries; Marcellus anchors it with the existing ledger machinery.

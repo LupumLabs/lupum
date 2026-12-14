@@ -1,0 +1,24 @@
+{
+  "documents": [
+    { "id": "index", "path": "docs/index.typ" },
+    { "id": "authoring", "path": "docs/authoring.typ" },
+    { "id": "journey", "path": "docs/journey/index.typ" },
+    { "id": "journey-arrive", "path": "docs/journey/arrive.typ" },
+    { "id": "journey-first-document", "path": "minerva/docs/journey/first-document.typ" },
+    { "id": "journey-trust", "path": "docs/journey/trust.typ" },
+    { "id": "journey-check", "path": "docs/journey/check.typ" },
+    { "id": "assurance", "path": "docs/assurance/index.typ" },
+    { "id": "assurance-evidence", "path": "docs/assurance/evidence.typ" },
+    { "id": "assurance-statements-first", "path": "docs/assurance/statements-first.typ" },
+    { "id": "assurance-landing", "path": "docs/assurance/landing.typ" },
+    { "id": "assurance-translation", "path": "docs/assurance/translation.typ" },
+    { "id": "assurance-attribution", "path": "docs/assurance/attribution.typ" },
+    { "id": "mathematics", "path": "docs/mathematics/index.typ" },
+    { "id": "mathematics-one-shot", "path": "docs/mathematics/one-shot/index.typ" },
+    { "id": "mathematics-one-shot-machine", "path": "docs/mathematics/one-shot/machine.typ" },
+    { "id": "mathematics-one-shot-equivalence", "path": "docs/mathematics/one-shot/equivalence.typ" },
+    { "id": "mathematics-one-shot-view-tree", "path": "docs/mathematics/one-shot/view-tree.typ" },
+    { "id": "mathematics-one-shot-proof", "path": "docs/mathematics/one-shot/proof.typ" },
+    { "id": "mathematics-one-shot-frontier", "path": "docs/mathematics/one-shot/frontier.typ" }
+  ]
+}

@@ -1,0 +1,324 @@
+= PRD 0004: Mētis Causal Ordering
+:toc: macro
+:toclevels: 2
+:status: Implemented (S10b); first primitive is the version vector. S78 later carved the lattice meet (`VersionVector::meet`, xref:0011-metis-causal-stability-watermark.adoc[PRD 0011]), so R5's join-semilattice is now the join half of a distributive lattice; every law this PRD states is unchanged.
+
+Charters the `metis` layer and specifies its first primitive. `metis` is the
+decision layer: it _consumes_ stamps to reason about causality, the capability the
+crate has promised since the thesis. Vocabulary is in
+xref:../glossary.adoc[the glossary]; the layering context is in
+xref:../target_arch/index.adoc[the target architecture]; the stamp this layer reasons
+over is specified in xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001].
+
+[NOTE]
+====
+The version vector was signed off (the public-contract decision) and implemented in
+S10b (`minerva/src/metis/mod.rs`; the implementer's view is in
+xref:../../minerva/src/metis/mod.adoc[`minerva/src/metis/mod.adoc`]). This PRD now specifies the
+shipped contract; the xref:#first-primitive[rationale] and the
+xref:#alternatives[alternatives weighed at sign-off] are kept for the record.
+====
+
+toc::[]
+
+== Problem
+
+`kairos` mints the stamp; `chronos` supplies real time. Nothing yet _consumes_ a
+stamp to answer the question the crate exists to answer: given two events, are
+they causally ordered, or concurrent?
+
+That question cannot be answered from `Kairos` values alone, and the reason is
+structural, not an omission. A `Kairos` is a Hybrid Logical Clock _scalar_. The
+clock guarantees that every causal edge it actually mints runs uphill:
+`after(remote)` exceeds `remote` (PRD 0001 R3) and successive `now()` strictly
+increase (R2). So `a -> b` (a happens-before b) implies `a < b`. The converse is
+false: `a < b` does *not* imply `a -> b`. Two stamps that compare cleanly under
+the derived `Ord` may be _concurrent_, their order an artifact of the
+linearization, not of causality.
+
+This is the defining trade of an HLC, not a defect: a single 128-bit stamp buys an
+O(1), totally ordered, wire-friendly value by _giving up_ the ability to detect
+concurrency. The total order is a consistent linearization of a partial causal
+reality (xref:../glossary.adoc[glossary: causal vs concurrent]); it deliberately
+forgets which pairs were genuinely concurrent.
+
+The partition being recovered is ancient. Aristotle's Categories already
+separates priority in time (the first and commonest sense of πρότερον, 14a26)
+from priority _by nature_, where "that which is in any way the cause of the
+other's being is prior" (14b11-13), and sets beside them things _simultaneous
+by nature_, where neither is cause of the other (14b24 ff.). The scalar retains
+only the first sense; this primitive recovers the causal sense and, with it,
+the honest ἅμα, concurrency.
+
+The decision layer's job is to recover what the scalar discards. The minimal,
+canonical structure that does so is the *version vector*: it records, per station,
+the greatest event index causally covered by the actor's evidence, and from two such
+records it decides happens-before versus concurrent exactly.
+
+[#first-primitive]
+== The first primitive: a version vector
+
+A `VersionVector` maps each `station_id` to a monotonic causal high-water for that
+station. It is the join-semilattice underneath causal reasoning:
+
+* the *partial order* `<=` (pointwise `<=`) _is_ happens-before; incomparable
+  vectors are concurrent, which a scalar cannot express;
+* the *join* `merge` (pointwise `max`) is the least upper bound: the causal
+  knowledge of a node that has seen everything either of two nodes has seen.
+
+Why this primitive first, over the alternatives in xref:#alternatives[below]:
+
+Foundational, not convenient:: It supplies precisely the capability the HLC scalar
+  gives up, concurrency detection, so it is the substrate the richer primitives
+  need rather than a sibling of them. A causal-order delivery buffer decides when a
+  stamp is _stable_ from per-source progress, which is a version vector; conflict
+  detection _is_ "are these two concurrent?"; CRDT merge _is_ the lattice join.
+  Build the lattice, and those follow; build a buffer first, and it grows a version
+  vector inside itself anyway. (Conflict detection and CRDT merge are now framed
+  together as the caller-defined _deinotēs_ dimension, the skill of _resolving_ a
+  concurrent frontier, chartered in
+  xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008] and gated on a
+  concrete caller.)
+Property-test shaped:: Its contract is a short list of algebraic laws (a partial
+  order plus a least-upper-bound merge). That is a far richer proptest surface than
+  `chronos`'s example-only tests, and it matches the crate's proptest-first posture
+  (PRD 0001, S7).
+Composes with `Kairos`, does not redefine it:: It is keyed by the same
+  `station_id` (`u32`) identity space as `Kairos::station_id()`, so the two
+  interlock through identity without the
+  vector touching the stamp's layout. See xref:#kairos-relationship[the
+  relationship to Kairos].
+`no_std` and total:: A `BTreeMap<u32, u64>` over `alloc`; every operation is total
+  and infallible, like stamp generation. No ambient authority, no I/O.
+
+[#kairos-relationship]
+== Relationship to `Kairos` (complementary, not redundant)
+
+The version vector does _not_ reuse, and must not be confused with, the `logical`
+field of a `Kairos`.
+
+[cols="1,2,2",options="header"]
+|===
+| | `Kairos` | `VersionVector`
+
+| Order | total (linearization) | partial (the causal truth)
+| Cost | O(1), one 128-bit word | O(stations seen)
+| Answers | "which sorts first" | "ordered, or concurrent?"
+| Good for | sorting, dedup, storage, wire | concurrency detection, merge, conflicts
+| Per-station counter | `logical:u16`, a Lamport tiebreak that _resets_ when
+  physical advances | a lifetime-monotonic event count, `u64`
+|===
+
+The counters are different on purpose. `Kairos::logical()` is a 16-bit tiebreak
+that resets each time `physical` moves (PRD 0001 R4), so it is not a per-station
+event count and cannot key a version vector. The vector keeps its own `u64`
+counters, wide enough not to wrap over a node's lifetime. The two structures are
+_complementary_: keep the `Kairos` for the total order you sort and ship; keep the
+`VersionVector` for the causal questions the total order cannot answer.
+
+Their bridge is the shared `station_id` space. The delivery buffer specified and
+implemented in xref:0005-metis-causal-order-buffer.adoc[PRD 0005] (S14b) is that
+bridge: it pairs a stamp with a dependency vector per event (so an event carries its
+causal history) and keys release on `Kairos` order gated by vector stability. This
+first slice shipped the standalone value type only; the bridge was
+xref:#non-goals[out of scope] for it, named here so the seam was deliberate rather
+than discovered later.
+
+== Requirements
+
+All Done (S10b).
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | A `VersionVector` value maps each `station_id` (`u32`) to a monotonic event
+       counter (`u64`); a station absent from the map reads as `0` (the bottom of
+       the lattice). | Done
+| R2 | A local-event operation advances one station's counter monotonically and is
+       total (saturating at the `u64` ceiling, never wrapping). | Done
+| R3 | `merge` is the pointwise maximum over the union of stations: the least upper
+       bound of two vectors. | Done
+| R4 | The causal relation is decidable: happens-before, after, equal, or
+       concurrent, with `concurrent` returned exactly when neither vector
+       dominates. | Done
+| R5 | The type is a canonical bounded join-semilattice: `merge` commutative,
+       associative, idempotent; the order reflexive, antisymmetric, transitive;
+       absent counters equal explicit zeros, so equal vectors compare and hash
+       equally regardless of representation. | Done
+| R6 | `no_std` (+ `alloc`); allocation is bounded by the number of distinct
+       stations; no ambient authority and no I/O. | Done
+|===
+
+== Design
+
+=== Representation and canonical form
+
+`BTreeMap<u32, u64>`, the same `alloc`-only posture as the rest of the crate
+(`extern crate alloc` already sits at the `kairos` root).
+
+`BTreeMap`, not `HashMap`: the `no_std` build has no default hasher, ordered
+iteration makes equality and any future order-stable wire encoding (mirroring
+PRD 0002) straightforward, and the few-stations common case keeps the tree small.
+
+The map is kept in *canonical form*: a station whose counter is `0` is absent. This
+is what makes "absent equals zero" (R5) hold for derived `Eq` and `Hash`, so a
+vector that has merely _heard of_ a station compares equal to one that never did.
+Operations restore the canonical form (an advance never writes `0`; a merge never
+introduces a `0` it would not also as a positive max).
+
+=== The lattice
+
+[horizontal]
+order:: `a <= b` iff `a.get(s) <= b.get(s)` for every station `s` in either
+  vector. `partial_cmp` returns `Less`/`Greater` for a strict relation, `Equal`
+  for identical vectors, and `None` when each has a station ahead of the other,
+  which is exactly concurrency. The relation is genuinely partial, so the type
+  implements `PartialOrd` and deliberately _not_ `Ord`: "these two may not
+  compare" is then unrepresentable as a bug, the compiler enforces it, and the
+  contrast with the total `Kairos` `Ord` is explicit in the types.
+join:: `merge(a, b).get(s) = max(a.get(s), b.get(s))` for every `s`. This is the
+  least upper bound: `a <= merge(a, b)` and `b <= merge(a, b)`, and nothing
+  smaller dominates both.
+local event:: advancing station `s` sets `s`'s counter to
+  `get(s).saturating_add(1)` and returns it, the one move that takes a vector
+  strictly up the order.
+
+=== Total and infallible
+
+Every operation is total, matching infallible stamp generation
+(xref:../target_arch/boundaries.adoc#_error_model[the error model]): no operation returns a
+`Result`. Counters saturate at `u64::MAX` rather than wrapping (R2), the crate's
+uniform "saturate, never wrap" stance (`Kairos` physical and the `chronos`
+readings do the same); a station emitting 2^64 events is not reachable, and
+saturation keeps the operation total instead of admitting a panic or a backward
+step. The first primitive takes no `station_id` at construction, so it has no
+`InvalidStationId` surface; an event-carrying type that later pairs a vector with a
+`Clock` inherits that construction invariant from `kairos`, it is not duplicated
+here.
+
+=== Layering
+
+`metis` depends on `kairos` (the `station_id` identity space, and the eventual
+stamp-pairing bridge) and is `no_std`. It may later consume `chronos` sources but
+needs none for this primitive: a version vector reasons over stamps and counts, not
+over wall time. Nothing depends on `metis`. This keeps the DAG rooted at `kairos`
+intact (xref:../target_arch/layers.adoc#_layered_architecture[the layered architecture]).
+
+== API
+
+As implemented (`minerva/src/metis/mod.rs`). `new` is `const`; `get`, `merge`,
+`happens_before`, and `concurrent` are `#[must_use]`.
+
+[source,rust]
+----
+// no_std + alloc. Keyed by the same station_id space as Kairos::station_id().
+#[derive(Clone, Default, PartialEq, Eq, Hash, Debug)]
+pub struct VersionVector { /* BTreeMap<u32, u64>, canonical (no zero entries) */ }
+
+impl VersionVector {
+    #[must_use] pub fn new() -> Self;                 // bottom: every station at 0
+
+    #[must_use] pub fn get(&self, station_id: u32) -> u64;   // absent reads as 0
+    pub fn observe(&mut self, station_id: u32, counter: u64); // raise toward a seen count
+
+    pub fn increment(&mut self, station_id: u32) -> u64;    // local event; saturating
+    #[must_use] pub fn merge(&self, other: &Self) -> Self;  // least upper bound (join)
+
+    #[must_use] pub fn happens_before(&self, other: &Self) -> bool;
+    #[must_use] pub fn concurrent(&self, other: &Self) -> bool;
+}
+
+// Partial, by design. No `Ord`: version vectors are genuinely incomparable when
+// concurrent, and the type makes that unrepresentable as a comparison bug.
+impl PartialOrd for VersionVector {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering>;
+}
+----
+
+== Invariants and their tests
+
+The algebraic contract is the test surface, and it is the kind proptest is for.
+Six properties and six example tests ship in S10b (`minerva/src/metis/mod.rs`); the
+implementer's view tabulates them in
+xref:../../minerva/src/metis/mod.adoc#_test_map[`metis/mod.adoc`].
+
+[cols="1,3,2",options="header"]
+|===
+| Invariant | Meaning | Guarding test
+
+| Order is a partial order | reflexive, antisymmetric, transitive over arbitrary
+  vectors | `prop_partial_order_reflexive_antisymmetric_transitive`
+| Merge is a semilattice join | commutative, associative, idempotent | `prop_merge_commutative_associative_idempotent`
+| Merge is the least upper bound | `a <= merge(a,b)` and `b <= merge(a,b)`, and
+  `merge` is the join of the order | `prop_merge_is_least_upper_bound`
+| Concurrency is exactly incomparability | `concurrent(a,b)` iff `partial_cmp` is
+  `None` iff neither dominates | `prop_concurrent_iff_incomparable`
+| A local event moves strictly up | after `b = a; b.increment(s)`,
+  `a.happens_before(&b)` | `prop_increment_dominates`
+| Canonical form | absent counter equals explicit zero; equal vectors hash equally
+  regardless of representation | `prop_absent_equals_zero`, `test_zero_entry_is_canonical`
+| Named cases | a concurrent pair, a happens-before chain, empty/bottom, saturation
+  at the ceiling | `test_concurrent_pair`, `test_happens_before_chain`,
+  `test_bottom_precedes_all`, `test_counter_saturates`
+|===
+
+[#non-goals]
+== Non-goals (first slice)
+
+* *No causal-order / delivery buffer in this primitive.* It is the natural next
+  primitive, built _on_ the vector (per-source stability), not bundled with it. It is
+  specified and implemented in xref:0005-metis-causal-order-buffer.adoc[PRD 0005]
+  (design S14a, build S14b).
+* *No dotted version vectors.* DVVs refine version vectors to track client-server
+  siblings without false conflicts; an optimization over this primitive, not the
+  first one (xref:#alternatives[alternatives]).
+* *No Kairos-pairing / per-event vector.* The xref:#kairos-relationship[bridge] is
+  documented, not coded; the first slice ships the standalone value type.
+* *No transport or persistence* (crate non-goal). The first slice shipped the
+  in-memory value type only; the in-memory map is not itself a wire format. A
+  versioned wire encoding later shipped in
+  xref:0007-metis-event-wire-encoding.adoc[PRD 0007] once a caller needed to ship
+  vectors.
+* *No station retirement / GC.* Pruning stations that will never be heard from
+  again is a deployment concern; the vector grows with distinct stations observed.
+  Named so it is a conscious deferral.
+
+[#alternatives]
+== Alternatives considered (the sign-off)
+
+[horizontal]
+Version vector (recommended):: The canonical causal-reasoning primitive. Supplies
+  the concurrency detection the HLC scalar gives up, has a clean property-testable
+  lattice contract, is `no_std`, and is the substrate the other primitives build
+  on. xref:#first-primitive[Rationale above].
+Causal-order delivery buffer:: Consumes `Kairos` stamps more directly (buffer,
+  then release in causal order), which reads as the more obvious "consume stamps"
+  primitive. But correct release requires knowing when a stamp is _stable_, that no
+  earlier-in-causal-order stamp can still arrive, which needs per-source progress,
+  which _is_ a version vector. Better built second, on top of the vector, than
+  first with a vector hidden inside it.
+Dotted version vector:: Solves a real but narrower problem (server-side sibling
+  tracking under concurrent client writes) and is strictly more intricate. It is an
+  optimization of the version vector; choosing it first would pay for machinery the
+  crate has no caller for yet.
+
+Recommendation: *the version vector*. It is the smallest primitive that realizes
+the thesis (recover the causality the scalar forgets), and every richer `metis`
+primitive is expressible on top of it. _Signed off and implemented in S10b._
+
+[#open-questions]
+== Open questions
+
+* _Resolved (S10b)._ *Owner-bound vs pure value type.* The pure value type ships:
+  the caller names the station on each event (`increment(station_id)`). An
+  owner-bound wrapper can arrive with the `Kairos`-pairing bridge, where a `Clock`
+  already owns the identity.
+* *Counter width.* `u64` is chosen for lifetime safety. A footprint-sensitive
+  caller might want `u32`; revisit only behind evidence.
+* *Inline small-N representation.* A `BTreeMap` allocates; the common case is a
+  handful of stations. A `SmallVec`-style inline form is a later optimization,
+  deferred until correctness and the API are settled.
+* _Resolved (S16b)._ *Wire encoding.* The vector now has the versioned,
+  canonical, bounded-allocation frame specified in
+  xref:0007-metis-event-wire-encoding.adoc[PRD 0007].

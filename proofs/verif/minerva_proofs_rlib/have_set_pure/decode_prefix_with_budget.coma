@@ -1,0 +1,428 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 441 0 444 47 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 445 7 445 18
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 445 21 445 45
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 448 19 448 30
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 447 22 447 46
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 451 24 451 25
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 451 18 451 26
+let%span spure'5 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 452 18 452 34
+let%span spure'6 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 455 38 455 39
+let%span spure'7 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 455 24 455 40
+let%span spure'8 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 457 18 457 42
+let%span spure'9 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 458 40 458 50
+let%span spure'10 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 459 41 459 51
+let%span spure'11 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 466 21 466 22
+let%span spure'12 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 468 32 468 51
+let%span spure'13 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 480 8 480 69
+let%span spure'14 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 474 34 478 5
+let%span spure'15 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 471 8 472 49
+let%span spure'16 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 469 34 469 54
+let%span spure'17 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 482 31 482 48
+let%span spure'18 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 483 11 483 22
+let%span spure'19 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 483 11 483 28
+let%span spure'20 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 483 31 483 63
+let%span spure'21 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 485 43 485 75
+let%span spure'22 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 485 26 485 76
+let%span spure'23 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 486 23 486 34
+let%span spure'24 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 489 26 489 44
+let%span spure'25 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 490 44 490 45
+let%span spure'26 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 490 38 490 45
+let%span spure'27 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 490 24 490 46
+let%span spure'28 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 491 48 491 50
+let%span spure'29 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 491 42 491 50
+let%span spure'30 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 491 28 491 51
+let%span spure'31 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 492 19 492 51
+let%span spure'32 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 492 12 492 51
+let%span spure'33 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 504 28 504 29
+let%span spure'34 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 504 46 504 47
+let%span spure'35 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 508 20 508 51
+let%span spure'36 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 510 26 512 21
+let%span spure'37 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 522 13 522 14
+let%span spure'38 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 522 8 522 14
+let%span spure'39 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 433 51 440 1
+let%span spure'40 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 52 0 52 41
+let%span spure'41 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 50 0 50 30
+let%span spure'42 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 203 52 203 75
+let%span spure'43 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 54 0 54 49
+let%span spure'44 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 213 52 213 75
+let%span spure'45 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 347 52 347 72
+let%span spure'46 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 349 4 349 71
+let%span spure'47 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 352 4 352 71
+let%span spure'48 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 354 51 357 1
+let%span sslice = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/slice.rs" 331 18 331 40
+let%span swell_founded = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/logic/well_founded.rs" 43 8 43 33
+let%span svec = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 104 18 104 36
+let%span svec'0 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 18 14 18 41
+let%span svec'1 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 118 18 118 48
+let%span soption = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/option.rs" 75 18 75 43
+
+use creusot.slice.Slice64
+use creusot.int.UInt8
+use creusot.int.UInt64
+use seq.Seq
+use creusot.int.UInt32
+use creusot.slice.Slice64Ops
+use creusot.prelude.MutBorrow
+use creusot.prelude.Any
+use int.Int
+
+let len_u8 (self_: Slice64.slice UInt8.t) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) -> {[@stop_split] [@expl:len ensures] [%#sslice] Seq.length (Slice64.view self_)
+    = UInt64.t'int result}
+    (! return {result}) ]
+
+constant const_HAVE_SET_WIRE_HEADER_LEN: UInt64.t = [%#spure'40] (5: UInt64.t)
+
+type t_PureDecodeError =
+  | UnknownVersion UInt8.t
+  | UnexpectedLength UInt64.t UInt64.t
+  | EmptyStation UInt32.t
+  | NonAscendingStations UInt32.t UInt32.t
+  | ZeroLengthRun UInt32.t
+  | NonMaximalRun UInt32.t UInt64.t
+  | RunOverflow UInt32.t UInt64.t UInt64.t
+  | RunTooLong UInt32.t UInt64.t UInt64.t
+
+type t_Vec_tup2_u32_u64_Global
+
+type t_Vec_tup3_u32_u64_u64_Global
+
+type t_PureDecoded = { stations: t_Vec_tup2_u32_u64_Global; runs: t_Vec_tup3_u32_u64_u64_Global; consumed: UInt64.t }
+
+type t_PureDecodeSuccess = { decoded: t_PureDecoded; remaining_budget: UInt64.t }
+
+type t_Result_PureDecodeSuccess_PureDecodeError = Ok t_PureDecodeSuccess | Err t_PureDecodeError
+
+constant const_HAVE_SET_WIRE_V1: UInt8.t = [%#spure'41] (1: UInt8.t)
+
+let be_u32 (bytes: Slice64.slice UInt8.t) (at': UInt64.t) (return (x: UInt32.t)) =
+{[@stop_split] [@expl:be_u32 requires] [%#spure'42] UInt64.t'int at' + 4 <= Seq.length (Slice64.view bytes)}
+  any [ return (result: UInt32.t) -> (! return {result}) ]
+
+type tup2_u32_u64 = { f0: UInt32.t; f1: UInt64.t }
+
+constant const_MAX: UInt64.t = (18446744073709551615: UInt64.t)
+
+function view_Vec_tup2_u32_u64_Global (self: t_Vec_tup2_u32_u64_Global) : Seq.seq tup2_u32_u64
+
+axiom view_Vec_tup2_u32_u64_Global_spec:
+  forall self: t_Vec_tup2_u32_u64_Global [view_Vec_tup2_u32_u64_Global self]. [%#svec'0] Seq.length (view_Vec_tup2_u32_u64_Global self)
+    <= UInt64.t'int const_MAX
+
+let new_tup2_u32_u64 (return (x: t_Vec_tup2_u32_u64_Global)) = any
+  [ return (result: t_Vec_tup2_u32_u64_Global) ->
+  {[@stop_split] [@expl:new ensures] [%#svec] Seq.length (view_Vec_tup2_u32_u64_Global result) = 0}
+    (! return {result}) ]
+
+type tup3_u32_u64_u64 = { f0'0: UInt32.t; f1'0: UInt64.t; f2'0: UInt64.t }
+
+function view_Vec_tup3_u32_u64_u64_Global (self: t_Vec_tup3_u32_u64_u64_Global) : Seq.seq tup3_u32_u64_u64
+
+axiom view_Vec_tup3_u32_u64_u64_Global_spec:
+  forall self: t_Vec_tup3_u32_u64_u64_Global [view_Vec_tup3_u32_u64_u64_Global self]. [%#svec'0] Seq.length (view_Vec_tup3_u32_u64_u64_Global self)
+    <= UInt64.t'int const_MAX
+
+let new_tup3_u32_u64_u64 (return (x: t_Vec_tup3_u32_u64_u64_Global)) = any
+  [ return (result: t_Vec_tup3_u32_u64_u64_Global) ->
+  {[@stop_split] [@expl:new ensures] [%#svec] Seq.length (view_Vec_tup3_u32_u64_u64_Global result) = 0}
+    (! return {result}) ]
+
+type t_Option_u32 = None | Some UInt32.t
+
+type t_Option_PureDecodeError = None'0 | Some'0 t_PureDecodeError
+
+predicate well_founded_relation_Int [@inline:trivial] (self: int) (other: int) =
+  [%#swell_founded] self >= 0 /\ self > other
+
+meta "rewrite_def" predicate well_founded_relation_Int
+
+let is_none_PureDecodeError (self_: t_Option_PureDecodeError) (return (x: bool)) = any
+  [ return (result: bool) -> {[@stop_split] [@expl:is_none ensures] [%#soption] result = (self_ = None'0)}
+    (! return {result}) ]
+
+constant const_HAVE_SET_WIRE_STATION_HEADER_LEN: UInt64.t = [%#spure'43] (16: UInt64.t)
+
+let expected_at (pos: UInt64.t) (need: UInt64.t) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) -> (! return {result}) ]
+
+let be_u64 (bytes: Slice64.slice UInt8.t) (at': UInt64.t) (return (x: UInt64.t)) =
+{[@stop_split] [@expl:be_u64 requires] [%#spure'44] UInt64.t'int at' + 8 <= Seq.length (Slice64.view bytes)}
+  any [ return (result: UInt64.t) -> (! return {result}) ]
+
+let elim_Some (_x: t_Option_u32) (return (f0'1: UInt32.t)) = any
+  [ _k (f0'1: UInt32.t) -> {Some f0'1 = _x} (! return {f0'1})
+  | _chk -> (! {[@expl:elim Some] match _x with
+      | Some _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+let push_tup2_u32_u64 (self_: MutBorrow.t t_Vec_tup2_u32_u64_Global) (v: tup2_u32_u64) (return (x: ())) = any
+  [ return (result: ()) -> {[@stop_split] [@expl:push ensures] [%#svec'1] view_Vec_tup2_u32_u64_Global self_.final
+    = Seq.snoc (view_Vec_tup2_u32_u64_Global self_.current) v}
+    (! return {result}) ]
+
+type t_RunBlock = Advanced UInt64.t UInt64.t | Refused t_PureDecodeError
+
+let decode_station_runs (bytes: Slice64.slice UInt8.t) (pos: UInt64.t) (station: UInt32.t) (floor: UInt64.t)
+  (run_count: UInt32.t) (dot_budget: UInt64.t) (runs'0: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global)
+  (return (x: t_RunBlock)) =
+{[@stop_split] [@expl:decode_station_runs requires] ([@stop_split] [@expl:decode_station_runs requires #0] [%#spure'45] UInt64.t'int pos
+    <= Seq.length (Slice64.view bytes))
+  /\ ([@stop_split] [@expl:decode_station_runs requires #1] [%#spure'46] forall k: int. 0 <= k
+      /\ k < Seq.length (view_Vec_tup3_u32_u64_u64_Global runs'0.current)
+    -> UInt64.t'int (Seq.get (view_Vec_tup3_u32_u64_u64_Global runs'0.current) k).f2'0 >= 1)}
+  any
+  [ return (result: t_RunBlock) ->
+  {[@stop_split] [@expl:decode_station_runs ensures] ([@stop_split] [@expl:decode_station_runs ensures #0] [%#spure'47] forall k: int. 0
+            <= k
+          /\ k < Seq.length (view_Vec_tup3_u32_u64_u64_Global runs'0.final)
+        -> UInt64.t'int (Seq.get (view_Vec_tup3_u32_u64_u64_Global runs'0.final) k).f2'0 >= 1)
+    /\ ([@stop_split] [@expl:decode_station_runs ensures #1] [%#spure'48] match result with
+      | Advanced new_pos _ -> UInt64.t'int new_pos <= Seq.length (Slice64.view bytes)
+      | Refused _ -> true
+      end)}
+    (! return {result}) ]
+
+predicate resolve_refmut_Vec_tup3_u32_u64_u64_Global [@inline:trivial] (_1: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Vec_tup3_u32_u64_u64_Global
+
+let elim_Refused (_x: t_RunBlock) (return (f0'1: t_PureDecodeError)) = any
+  [ _k (f0'1: t_PureDecodeError) -> {Refused f0'1 = _x} (! return {f0'1})
+  | _chk -> (! {[@expl:elim Refused] match _x with
+      | Refused _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+let elim_Advanced (_x: t_RunBlock) (return (f0'1: UInt64.t) (f1'1: UInt64.t)) = any
+  [ _k (f0'1: UInt64.t) (f1'1: UInt64.t) -> {Advanced f0'1 f1'1 = _x} (! return {f0'1} {f1'1})
+  | _chk -> (! {[@expl:elim Advanced] match _x with
+      | Advanced _ _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+let elim_Some'0 (_x: t_Option_PureDecodeError) (return (f0'1: t_PureDecodeError)) = any
+  [ _k (f0'1: t_PureDecodeError) -> {Some'0 f0'1 = _x} (! return {f0'1})
+  | _chk -> (! {[@expl:elim Some] match _x with
+      | Some'0 _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let decode_prefix_with_budget [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/dot_set/wire/pure.rs" 441 0 444 47]
+  (bytes: Slice64.slice UInt8.t) (dot_budget: UInt64.t) (return (x: t_Result_PureDecodeSuccess_PureDecodeError)) =
+(! bb0
+  [ bb0 = s0
+    [ s0 = len_u8 [%#spure] {bytes} (fun (_x: UInt64.t) -> [ &_7 <- _x ] s1)
+    | s1 = [ &_6 <- UInt64.lt _7 ([%#spure'0] const_HAVE_SET_WIRE_HEADER_LEN) ] s2
+    | s2 = any [ br0 -> {_6 = false} (! bb4) | br1 -> {_6} (! bb2) ] ]
+  | bb2 = s0
+    [ s0 = len_u8 [%#spure'1] {bytes} (fun (_x: UInt64.t) -> [ &_11 <- _x ] s1)
+    | s1 = [ &_10 <- UnexpectedLength ([%#spure'2] const_HAVE_SET_WIRE_HEADER_LEN) _11 ] s2
+    | s2 = [ &_ret <- Err _10 ] s3
+    | s3 = return {_ret} ]
+  | bb4 = s0
+    [ s0 = [ &_14 <- [%#spure'3] (0: UInt64.t) ] s1
+    | s1 = [ &_15 <- Slice64Ops.length bytes ] s2
+    | s2 = [ &_16 <- UInt64.lt _14 _15 ] s3
+    | s3 = {[@expl:index in bounds] [%#spure'4] _16} s4
+    | s4 = Slice64Ops.get [%#spure'4] <UInt8.t> {bytes} {_14} (fun (r: UInt8.t) -> [ &version <- r ] s5)
+    | s5 = [ &_18 <- version <> ([%#spure'5] const_HAVE_SET_WIRE_V1) ] s6
+    | s6 = any [ br0 -> {_18 = false} (! bb7) | br1 -> {_18} (! bb6) ] ]
+  | bb6 = s0 [ s0 = [ &_21 <- UnknownVersion version ] s1 | s1 = [ &_ret <- Err _21 ] s2 | s2 = return {_ret} ]
+  | bb7 = s0
+    [ s0 = be_u32 [%#spure'7] {bytes} {[%#spure'6] (1: UInt64.t)} (fun (_x: UInt32.t) -> [ &station_count <- _x ] s1)
+    | s1 = [ &pos <- [%#spure'8] const_HAVE_SET_WIRE_HEADER_LEN ] s2
+    | s2 = new_tup2_u32_u64 [%#spure'9] (fun (_x: t_Vec_tup2_u32_u64_Global) -> [ &stations'0 <- _x ] s3)
+    | s3 = new_tup3_u32_u64_u64 [%#spure'10] (fun (_x: t_Vec_tup3_u32_u64_u64_Global) -> [ &runs'0 <- _x ] s4)
+    | s4 = [ &previous_station <- None ] s5
+    | s5 = [ &dot_budget'0 <- dot_budget ] s6
+    | s6 = [ &s <- [%#spure'11] (0: UInt32.t) ] s7
+    | s7 = [ &refusal <- None'0 ] s8
+    | s8 = bb11 ]
+  | bb11 = bb11invariant
+    [ bb11 = {[@expl:loop variant] well_founded_relation_Int variant_old_bb11 ([%#spure'12] UInt32.t'int station_count
+      - UInt32.t'int s)}
+      bb11invariant
+    | bb11invariant = {[@expl:loop invariant #0] [%#spure'16] UInt64.t'int pos <= Seq.length (Slice64.view bytes)}
+      {[@expl:loop invariant #1] [%#spure'15] forall i: int, j: int. 0 <= i
+          /\ i < j /\ j < Seq.length (view_Vec_tup2_u32_u64_Global stations'0)
+        -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global stations'0) i).f0
+        < UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global stations'0) j).f0}
+      {[@expl:loop invariant #2] [%#spure'14] match previous_station with
+        | Some previous'0 -> forall i: int. 0 <= i /\ i < Seq.length (view_Vec_tup2_u32_u64_Global stations'0)
+          -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global stations'0) i).f0 <= UInt32.t'int previous'0
+        | None -> Seq.length (view_Vec_tup2_u32_u64_Global stations'0) = 0
+        end}
+      {[@expl:loop invariant #3] [%#spure'13] forall k: int. 0 <= k
+          /\ k < Seq.length (view_Vec_tup3_u32_u64_u64_Global runs'0)
+        -> UInt64.t'int (Seq.get (view_Vec_tup3_u32_u64_u64_Global runs'0) k).f2'0 >= 1}
+      (! [ &variant_old_bb11 <- [%#spure'12] UInt32.t'int station_count - UInt32.t'int s ] s0)
+      [ s0 = [ &_48 <- UInt32.lt s station_count ] s1
+      | s1 = any [ br0 -> {_48 = false} (! bb46) | br1 -> {_48} (! bb13) ] ]
+      [ bb13 = s0
+        [ s0 = is_none_PureDecodeError [%#spure'17] {refusal} (fun (_x: bool) -> [ &_51 <- _x ] s1)
+        | s1 = any [ br0 -> {_51 = false} (! bb46) | br1 -> {_51} (! bb15) ] ]
+      | bb15 = s0
+        [ s0 = len_u8 [%#spure'18] {bytes} (fun (_x: UInt64.t) -> [ &_56 <- _x ] s1)
+        | s1 = UInt64.sub [%#spure'19] {_56} {pos} (fun (_x: UInt64.t) -> [ &_55 <- _x ] s2)
+        | s2 = [ &_54 <- UInt64.lt _55 ([%#spure'20] const_HAVE_SET_WIRE_STATION_HEADER_LEN) ] s3
+        | s3 = any [ br0 -> {_54 = false} (! bb20) | br1 -> {_54} (! bb17) ] ]
+      | bb17 = s0
+        [ s0 = expected_at [%#spure'22] {pos} {[%#spure'21] const_HAVE_SET_WIRE_STATION_HEADER_LEN}
+            (fun (_x: UInt64.t) -> [ &_61 <- _x ] s1)
+        | s1 = len_u8 [%#spure'23] {bytes} (fun (_x: UInt64.t) -> [ &_63 <- _x ] s2)
+        | s2 = [ &_60 <- UnexpectedLength _61 _63 ] s3
+        | s3 = [ &_59 <- Some'0 _60 ] s4
+        | s4 = [ &refusal <- _59 ] s5
+        | s5 = bb43 ]
+      | bb20 = s0
+        [ s0 = be_u32 [%#spure'24] {bytes} {pos} (fun (_x: UInt32.t) -> [ &station <- _x ] s1)
+        | s1 = UInt64.add [%#spure'26] {pos} {[%#spure'25] (4: UInt64.t)} (fun (_x: UInt64.t) -> [ &_70 <- _x ] s2)
+        | s2 = be_u64 [%#spure'27] {bytes} {_70} (fun (_x: UInt64.t) -> [ &floor <- _x ] s3)
+        | s3 = UInt64.add [%#spure'29] {pos} {[%#spure'28] (12: UInt64.t)} (fun (_x: UInt64.t) -> [ &_74 <- _x ] s4)
+        | s4 = be_u32 [%#spure'30] {bytes} {_74} (fun (_x: UInt32.t) -> [ &run_count <- _x ] s5)
+        | s5 = UInt64.add [%#spure'32] {pos} {[%#spure'31] const_HAVE_SET_WIRE_STATION_HEADER_LEN}
+            (fun (_x: UInt64.t) -> [ &pos <- _x ] s6)
+        | s6 = any
+          [ br0 -> {previous_station = None} (! bb28) | br1 (x0: UInt32.t) -> {previous_station = Some x0} (! bb25) ] ]
+      | bb25 = s0
+        [ s0 = elim_Some {previous_station} (fun (r0: UInt32.t) -> [ &previous <- r0 ] s1)
+        | s1 = [ &_78 <- UInt32.le station previous ] s2
+        | s2 = any [ br0 -> {_78 = false} (! bb28) | br1 -> {_78} (! bb26) ] ]
+      | bb26 = s0
+        [ s0 = [ &_82 <- NonAscendingStations previous station ] s1
+        | s1 = [ &_81 <- Some'0 _82 ] s2
+        | s2 = [ &refusal <- _81 ] s3
+        | s3 = bb43 ]
+      | bb28 = s0
+        [ s0 = [ &_85 <- Some station ] s1
+        | s1 = [ &previous_station <- _85 ] s2
+        | s2 = [ &_87 <- floor = ([%#spure'33] (0: UInt64.t)) ] s3
+        | s3 = any [ br0 -> {_87 = false} (! bb33) | br1 -> {_87} (! bb29) ] ]
+      | bb29 = s0
+        [ s0 = [ &_89 <- run_count = ([%#spure'34] (0: UInt32.t)) ] s1
+        | s1 = any [ br0 -> {_89 = false} (! bb33) | br1 -> {_89} (! bb30) ] ]
+      | bb30 = s0
+        [ s0 = [ &_92 <- EmptyStation station ] s1
+        | s1 = [ &_91 <- Some'0 _92 ] s2
+        | s2 = [ &refusal <- _91 ] s3
+        | s3 = bb43 ]
+      | bb33 = s0
+        [ s0 = [ &_96 <- { f0 = station; f1 = floor } ] s1
+        | s1 = MutBorrow.borrow_mut <t_Vec_tup2_u32_u64_Global> {stations'0}
+            (fun (_bor: MutBorrow.t t_Vec_tup2_u32_u64_Global) -> [ &_95 <- _bor ] [ &stations'0 <- _bor.final ] s2)
+        | s2 = push_tup2_u32_u64 [%#spure'35] {_95} {_96} (fun (_x: ()) -> [ &_94 <- _x ] s3)
+        | s3 = MutBorrow.borrow_mut <t_Vec_tup3_u32_u64_u64_Global> {runs'0}
+            (fun (_bor: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global) -> [ &_107 <- _bor ] [ &runs'0 <- _bor.final ] s4)
+        | s4 = MutBorrow.borrow_final <t_Vec_tup3_u32_u64_u64_Global> {_107.current} {MutBorrow.get_id _107}
+            (fun (_bor: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global) ->
+              [ &_106 <- _bor ] [ &_107 <- { _107 with current = _bor.final } ] s5)
+        | s5 = decode_station_runs [%#spure'36] {bytes} {pos} {station} {floor} {run_count} {dot_budget'0} {_106}
+            (fun (_x: t_RunBlock) -> [ &_99 <- _x ] s6)
+        | s6 = -{resolve_refmut_Vec_tup3_u32_u64_u64_Global _107}- s7
+        | s7 = any
+          [ br0 (x0: UInt64.t) (x1: UInt64.t) -> {_99 = Advanced x0 x1} (! bb38)
+          | br1 (x0: t_PureDecodeError) -> {_99 = Refused x0} (! bb39) ] ]
+      | bb39 = s0
+        [ s0 = elim_Refused {_99} (fun (r0: t_PureDecodeError) -> [ &error <- r0 ] s1)
+        | s1 = [ &_110 <- Some'0 error ] s2
+        | s2 = [ &refusal <- _110 ] s3
+        | s3 = bb43 ]
+      | bb38 = s0
+        [ s0 = elim_Advanced {_99} (fun (r0: UInt64.t) (r1: UInt64.t) -> [ &new_pos <- r0 ] s1)
+        | s1 = elim_Advanced {_99} (fun (r0: UInt64.t) (r1: UInt64.t) -> [ &new_budget <- r1 ] s2)
+        | s2 = [ &pos <- new_pos ] s3
+        | s3 = [ &dot_budget'0 <- new_budget ] s4
+        | s4 = bb43 ]
+      | bb43 = s0
+        [ s0 = UInt32.add [%#spure'38] {s} {[%#spure'37] (1: UInt32.t)} (fun (_x: UInt32.t) -> [ &s <- _x ] s1)
+        | s1 = bb11 ] ] ]
+  | bb46 = any [ br0 -> {refusal = None'0} (! bb49) | br1 (x0: t_PureDecodeError) -> {refusal = Some'0 x0} (! bb50) ]
+  | bb50 = s0
+    [ s0 = elim_Some'0 {refusal} (fun (r0: t_PureDecodeError) -> [ &error'0 <- r0 ] s1)
+    | s1 = [ &_ret <- Err error'0 ] s2
+    | s2 = return {_ret} ]
+  | bb49 = s0
+    [ s0 = [ &_121 <- { stations = stations'0; runs = runs'0; consumed = pos } ] s1
+    | s1 = [ &_120 <- { decoded = _121; remaining_budget = dot_budget'0 } ] s2
+    | s2 = [ &_ret <- Ok _120 ] s3
+    | s3 = return {_ret} ] ]
+  [ & _ret: t_Result_PureDecodeSuccess_PureDecodeError = Any.any_l ()
+  | & bytes: Slice64.slice UInt8.t = bytes
+  | & dot_budget: UInt64.t = dot_budget
+  | & _6: bool = Any.any_l ()
+  | & _7: UInt64.t = Any.any_l ()
+  | & _10: t_PureDecodeError = Any.any_l ()
+  | & _11: UInt64.t = Any.any_l ()
+  | & version: UInt8.t = Any.any_l ()
+  | & _14: UInt64.t = Any.any_l ()
+  | & _15: UInt64.t = Any.any_l ()
+  | & _16: bool = Any.any_l ()
+  | & _18: bool = Any.any_l ()
+  | & _21: t_PureDecodeError = Any.any_l ()
+  | & station_count: UInt32.t = Any.any_l ()
+  | & pos: UInt64.t = Any.any_l ()
+  | & stations'0: t_Vec_tup2_u32_u64_Global = Any.any_l ()
+  | & runs'0: t_Vec_tup3_u32_u64_u64_Global = Any.any_l ()
+  | & previous_station: t_Option_u32 = Any.any_l ()
+  | & dot_budget'0: UInt64.t = Any.any_l ()
+  | & s: UInt32.t = Any.any_l ()
+  | & refusal: t_Option_PureDecodeError = Any.any_l ()
+  | & _48: bool = Any.any_l ()
+  | & _51: bool = Any.any_l ()
+  | & _54: bool = Any.any_l ()
+  | & _55: UInt64.t = Any.any_l ()
+  | & _56: UInt64.t = Any.any_l ()
+  | & _59: t_Option_PureDecodeError = Any.any_l ()
+  | & _60: t_PureDecodeError = Any.any_l ()
+  | & _61: UInt64.t = Any.any_l ()
+  | & _63: UInt64.t = Any.any_l ()
+  | & station: UInt32.t = Any.any_l ()
+  | & floor: UInt64.t = Any.any_l ()
+  | & _70: UInt64.t = Any.any_l ()
+  | & run_count: UInt32.t = Any.any_l ()
+  | & _74: UInt64.t = Any.any_l ()
+  | & previous: UInt32.t = Any.any_l ()
+  | & _78: bool = Any.any_l ()
+  | & _81: t_Option_PureDecodeError = Any.any_l ()
+  | & _82: t_PureDecodeError = Any.any_l ()
+  | & _85: t_Option_u32 = Any.any_l ()
+  | & _87: bool = Any.any_l ()
+  | & _89: bool = Any.any_l ()
+  | & _91: t_Option_PureDecodeError = Any.any_l ()
+  | & _92: t_PureDecodeError = Any.any_l ()
+  | & _94: () = Any.any_l ()
+  | & _95: MutBorrow.t t_Vec_tup2_u32_u64_Global = Any.any_l ()
+  | & _96: tup2_u32_u64 = Any.any_l ()
+  | & _99: t_RunBlock = Any.any_l ()
+  | & _106: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global = Any.any_l ()
+  | & _107: MutBorrow.t t_Vec_tup3_u32_u64_u64_Global = Any.any_l ()
+  | & error: t_PureDecodeError = Any.any_l ()
+  | & _110: t_Option_PureDecodeError = Any.any_l ()
+  | & new_pos: UInt64.t = Any.any_l ()
+  | & new_budget: UInt64.t = Any.any_l ()
+  | & error'0: t_PureDecodeError = Any.any_l ()
+  | & _120: t_PureDecodeSuccess = Any.any_l ()
+  | & _121: t_PureDecoded = Any.any_l ()
+  | & variant_old_bb11: int = Any.any_l () ])
+  [ return (result: t_Result_PureDecodeSuccess_PureDecodeError) ->
+  {[@stop_split] [@expl:decode_prefix_with_budget ensures] [%#spure'39] match result with
+      | Ok d -> UInt64.t'int d.decoded.consumed <= Seq.length (Slice64.view bytes)
+      /\ (forall i: int, j: int. 0 <= i /\ i < j /\ j < Seq.length (view_Vec_tup2_u32_u64_Global d.decoded.stations)
+          -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global d.decoded.stations) i).f0
+          < UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global d.decoded.stations) j).f0)
+      /\ (forall k: int. 0 <= k /\ k < Seq.length (view_Vec_tup3_u32_u64_u64_Global d.decoded.runs)
+        -> UInt64.t'int (Seq.get (view_Vec_tup3_u32_u64_u64_Global d.decoded.runs) k).f2'0 >= 1)
+      | Err _ -> true
+      end}
+    (! return {result}) ]

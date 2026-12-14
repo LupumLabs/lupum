@@ -1,0 +1,51 @@
+= Module: MinervaExtract.Retention
+:toc: macro
+
+Generated refinement for the proof-local retained-diagnostic kernel.
+
+toc::[]
+
+== Purview
+
+`retention.rs` owns the standalone finite Rust algebra. `Offers` attaches seed
+provenance only to a positive capped count. `Effect::between` classifies complete
+before/after availability and excludes consumption from loss. `Diagnostic`
+initializes once, then consumes one effect per fresh execution boundary.
+The kernel owns no identities or ledger, so its caller must deduplicate replay
+and supply the complete effects. No production caller is present.
+
+`Types.lean` and `Funs.lean` are unpatched pinned translation output.
+`Refinement.lean` proves two-sided encoding, exact generated initialization,
+effect classification, and updates. `history_step` composes the generated calls
+with the semantic commuting theorem, whose reachable strict steps discharge
+offer freshness. Seven exact axiom guards cover every public theorem; none
+depends on an external model axiom. The semantic adapter computes its inputs
+from `OccurrenceHistory.available`; it does not derive them from production Rust.
+
+`Communication.lean` applies the same unpatched generated classifier to
+`CommunicationHistory`'s full Pair/Site availability and consumption sets.
+The classifier agrees with exact ledger deltas at every boundary. For arbitrary
+static first-arrival assemblies, generated diagnostic replay depends only on
+the executed event set. Two legal words therefore have equal retained summaries
+while their exact ledgers differ. Seven further guards pin these results with
+no external model axioms. This adapter supplies semantic inputs; it neither
+implements nor extracts a Rust occurrence producer. The retained diagnostic
+cannot replace first-head identities or the exact ledger.
+
+This is a prototype generated-model result, not a governed production-source
+claim. Source transfer remains conditional on Charon/Aeneas. No production
+collector, runtime replacement, compiler theorem, changing query policy,
+remote closure, or identity recycling follows from this module.
+
+== Verification
+
+Run `../extract-retention.sh` for pinned Rust tests and extraction drift;
+`--write` adopts intentional generated changes. The script rejects unexpected
+external-model files. Four tests cover the eight availability combinations,
+all thirty diagnostic/effect pairs, 1,458 six-boundary histories against full
+fact sets, and consumption followed by loss and reoffer.
+
+From `proofs/`, `./verify-lean.sh MinervaOrder Retention` checks the semantic
+import boundary, axiom provider, and Lean libraries. `../verify.sh` from this
+directory includes the Rust tests and drift check in the complete extracted
+assurance lane. The shared Verus benchmark remains the bounded tool-fit check.

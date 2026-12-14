@@ -1,0 +1,984 @@
+= metis: causal state and asynchronous computation
+:toc: macro
+:toclevels: 2
+
+`Kairos` orders stamps. `metis` records the dependencies that distinguish
+causal order from concurrency, then uses them for delivery, replicated
+state, and lifecycle transitions. The module is `no_std` with `alloc`;
+applications own I/O, scheduling, persistence, and trust decisions.
+
+[cols="1,2",options="header"]
+|===
+| Problem | Interface
+| Causal order and exact receipt | `VersionVector`, `DotSet`, `Cut`, `ClosedCut`
+| Production and delivery | `Producer`, `Event`, `Gate`, `Ideal`
+| Replicated content and removal | `DotStore`, `Dotted`, `Composer`
+| Sequence and structured reads | `Rhapsody`, `Spot`, `Scholia`, `Metatheses`
+| Peer progress and reclamation | `Stability`, `Purview`, `Retirement`
+| Epochs and membership | `Epochs`, `EpochShadow`, `EpochGate`, recorded rounds
+| History and schedule analysis | `CausalHistory`, `Influence`
+| Behavioral and convergence evidence | `Spoiler`, `SignedEnvelope`, `RankedProgram`
+| Token-consuming control and local evolution | `PetriNet`, `PetriExecution`, `PetriFiring`
+|===
+
+This is the implementation guide. Rustdoc owns complete signatures; the
+xref:../../../docs/consumer-guide.adoc[consumer guide] owns integration and
+migration. The xref:../../../docs/cut-lattice-and-frontier.adoc[cut lattice]
+explains the order model. xref:rhapsody/mod.adoc[Rhapsody] and
+xref:ranked/mod.adoc[ranked execution] have separate implementation notes.
+
+For the newer mathematical interfaces, read
+xref:../../../docs/metis-signed-certification.adoc[signed certification],
+xref:../../../docs/metis-ranked-demand.adoc[ranked demand],
+xref:../../../docs/metis-confluence-certification.adoc[confluence], and
+xref:../../../docs/metis-outcome-passage.adoc[outcomes and passage]. Each states
+which results concern Lean models and which reach the Rust implementation.
+
+toc::[]
+
+== P/T control and opaque local state
+
+`PetriNet` validates borrowed dense pre/post rows against the initial marking
+and explicit dimension limits. An execution owns two marking-width buffers,
+one complete local value, and a successful-firing budget. No firing allocates
+inside Minerva. Provider work and storage remain the caller's responsibility.
+
+`PetriAssembly` compiles checked components through explicit injective local
+place maps and per-event local action selections. Maps from distinct components
+may share a global place; their initial values must agree and are retained once.
+Participating pre/post weights are summed independently with checked arithmetic.
+Two consumers of one shared token therefore cannot fire together, and production
+cannot fund another participant's consumption within the same event. Nonparticipants
+contribute zero arcs but can observe changes to their shared places.
+
+`PetriAssemblyLimits` bounds components, total place bindings, dense arc entries
+and output dimensions. Every global place must have a binding, and every event
+must have a participant. The assembly owns its dense weights; its separately
+owned borrowed transition table feeds the existing net checker and executor.
+Physical state, provider composition, labels and observations remain caller
+responsibilities. The native assembler has executable regression coverage; its
+full source-lowering correspondence is still open. `Minerva.Petri` proves the
+underlying additive synchronization laws, not that source correspondence.
+
+`PetriExpression` adds named component/action interfaces, sorted links and lexical
+scopes. Root declarations are exported; sibling private declarations remain
+distinct even with the same spelling. Explicit named events compile to the
+existing assembler. The compiled result retains component maps and event
+selections, with bounded name-processing and layout storage. This is static
+wiring: physical providers, runtime observations and contextual replacement
+remain caller/proof-layer work. See `examples/petri_expression.rs` for a named
+shared-permit join with private completion places.
+
+`prepare` checks action range, token availability, budget, and output arithmetic
+before returning an exclusive borrowed `PetriFiring`. `apply` gives the callable
+the pre-firing marking, local state, and table-local action index. Only a returned
+local value commits the candidate marking and consumes budget. Cancellation,
+provider errors, and provider unwind preserve owned state. The callable must
+not mutate inputs through interior mutability or expect external effects to
+roll back. Retired local state is returned so its destructor cannot interrupt
+the commit sequence.
+
+Enabledness uses only pre-arcs. Overflow and exhausted budget are refusals;
+neither establishes P/T deadlock. Self-loops consume budget and invoke the
+provider even when the marking is unchanged. Occurrence history, invocation
+completion, physical-domain validation, and observation belong to the caller.
+The xref:../../../docs/mary-petri-islands.adoc[Mary integration note] states the
+Lean-model correspondence boundary and the next consumer fixture.
+
+`PetriInvariant` checks caller-supplied nonnegative place weights against a
+checked net. Each transition must have equal weighted pre and post sums in
+checked `u128` arithmetic. The certificate keeps the weighted initial sum. Each
+reachable marking has that sum, so `weight` returns it without overflow. An
+overflow refusal does not show that a firing changes the sum. `Minerva.Petri`
+proves the semiflow law for the Lean net model and its continuous relaxation;
+that is not a proof of this code.
+
+`CrossingSearch` checks a first-crossing bracket for a family of up to 64 guard
+readings on `u64` ticks. It owns the `CrossingFlow` and a copy of the
+thresholds, reads each tick itself, and compares readings with `PartialOrd`
+only. Contact is closed: a reading at or below its threshold. It refuses
+contact at the source, an incomparable reading, and each increase that it reads.
+A refused step keeps the bracket; the refused read still counts. `bisect` makes
+the bracket tight in at most 64 splits. A sole guard in contact at `hi` crosses
+first; otherwise `least` is a declared priority, not a finding. Two premises
+stay with the caller: each reading is antitone also between read ticks, and each
+reading has the same order against its threshold as the exact model.
+`Minerva.Order.FirstCrossing` proves the bracket laws for the mathematical
+model; that is not a proof of this code.
+
+== Responsibility
+
+`metis` separates three operations:
+
+* *Record* dependencies and received identities.
+* *Release* an event when its gate admits it.
+* *Interpret* the released or merged payload in application code.
+
+The distinction matters. Receipt can advance a producer's knowledge before
+application delivery. A sequence can retain a deleted element as an anchor.
+A deterministic read can select one move while retaining competing moves.
+None of these states is a substitute for the others.
+
+== Type inventory
+
+The table above is the public API map. Most implementations use ordered
+maps or sets; `Ideal` uses a flat pending vector. The principal extension
+points are `Gate` for release and `DotStore` for causal content. Both have
+semantic laws that Rust trait bounds alone cannot enforce.
+
+Witnesses express narrower facts than their names may suggest:
+
+[cols="1,2,2",options="header"]
+|===
+| Value | Established fact | Remaining premise
+| `Dot` | A positive per-station counter | Unique minting and a shared identity basis
+| `Cut` | Per-station prefix shape | Receipt, delivery, durability, and causal closure
+| `ClosedCut` | Causal closure by construction | All operands belong to one valid history
+| `Released<T, G>` | This buffer released the occurrence through `G` | Payload meaning and durable application
+| `Vouched<T>`, `Received` | Claim and attribution travel together | Source identity and claim truth
+| `Retired` | An aggregate of applied-removal claims, or an explicit assertion | Every future writer has applied those removals
+| `Adopted` | Local confirmation fixed the epoch winner | The protocol's report and roster assumptions
+| `Consigned` | Seal coverage checked against delivered shadow state, or explicitly vouched at restore | Persistence, authentication, and remote agreement
+|===
+
+Read xref:../../../docs/metis-trust-grades.adoc[trust grades] before moving
+witnesses across a process or storage boundary.
+
+== The lattice (`VersionVector`)
+
+A vector is a finitely supported map from station identifiers to `u64`
+counters. Missing entries denote zero. Its lattice operations are pointwise:
+
+----
+a <= b          iff  for every s, a(s) <= b(s)
+(a join b)(s)     =   max(a(s), b(s))
+(a meet b)(s)     =   min(a(s), b(s))
+bottom(s)        =   0
+----
+
+`merge` computes the join; `meet` computes the meet. Strict vector order
+represents happens-before for lawful causal histories. Incomparable vectors
+represent concurrency.
+
+`difference` is the co-Heyting residual:
+
+----
+a.difference(b) <= x  iff  a <= b join x
+----
+
+It carries `a(s)` where `a(s) > b(s)`, and zero elsewhere. The missing events
+occupy `(b(s), a(s)]`; subtracting the counters would name different events.
+The residual is bottom exactly when `a <= b`. Merging it into `b` recovers
+`a join b`. See xref:../../../docs/metis-adjoint-ledger.adoc[the adjoint laws].
+
+`increment` saturates at `u64::MAX`. At that ceiling it cannot distinguish a
+new event. `observe` raises one station to a received count. `iter` and
+`IntoIterator for &VersionVector` visit positive counters in station order.
+These lifetime counts have different semantics from the stamp's 16-bit
+logical component, which resets when physical time advances.
+
+[#canonical-form]
+== Canonical form
+
+Zero entries are absent. Structural `Eq` and `Hash` therefore agree with
+pointwise meaning. Every mutator preserves this invariant: observing zero
+is inert, merge retains positive maxima, and meet omits zero minima.
+The private map prevents consumers from inserting noncanonical entries.
+
+`partial_cmp` walks the combined support and records whether either vector
+leads at any station. Neither leads means `Equal`; one leads gives `Less`
+or `Greater`; both lead means `None`. Consequently `Some(Equal)` agrees
+with structural equality.
+
+[#relative-reads]
+== Restriction and gluing
+
+`restrict(roster)` keeps whole station fibers and sets every other station
+to zero. It is idempotent, composes by roster intersection, and commutes
+with pointwise joins and meets. `DotSet` has the corresponding exact-set
+operation.
+
+`try_glue(other, overlap)` checks equality on the declared overlap before
+combining the views. A `Disagreement` identifies the station and both
+counts. An empty overlap makes the check vacuous and the result equals
+merge. Restrictions of one vector glue back over the union of their rosters.
+The overlap must be explicit: absence-as-zero does not encode authority.
+
+Restriction preserves order and reflects concurrency:
+
+----
+a <= b                           implies restrict(a) <= restrict(b)
+restrict(a) concurrent restrict(b)  implies a concurrent b
+----
+
+Neither converse holds. Dropping stations can erase evidence of concurrency
+and create an apparent order. A restricted order verdict applies to its
+roster; a restricted concurrency verdict also holds globally.
+See xref:#restriction-scope[`Scope`] for the typed interface and
+xref:../../../docs/prd/0013-metis-relative-base-change.adoc[PRD 0013] for the laws.
+
+[#wire-encoding]
+== Wire encoding
+
+The canonical vector frame is big-endian:
+
+----
+version: u8 = 1
+count:   u32
+entries: (station: u32, counter: u64)[count]
+----
+
+Entries ascend strictly by station and every counter is positive.
+`encoded_len` preflights the length; `to_bytes` checks representability
+and reserves the complete frame before emitting rows. An encoding refusal
+returns no partial frame.
+
+`from_prefix` returns a vector and the untouched tail. `from_bytes` also
+requires an empty tail. Decoding rejects zero counters and nonascending
+stations, so valid frames and values correspond uniquely. Byte equality
+can serve deduplication; byte order does not represent the vector's partial
+order.
+
+Before building a map, the decoder checks the required length against the
+input in wide arithmetic. A short frame claiming a huge count is rejected
+without allocating its rows. Property tests cover canonical acceptance and
+rejection; fuzz targets exercise vector and envelope parsing. Kani evidence
+covers the heap-free length and short-header checks, not the whole parser.
+
+An event envelope concatenates the fixed `KAIROS_WIRE_LEN` stamp frame and
+this vector frame. `from_prefix` leaves the payload framing to the caller.
+There is no generic `Event` codec. The format is specified in
+xref:../../../docs/prd/0007-metis-event-wire-encoding.adoc[PRD 0007].
+
+== Delivery (`Ideal`)
+
+`Ideal<T, G>` stores `G::Progress` and a pending `Vec<Event<T, G::Dep>>`.
+It accepts out-of-order events and releases the least stamp among the
+currently eligible occurrences. The gate determines eligibility; the buffer
+never inspects payload meaning.
+
+For `Causal`, the delivered events form a down-set. The delivered vector
+`D` counts that set by station. This is an order ideal in the down-set sense;
+it need not be directed. The correspondence is relative to a valid history,
+as derived in xref:../../../docs/cut-lattice-and-frontier.adoc[the cut lattice].
+
+A causal `Event<T>` carries `(stamp, deps, payload)`. Its sender is
+`stamp.station_id()`. The sender's knowledge snapshot includes the event
+itself: `deps[sender]` is its positive sequence number; other coordinates
+name the prefixes it depends on.
+
+[#gate-seam]
+=== Gate laws
+
+`Gate` supplies three operations over dependency data and progress:
+
+[horizontal]
+`deliverable`:: The occurrence may release at this progress.
+`advance`:: Fold an admitted release into progress, moving only upward.
+`stale`:: The occurrence is permanently ineligible and may be discarded.
+
+The machine passes the sender separately. A gate sees neither the payload
+nor the full stamp. Static methods do not imply purity: implementations
+must obey the laws without hidden state or effects changing their verdicts.
+
+For comparable progress states `p <= q`, write `D(p)` for deliverability
+and `S(p)` for staleness of one fixed occurrence. Three independent laws
+are required:
+
+----
+S(p)          implies S(q)             terminal staleness
+S(p)          implies not D(p)         disjointness
+D(p) or S(p)  implies D(q) or S(q)      stability of the decided region
+----
+
+Deliverability alone need not persist: advancing past an expected sequence
+number makes it stale. `check_gate_laws` checks supplied progress pairs and
+reports violations; it cannot prove arbitrary implementations lawful.
+See xref:../../../docs/metis-gate-stale-contract.adoc[the exact contract].
+
+`Causal` requires sender contiguity and cross-station completeness. `Fifo`
+requires only sender contiguity, with scalar dependencies. Choose the gate
+explicitly through `Ideal<T, G>` or the `CausalIdeal` / `FifoIdeal` aliases.
+
+`And<A, B>` releases when both components admit and is stale when either
+is stale. Both components must implement `ReleaseDrivenGate`: releases
+must be their only source of progress. `EpochGate` does not qualify because
+adoption advances it independently. `AndProgress` uses componentwise order;
+a Rust tuple's lexicographic order would be incorrect here.
+
+=== Causal release
+
+An event from `s` is deliverable exactly when:
+
+----
+deps(s) = D(s) + 1
+for every k != s: deps(k) <= D(k)
+----
+
+At the counter ceiling there is no next event. Release sets
+`D := D join deps`; under these conditions only coordinate `s` increases,
+by one. A zero self-count or a count already covered by `D` is stale.
+A missing predecessor leaves the event pending.
+
+[#ready-antichain]
+=== Frontier and selection
+
+`frontier()` borrows the current enabled set. Under `Causal`, distinct
+occurrences from a valid, duplicate-free history form an antichain: each is
+a minimal undelivered event. The buffer sees only arrivals, so this is a
+subset of the global frontier. Arbitrary gates need not expose an antichain.
+
+`pop_ready_event` removes the least-stamp eligible occurrence, advances the
+gate, and returns `Released<T, G>`. This affine witness retains the event
+and the identity of its releasing gate. `pop_ready` consumes that evidence
+and returns the payload. `pop_ready_event_where` additionally applies a
+caller predicate to the ready set; if no occurrence qualifies, progress
+stays unchanged.
+
+The stamp orders choices available at one step. Different arrival schedules
+can expose different choices, so distinct stamps do not make the entire
+release stream arrival-independent. Equal stamps are resolved by current
+pending position; `swap_remove` can change that position. Determinism is
+therefore a property of the ordered machine state, not merely its pending
+multiset.
+
+This leading frontier lies outside the delivered ideal. It differs from
+`max(I)`, the maximal events already delivered. The buffer does not
+materialize that trailing boundary.
+
+=== Allocation and dropping
+
+The basic insert and pop APIs have no typed failure result. They still use
+allocation, invoke gate code, and may drop caller payloads; this is not a
+whole-program no-panic guarantee. A stale arrival is dropped immediately.
+Unbounded insertion does not periodically reclaim stale residents.
+
+The test-only `Ideal::above(ClosedCut)` starts a causal buffer above a
+summarized prefix. A `Cut` is insufficient: a per-station floor may omit a
+cross-station cause. The resume constructor requires causal closure and is
+not yet a public checkpoint API.
+
+[#bounded-insert]
+=== Capacity
+
+`try_insert(event, capacity)` takes a `NonZeroUsize` bound on each call.
+A stale arrival consumes no slot. On a full buffer it first prunes stale
+residents, then either inserts or returns `AtCapacity` with the input.
+A refusal leaves delivered progress unchanged, but pruning may reduce
+`pending_len`.
+
+The bound is not stored. Lowering it does not retroactively shrink the
+buffer; mixing bounded and unbounded insertion can exceed an earlier
+bound. The full-path reclamation scan costs `O(pending)`. Retry, timeout,
+and shedding policy belong to the caller.
+
+[#bounded-causal-replacement]
+=== Replacement
+
+`try_insert_evicting_where` is available only for `Causal`. At capacity,
+it excludes any resident whose dot is a predecessor of the arrival or
+another retained occurrence, then offers candidates to caller policy in
+stamp order. The first accepted candidate is replaced and returned through
+`BoundedInsert::Evicted`. Delivered progress is unchanged.
+
+For a valid causal history, removing such a maximal resident introduces no
+new missing predecessor among retained events. Future arrivals may still
+need it. The contested path costs `O(pending^2)` time and `O(pending)`
+temporary indices. If the backlog remains above a lowered capacity after
+pruning, one replacement cannot satisfy the bound and the call refuses.
+
+[#buffer-hazards]
+=== Delivery constraints
+
+* Duplicate occurrences can coexist before release. After one releases,
+  its twin becomes stale and cannot release again. It remains allocated
+  until a pruning path or buffer drop removes it.
+* Missing dependencies can block forever. Capacity bounds storage; they
+  do not establish eventual delivery.
+* Stamps rank eligible events. Payload order and a globally canonical
+  application result require separate application laws.
+
+== Production (`Producer`)
+
+`Producer<C = DynClock>` holds one station's clock carrier and observed
+knowledge vector. Its two transitions are:
+
+----
+produce: increment knowledge[self]; snapshot deps; mint stamp; return event
+observe: join received deps into knowledge; apply the clock receive rule
+----
+
+Observation records receipt. Application delivery is the buffer's separate
+transition. `try_observe` checks the forward-skew bound first; a
+`SkewExceeded` result changes neither knowledge nor clock. Accepting only
+the dependencies of a rejected stamp would break the causal embedding.
+
+Knowledge merge is associative, commutative, and idempotent. Clock receipt
+is not: each observation ticks logical time, including a redundant receipt
+or self-echo. The exact clock value may depend on receipt history, while
+later production still dominates every accepted stamp.
+
+The sealed `ClockCarrier` accepts an owned `Clock<TS>`, `Arc<Clock<TS>>`, or
+`&Clock<TS>`. These forms share the same clock semantics. `Lockable<Clock<_>>`
+is not an admitted carrier. `station_id()` reads the clock's identity;
+there is no second stored station identifier.
+
+[#producer-hazards]
+=== Station ownership
+
+Use one producer role per station. Sharing a clock across stamping sites
+is valid; creating independent producers over it is not. Each would advance
+its own knowledge counter and could mint the same dot. Share or synchronize
+the producer when several threads need that role. `&mut self` prevents
+simultaneous mutation of one instance, not duplicate station ownership.
+
+The producer stores no payload, so payload types parameterize its methods
+rather than the struct. Persistence, transport, local application, and the
+wiring between observation and causal delivery remain caller responsibilities.
+
+[#stability-tracker]
+== Stability
+
+`Stability` tracks attributed delivered-and-durable prefix claims over a
+declared roster. Each row starts at bottom, reports join into that row,
+and the watermark meets the surviving rows:
+
+----
+report_s := report_s join incoming
+watermark = meet { report_s | s participates }
+----
+
+Truthful, durable reports make this the greatest prefix every participating
+member has retained. An unreported member pins it at bottom. The empty
+family also returns bottom. Reads compute the meet directly, in
+`O(roster * entries)`; the tracker performs no reclamation itself.
+
+`report` accepts `Vouched<&VersionVector>`; `report_cut` accepts
+`Vouched<&Cut>`. Both reject an off-roster reporter with `UnknownStation`
+without mutation. `watermark_cut` returns `Some(Cut)` exactly when no
+surviving member has submitted an unwitnessed report. Its value then equals
+`watermark`; an empty family yields `Some(Cut::bottom())`. A later witnessed
+report cannot erase an earlier unwitnessed claim from a surviving row.
+
+Report application delivery and durability, not the producer's knowledge.
+Knowledge can cite events the replica has not delivered. `Vouched` binds
+attribution to data but does not authenticate or verify either claim.
+
+=== Departure
+
+`abandon` removes a station from the meet family while retaining its roster
+identity and history. This cannot lower the watermark. It returns the bound
+the decision writes off and refuses invalid membership, the last survivor,
+or a departure that would strand retained attestation evidence. The caller
+must ensure the removed member will not resume writing under the old rights.
+
+Bare abandonment changes local stability. `Departure` supplies the stronger
+round needed by epochs: survivors propose held prefixes while fencing the
+departing coordinate, merge attributed proposals, and seal an agreed bound
+as `Departed`. `abandon_attested` checks family coverage and surviving
+availability before recording that bound for epoch rounds.
+
+`reinstate` restores a durably recorded proposal. `refounded` translates a
+departure bound into a new identity plane. `resurgent` records reports after
+local abandonment; a sealed fence refusal supplies stronger resurgence
+evidence. These distinctions and the old-plane versus successor-plane
+fences are specified in
+xref:../../../docs/metis-membership-departure.adoc[departure]. Recorded
+membership and xref:../../../docs/metis-membership-arrival.adoc[arrival] have
+separate lifecycle rules; changing a local roster is not that protocol.
+
+[#have-set]
+== Exact receipt (`DotSet`)
+
+A `Dot` contains a station and a positive counter. `DotSet::insert(Dot)`
+records exact membership, idempotently and in any arrival order. Each
+station uses the canonical representation:
+
+----
+{1, ..., floor} union exceptions
+where every exception > floor + 1
+----
+
+Filling the next hole absorbs the newly contiguous suffix. `merge` is set
+union. The invariant makes equality independent of insertion history.
+The important reads are:
+
+[horizontal]
+`floor`:: Greatest per-station prefix contained in the set. It never crosses a hole.
+`high_water`:: Greatest observed counter at each station. It may cross holes.
+`holes`, `holes_for`:: Lazy enumeration of missing dots below high-water.
+`hole_count`:: Repair debt computed from compact state, without enumerating every gap.
+`difference`:: Held dots absent from the other set, in ascending order.
+`station`, `stations`:: Allocation-free compact row summaries.
+
+High-water preserves union exactly. Floor is only lax: two sets can fill
+each other's holes, so `floor(A) join floor(B) <= floor(A union B)` may be
+strict. Exchanging only floors discards that repair information.
+Restriction selects whole station fibers and commutes with both projections.
+
+A high counter can make `holes` expensive to enumerate. `difference` yields
+only held dots. Sparse exceptions remain an unbounded storage axis; the
+public set has no capacity-enforcing insertion variant.
+
+`encode_v1` returns a `HaveSetFrameV1` containing canonical bytes and their
+semantic decode budget. Runs compact consecutive exceptions, so small
+frames can describe many dots. Decoding charges expanded runs against
+`HaveSetDecodeBudget`; standalone decoding derives its allowance from input
+length. Embedding codecs can supply a justified budget through the explicit
+budgeted decoders. Encode refuses unrepresentable v1 counts. See
+xref:../../../docs/prd/0016-metis-have-set-wire-frame.adoc[the frame contract].
+
+What the set records is application-defined: receipt, application, or
+persistence. Its floor proves prefix shape, not any of those meanings.
+
+[#causal-store]
+== Causal state (`Dotted<S>`)
+
+A causal pair contains a store `S` and a never-forgetting context `C`, with
+`support(S) subset C`. A dot in the context but absent from support was
+observed and removed. A dot absent from the context has not been observed.
+This distinction gives merge its removal semantics.
+
+For two covered pairs `(A, C)` and `(B, D)`, survivor support is:
+
+----
+(A intersect B) union (A \ D) union (B \ C)
+----
+
+The merged context is `C union D`. Here `A` and `B` denote support sets;
+content follows each surviving dot. A shared dot must identify the same
+write on both sides. This is a premise about the identity basis, not a
+comparison performed by the generic store.
+
+`DotStore` requires exact support, this survivor law, content preservation,
+semilattice laws on covered pairs, and fiber-wise restriction. Its provided
+in-place merge must agree with the pure merge. Implementations with custom
+content need their own content-preservation tests; an identity-only harness
+cannot inspect opaque payloads. The closure laws are in
+xref:../../../docs/metis-store-algebra.adoc[store algebra].
+
+`Dotted::try_new` checks coveredness and returns `UncoveredDot` on the first
+violation. `merge` and `merge_from` apply the same pair law. `next_dot`
+consults the context high-water, never the surviving store: reusing a
+removed dot makes peers interpret the new write as already removed.
+Assignment alone reserves nothing; the local merge records the write.
+At the counter ceiling no fresh identity remains. Saturating arithmetic
+does not discharge freshness; production needs available counter space.
+
+=== Deltas
+
+State and delta share the `Dotted<S>` type. For local support `S`, local
+context `C`, and selected novel support `N`, the delta context is:
+
+----
+C_delta = (C \ S) union N
+----
+
+Every removal travels; surviving coverage travels with its selected content.
+Omitting a removal loses its effect. Including a shared survivor in the
+context without its content removes it at the peer.
+
+`delta_for(peer_context)` selects novel support. A separate recording plane,
+such as a sequence skeleton, travels whole unless the caller also supplies
+a possession claim to `delta_for_witnessed`. Underclaiming possession
+resends data; overclaiming can starve the claimant. A survivor context does
+not establish recording possession.
+
+`delta_for_since(&Cut)` instead carries the entire survivor store. It seeds
+context from the cut capped by local knowledge, then adds every removal and
+survivor, reconstructing the full original context. It is a whole-state
+delta in value; the parameter supplies no smaller context-set guarantee.
+The merge-equivalence laws and premises are in
+xref:../../../docs/metis-delta-context-law.adoc[delta contexts].
+
+[#payload-store]
+=== Values and maps
+
+`DotFun<V>` maps dots to opaque values. `Dotted<DotFun<V>>` is a
+multi-value register: concurrent writes survive as siblings. `observed`
+returns its live support for supersession. Insertion refuses reassignment
+of an existing dot. Merge retains the local value for a shared dot; lawful
+copies agree by identity, without requiring `V: Eq`.
+
+`DotMap<K, S>` nests stores under caller keys. It omits bottom entries and
+enforces disjoint support across keys, including through `from_disjoint`.
+One outer context covers every nesting level. Add-wins sets, register
+supersession, and other conflict policies are delta-construction recipes;
+the pair does not select one for the caller.
+
+[#composer]
+== Local writes (`Composer`)
+
+`Composer<S>` couples dot assignment, delta construction, and local merge.
+`compose` allocates the next identity logically, passes it to the caller's
+store builder, covers the returned store and superseded dots, merges the
+delta locally, and returns `(dot, delta)`. The next write therefore sees the
+previous identity in context. Use the returned dot as the receipt.
+
+`compose_super` computes supersession from the held store within that write,
+avoiding a stale pre-read. `retract` builds and applies a pure-context
+removal. `absorb` merges an attributed peer state or delta before returning
+`Received`. `owed_to` and `owed_to_witnessed` expose the delta reads.
+
+`adopt` resumes from supplied state. The caller still owns station
+exclusivity, durable storage, persist-before-send ordering, and the meaning
+of each write. The facade relies on lawful `DotStore` support reporting;
+it cannot repair a store that lies about its dots.
+
+[#purview]
+== Peer knowledge (`Purview`)
+
+`Purview` stores a lower bound on each roster peer's context. `note` joins
+`Received` evidence into a row; `owed` computes a delta against it.
+Underclaiming knowledge can resend data. Overclaiming can omit needed data
+and silently prevent convergence.
+
+`common` intersects all rows; `common_floor` extracts their common prefix.
+An unreported row and the empty family yield bottom. The resulting prefix
+proves neither application delivery nor durability.
+
+`Composer::absorb` constructs a receipt after merging; `Received::trust`
+asserts source and context directly. Both depend on truthful attribution
+and remote-possession claims. The type prevents the pair from drifting
+apart after construction, not false claims at construction.
+
+[#retirement]
+== Applied removals (`Retirement`)
+
+`Retirement` joins each roster member's attributed applied-removal reports
+and intersects the rows into `Retired`. An unreported member or empty roster
+yields an empty retirement set. `Rhapsody::condense` accepts this aggregate;
+it also accepts `Retired::trust` when the caller establishes the same claim
+externally.
+
+Retirement means every replica that may write again has applied the
+removal. A mint or delivery watermark cannot prove this: a removal delta
+need not mint a dot. Reclaiming an anchor too early can strand a lagging
+writer's future insertion. Source authentication, durable application, and
+completeness of the writer family remain caller obligations.
+
+[#witnessed-cut]
+== Prefix evidence (`Cut`)
+
+`Cut` wraps a vector whose prefix shape follows from construction. Public
+sources include `bottom`, `floor_of`, `delivered_by`, and `common_of`;
+`meet`, `merge`, and `restrict` preserve that shape. Decoding uses a canonical
+prefix representation and validates it before constructing the witness.
+A decoded cut still makes no claim about the sender's delivery or honesty.
+
+There is no public conversion from an arbitrary vector. `as_vector` and
+`into_vector` discard the grade in one direction. `to_have_set` expands the
+prefix. `difference` returns `VersionVector`: a residual names the upper
+ends of owed spans and does not preserve the prefix-evidence contract.
+
+A floor can contain an event while omitting a cause at another station.
+`Cut` therefore proves neither causal closure nor local provenance.
+
+[#closed-cut]
+== Causal closure (`ClosedCut`)
+
+A `ClosedCut` represents a down-set of one shared history: every covered
+event's causes are covered. Its public constructors are `bottom`,
+`delivered_by`, and the meet and merge closures. There is no arbitrary
+floor, restriction, or conversion from `Cut`.
+
+Intersection and union preserve down-sets of one order. They do not relate
+unrelated histories, so the shared-history premise belongs to the caller;
+the type carries no history identifier. Dropping a station can discard
+causes and consequently has no closure-preserving restriction method.
+
+`CausalHistory::tip` and `HistoryWalk::cut` construct further closed cuts
+from validated evidence. `as_cut` / `into_cut` and vector projections erase
+the stronger grade. `ClosedCut` has no codec or `serde` implementation;
+restoring closure from external state needs an explicit proof or trust
+boundary.
+
+[#causal-history]
+== Finite histories (`CausalHistory`)
+
+`CausalHistory` borrows a finite event interval above a `ClosedCut` base.
+`try_new` validates positive, unique identities; excludes events at or below
+the base; requires every above-base predecessor; and checks dependency
+claims against retained evidence. It distinguishes repeated occurrences
+from conflicting ones and derives the tip. Refusals are deterministic
+across input permutations. `HistoryBudget` bounds retained evidence.
+
+`HistoryWalk` traverses reachable cuts. Stopping at `c` factors the interval:
+
+----
+H[b, t] = H[b, c] ; H[c, t]
+----
+
+The walk returns a `ClosedCut`, so the suffix needs no replay below `c`.
+`layers` partitions events into causal antichains. `normal_schedule` is
+the stamp-lexicographic least schedule, matching a full causal drain of the
+same complete evidence above the same base.
+
+`count_schedules` uses a series-parallel decomposition when available and a
+cut dynamic program otherwise. Counts saturate at `u64::MAX`; saturation
+means a lower bound. `schedules(budget)` preflights the entire enumeration
+and refuses saturated counts at every budget.
+
+Schedules differ by swaps of concurrent events. Treating them as equivalent
+for a payload fold requires that fold's commutation proof. History validation
+alone proves neither semantic equivalence nor permission to retain only
+one schedule. The type owns no transport, decoder, or production retention.
+
+[#restriction-scope]
+== Branded restrictions (`Scope`)
+
+`with_scope(roster, body)` gives each invocation a fresh invariant lifetime.
+Restrictions produce `Scoped<'brand, T>` values; values from distinct
+invocations cannot be compared, even when the roster values coincide.
+Branded values cannot escape the closure without explicitly forgetting the
+brand.
+
+`partial_cmp_scoped` and `happens_before` keep order verdicts within the
+scope. `concurrent_globally` may return an ordinary `bool`, because restricted
+concurrency implies global concurrency. `Scoped` has no `PartialOrd`;
+folds and projections retain its brand.
+
+`peek` returns `ScopedPeek`, which supports display and equality but exposes
+neither ordering nor the inner reference. `forget` explicitly discards the
+scope. This prevents an accidental conversion from a local order verdict
+into an apparently global one; it cannot govern deliberate erasure.
+
+[#sequence-store]
+== Sequences (`Rhapsody`)
+
+`Rhapsody` separates visibility from an ordering skeleton. Each element has
+a dot and a `Locus`: a sided anchor plus rank. Removal changes visibility;
+retained skeleton entries let followers remain attached to deleted elements.
+`order` walks the maintained child index iteratively. `condense` reclaims
+eligible structural tombstones using `Retired` evidence.
+
+The xref:rhapsody/mod.adoc[sequence guide] owns placement, wire formats,
+movement, annotations, indexes, and complexity. The distinction between
+support and recording is also essential to its delta transfer.
+
+== Structured content (`Spot`)
+
+`Spot<K, V>` is a sparse recursive product of a kind register, a value
+register, keyed child spots, and a sequence. Its `DotStore` operations act
+componentwise. Concurrent kinds can coexist; merge does not pick one and
+discard the others. Writes enforce disjoint support across components.
+
+`kinds_present` reads tag claims and surviving content. A tombstone-only
+sequence supplies no kind evidence, even though its recording state is
+nonbottom. Exclusive re-kinding is a `compose_super` recipe over `observed`.
+
+Recursive dot enumeration boxes the map iterator to break the recursive
+opaque-type cycle. There is no `Spot` wire format; a future untrusted-input
+boundary would need depth and traversal budgets. Current depth is
+caller-constructed. See xref:../../../docs/metis-store-algebra.adoc[product laws].
+
+== Annotations (`Scholia`)
+
+`Scholia<T>` stores dot-addressed `Scholion<T>` values: two `Verge`
+boundaries and an opaque tag. Its causal behavior delegates to `DotFun`.
+Create, supersede, and retract marks with the ordinary composer recipes;
+concurrent edits remain siblings.
+
+`Rhapsody::extent` projects boundaries through visible and tombstone slots,
+reporting empty, inverted, and dangling cases. Edge expansion follows from
+the chosen sides. `anchor_dots` exposes identities that a reclamation policy
+may need to retain. Tag interpretation belongs to the caller.
+
+== Moves (`Metatheses`)
+
+A `Metathesis` supplies another placement for an existing identity. Its own
+dot identifies the testimony; its target's identity remains unchanged.
+`Metatheses` stores these records through `DotFun`, usually in a causal pair
+beside the text. Moves, replacement moves, and undo use compose,
+supersession, and retraction.
+
+A `Recension` derives the placement decision. Competing testimonies remain
+in the record; the read chooses the highest-ranked surviving admissible
+placement and exposes cycle refusals. `collate` maintains that judgment
+incrementally. The xref:rhapsody/mod.adoc[sequence guide] gives the replay
+rule and the conditions under which an old decision must be reconsidered.
+
+== Epochs
+
+`Epochs` coordinates a change of identity plane through declaration,
+confirmation, adoption, and sealing. A declaration needs a witnessed
+stability watermark risen to the declared basis. Its `EpochAddress`
+combines lineage generation with the declaration's minting dot.
+
+Members continue old-addressed production during the window and confirm
+with delivered cuts. Once the delivery watermark covers the confirmation
+join, the candidate set is complete and the fixed `(rank, dot)` rule selects
+one winner. `adopt` returns `Adopted` only after that confirmation. The seal
+requires coverage of the adoption join.
+
+The sealed join enters bounded lineage history. Recognition distinguishes
+covered duplicates, open-window traffic, uncovered old-addressed traffic,
+and traffic older than the retained horizon. Beyond the horizon the machine
+returns `BeyondHorizon`; it does not infer an answer from missing history.
+Roster, durability, exchange, and transition cadence are protocol premises.
+The frozen and recorded membership profiles have distinct restore and wire
+contracts. See xref:../../../docs/metis-epoch-entry-doors.adoc[epoch entry].
+
+=== The epoch shadow and consignment
+
+`EpochStratum::new` consumes `Adopted` and below-cut text and move state.
+The contexts must jointly cover the cut; above-cut data belongs to window
+traffic. `EpochShadow` retains that validated base, a fixed translation map,
+and the maintained old-plane recension. Its projection is materialized
+lazily and invalidated by delivery.
+
+Text delivery checks every woven locus, including invisible entries, and
+refuses a swept at-cut identity before mutation. Move delivery retains all
+surviving testimonies, allowing later evidence to revise earlier decisions.
+The shadow owns one window and is not cloneable.
+
+`consign(self, &SealedEpoch)` consumes the completed shadow and derives the
+new opening state. It checks epoch identity, delivery through the sealed
+join, absence of post-seal traffic, and foldability. A refusal returns the
+shadow for repair and retry. The seal's declaration ledger participates in
+the coverage check.
+
+The resulting `EpochConsignment` translates the final order and context:
+cut-live anchors may survive as structural tombstones, window-born-and-dead
+identities cross as context, and identities already dead at the cut do not
+cross. Movement records restart empty; replaying old testimonies against
+new topology could change their decisions. Native moves wait for the seal
+under the integration recipe.
+
+Successful coverage checking also constructs `Consigned`. A `SealedEpoch`
+proves local round completion from reports; consignment compares that record
+with independently delivered data. `Consigned::vouch` is the explicit
+restore assertion. Neither path establishes a remote signature or quorum.
+
+Native delivery uses `EpochIdeal<T>`. `adopt_epoch(Adopted)` opens release
+for the winning declaration and makes losing-address events stale. A later
+competing adoption returns `EpochAdoptionMismatch`. External progress is
+available only through this checked capability, not as a generic causal
+buffer mutation.
+
+== Schedule and convergence analysis
+
+`Influence` represents reflexive relations over at most 64 stations.
+Temporal composition models one-hop exchange rounds; complete products
+establish agreement under that model. `horizon` finds the first complete
+prefix of a declared schedule. Connectivity tests over a declared set answer
+separate existential and universal schedule questions. The caller supplies
+the schedule model; the type performs no network exchange. See
+xref:../../../docs/metis-boundary-schedule.adoc[schedule algebra].
+
+`SignedEnvelope` records permitted positive and negative dependencies over
+at most 64 coordinates. Its acceptance criterion is exact for the universal
+unit-update class described in
+xref:../../../docs/metis-signed-certification.adoc[signed certification].
+A refusal identifies a permitted obstruction; it does not prove that every
+particular network within the envelope forks. Jump updates require a
+stronger condition.
+
+`RankedProgram` validates a bounded expression forest and global blocker
+rank. `RankedExecution` applies unit updates and explicitly checks terminal
+demand. This supports convergence with some temporary inhibition; rank
+constrains blockers, not scheduling delay. The
+xref:ranked/mod.adoc[implementation guide] states budgets and refusal
+semantics; xref:../../../docs/metis-ranked-demand.adoc[ranked demand] proves the
+closure theorem and distinguishes model evidence from Rust correspondence.
+
+`Spoiler` carries a finite non-bisimilarity certificate. Its checker verifies
+each challenge and every reply against caller-supplied `Steps` tables;
+the budgeted form also binds the queried pair and limits supplied evidence.
+Invalid evidence or resource refusal does not establish bisimilarity.
+Certificate search and authenticated table identity belong to the caller.
+`Spoiler`, `Steps` and their supporting types are `issy::bisimulation`'s types,
+re-exported.
+Read xref:../../../docs/metis-confluence-certification.adoc[confluence]
+and xref:../../../docs/metis-outcome-passage.adoc[outcomes and passage] for the
+newer semantic interfaces and their current proof boundaries.
+
+xref:../../../docs/metis-completion-reduction.adoc[Completion reduction]
+adds monitor-preserving schedule pruning and forced repair corridors in the
+Lean model. Equality of completed observations does not authorize skipping
+the Rust executor's budgeted unit selections or changing resumable prefixes.
+
+[#hazards]
+== Identity and order constraints
+
+* Preserve absence-as-zero and the partial order. Adding `Ord` to
+  `VersionVector` would silently rank concurrency.
+* In a partial order, `!(a <= b)` includes both `a > b` and concurrency.
+  Match `partial_cmp` or use the named predicates.
+* Keep counter meanings distinct. Observed knowledge, delivered progress,
+  and a transport watermark can share representation without being
+  interchangeable. Use application newtypes where those domains meet.
+* The identity basis is one-based: `dot = sequence + 1` for a zero-based
+  transport sequence. A prefix count `c` covers dots `<= c`; the next
+  zero-based sequence is `c`. Confusing these tests either repeats the
+  boundary event or skips its successor.
+* Station reuse, conflicting same-dot content, and false external reports
+  violate premises that these generic structures cannot establish.
+
+== Test map
+
+`tests/mod.rs` is the suite index; `tests/support.rs` contains shared
+generators. Use the suite for the invariant being changed, then the relevant
+composition tests. The core suites also run with default features disabled.
+
+[cols="1,2",options="header"]
+|===
+| Suites under `tests/` | Invariants
+| `version_vector`, `dot_set` | Canonical forms, partial order, lattice laws, exact receipt, restriction, residuals
+| `gate`, `ideal`, `ideal_properties` | Eligibility, terminal staleness, causal release, frontier selection, capacity, and progress
+| `producer` | Clock ownership, bounded receipt, causal production, and order-independent learning
+| `causal_store`, `dot_fun`, `composer` | Covered contexts, survivor law, lawful custom stores, dot ownership, and delta convergence
+| `stability`, `purview`, `retirement` | Attributed reports, roster validation, meets, owed state, and reclamation claims
+| `attest`, `scope`, `history` | Witness constructors, restricted verdicts, causal closure, histories, and schedules
+| `rhapsody`, `rhapsody_convergence`, `strong_list` | Sequence convergence, order, placement, removal, and legal replay
+| `spot`, `scholia`, `metathesis` | Structured stores, marks, movement records, and derived views
+| `epoch`, `epoch_shadow`, `epoch_snapshot`, `epoch_bootstrap`, `epoch_preparation` | Lifecycle transitions, canonical recovery, boundary projection, and admission
+| `membership`, `departure`, `arrival` | Active-family changes, surviving evidence, and recorded membership
+| `refound`, `epoch_refound`, `refound_lineage` | Identity remapping, compacted state, and lineage
+| `ranked` | Program validation, unit execution, repair examples, arithmetic, budgets, and resumption
+| `petri` | Arc shapes, integer token balance, cancellation, provider errors/unwind, destructor ordering, recurrence, and budget/deadlock separation
+| `wire` | Canonical encodings, bounded parsing, round trips, and malformed input
+|===
+
+The PRDs map public invariants to tests:
+xref:../../../docs/prd/0004-metis-causal-ordering.adoc[vector],
+xref:../../../docs/prd/0005-metis-causal-order-buffer.adoc[buffer],
+xref:../../../docs/prd/0006-metis-event-producer.adoc[producer],
+xref:../../../docs/prd/0011-metis-causal-stability-watermark.adoc[stability],
+xref:../../../docs/prd/0012-metis-dot-set-exact-have-set.adoc[have-set],
+xref:../../../docs/prd/0013-metis-relative-base-change.adoc[restriction],
+xref:../../../docs/prd/0014-metis-difference-reads.adoc[difference], and
+xref:../../../docs/prd/0015-metis-causal-store-algebra.adoc[causal stores].
+
+[#fleet]
+=== Fleet integration
+
+`tests/fleet/` composes causal pairs, stability, epochs, refoundation,
+boundary buffering, and retirement under deterministic adversarial
+schedules. The fabric reorders, duplicates, and partitions traffic. The
+replica recipe and boundary regressions exercise the caller obligations
+that isolated state-machine tests cannot establish.
+
+The crash-only and recorded-membership interpreters share a schedule tape
+but retain distinct lifecycle profiles. They cover crashes around seals,
+rehydration, retained membership after horizon truncation, retirement
+coordination, and convergence after recovery. The same in-tree recipe is
+exposed under `cfg(fuzzing)`; the fuzz crate does not maintain a second
+implementation.
+
+[#studio]
+=== Composed editor probes
+
+`tests/studio/` combines `Composer<Rhapsody>`, cursor registers, `Purview`,
+and `Retirement` through real deltas. It exercises concurrent typing,
+deletes, lagging peers, snapshots, and garbage collection. Its measurements
+attribute delta size and retained state to those operations.
+
+`tests/studio/blocks/` adds block order, nested field maps, paragraph
+sequences, and table maps. Its read-side conjunction classifies partially
+delivered states and exposes the limits of independent causal pairs:
+absence alone cannot distinguish an empty block from missing content.
+
+Formal and generated-model evidence is indexed separately in
+xref:../../../docs/proof-architecture.adoc[the proof architecture]. A test,
+a model theorem, and source correspondence answer different questions.

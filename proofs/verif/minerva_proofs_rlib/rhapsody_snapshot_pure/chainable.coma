@@ -1,0 +1,106 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 327 0 327 66 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 328 26 328 42
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 329 15 329 20
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 332 15 332 20
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 335 15 335 20
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 338 15 338 20
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 341 15 341 20
+let%span spure'5 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 343 50 343 93
+let%span spure'6 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 345 15 345 19
+let%span spure'7 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 347 20 347 21
+let%span spure'8 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 349 11 349 40
+let%span spure'9 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 349 44 349 57
+let%span spure'10 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 347 4 349 57
+let%span spure'11 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 67 0 67 30
+let%span spure'12 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 82 0 82 28
+
+use creusot.int.UInt32
+use creusot.int.UInt64
+use creusot.int.UInt8
+use creusot.int.UInt16
+use creusot.prelude.Any
+
+type t_PureLocus = {
+  station: UInt32.t;
+  index: UInt64.t;
+  anchor_tag: UInt8.t;
+  anchor_station: UInt32.t;
+  anchor_index: UInt64.t;
+  physical: UInt64.t;
+  logical: UInt16.t;
+  kairotic: UInt16.t;
+  rank_station: UInt32.t }
+
+constant const_ANCHOR_TAG_AFTER: UInt8.t = [%#spure'11] (1: UInt8.t)
+
+type tup2_u64_u16 = { f0: UInt64.t; f1: UInt16.t }
+
+let rank_successor (physical'0: UInt64.t) (logical'0: UInt16.t) (return (x: tup2_u64_u16)) = any
+  [ return (result: tup2_u64_u16) -> (! return {result}) ]
+
+constant const_MAX_RANK_STEP: UInt64.t = [%#spure'12] (281474976710655: UInt64.t)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let chainable [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 327 0 327 66]
+  (prev: t_PureLocus) (next: t_PureLocus) (return (x: bool)) = (! bb0
+  [ bb0 = s0
+    [ s0 = [ &_4 <- next.anchor_tag <> ([%#spure] const_ANCHOR_TAG_AFTER) ] s1
+    | s1 = any [ br0 -> {_4 = false} (! bb2) | br1 -> {_4} (! bb1) ] ]
+  | bb1 = s0 [ s0 = [ &_ret <- [%#spure'0] false ] s1 | s1 = return {_ret} ]
+  | bb2 = s0
+    [ s0 = [ &_8 <- next.anchor_station <> prev.station ] s1
+    | s1 = any [ br0 -> {_8 = false} (! bb4) | br1 -> {_8} (! bb3) ] ]
+  | bb3 = s0 [ s0 = [ &_ret <- [%#spure'1] false ] s1 | s1 = return {_ret} ]
+  | bb4 = s0
+    [ s0 = [ &_13 <- next.anchor_index <> prev.index ] s1
+    | s1 = any [ br0 -> {_13 = false} (! bb6) | br1 -> {_13} (! bb5) ] ]
+  | bb5 = s0 [ s0 = [ &_ret <- [%#spure'2] false ] s1 | s1 = return {_ret} ]
+  | bb6 = s0
+    [ s0 = [ &_18 <- next.kairotic <> prev.kairotic ] s1
+    | s1 = any [ br0 -> {_18 = false} (! bb8) | br1 -> {_18} (! bb7) ] ]
+  | bb7 = s0 [ s0 = [ &_ret <- [%#spure'3] false ] s1 | s1 = return {_ret} ]
+  | bb8 = s0
+    [ s0 = [ &_23 <- next.rank_station <> prev.rank_station ] s1
+    | s1 = any [ br0 -> {_23 = false} (! bb10) | br1 -> {_23} (! bb9) ] ]
+  | bb9 = s0 [ s0 = [ &_ret <- [%#spure'4] false ] s1 | s1 = return {_ret} ]
+  | bb10 = s0
+    [ s0 = rank_successor [%#spure'5] {prev.physical} {prev.logical} (fun (_x: tup2_u64_u16) -> [ &_29 <- _x ] s1)
+    | s1 = [ &successor_physical <- _29.f0 ] s2
+    | s2 = [ &successor_logical <- _29.f1 ] s3
+    | s3 = [ &_33 <- next.physical = successor_physical ] s4
+    | s4 = any [ br0 -> {_33 = false} (! bb16) | br1 -> {_33} (! bb12) ] ]
+  | bb12 = s0
+    [ s0 = [ &_36 <- next.logical = successor_logical ] s1
+    | s1 = any [ br0 -> {_36 = false} (! bb16) | br1 -> {_36} (! bb13) ] ]
+  | bb13 = s0 [ s0 = [ &_ret <- [%#spure'6] true ] s1 | s1 = return {_ret} ]
+  | bb16 = s0
+    [ s0 = [ &_40 <- next.logical = ([%#spure'7] (0: UInt16.t)) ] s1
+    | s1 = any [ br0 -> {_40 = false} (! bb21) | br1 -> {_40} (! bb17) ] ]
+  | bb17 = s0
+    [ s0 = [ &_42 <- UInt64.gt next.physical prev.physical ] s1
+    | s1 = any [ br0 -> {_42 = false} (! bb21) | br1 -> {_42} (! bb19) ] ]
+  | bb19 = s0
+    [ s0 = UInt64.sub [%#spure'8] {next.physical} {prev.physical} (fun (_x: UInt64.t) -> [ &_45 <- _x ] s1)
+    | s1 = [ &_ret <- UInt64.le _45 ([%#spure'9] const_MAX_RANK_STEP) ] s2
+    | s2 = return {_ret} ]
+  | bb21 = s0 [ s0 = [ &_ret <- [%#spure'10] false ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l ()
+  | & prev: t_PureLocus = prev
+  | & next: t_PureLocus = next
+  | & _4: bool = Any.any_l ()
+  | & _8: bool = Any.any_l ()
+  | & _13: bool = Any.any_l ()
+  | & _18: bool = Any.any_l ()
+  | & _23: bool = Any.any_l ()
+  | & successor_physical: UInt64.t = Any.any_l ()
+  | & successor_logical: UInt16.t = Any.any_l ()
+  | & _29: tup2_u64_u16 = Any.any_l ()
+  | & _33: bool = Any.any_l ()
+  | & _36: bool = Any.any_l ()
+  | & _40: bool = Any.any_l ()
+  | & _42: bool = Any.any_l ()
+  | & _45: UInt64.t = Any.any_l () ]) [ return (result: bool) -> (! return {result}) ]

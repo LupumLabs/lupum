@@ -1,0 +1,15 @@
+= Bibliography: N
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#NB19]
+- [NB19] Nipkow and Brinkop, _Amortized Complexity Verified_, Journal of
+  Automated Reasoning 62(3), 367-391, 2019,
+  DOI 10.1007/s10817-018-9459-3.
+  https://link.springer.com/article/10.1007/s10817-018-9459-3[version of record].

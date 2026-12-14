@@ -1,0 +1,268 @@
+{
+  "id": "FIXTURE",
+  "grade": "generated-model",
+  "contract": {
+    "declaration": "synthetic.Claim",
+    "version": 1,
+    "clauses": [
+      {
+        "id": "construction",
+        "statement": "Synthetic clause construction."
+      },
+      {
+        "id": "coalesce",
+        "statement": "Synthetic clause coalesce."
+      },
+      {
+        "id": "split",
+        "statement": "Synthetic clause split."
+      },
+      {
+        "id": "ceiling",
+        "statement": "Synthetic clause ceiling."
+      }
+    ]
+  },
+  "scope": {
+    "source_roots": [
+      "LICENSE-MIT"
+    ],
+    "operations": [
+      "fixture operation"
+    ],
+    "observations": [
+      "fixture observation"
+    ],
+    "execution_envelope": "Synthetic validator data."
+  },
+  "excluded_behaviors": [
+    {
+      "id": "niche-layout",
+      "treatment": "Synthetic excluded behavior."
+    },
+    {
+      "id": "derived-sinks",
+      "treatment": "Synthetic excluded behavior."
+    },
+    {
+      "id": "consumer-codec",
+      "treatment": "Synthetic excluded behavior."
+    },
+    {
+      "id": "binary",
+      "treatment": "Synthetic excluded behavior."
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "translation",
+      "kind": "translation-adequacy",
+      "logical_status": "assumed",
+      "statement": "Synthetic assumption."
+    },
+    {
+      "id": "patches",
+      "kind": "translation-repair",
+      "logical_status": "assumed",
+      "statement": "Synthetic assumption."
+    },
+    {
+      "id": "nonzero",
+      "kind": "foreign-observational-conformance",
+      "logical_status": "assumed",
+      "statement": "Synthetic assumption."
+    }
+  ],
+  "touchpoints": [
+    {
+      "id": "source",
+      "kind": "rust-source-root",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "generated",
+      "kind": "generated-definition",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "model-types",
+      "kind": "lean-external-model",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "model-funs",
+      "kind": "lean-external-model",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "theorem",
+      "kind": "lean-theorem",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "property",
+      "kind": "rust-test",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "kani",
+      "kind": "rust-harness",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "pipeline",
+      "kind": "translation-pipeline",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "scalar-saturation-theorem",
+      "kind": "lean-theorem",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    },
+    {
+      "id": "bool-model",
+      "kind": "lean-external-model",
+      "file": "LICENSE-MIT",
+      "needle": "Permission is hereby granted",
+      "sha256": "97bcdf5a92d57e09f88fc45304ee20b3428626c0f10885bcf6e9ade74c6cd965"
+    }
+  ],
+  "evidence_policy": {
+    "required": [
+      "formal-proof",
+      "artifact-identity",
+      "rust-properties",
+      "kani-harnesses"
+    ]
+  },
+  "evidence": [
+    {
+      "id": "formal-proof",
+      "type": "formal-model-contract-proof",
+      "supports_clauses": [
+        "construction",
+        "coalesce",
+        "split",
+        "ceiling"
+      ],
+      "supports_assumptions": [],
+      "touchpoints": [
+        "model-types",
+        "model-funs",
+        "generated",
+        "theorem",
+        "scalar-saturation-theorem",
+        "bool-model"
+      ],
+      "result": "supports",
+      "corroboration_status": "current",
+      "independence": {
+        "class": "same-model-proof",
+        "rationale": "Synthetic evidence dependency."
+      }
+    },
+    {
+      "id": "artifact-identity",
+      "type": "artifact-identity",
+      "supports_clauses": [],
+      "supports_assumptions": [
+        "translation",
+        "patches"
+      ],
+      "touchpoints": [
+        "source",
+        "generated",
+        "pipeline"
+      ],
+      "result": "supports",
+      "corroboration_status": "current",
+      "independence": {
+        "class": "coupled-translation-evidence",
+        "rationale": "Synthetic evidence dependency."
+      }
+    },
+    {
+      "id": "rust-properties",
+      "type": "property-test",
+      "supports_clauses": [
+        "construction",
+        "coalesce",
+        "split",
+        "ceiling"
+      ],
+      "supports_assumptions": [
+        "nonzero"
+      ],
+      "touchpoints": [
+        "property"
+      ],
+      "result": "supports",
+      "corroboration_status": "current",
+      "independence": {
+        "class": "partially-independent",
+        "rationale": "Synthetic evidence dependency."
+      }
+    },
+    {
+      "id": "kani-harnesses",
+      "type": "bounded-symbolic-check",
+      "supports_clauses": [
+        "construction",
+        "coalesce",
+        "split"
+      ],
+      "supports_assumptions": [
+        "nonzero"
+      ],
+      "touchpoints": [
+        "kani"
+      ],
+      "result": "supports",
+      "corroboration_status": "current",
+      "independence": {
+        "class": "partially-independent",
+        "rationale": "Synthetic evidence dependency."
+      }
+    }
+  ],
+  "defeaters": [
+    {
+      "id": "anchored-artifact-changed",
+      "when": "Synthetic defeater condition.",
+      "action": "stale"
+    },
+    {
+      "id": "negative-evidence",
+      "when": "Synthetic defeater condition.",
+      "action": "contradicted"
+    },
+    {
+      "id": "scope-expanded",
+      "when": "Synthetic defeater condition.",
+      "action": "withdraw"
+    }
+  ],
+  "status": {
+    "logical_status": "assumed",
+    "corroboration_status": "current"
+  },
+  "review_history": []
+}

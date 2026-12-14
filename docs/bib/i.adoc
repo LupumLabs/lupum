@@ -1,0 +1,16 @@
+= Bibliography: I
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#Iris19]
+- [Iris19] Mével, Jourdan, and Pottier, _Time Credits and Time Receipts in
+  Iris_, ESOP 2019, LNCS 11423, 3-29,
+  DOI 10.1007/978-3-030-17184-1_1.
+  https://iris-project.org/pdfs/2019-esop-time.pdf[author PDF].
+  https://doi.org/10.1007/978-3-030-17184-1_1[version of record].

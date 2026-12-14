@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0931d484637222ef5b3472303ab4eb0fba996772c5893204ea120f69ee8b00d1 # shrinks to (birth_picks, move_picks, steps) = ([0, 4, 0, 4, 0], [(0, 0), (0, 0), (3, 0), (0, 0), (0, 0), (0, 0)], [Birth, Toggle(0), Toggle(3), Birth, Birth, Toggle(1), Toggle(2), Birth, Birth, Toggle(0), Birth, Birth])
+cc fb83ede2810edd1c95a399bb890d61200d0b9a8e8e7b6bd616a9340c5b862b28 # shrinks to (birth_picks, move_picks, steps) = ([0, 3, 7, 0, 0], [(3, 0), (0, 0), (0, 0), (1, 4), (0, 0), (0, 0)], [Birth, Birth, Birth, Toggle(3), Birth, Toggle(0)])

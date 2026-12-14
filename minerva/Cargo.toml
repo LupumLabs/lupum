@@ -1,0 +1,76 @@
+[package]
+name = "minerva"
+description = "Materials for Causal Concurrency"
+version = "0.3.14"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["hlc", "causality", "crdt", "distributed", "wasm"]
+categories = ["concurrency", "data-structures", "mathematics", "no-std"]
+# The published archive carries the crate, its license texts, and the docs/
+# tree. Working records stay in the repository. `/docs` must stay:
+# tests/day_one.rs include_str!s docs/journey/first-document.typ, so excluding
+# it breaks `cargo package`'s verify step.
+exclude = [
+    "/ASSURANCE.md",
+    "/assurance",
+    "/src/**/mod.adoc",
+    "/proptest-regressions",
+    "/tests/bounds_observation.rs",
+    # Fixture provenance compares packaged inputs with sibling tooling.
+    "/tests/package_fixtures.rs",
+]
+
+# docs.rs builds with every feature on, so the `chronos` module and the
+# instrumentation profiles render there. `--cfg docsrs` turns on
+# `doc_cfg`, which stamps each gated item with its feature name.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[dependencies]
+issy = { path = "../issy", version = "0.2.0", default-features = false }
+portable-atomic = "1.11.1"
+potentia = { path = "../potentia", version = "0.2.0" }
+rand = { version = "0.9.1", default-features = false, features = ["std_rng", "thread_rng"], optional = true } # std_rng is for no_std
+thiserror = { version = "2.0.12", default-features = false }
+
+[features]
+default = ["rand"]
+# Opt-in std capability: enables the `chronos` module's OS-backed time sources.
+# The core (`kairos`) stays `no_std` regardless, and `std` is never in `default`.
+std = []
+rand = ["dep:rand"]
+# First-party measurement capability. Exposes bounded structural counts, never
+# internal storage or mutation, for the detached bench crate's deterministic
+# reports.
+instrumentation = []
+# Wall-time attribution for first-party instruments. Kept separate from
+# structural instrumentation because a monotonic clock requires `std`.
+timing = ["instrumentation", "std"]
+
+[dev-dependencies]
+# Trimmed tree (no fork/timeout): the property tests never fork, and a smaller
+# graph reduces the chance of tripping clippy::cargo's multiple_crate_versions.
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+
+# Repository bounds and fixture tests use horatio and digest tooling.
+horatio = { path = "../horatio" }
+serde_json = "1"
+sha2 = "0.10"
+
+# `cfg(kani)` gates the co-located proof harnesses and is set only by
+# `cargo kani`. `cfg(creusot)` gates the pearlite contracts in the dual-homed
+# pure cores and is set only by `cargo creusot` compiling the detached
+# `proofs/` crate. `cfg(fuzzing)` gates the fleet harness exposure
+# (`metis::fuzz_harness`) and is set by cargo-fuzz for the whole build.
+# Ordinary builds, tests, clippy, and rustdoc see none of them.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    "cfg(kani)",
+    "cfg(creusot)",
+    "cfg(fuzzing)",
+    "cfg(docsrs)",
+] }

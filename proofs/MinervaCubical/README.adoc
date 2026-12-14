@@ -1,0 +1,89 @@
+= MinervaCubical: bounded higher-semantic attestation
+:toc: macro
+
+*Status:* Machine-checked bounded experiment. This lane has no dependency edge
+to Cargo, Rust production builds, Lean, or `proofs/MinervaExtract`.
+
+This directory tests one question under Cubical Agda's native path semantics:
+can a free equation-generated path act observably on a certificate family, and
+what remains after the base is set-truncated?
+
+toc::[]
+
+== Checked artifact
+
+`Boundary.agda` checks four targets:
+
+. `set-quotient-loop` derives trivial loop transport for every family on a set
+  quotient. It imposes no h-level condition on the fibers.
+. `transport-κ-swaps` computes transport around a raw
+  commutativity-generated loop as coordinate swap on `Bool × Bool`.
+  `transport-κ-nontrivial` proves that the chosen witness moves.
+. `no-preserved-descent` rules out literal equality between that family and
+  the pullback of a family on the zero-truncation.
+. `summary-factors` proves that a Boolean ACI fold factors through the
+  zero-truncation. `fold-respects` discharges the ACI generators separately.
+
+The second result is a *free-path countermodel*. `TypeQuotient` does not impose
+the higher equations of a coherent symmetric or ACI presentation. The lane
+must not report this result as a theorem about every coherent algebraic 1-HIT.
+
+== Verification
+
+The checker and library pins are:
+
+[cols="2,3",options="header"]
+|===
+| Component | Pin
+
+| Agda
+| `2.8.0.2`
+
+| Cubical library
+| tag `v0.9`, commit `b150186d2544e7efeddd31e5d14a8b9ecbb100f7`
+
+| Agda mode
+| `--no-libraries --ignore-interfaces --safe --cubical --no-import-sorts
+  -WnoUnsupportedIndexedMatch --guardedness`
+|===
+
+Run:
+
+....
+cd proofs/MinervaCubical
+./verify.sh
+....
+
+`verify.sh` bootstraps the exact Cubical commit into the ignored `.cache/`
+directory if it is absent. It never fetches or changes an existing dependency
+source checkout. Agda may refresh ignored interface files, but the gate passes
+`--ignore-interfaces` and rechecks the selected source closure. It also passes
+`--no-libraries`, so user or machine default libraries cannot enter that
+closure. The script rejects an off-pin or tracked-modified dependency, the
+wrong Agda version, and source drift relative to the recorded adoption hash
+before checking `Boundary.agda`.
+
+Set `AGDA` to an explicit checker path or `MINERVA_CUBICAL_CACHE` to an
+alternate cache directory when required. These variables relocate pinned
+inputs. They do not relax a pin.
+
+== Claim boundary
+
+The strongest permitted claim is:
+
+[quote]
+____
+Cubical Agda independently machine-checks a free relation-generated higher
+object with observable certificate monodromy and proves that the unchanged
+family cannot descend through the corresponding set truncation. Lean
+independently checks the intended proof-irrelevant Set-level boundary. The
+correspondence ledger relates the statements.
+____
+
+This is independent foundational attestation and a machine-checked
+countermodel. It is not theorem transfer, a composed Lean--Agda theorem, a
+theorem about every coherent ACI quotient, or verification of Rust.
+
+See `CORRESPONDENCE.adoc` for the cross-prover statement boundary and
+`docs/metis-dependent-effect-boundary.adoc` for the owning mathematical
+architecture.

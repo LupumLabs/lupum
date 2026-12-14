@@ -1,0 +1,91 @@
+= Run-grade ingest: the paste door's A/B and the rank-step economics
+:date: 2026-07-11
+
+The S211 record (ruling R-33). Wall-time readings are a same-session stash
+A/B on one machine window (HEAD `36f9010` first, then the run-grade tree),
+Criterion point estimates on an arm64 macOS laptop; they describe this
+machine state and date only. Size and coalescing readings are
+deterministic (`cargo run --release --manifest-path bench/Cargo.toml --bin
+rank_steps`).
+
+== The run door against the per-key path (local)
+
+`paste_local_run` drives `Typist::paste_at_tail_run`: one clock
+reservation (`now_run`), one `Rhapsody::weave_run`, one composed delta.
+The per-key `paste_local` baseline is the same seam driven one keystroke
+at a time.
+
+[cols="6*1",options="header"]
+|===
+| Arm | Background | Characters | HEAD per-key | Run door | Ratio
+| local | fresh | 1,000 | 1.08 ms | 41.7 us | 26x
+| local | fresh | 10,000 | 11.1 ms | 383 us | 29x
+| local | fresh | 100,000 | 116.1 ms | 4.10 ms | 28x
+| local | churned 64k | 1,000 | 4.00 ms | 3.08 ms | 1.3x
+| local | churned 64k | 10,000 | 14.5 ms | 3.70 ms | 3.9x
+| local | churned 64k | 100,000 | 123.2 ms | 12.5 ms | 9.8x
+|===
+
+The churned arm's floor is the fixture's fixed per-paste work (the seam
+read and the delta context against a 64k-dot removal history), which the
+run door does not and should not erase. Every 100,000-character arm that
+fired R-19's door at S210 is inside the 16 ms frame budget on this window.
+
+== The receive side (absorb)
+
+`paste_absorb` folds the same witnessed per-key batch (unchanged fixture,
+so the A/B prices the receiving fold's run arm against an identical
+input).
+
+[cols="5*1",options="header"]
+|===
+| Background | Characters | HEAD | Run-grade fold | Change
+| fresh | 1,000 | 303 us | 25.1 us | minus 91.7%
+| fresh | 10,000 | 3.40 ms | 229 us | minus 93.2%
+| fresh | 100,000 | 37.5 ms | 2.82 ms | minus 92.5%
+| churned 64k | 0 | 2.16 ms | 2.18 ms | noise
+| churned 64k | 1,000 | 2.61 ms | 2.20 ms | minus 14.7%
+| churned 64k | 10,000 | 6.28 ms | 2.43 ms | minus 61.1%
+| churned 64k | 100,000 | 45.4 ms | 5.43 ms | minus 87.6%
+|===
+
+The zero-paste churned baseline (the pair contract's fixed removal
+context) is unchanged and now dominates the churned floor: the remaining
+churned cost is the retention track's, not the ingest door's.
+
+== The per-key guards
+
+The first cut charged singleton deltas a detector pass: `paste_local`
+read +7 to +12% and `typing_at_size` +2 to +5% against HEAD. Cured
+in-slice by the singleton bypass (a one-entry skeleton skips the run
+detector entirely) and re-measured in the same window: `typing_at_size`
+at 72.1 / 74.9 / 77.5 us per 64 keystrokes (HEAD: 72.1 / 74.6 / 77.0)
+and `absorb_delta_in_place` at 1.01 / 1.50 / 2.70 us (parity within one
+percent either way), the per-key `paste_local` within +1.3 to +2.8% of
+HEAD with its churned 1k arm at exact parity, the residual within this
+hour-long window's own drift.
+
+== Rank-step economics (deterministic; kairos avenue 1)
+
+8,192 characters typed per-key off a `VirtualTimeSource` advanced by a
+fixed gap per mint, against the pasted-run contrast arm.
+
+[cols="7*1",options="header"]
+|===
+| Arm | Explicit loci | Inline steps | Explicit share | Snapshot runs | Snapshot bytes | Bytes/char
+| typed, 1 ns | 128 | 8064 | 1.5625% | 1 | 49222 | 6.009
+| typed, 1 us | 128 | 8064 | 1.5625% | 1 | 49222 | 6.009
+| typed, 1 ms | 128 | 8064 | 1.5625% | 1 | 49222 | 6.009
+| typed, 200 ms | 128 | 8064 | 1.5625% | 1 | 49222 | 6.009
+| typed, 2.5 s | 8192 | 0 | 100% | 1 | 49222 | 6.009
+| typed, ~17 min | 8192 | 0 | 100% | 1 | 49222 | 6.009
+| pasted run, any gap | 128 | 8064 | 1.5625% | 1 | 49222 | 6.009
+|===
+
+Wire coalescing is gap-independent to the 48-bit chain bound; the
+in-memory inline-step economy holds through every realistic typing
+cadence and pays one explicit column entry per pause beyond ~2.1 s (the
+31-bit slot payload), bounded by pauses, never characters; the run mint
+is gap-immune by construction. The avenue-1 collapse trigger did not
+fire. The sub-contract these numbers ground lives in
+`src/kairos/mod.adoc`.

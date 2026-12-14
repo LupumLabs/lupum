@@ -1,0 +1,6 @@
+# Exact named guards; compatibility leaves retain their broader footprints.
+Compatibility.lean	3
+FiniteExecution.lean	2
+Examples.lean	31
+LoopCompatibility.lean	3
+StrictRoots.lean	3

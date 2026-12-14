@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 17b677753b06e19a0afacf68e80eec6ee3471c6d00d8432480428ad4618546a2 # shrinks to ops = [Advertise { member: 0 }, Deliver { to: 1, from: 0 }, Declare { member: 0 }, Deliver { to: 1, from: 0 }]

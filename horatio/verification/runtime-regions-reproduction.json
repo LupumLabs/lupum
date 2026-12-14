@@ -1,0 +1,55 @@
+{
+  "recorded_on": "2026-09-22",
+  "scope": "fresh source builds on the selected locked environment; explicit reused external Lean objects",
+  "compiler_commit": "81ef3220df28fa50f9640813a3ac925851d76bcd",
+  "compiler_version": "aeneas 81ef3220",
+  "binary_sha256": {
+    "aeneas": "e974cfce28a717a3a84c1069d08e07fe0fa5174aa8fb0761ced197185d676b06",
+    "charon": "d4a489d405d617f32ce60a3a77e559d4ddd8e6fbb33039220cf647983df7d1de",
+    "charon-driver": "2175b8807b32277fda9174939e15190c9e37ba6bc95f47353e185f9a147a1eba",
+    "test-runner": "b8bda2abab9e95fc63a9de49233646517f676a30bcbc60aeea54489d242daf17"
+  },
+  "build": {
+    "directory": "/Volumes/helio/horatio-runtime-regions-reviewed-build-20260922",
+    "report_sha256": "2a4de0b04c346122035ca242455a70f5300039035d3b309568251811932f1d37",
+    "reported_status": "passed",
+    "interpretation": "semantic source-build validation passed; all four executable hashes recorded"
+  },
+  "extraction": {
+    "directory": "/Users/alp/.codex/horatio-runtime-regions-reviewed-extraction-20260922",
+    "report_sha256": "c64161bdbbf97b8e212ad60b42ee2e0e914eea578d25c2cbc28217c3771c04bd",
+    "status": "passed",
+    "targets": 101,
+    "checked_invocations": 139,
+    "baseline_outputs_byte_identical": 15,
+    "generated_files_with_whitespace_only_changes": 25,
+    "transparent_static": "expected missing-borrow refusal retained"
+  },
+  "lean": {
+    "directory": "/Volumes/helio/verifications/minerva-worktree-integration-20260930/horatio/prior-lean-record",
+    "report_sha256": "f99920f5e8b475e112ab5513f9da66b9ec7f7e8d10d578b497592225563b2f63",
+    "status": "passed",
+    "backend_modules": 240,
+    "test_modules": 113,
+    "external_dependencies_sha256": "d31bb83edb067687dfa68b576f9cd75dc33ab4cb5af7fd47d625c65f127db2dc",
+    "sysroot_inventory_sha256": "9031d468b58b9371749dee1a25122a3078f050651f67842fe6b6ac49461e653c"
+  },
+  "frozen_opam_export_sha256": "440cbff54c958086ef0f5fbaeafa0136dda658bc50bd54bcae18af33eb0cf1b2",
+  "artifacts": {
+    "directory": "/Volumes/helio/verifications/minerva-worktree-integration-20260930/horatio/custody/reproduction-reviewed",
+    "evidence_archive_sha256": "834b1ed5d0ff6372979811991579ac297b7cf6eb5d67ae2b7ae4f7de35043383",
+    "member_index_sha256": "12b0eac78a62bb45c40aa68eb6c0ae5ce946c935c48e338d53110f51e645020f",
+    "members": 661
+  },
+  "canonical": {
+    "commit": "daa85d7e89400fa978be83fedbc7e475a83f0889",
+    "binary_sha256": "7aeaec510f3a5406c75e42433184e14b1c9932332fd93ab58e6263132be5970f"
+  },
+  "canonical_adoption": false,
+  "limitations": [
+    "External Lean package objects were reused and inventoried, not rebuilt.",
+    "No cross-host bitwise binary reproducibility claim.",
+    "F*, Coq and HOL4 proof replay remains unperformed.",
+    "Transparent-static and borrowed-callback defects remain separate."
+  ]
+}

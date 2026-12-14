@@ -1,0 +1,274 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 269 0 269 92 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 270 18 270 39
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 272 50 272 57
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 273 4 273 35
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 280 8 284 46
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 269 42 269 49
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 179 4 180 60
+let%span spure'5 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 183 4 184 88
+let%span spure'6 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 188 4 191 50
+let%span spure'7 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 195 4 198 54
+let%span spure'8 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 203 4 206 54
+let%span spure'9 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 210 4 214 43
+let%span spure'10 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 220 4 236 59
+let%span spure'11 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 240 4 241 60
+let%span spure'12 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 244 4 246 63
+let%span spure'13 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 250 4 253 56
+let%span spure'14 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 257 4 260 57
+let%span spure'15 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 264 4 267 57
+let%span spure'16 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 150 17 150 21
+let%span spure'17 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 121 56 121 75
+let%span spure'18 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 124 8 125 58
+let%span spure'19 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 128 8 129 86
+let%span spure'20 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 122 55 122 74
+let%span spure'21 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 132 8 148 57
+let%span svec = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 18 14 18 41
+let%span svec'0 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 118 18 118 48
+let%span sinvariant = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/invariant.rs" 93 20 93 44
+
+use creusot.prelude.MutBorrow
+use creusot.int.UInt32
+use creusot.int.UInt64
+use seq.Seq
+use creusot.prelude.Any
+use int.Int
+
+type t_BTreeMap_u32_usize_Global
+
+type t_Vec_tup2_u32_u64_Global
+
+type t_StationTallies = { positions: t_BTreeMap_u32_usize_Global; live: t_Vec_tup2_u32_u64_Global }
+
+predicate invariant_StationTallies [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 102 4 102 30] (self: t_StationTallies)
+
+predicate inv_BTreeMap_u32_usize_Global (_1: t_BTreeMap_u32_usize_Global)
+
+predicate inv_StationTallies (_1: t_StationTallies)
+
+axiom inv_axiom [@rewrite]: forall x: t_StationTallies [inv_StationTallies x]. inv_StationTallies x
+    = (invariant_StationTallies x /\ inv_BTreeMap_u32_usize_Global x.positions)
+
+predicate invariant_refmut_StationTallies [@inline:trivial] (self: MutBorrow.t t_StationTallies) =
+  [%#sinvariant] inv_StationTallies self.current /\ inv_StationTallies self.final
+
+meta "rewrite_def" predicate invariant_refmut_StationTallies
+
+predicate inv_refmut_StationTallies [@inline:trivial] (_1: MutBorrow.t t_StationTallies) =
+  invariant_refmut_StationTallies _1
+
+meta "rewrite_def" predicate inv_refmut_StationTallies
+
+type tup2_u32_u64 = { f0: UInt32.t; f1: UInt64.t }
+
+constant const_MAX: UInt64.t = (18446744073709551615: UInt64.t)
+
+function view_Vec_tup2_u32_u64_Global (self: t_Vec_tup2_u32_u64_Global) : Seq.seq tup2_u32_u64
+
+axiom view_Vec_tup2_u32_u64_Global_spec:
+  forall self: t_Vec_tup2_u32_u64_Global [view_Vec_tup2_u32_u64_Global self]. [%#svec] Seq.length (view_Vec_tup2_u32_u64_Global self)
+    <= UInt64.t'int const_MAX
+
+let mint (self: MutBorrow.t t_StationTallies) (station: UInt32.t) (return (x: UInt64.t)) =
+{[@stop_split] [@expl:mint requires] ([@stop_split] [@expl:mint 'self' type invariant] [%#spure'16] inv_refmut_StationTallies self)
+  /\ ([@stop_split] [@expl:mint requires #0] [%#spure'17] invariant_StationTallies self.current)
+  /\ ([@stop_split] [@expl:mint requires #1] [%#spure'18] forall p: int, q: int. 0 <= p
+        /\ p < q /\ q < Seq.length (view_Vec_tup2_u32_u64_Global self.current.live)
+      -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) p).f0
+      <> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) q).f0)
+  /\ ([@stop_split] [@expl:mint requires #2] [%#spure'19] forall q: int. 0 <= q
+      /\ q < Seq.length (view_Vec_tup2_u32_u64_Global self.current.live)
+    -> 1 <= UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) q).f1
+    /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) q).f1 < 18446744073709551615)}
+  any
+  [ return (result: UInt64.t) ->
+  {[@stop_split] [@expl:mint ensures] ([@stop_split] [@expl:mint ensures #0] [%#spure'20] invariant_StationTallies self.final)
+    /\ ([@stop_split] [@expl:mint ensures #1] [%#spure'21] Seq.length (view_Vec_tup2_u32_u64_Global self.final.live)
+        = Seq.length (view_Vec_tup2_u32_u64_Global self.current.live)
+      /\ UInt64.t'int result >= 2
+      /\ (exists q: int. 0 <= q
+        /\ q < Seq.length (view_Vec_tup2_u32_u64_Global self.current.live)
+        /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) q).f0 = UInt32.t'int station
+        /\ UInt64.t'int result = UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) q).f1 + 1
+        /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.final.live) q).f0 = UInt32.t'int station
+        /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.final.live) q).f1 = UInt64.t'int result
+        /\ (forall r: int. 0 <= r /\ r < Seq.length (view_Vec_tup2_u32_u64_Global self.current.live) /\ r <> q
+          -> Seq.get (view_Vec_tup2_u32_u64_Global self.final.live) r
+          = Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) r))
+    \/ Seq.length (view_Vec_tup2_u32_u64_Global self.final.live)
+      = Seq.length (view_Vec_tup2_u32_u64_Global self.current.live) + 1
+    /\ UInt64.t'int result = 1
+    /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.final.live) (Seq.length (view_Vec_tup2_u32_u64_Global self.current.live))).f0
+      = UInt32.t'int station
+    /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.final.live) (Seq.length (view_Vec_tup2_u32_u64_Global self.current.live))).f1
+      = 1
+    /\ (forall q: int. 0 <= q /\ q < Seq.length (view_Vec_tup2_u32_u64_Global self.current.live)
+        -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) q).f0 <> UInt32.t'int station)
+    /\ (forall q: int. 0 <= q /\ q < Seq.length (view_Vec_tup2_u32_u64_Global self.current.live)
+      -> Seq.get (view_Vec_tup2_u32_u64_Global self.final.live) q
+      = Seq.get (view_Vec_tup2_u32_u64_Global self.current.live) q))}
+    (! return {result}) ]
+
+predicate resolve_refmut_StationTallies [@inline:trivial] (_1: MutBorrow.t t_StationTallies) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_StationTallies
+
+let push_tup2_u32_u64 (self_: MutBorrow.t t_Vec_tup2_u32_u64_Global) (v: tup2_u32_u64) (return (x: ())) = any
+  [ return (result: ()) -> {[@stop_split] [@expl:push ensures] [%#svec'0] view_Vec_tup2_u32_u64_Global self_.final
+    = Seq.snoc (view_Vec_tup2_u32_u64_Global self_.current) v}
+    (! return {result}) ]
+
+predicate resolve_refmut_Vec_tup2_u32_u64_Global [@inline:trivial] (_1: MutBorrow.t t_Vec_tup2_u32_u64_Global) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Vec_tup2_u32_u64_Global
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let mint_one [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/refound/pure.rs" 269 0 269 92]
+  (minted: MutBorrow.t t_Vec_tup2_u32_u64_Global) (tallies: MutBorrow.t t_StationTallies) (station: UInt32.t)
+  (return (x: UInt64.t)) =
+{[@stop_split] [@expl:mint_one requires] ([@stop_split] [@expl:mint_one 'tallies' type invariant] [%#spure'3] inv_refmut_StationTallies tallies)
+  /\ ([@stop_split] [@expl:mint_one requires #0] [%#spure'4] forall p: int, q: int. 0 <= p
+        /\ p < q /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+      -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) p).f0
+      <> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f0)
+  /\ ([@stop_split] [@expl:mint_one requires #1] [%#spure'5] forall q: int. 0 <= q
+        /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+      -> 1 <= UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f1
+      /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f1 < 18446744073709551615)
+  /\ ([@stop_split] [@expl:mint_one requires #2] [%#spure'6] forall j: int. 0 <= j
+        /\ j < Seq.length (view_Vec_tup2_u32_u64_Global minted.current)
+        /\ 2 <= UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j).f1
+      -> (exists j2: int. 0 <= j2
+        /\ j2 < j
+        /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j2).f0
+          = UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j).f0
+        /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j2).f1
+        = UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j).f1 - 1))
+  /\ ([@stop_split] [@expl:mint_one requires #3] [%#spure'7] forall q: int. 0 <= q
+        /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+      -> (exists j: int. 0 <= j
+        /\ j < Seq.length (view_Vec_tup2_u32_u64_Global minted.current)
+        /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j).f0
+          = UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f0
+        /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j).f1
+        = UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f1))
+  /\ ([@stop_split] [@expl:mint_one requires #4] [%#spure'8] forall j: int. 0 <= j
+      /\ j < Seq.length (view_Vec_tup2_u32_u64_Global minted.current)
+    -> (exists q: int. 0 <= q
+      /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+      /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f0
+        = UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j).f0
+      /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j).f1
+      <= UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f1))}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = MutBorrow.borrow_final <t_StationTallies> {tallies.current} {MutBorrow.get_id tallies}
+        (fun (_bor: MutBorrow.t t_StationTallies) ->
+          [ &_35 <- _bor ] -{inv_StationTallies _bor.final}-
+          [ &tallies <- { tallies with current = _bor.final } ] s1)
+      [ _ck -> (! {[@expl:type invariant] inv_StationTallies tallies.current} any) ]
+    | s1 = mint [%#spure] {_35} {station} (fun (_x: UInt64.t) -> [ &counter <- _x ] s2)
+    | s2 = s3 [ _ck -> (! {[@expl:type invariant] inv_refmut_StationTallies tallies} any) ]
+    | s3 = -{resolve_refmut_StationTallies tallies}- s4
+    | s4 = [ &sealed <- [%#spure'0] view_Vec_tup2_u32_u64_Global minted.current ] s5
+    | s5 = [ &_42 <- { f0 = station; f1 = counter } ] s6
+    | s6 = MutBorrow.borrow_final <t_Vec_tup2_u32_u64_Global> {minted.current} {MutBorrow.get_id minted}
+        (fun (_bor: MutBorrow.t t_Vec_tup2_u32_u64_Global) ->
+          [ &_41 <- _bor ] [ &minted <- { minted with current = _bor.final } ] s7)
+    | s7 = push_tup2_u32_u64 [%#spure'1] {_41} {_42} (fun (_x: ()) -> [ &_40 <- _x ] s8)
+    | s8 = -{resolve_refmut_Vec_tup2_u32_u64_Global minted}- s9
+    | s9 = {[@expl:assertion] [%#spure'2] Seq.length (view_Vec_tup2_u32_u64_Global minted.current)
+        = Seq.length sealed + 1
+      /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) (Seq.length sealed)).f0
+        = UInt32.t'int station
+      /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.current) (Seq.length sealed)).f1
+        = UInt64.t'int counter
+      /\ (forall j: int. 0 <= j /\ j < Seq.length sealed
+        -> Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j = Seq.get sealed j)}
+      s10
+    | s10 = [ &_ret <- counter ] s11
+    | s11 = return {_ret} ] ]
+  [ & _ret: UInt64.t = Any.any_l ()
+  | & minted: MutBorrow.t t_Vec_tup2_u32_u64_Global = minted
+  | & tallies: MutBorrow.t t_StationTallies = tallies
+  | & station: UInt32.t = station
+  | & counter: UInt64.t = Any.any_l ()
+  | & _35: MutBorrow.t t_StationTallies = Any.any_l ()
+  | & sealed: Seq.seq tup2_u32_u64 = Any.any_l ()
+  | & _40: () = Any.any_l ()
+  | & _41: MutBorrow.t t_Vec_tup2_u32_u64_Global = Any.any_l ()
+  | & _42: tup2_u32_u64 = Any.any_l () ])
+  [ return (result: UInt64.t) ->
+  {[@stop_split] [@expl:mint_one ensures] ([@stop_split] [@expl:mint_one ensures #0] [%#spure'9] Seq.length (view_Vec_tup2_u32_u64_Global minted.final)
+        = Seq.length (view_Vec_tup2_u32_u64_Global minted.current) + 1
+      /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) (Seq.length (view_Vec_tup2_u32_u64_Global minted.current))).f0
+        = UInt32.t'int station
+      /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) (Seq.length (view_Vec_tup2_u32_u64_Global minted.current))).f1
+        = UInt64.t'int result
+      /\ (forall j: int. 0 <= j /\ j < Seq.length (view_Vec_tup2_u32_u64_Global minted.current)
+        -> Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j
+        = Seq.get (view_Vec_tup2_u32_u64_Global minted.current) j))
+    /\ ([@stop_split] [@expl:mint_one ensures #1] [%#spure'10] Seq.length (view_Vec_tup2_u32_u64_Global tallies.final.live)
+          = Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+        /\ UInt64.t'int result >= 2
+        /\ (exists q: int. 0 <= q
+          /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+          /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f0 = UInt32.t'int station
+          /\ UInt64.t'int result = UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f1 + 1
+          /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f0 = UInt32.t'int station
+          /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f1 = UInt64.t'int result
+          /\ (forall r: int. 0 <= r /\ r < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live) /\ r <> q
+            -> Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) r
+            = Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) r))
+      \/ Seq.length (view_Vec_tup2_u32_u64_Global tallies.final.live)
+        = Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live) + 1
+      /\ UInt64.t'int result = 1
+      /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) (Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live))).f0
+        = UInt32.t'int station
+      /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) (Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live))).f1
+        = 1
+      /\ (forall q: int. 0 <= q /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+          -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f0 <> UInt32.t'int station)
+      /\ (forall q: int. 0 <= q /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+        -> Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q
+        = Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q))
+    /\ ([@stop_split] [@expl:mint_one ensures #2] [%#spure'11] forall p: int, q: int. 0 <= p
+          /\ p < q /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.final.live)
+        -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) p).f0
+        <> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f0)
+    /\ ([@stop_split] [@expl:mint_one ensures #3] [%#spure'12] forall q: int. 0 <= q
+          /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.current.live)
+        -> UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f0
+          = UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f0
+        /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.current.live) q).f1
+        <= UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f1)
+    /\ ([@stop_split] [@expl:mint_one ensures #4] [%#spure'13] forall j: int. 0 <= j
+          /\ j < Seq.length (view_Vec_tup2_u32_u64_Global minted.final)
+          /\ 2 <= UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j).f1
+        -> (exists j2: int. 0 <= j2
+          /\ j2 < j
+          /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j2).f0
+            = UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j).f0
+          /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j2).f1
+          = UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j).f1 - 1))
+    /\ ([@stop_split] [@expl:mint_one ensures #5] [%#spure'14] forall q: int. 0 <= q
+          /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.final.live)
+        -> (exists j: int. 0 <= j
+          /\ j < Seq.length (view_Vec_tup2_u32_u64_Global minted.final)
+          /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j).f0
+            = UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f0
+          /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j).f1
+          = UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f1))
+    /\ ([@stop_split] [@expl:mint_one ensures #6] [%#spure'15] forall j: int. 0 <= j
+        /\ j < Seq.length (view_Vec_tup2_u32_u64_Global minted.final)
+      -> (exists q: int. 0 <= q
+        /\ q < Seq.length (view_Vec_tup2_u32_u64_Global tallies.final.live)
+        /\ UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f0
+          = UInt32.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j).f0
+        /\ UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global minted.final) j).f1
+        <= UInt64.t'int (Seq.get (view_Vec_tup2_u32_u64_Global tallies.final.live) q).f1))}
+    (! return {result}) ]

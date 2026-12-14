@@ -1,0 +1,55 @@
+= Module: MinervaExtract.Influence
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of the influence relation, its temporal product, and the exact
+agreement horizon.
+
+toc::[]
+
+== Purview
+
+Generated `Types.lean` and `Funs.lean` carry the shipped `Influence` relation: a
+station count and sixty-four `u64` rows, with identity, composition, the completeness
+check, the temporal product over a slice of rounds, the horizon, the masked relation of
+one firing, the word relation of one firing order, the reach set of a station set, the
+static union of a declared set, and the strong-connectivity test, selected through nine
+private roots. No external file is needed: every operation is scalar arithmetic over the fixed
+row array and slice indexing.
+
+`Proofs.lean` gives the relation its meaning. A well-formed relation denotes a reflexive
+graph on `Fin n`; the generated operations denote relation composition, the temporal
+product, completeness, the least complete prefix, the firing relation, and the word
+relation; every loop is discharged by an invariant and a decreasing measure. The bridge
+to `MinervaOrder.TemporalExchange` turns completeness of a prefix into agreement of every
+seed under every covering schedule, so the generated horizon is the exact worst-case
+agreement time for every join-semilattice with a strict pair.
+
+`Declared.lean` gives the declared-set decisions their meaning (S827 intake). The
+generated `post` denotes the one-round reach set of a station set, the image of the
+denoted graph; the generated `union_all` denotes the static union of the declared set
+with every self-loop; the generated `is_strongly_connected` decides strong connectivity of
+the denoted graph. The bridge to `MinervaOrder.DeclaredSet` composes them: the decision on
+the union is exactly primitivity of the declared set, with a complete word of at most
+`2 n - 2` letters, and the decision on every member is exactly the uniform-horizon
+condition, with `n - 1` rounds.
+
+`Exchange.lean` names the join: canonical vectors under the generated `merge`. The
+shipped horizon is the exact agreement time of anti-entropy over the shipped merge for
+the declared sequence; the shipped decisions on a declared set say exactly whether some
+schedule over the set agrees, and whether every word does within one bound.
+
+`Spine.lean` restates the reach-set instance of `MinervaOrder.Spine` at the generated
+code (S830). The generated `post` walker over a declared list is a
+labelled transition system on machine words, bisimilar to the semantic reach-set system
+under the station-set encoding; paths, reachability, and every Hennessy–Milner formula
+transport; the generated `product` sets a bit exactly when a path of the edge system
+reads the declared rounds between the two stations, so its shipped completeness is path
+completeness. The shipped `horizon` of the rounds read from any declared word is a lower
+bound on the adversarial switching horizon when every member passes the shipped
+strong-connectivity decision, and `n - 1` is the upper bound. Theorem-only, no new contact; the file is a
+`lean-theorem` touchpoint of the declared-set claim since its renewal at review 1644.
+
+The claims are relative to translation adequacy only, and, on the vector side, to the
+executable ordered-map model of the merge claim. Which sequence a deployment realizes
+is the caller's declaration, never a claim.

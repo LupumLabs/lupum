@@ -1,0 +1,419 @@
+{
+  "format": "potentia-owner-contact/v1",
+  "charon_schema": "0.1.232",
+  "crate": "potentia",
+  "source": {
+    "logical_name": "potentia/src/path_mapping.rs",
+    "sha256": "30aa386c3402f46a009de0e73ea4d777e77fdc8f4546d85cb92c942bfbd8e308"
+  },
+  "tool_commits": {
+    "aeneas": "daa85d7e89400fa978be83fedbc7e475a83f0889",
+    "charon": "340b1af4df92608d0911fc2ba26eef3fd3a30ab4"
+  },
+  "canonicalization": "sorted JSON with recursively hashed, cycle-checked interner payloads; no raw-file/path/order gate",
+  "contracts": {
+    "map_fields": [
+      [
+        "source",
+        [
+          "ref",
+          "quiver"
+        ]
+      ],
+      [
+        "target",
+        [
+          "ref",
+          "quiver"
+        ]
+      ],
+      [
+        "vertices",
+        "vertices"
+      ],
+      [
+        "substitution",
+        "substitution"
+      ]
+    ],
+    "image_fields": [
+      [
+        "arrow",
+        "usize"
+      ],
+      [
+        "source",
+        "pathError"
+      ]
+    ],
+    "result_variants": [
+      "Ok",
+      "Err"
+    ],
+    "flow_variants": [
+      "Continue",
+      "Break"
+    ],
+    "path_error_variants": [
+      "Map",
+      "Image",
+      "ImagePath",
+      "ImageTarget",
+      "SourcePath",
+      "Expansion",
+      "TargetPath"
+    ],
+    "simple_types": {
+      "1": [
+        "Quiv",
+        "quiver"
+      ],
+      "2": [
+        "WordSubstitution",
+        "substitution"
+      ],
+      "4": [
+        "PathMap",
+        "map"
+      ],
+      "12": [
+        "Infallible",
+        "infallible"
+      ],
+      "14": [
+        "ImageError",
+        "imageError"
+      ],
+      "15": [
+        "PathError",
+        "pathError"
+      ],
+      "17": [
+        "PathMapError",
+        "mapError"
+      ],
+      "53": [
+        "MapError",
+        "mapKind"
+      ]
+    },
+    "callees": {
+      "29": [
+        "eq",
+        "ptrEq",
+        [
+          "raw",
+          "raw"
+        ],
+        "bool"
+      ],
+      "5": [
+        "then",
+        "subThen",
+        [
+          [
+            "ref",
+            "substitution"
+          ],
+          [
+            "ref",
+            "substitution"
+          ]
+        ],
+        [
+          "result",
+          "substitution",
+          "imageError"
+        ]
+      ],
+      "153": [
+        "compose_vertices",
+        "composeVertices",
+        [
+          [
+            "ref",
+            "vertices"
+          ],
+          [
+            "ref",
+            "vertices"
+          ]
+        ],
+        "vertices"
+      ],
+      "25": [
+        "validate_vertices",
+        "validateVertices",
+        [
+          [
+            "ref",
+            "vertices"
+          ]
+        ],
+        [
+          "result",
+          "unit",
+          "mapError"
+        ]
+      ],
+      "26": [
+        "validate_images",
+        "validateImages",
+        [
+          [
+            "ref",
+            "quiver"
+          ],
+          [
+            "ref",
+            "quiver"
+          ],
+          [
+            "ref",
+            "vertices"
+          ],
+          [
+            "ref",
+            "substitution"
+          ]
+        ],
+        [
+          "result",
+          "unit",
+          "mapError"
+        ]
+      ],
+      "18": [
+        "branch",
+        "branch",
+        [
+          [
+            "result",
+            "unit",
+            "mapError"
+          ]
+        ],
+        "flow"
+      ],
+      "19": [
+        "from_residual",
+        "residual",
+        [
+          [
+            "result",
+            "infallible",
+            "mapError"
+          ]
+        ],
+        [
+          "result",
+          "map",
+          "mapError"
+        ]
+      ],
+      "7": [
+        "new",
+        "new",
+        [
+          [
+            "ref",
+            "quiver"
+          ],
+          [
+            "ref",
+            "quiver"
+          ],
+          "vertices",
+          "substitution"
+        ],
+        [
+          "result",
+          "map",
+          "mapError"
+        ]
+      ],
+      "30": [
+        "then_checked",
+        "checked",
+        [
+          [
+            "ref",
+            "map"
+          ],
+          [
+            "ref",
+            "map"
+          ],
+          "bool"
+        ],
+        [
+          "result",
+          "map",
+          "mapError"
+        ]
+      ]
+    },
+    "wrong_quiv_variant": 3
+  },
+  "types": {
+    "1": {
+      "qualified_name": "potentia::quiver::Quiv",
+      "projection_sha256": "d7b56cc7b01b0a0820823fa8e1d0c8f62184664bbe047235fa95ac5dd83a185e"
+    },
+    "2": {
+      "qualified_name": "potentia::word_substitution::WordSubstitution",
+      "projection_sha256": "ceea34470beb3f370c3f14145beb718acd6b537747d194c8a548aa3ccc74f2ac"
+    },
+    "4": {
+      "qualified_name": "potentia::path_mapping::PathMap",
+      "projection_sha256": "ee9a84fa5bcedf484fe92b151c45310ff1a8b622f04a2a8c3a4dfecc1efabe3a"
+    },
+    "6": {
+      "qualified_name": "core::result::Result",
+      "projection_sha256": "b5688acc3e4beb9509bbe4e3bf9df424de47d36386894fa043a493a4e4eeaa1c"
+    },
+    "11": {
+      "qualified_name": "core::ops::control_flow::ControlFlow",
+      "projection_sha256": "0211015fd704530f344ba277107926c40c902437e30dde77e23d7b132b35352d"
+    },
+    "12": {
+      "qualified_name": "core::convert::Infallible",
+      "projection_sha256": "b8c02b593dc9a33939e10968361bbee75fac22dda83ea2f639d3a3eaf41b3e4d"
+    },
+    "14": {
+      "qualified_name": "potentia::word_substitution::ImageError",
+      "projection_sha256": "c77df7aac6925a7e2f9cf23d09cbbdb52ee8bdc916e30c8476910992b805f6a3"
+    },
+    "15": {
+      "qualified_name": "potentia::error::PathError",
+      "projection_sha256": "dd887fc2b0e8201bd3b84bb25cc96239ca852b70f1926bb08c96920acebf2b7c"
+    },
+    "17": {
+      "qualified_name": "potentia::path_mapping::PathMapError",
+      "projection_sha256": "e6e88467c5ddb7ea47576b88908fc1d53f6799077d35a1affbf3ef528cbc278b"
+    },
+    "53": {
+      "qualified_name": "potentia::error::MapError",
+      "projection_sha256": "b8cf007d515461017eba365a3716fef2b9d580143fc4a45913e5db77a43bfd79"
+    }
+  },
+  "functions": {
+    "5": {
+      "qualified_name": "potentia::word_substitution::{potentia::word_substitution::WordSubstitution}::then",
+      "projection_sha256": "d2cd53f9d1e98b143f5e491841ff50fb82a288713678b5af9bc0c19fe7c3293d"
+    },
+    "7": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::new",
+      "projection_sha256": "0bfe3acaaf746800e5a9b7e37f91f321f19fa27e370f21dfff4ca3d170a44616"
+    },
+    "9": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::then",
+      "projection_sha256": "ea0351657a29dc9a6f2052d775e84a701392c1effcb3f3168f7b790874fd8baf"
+    },
+    "18": {
+      "qualified_name": "core::result::{trait-impl:4}::branch",
+      "projection_sha256": "c931f2d4cc09dc21f221a626872156f44ed93d66f0a5bd6d2e40c00b0a3e0ed4"
+    },
+    "19": {
+      "qualified_name": "core::result::{trait-impl:6}::from_residual",
+      "projection_sha256": "af4f9c896a5c3e1008c25e20e7c2cedde6656737300433b00d49cbefa2146070"
+    },
+    "25": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::validate_vertices",
+      "projection_sha256": "6d4c74b3dfbbc93a3df7c23fa4662362b8657969b88c88485d893b203b22626b"
+    },
+    "26": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::validate_images",
+      "projection_sha256": "1a5d8e11abc03a4e7bc5fa1ed2fcc5aeaee9fab6951dbc5bebcd91d47a0a99e7"
+    },
+    "29": {
+      "qualified_name": "core::ptr::eq",
+      "projection_sha256": "4225a10d921f120286f213711d0e4b822d3898b4fd99bae85301a87cd21569ae"
+    },
+    "30": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::then_checked",
+      "projection_sha256": "fe5222590f4dd7e266674f125082e47990a532bc222d7a7c59e39dea8c321358"
+    },
+    "153": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::compose_vertices",
+      "projection_sha256": "77834518cd4acc110630f75f73ddeefce6ecc1919b59f80aea1ba73408d27a57"
+    }
+  },
+  "selected_declarations": {
+    "7": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::new",
+      "sha256": "39a80c2854139252b2b06345ce293da197eadea8664a28eb8e7fd951033a8a29"
+    },
+    "9": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::then",
+      "sha256": "d72f14aa3880f0625bf20f140301904d0147da3b6eb704f9865fae576673c11f"
+    },
+    "29": {
+      "qualified_name": "core::ptr::eq",
+      "sha256": "d075351a43abd9710cc39648133bb7cd87ace85eb26f0b4ac05a752bab44fe15"
+    },
+    "30": {
+      "qualified_name": "potentia::path_mapping::{potentia::path_mapping::PathMap}::then_checked",
+      "sha256": "f1ae31106ce82a9e1e0d964593d27e955139837e6b071116c06a256dded63d3c"
+    }
+  },
+  "member_identities": {
+    "struct_fields": {
+      "1": [
+        "vertices",
+        "arrows",
+        "_identity"
+      ],
+      "2": [
+        "words",
+        "lengths"
+      ],
+      "4": [
+        "source",
+        "target",
+        "vertices",
+        "substitution"
+      ],
+      "14": [
+        "arrow",
+        "source"
+      ]
+    },
+    "enum_variants": {
+      "6": [
+        "Ok",
+        "Err"
+      ],
+      "11": [
+        "Continue",
+        "Break"
+      ],
+      "12": [],
+      "15": [
+        "VertexOutOfBounds",
+        "ArrowOutOfBounds",
+        "Disconnected",
+        "WrongQuiv",
+        "NotComposable",
+        "Capacity",
+        "LengthOverflow",
+        "InvalidRange"
+      ],
+      "17": [
+        "Map",
+        "Image",
+        "ImagePath",
+        "ImageTarget",
+        "SourcePath",
+        "Expansion",
+        "TargetPath"
+      ],
+      "53": [
+        "VertexImageOutOfBounds",
+        "ArrowImageOutOfBounds",
+        "Incidence",
+        "WrongQuiv"
+      ]
+    }
+  }
+}

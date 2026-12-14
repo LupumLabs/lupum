@@ -1,0 +1,8 @@
+# Exact public named-value axiom guards in each handwritten leaf.
+Examples.lean	15
+Proofs.lean	34
+Search.lean	91
+Semantics.lean	31
+Sets.lean	113
+Tables.lean	36
+Transfer.lean	43

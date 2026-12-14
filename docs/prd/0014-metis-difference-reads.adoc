@@ -1,0 +1,226 @@
+= PRD 0014: Mētis Difference Reads, the Owed Set
+:toc: macro
+:toclevels: 2
+:status: Implemented (S95) under owner ruling R-11 (`owner-comments.adoc`), with first dot-granular field adoption in Polis S2 (`45b17aa`, Minerva S241 intake). Polis caps the lazy `DotSet::difference` enumeration by fact count and payload bytes, then resolves payloads in its own store. No bounded iterator, store coupling, or repair session entered Minerva; transfer, batching, capping, and scheduling remain caller-side.
+
+Specifies the two *difference reads*, the anti-entropy middle question "what do I owe
+you": `VersionVector::difference`, the co-Heyting residual of the vector lattice (the
+least vector whose `merge` into the creditor covers the debtor, carrying the *claims to
+be reached*), and `DotSet::difference`, the exact owed-dot enumeration (strictly
+ascending `(station, dot)`, lazy, allocation-free, the `holes()` shape). The order
+theory is owned by xref:../metis-adjoint-ledger.adoc[the adjoint ledger] (its residual
+section fixed these laws before the code existed; this PRD implements it and cites it);
+the base-change laws discharge xref:0013-metis-relative-base-change.adoc[PRD 0013]'s
+first open question.
+
+toc::[]
+
+== The problem: anti-entropy's middle question had no material
+
+A replica that knows its own state and hears a peer's summary asks three questions.
+What do we jointly know: `merge`, the join. What do we agree on: `meet`, the
+watermark's fold. What do I owe you: until S95, nothing in the crate answered, and the
+field confirmed the gap is real rather than hypothetical. The first consumer's
+anti-entropy serves its delta by a hand-rolled full-store scan (`pinax`'s
+`delta_above`: an `O(events held)` walk under its shard locks, filtering every held
+event against the peer's horizon), correct at cut granularity and blind below it by
+its own admission ("a hole below a watermark is invisible, so out-of-order delivery is
+the deferred dotted-version-vector refinement", its `delta` rustdoc, verified against
+live source in S95).
+
+The hand-roll trap is sharper than inefficiency, and it is type-shaped, like PRD
+0012's: the natural wrong answer is *truncated subtraction of counters*, `a(s) - b(s)`
+per station. It type-checks (a map of positive numbers is a vector), and it is wrong:
+a subtracted count is not a vector coordinate, merging it "repays" a debt nobody
+computed, and an owed set built from it names the *wrong dots* (the first `a(s) -
+b(s)` dots instead of the span `(b(s), a(s)]`), so a repair loop built on it
+re-serves the oldest events forever while both sides read progress. What removes the
+trap is the universal property: the difference is *defined* as the least vector whose
+merge into the creditor covers the debtor, and that definition forces the claim,
+never the subtraction, into each coordinate.
+
+== The object: one universal property, two granularities
+
+The vector lattice is distributive with pointwise finite structure, so joining with a
+fixed `b` has a left adjoint, the *co-Heyting difference*:
+
+    a.difference(&b) = the least x with b.merge(&x) >= a
+    (pointwise: a(s) where a(s) > b(s), else absent)
+
+"The least gossip that makes you cover me." The adjunction
+(`a.difference(&b) <= x` iff `a <= b.merge(&x)`) fixes every law, and because
+adjoints are unique there was no design space left: the ledger's residual section
+wrote the property tests in prose in S90, and this PRD's suite is that section made
+executable.
+
+The same question at dot granularity is set difference in the have-set lattice, where
+the residual of the powerset join *is* the relative complement: `DotSet::difference`
+enumerates exactly the dots held here and lacked there. The two reads meet where both
+sides are genuine cuts: the owed dots between cuts are exactly the per-station spans
+`(b(s), a(s)]` whose upper ends the vector residual carries, the bridging law pinned
+by property test. And the have-set's two shipped asymmetries turn out to be the same
+read pointed in opposite directions, also pinned:
+
+[horizontal]
+`holes()`:: the difference of the down-closure against the set
+  (`from_cut(&s.high_water()).difference(&s)`): what I must *fetch*.
+`exceptions`:: the difference of the set against its interior
+  (`s.difference(&from_cut(&s.floor()))`): what disorder has parked.
+`difference(other)`:: the general form: what I must *serve* a named peer.
+
+== The return shapes, and why they differ
+
+The vector read returns a `VersionVector`: the residual *is* a vector (the claims to
+be reached), the adjunction says so, and any span list is derivable from it beside
+the creditor the caller already holds. The have-set read returns a lazy iterator, not
+a `DotSet`, for a representation-honesty reason: owed sets are dense *above a base*
+(spans like `(b(s), a(s)]`), and the floor-plus-exceptions compact form is optimized
+for sets dense *from 1 upward* (receipt sets), so materializing an owed set in it can
+cost one exception per dot for what a single span names. The lazy enumeration is
+exact without owning a representation, and unlike `holes()` it cannot be inflated by
+an adversarially high dot: it yields only dots the debtor actually holds.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | `VersionVector::difference` is the co-Heyting residual: the least `x` with
+      `other.merge(&x) >= self`, pinned by the Galois biconditional
+      (`a.difference(&b) <= x` iff `a <= b.merge(&x)`) over generated triples. |
+      Implemented
+| R2 | *Claims, never subtractions.* Where the debtor leads, the result carries the
+      debtor's own count; no other entry appears; canonical form holds for free
+      (every carried count is positive, support inside the debtor's). | Implemented
+| R3 | The ledger's three predicted laws ship verbatim: bottom iff dominated;
+      `b.merge(&a.difference(&b)) == a.merge(&b)` (repaying reaches exactly the
+      join); currying over creditors (`a.difference(&b).difference(&c) ==
+      a.difference(&b.merge(&c))`), plus the derived left-adjoint laws (debtor-join
+      preservation; the co-Heyting exchange `a.difference(&b.meet(&c)) ==
+      a.difference(&b).merge(&a.difference(&c))`). | Implemented
+| R4 | `DotSet::difference` enumerates exactly the owed dots (in the debtor, not the
+      creditor), strictly ascending `(station, dot)`, lazily and allocation-free,
+      yielding only held dots. | Implemented
+| R5 | *The bridging laws.* Between cuts the enumeration is exactly the residual's
+      spans; `holes()` and the exceptions are the read's two reflexive special
+      cases. | Implemented
+| R6 | *Base change is free and witnessed.* Both reads are fiber-wise, so they
+      commute exactly with `restrict`; the commutation law is property-tested on
+      both carriers (PRD 0013 R2's obligation, and its first open question,
+      discharged). | Implemented
+| R7 | Totality and no policy: both reads are total and panic-free; no wire frame,
+      no session or protocol object, no batching, capping, retry, or scheduling; no
+      store coupling. What a count *means* stays the caller's (the standing
+      vector-meaning hazard: the residual computes over claims, and whether the
+      creditor's vector was an honest cut or a liveness high-water is not in the
+      type). | Fixed (constraint)
+| R8 | Assurance stays in the proptest lane (ruling R-9: both carriers are
+      map-backed; uniform generation reaches every branch). | Fixed (constraint)
+| R9 | First consumer contact reviews the additive reads while keeping transfer
+      policy caller-side. Polis S2 adopted the exact dot read and expressed both
+      budgets with a caller-side take; no accessor change was needed. |
+      Satisfied (S241 intake)
+|===
+
+== Non-goals
+
+* *No truncated subtraction, ever.* Not a deferral: a subtracted-counter
+  `difference` is wrong by the universal property, and the example test pins the
+  concrete pair so the trap stays named (the adjoint ledger's shape warning).
+* *No `DotSet`-returning have-set difference.* The representation-honesty argument
+  above; if a materialized owed set ever wants to travel, that is the have-set
+  run-length wire frame's territory
+  (xref:0016-metis-have-set-wire-frame.adoc[PRD 0016], which shipped it), which
+  this PRD does not reopen.
+* *No pairwise anti-entropy session object.* Who asks whom, when, over what
+  transport, with what cap: consumer territory, proven by `pinax` building its
+  session without asking (horizons axis 2's pre-ruling: reads on the existing
+  types, never a protocol object).
+* *No wire frame.* The residual travels as a PRD 0007 `VersionVector` frame like
+  any other vector; owed dots travel as the caller's events (they *are* the
+  events' names).
+* *No bounded or budgeted variant ahead of a caller.* `pinax`'s `max` cap on its
+  delta is admission policy over its own store; a caller bounds the enumeration
+  with `take` or its own budget, and a typed variant follows the S30 sequence
+  (mechanism first, bound on a capacity caller's ask) if one ever asks.
+
+== Alternatives considered
+
+[horizontal]
+Reads on the existing types (chosen):: The axis 2 pre-ruling and the R-10 shape:
+  additive, policy-free, provisional-additive for free.
+A `VvDiff` span-list type:: A struct of per-station `(from, to]` spans. Rejected:
+  the residual is already a vector (unique by adjointness); the spans are derivable
+  from the pair the caller holds; a second vector-like type forks the lattice (the
+  PRD 0013 `Section`-wrapper lesson, one read over).
+Subtracted counters:: Rejected before compiling; the adjunction is what says so
+  (the ledger's phrase). Kept visible as an example test rather than merely absent.
+A `DotSet`-valued set difference:: Algebraically closed (the result is a have-set)
+  but representationally dishonest for owed shapes; rejected above.
+An eager `Vec` of owed dots or spans:: Rejected: the lazy iterator is
+  allocation-free, the caller chooses what to materialize, and the `holes()`
+  precedent already fixes the idiom.
+
+== Invariants and their tests
+
+Tests live in `minerva/src/metis/tests/version_vector/` and `minerva/src/metis/tests/dot_set/`
+(examples and properties), all `no_std`-clean.
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| The residual's universal property: the Galois biconditional, bottom iff
+  dominated, repay-to-join (R1, R3)
+| `prop_difference_is_the_co_heyting_residual`
+
+| Claims, never subtractions: the pointwise freeze (R2), and the concrete trap
+  pair with its repayment contrast
+| `prop_difference_carries_claims_never_subtractions`,
+  `test_difference_is_the_claim_not_the_subtraction`
+
+| Currying over creditors; debtor-join preservation; the co-Heyting exchange
+  over the meet (R3)
+| `prop_difference_curries_and_preserves_debtor_joins`
+
+| Identity and annihilation at bottom; the concurrent pair owes each other
+  exactly where each leads
+| `test_difference_bottom_identities`
+
+| The owed-dot enumeration is exact and strictly ascending (R4)
+| `prop_difference_is_the_exact_owed_set`
+
+| Serving the owed dots reconstructs the merge; nothing owed iff subset (R4)
+| `prop_difference_repays_to_the_union`, `test_difference_names_the_owed_dots`
+
+| `holes()` and the exceptions are difference reads (R5)
+| `prop_holes_and_exceptions_are_difference_reads`
+
+| Between cuts the enumeration is the residual's spans (R5)
+| `prop_cut_difference_enumerates_the_residual_spans`,
+  `test_cut_difference_is_the_residual_span`
+
+| Base change commutes exactly on both carriers (R6)
+| `prop_difference_commutes_with_restriction` (one per suite)
+|===
+
+== Open questions
+
+* *Does the second hand-roller want spans?* A run-length view
+  (`(station, from..=to)` runs) is trivially derivable from the dot enumeration
+  and is the natural batch unit; it waits for the consumer whose transfer loop
+  asks, beside the have-set frame
+  (xref:0016-metis-have-set-wire-frame.adoc[PRD 0016]) if the runs ever travel.
+* *Per-station and bounded forms.* `difference_for(station)` and a budgeted take
+  are the difference-side analogue of the per-station repair reads PRD 0012 held
+  open and xref:0016-metis-have-set-wire-frame.adoc[PRD 0016] since shipped
+  (`holes_for` / `hole_count`); the difference forms grow on the re-pointed axis
+  2 signal, not before. Polis S2 answers the bounded half with the existing
+  lazy iterator plus fact-count and payload-byte stops. It asks for no
+  per-station or Minerva-owned bounded form.
+* *Does `Stability` ever want the residual?* A member's lag against the watermark
+  (`watermark.difference(&member_report)` is bottom by construction; the
+  interesting direction is `member.difference(&watermark)`) reads as a
+  replication-lag evidence surface. Derivable by the caller today; noted so a
+  future ask starts from the read, not a new tracker method.

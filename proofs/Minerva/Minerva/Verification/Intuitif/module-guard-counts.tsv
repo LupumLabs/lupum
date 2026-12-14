@@ -1,0 +1,25 @@
+# Exact public named-value axiom guards in each handwritten leaf.
+Admission.lean	8
+Applicability.lean	9
+ApplicabilityExamples.lean	9
+Continuation.lean	36
+ContinuationExamples.lean	19
+Contract.lean	14
+NativeApplicability.lean	28
+NativeApplicabilityChecks.lean	18
+NativeApplicabilityExamples.lean	11
+NativeApplicabilityPreparation.lean	16
+Operational.lean	3
+OperationalCore.lean	105
+OperationalExamples.lean	16
+RecordedRows/ClassificationTransport.lean	5
+RecordedRows/ClassificationTransportExamples.lean	4
+RecordedRows/Examples.lean	36
+RecordedRows/Presentation.lean	51
+RecordedRows/Protocol.lean	31
+RecordedRows/Runtime.lean	51
+RecordedRows/Update.lean	15
+RecordedRows/UpdateExamples.lean	5
+RetryExamples.lean	63
+Runtime.lean	10
+Selection.lean	34

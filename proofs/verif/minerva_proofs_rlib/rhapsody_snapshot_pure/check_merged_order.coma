@@ -1,0 +1,360 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 643 0 647 30 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 648 32 648 33
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 649 33 649 34
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 652 36 652 37
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 653 31 653 32
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 654 27 654 32
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 656 17 656 18
+let%span spure'5 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 657 15 657 16
+let%span spure'6 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 658 20 658 21
+let%span spure'7 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 659 24 659 25
+let%span spure'8 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 660 22 660 23
+let%span spure'9 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 661 18 661 19
+let%span spure'10 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 662 17 662 18
+let%span spure'11 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 663 18 663 19
+let%span spure'12 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 664 22 664 23
+let%span spure'13 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 666 32 666 90
+let%span spure'14 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 669 23 669 33
+let%span spure'15 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 668 34 668 61
+let%span spure'16 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 667 34 667 60
+let%span spure'17 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 669 51 669 61
+let%span spure'18 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 672 40 672 50
+let%span spure'19 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 673 12 673 17
+let%span spure'20 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 674 33 674 43
+let%span spure'21 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 675 12 675 16
+let%span spure'22 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 677 21 677 37
+let%span spure'23 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 677 20 677 37
+let%span spure'24 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 678 21 678 38
+let%span spure'25 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 678 20 678 38
+let%span spure'26 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 679 12 679 83
+let%span spure'27 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 679 37 679 83
+let%span spure'28 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 686 35 686 36
+let%span spure'29 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 692 31 692 41
+let%span spure'30 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 693 35 693 50
+let%span spure'31 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 693 35 693 54
+let%span spure'32 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 694 53 694 54
+let%span spure'33 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 694 57 694 58
+let%span spure'34 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 694 79 694 80
+let%span spure'35 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 694 68 694 80
+let%span spure'36 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 695 33 695 34
+let%span spure'37 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 695 20 695 34
+let%span spure'38 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 697 31 697 35
+let%span spure'39 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 699 36 699 37
+let%span spure'40 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 699 16 699 37
+let%span spure'41 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 700 31 700 36
+let%span spure'42 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 702 27 702 43
+let%span spure'43 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 702 26 702 43
+let%span spure'44 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 703 26 703 27
+let%span spure'45 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 703 12 703 27
+let%span spure'46 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 706 27 706 31
+let%span spure'47 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 707 27 707 44
+let%span spure'48 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 707 26 707 44
+let%span spure'49 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 708 27 708 28
+let%span spure'50 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 708 12 708 28
+let%span spure'51 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 712 28 713 90
+let%span spure'52 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 713 19 713 90
+let%span spure'53 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 723 36 723 44
+let%span spure'54 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 724 53 724 54
+let%span spure'55 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 724 36 724 54
+let%span spure'56 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 722 30 724 54
+let%span spure'57 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 725 46 725 75
+let%span spure'58 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 743 23 743 27
+let%span sslice = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/slice.rs" 331 18 331 40
+let%span swell_founded = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/logic/well_founded.rs" 43 8 43 33
+
+use creusot.int.UInt64
+use creusot.int.UInt32
+use creusot.int.UInt8
+use creusot.int.UInt16
+use seq.Seq
+use creusot.slice.Slice64
+use creusot.slice.Slice64Ops
+use creusot.prelude.Any
+use int.Int
+
+type t_PureLocus = {
+  station: UInt32.t;
+  index: UInt64.t;
+  anchor_tag: UInt8.t;
+  anchor_station: UInt32.t;
+  anchor_index: UInt64.t;
+  physical: UInt64.t;
+  logical: UInt16.t;
+  kairotic: UInt16.t;
+  rank_station: UInt32.t }
+
+predicate well_founded_relation_Int [@inline:trivial] (self: int) (other: int) =
+  [%#swell_founded] self >= 0 /\ self > other
+
+meta "rewrite_def" predicate well_founded_relation_Int
+
+let len_PureLocus (self_: Slice64.slice t_PureLocus) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) -> {[@stop_split] [@expl:len ensures] [%#sslice] Seq.length (Slice64.view self_)
+    = UInt64.t'int result}
+    (! return {result}) ]
+
+type t_RunRow = { head: t_PureLocus; len: UInt64.t }
+
+let len_RunRow (self_: Slice64.slice t_RunRow) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) -> {[@stop_split] [@expl:len ensures] [%#sslice] Seq.length (Slice64.view self_)
+    = UInt64.t'int result}
+    (! return {result}) ]
+
+constant const_MAX: UInt64.t = (18446744073709551615: UInt64.t)
+
+let chainable (prev: t_PureLocus) (next: t_PureLocus) (return (x: bool)) = any
+  [ return (result: bool) -> (! return {result}) ]
+
+type t_PureSnapshotError =
+  | UnknownVersion UInt8.t
+  | UnexpectedLength UInt64.t UInt64.t
+  | ZeroDot UInt32.t
+  | RunTooShort UInt32.t UInt64.t
+  | RunOverflow UInt32.t UInt64.t UInt64.t
+  | BadAnchorTag UInt8.t
+  | NonCanonicalOriginAnchor UInt32.t UInt64.t
+  | BadRankVersion UInt8.t
+  | RankOverflow UInt32.t UInt64.t
+  | NonCanonicalRankStep UInt32.t UInt64.t
+  | NonAscendingLoci UInt32.t UInt64.t UInt32.t UInt64.t
+  | SplitChain UInt32.t UInt64.t
+
+type t_Option_PureSnapshotError = None | Some t_PureSnapshotError
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let check_merged_order [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 643 0 647 30]
+  (rows: Slice64.slice t_RunRow) (runs: Slice64.slice t_PureLocus) (free: Slice64.slice t_PureLocus)
+  (return (x: t_Option_PureSnapshotError)) = (! bb0
+  [ bb0 = s0
+    [ s0 = [ &run_cursor <- [%#spure] (0: UInt64.t) ] s1
+    | s1 = [ &free_cursor <- [%#spure'0] (0: UInt64.t) ] s2
+    | s2 = [ &remaining_in_row <- [%#spure'1] (0: UInt64.t) ] s3
+    | s3 = [ &row_index <- [%#spure'2] (0: UInt64.t) ] s4
+    | s4 = [ &has_previous <- [%#spure'3] false ] s5
+    | s5 = [ &previous <- { station = ([%#spure'4] (0: UInt32.t));
+                            index = ([%#spure'5] (0: UInt64.t));
+                            anchor_tag = ([%#spure'6] (0: UInt8.t));
+                            anchor_station = ([%#spure'7] (0: UInt32.t));
+                            anchor_index = ([%#spure'8] (0: UInt64.t));
+                            physical = ([%#spure'9] (0: UInt64.t));
+                            logical = ([%#spure'10] (0: UInt16.t));
+                            kairotic = ([%#spure'11] (0: UInt16.t));
+                            rank_station = ([%#spure'12] (0: UInt32.t)) } ] s6
+    | s6 = bb1 ]
+  | bb1 = bb1invariant
+    [ bb1 = {[@expl:loop variant] well_founded_relation_Int variant_old_bb1 ([%#spure'13] Seq.length (Slice64.view runs)
+        - UInt64.t'int run_cursor
+      + (Seq.length (Slice64.view free) - UInt64.t'int free_cursor))}
+      bb1invariant
+    | bb1invariant = {[@expl:loop invariant #0] [%#spure'16] UInt64.t'int run_cursor <= Seq.length (Slice64.view runs)}
+      {[@expl:loop invariant #1] [%#spure'15] UInt64.t'int free_cursor <= Seq.length (Slice64.view free)}
+      (! [ &variant_old_bb1 <- [%#spure'13] Seq.length (Slice64.view runs) - UInt64.t'int run_cursor
+      + (Seq.length (Slice64.view free) - UInt64.t'int free_cursor) ] s0)
+      [ s0 = len_PureLocus [%#spure'14] {runs} (fun (_x: UInt64.t) -> [ &_26 <- _x ] s1)
+      | s1 = [ &_24 <- UInt64.lt run_cursor _26 ] s2
+      | s2 = any [ br0 -> {_24 = false} (! bb5) | br1 -> {_24} (! bb8) ] ]
+      [ bb5 = s0
+        [ s0 = len_PureLocus [%#spure'17] {free} (fun (_x: UInt64.t) -> [ &_30 <- _x ] s1)
+        | s1 = [ &_28 <- UInt64.lt free_cursor _30 ] s2
+        | s2 = any [ br0 -> {_28 = false} (! bb64) | br1 -> {_28} (! bb8) ] ]
+      | bb8 = s0
+        [ s0 = len_PureLocus [%#spure'18] {runs} (fun (_x: UInt64.t) -> [ &_35 <- _x ] s1)
+        | s1 = [ &_33 <- UInt64.ge run_cursor _35 ] s2
+        | s2 = any [ br0 -> {_33 = false} (! bb11) | br1 -> {_33} (! bb10) ] ]
+      | bb10 = s0 [ s0 = [ &take_run <- [%#spure'19] false ] s1 | s1 = bb24 ]
+      | bb11 = s0
+        [ s0 = len_PureLocus [%#spure'20] {free} (fun (_x: UInt64.t) -> [ &_39 <- _x ] s1)
+        | s1 = [ &_37 <- UInt64.ge free_cursor _39 ] s2
+        | s2 = any [ br0 -> {_37 = false} (! bb14) | br1 -> {_37} (! bb13) ] ]
+      | bb13 = s0 [ s0 = [ &take_run <- [%#spure'21] true ] s1 | s1 = bb24 ]
+      | bb14 = s0
+        [ s0 = [ &_42 <- run_cursor ] s1
+        | s1 = [ &_43 <- Slice64Ops.length runs ] s2
+        | s2 = [ &_44 <- UInt64.lt _42 _43 ] s3
+        | s3 = {[@expl:index in bounds] [%#spure'22] _44} s4
+        | s4 = Slice64Ops.get [%#spure'23] <t_PureLocus> {runs} {_42} (fun (r'0: t_PureLocus) -> [ &r <- r'0 ] s5)
+        | s5 = [ &_46 <- free_cursor ] s6
+        | s6 = [ &_47 <- Slice64Ops.length free ] s7
+        | s7 = [ &_48 <- UInt64.lt _46 _47 ] s8
+        | s8 = {[@expl:index in bounds] [%#spure'24] _48} s9
+        | s9 = Slice64Ops.get [%#spure'25] <t_PureLocus> {free} {_46} (fun (r'0: t_PureLocus) -> [ &f <- r'0 ] s10)
+        | s10 = [ &_49 <- UInt32.lt r.station f.station ] s11
+        | s11 = any [ br0 -> {_49 = false} (! bb18) | br1 -> {_49} (! bb17) ] ]
+      | bb17 = s0 [ s0 = [ &take_run <- [%#spure'26] true ] s1 | s1 = bb24 ]
+      | bb18 = s0
+        [ s0 = [ &_52 <- r.station = f.station ] s1
+        | s1 = any [ br0 -> {_52 = false} (! bb20) | br1 -> {_52} (! bb19) ] ]
+      | bb19 = s0 [ s0 = [ &take_run <- UInt64.le r.index f.index ] s1 | s1 = bb24 ]
+      | bb20 = s0 [ s0 = [ &take_run <- [%#spure'27] false ] s1 | s1 = bb24 ]
+      | bb24 = any [ br0 -> {take_run = false} (! bb38) | br1 -> {take_run} (! bb25) ]
+      | bb25 = s0
+        [ s0 = [ &_61 <- remaining_in_row = ([%#spure'28] (0: UInt64.t)) ] s1
+        | s1 = any [ br0 -> {_61 = false} (! bb35) | br1 -> {_61} (! bb26) ] ]
+      | bb26 = s0
+        [ s0 = len_RunRow [%#spure'29] {rows} (fun (_x: UInt64.t) -> [ &_66 <- _x ] s1)
+        | s1 = [ &_64 <- UInt64.lt row_index _66 ] s2
+        | s2 = any [ br0 -> {_64 = false} (! bb34) | br1 -> {_64} (! bb28) ] ]
+      | bb28 = s0
+        [ s0 = [ &_69 <- row_index ] s1
+        | s1 = [ &_70 <- Slice64Ops.length rows ] s2
+        | s2 = [ &_71 <- UInt64.lt _69 _70 ] s3
+        | s3 = {[@expl:index in bounds] [%#spure'30] _71} s4
+        | s4 = Slice64Ops.get [%#spure'31] <t_RunRow> {rows} {_69} (fun (r'0: t_RunRow) -> [ &declared <- r'0.len ] s5)
+        | s5 = [ &_73 <- UInt64.lt declared ([%#spure'32] (2: UInt64.t)) ] s6
+        | s6 = any [ br0 -> {_73 = false} (! bb31) | br1 -> {_73} (! bb30) ] ]
+      | bb30 = s0 [ s0 = [ &_72 <- [%#spure'33] (0: UInt64.t) ] s1 | s1 = bb32 ]
+      | bb31 = s0
+        [ s0 = UInt64.sub [%#spure'35] {declared} {[%#spure'34] (1: UInt64.t)} (fun (_x: UInt64.t) -> [ &_72 <- _x ] s1)
+        | s1 = bb32 ]
+      | bb32 = s0
+        [ s0 = [ &remaining_in_row <- _72 ] s1
+        | s1 = UInt64.add [%#spure'37] {row_index} {[%#spure'36] (1: UInt64.t)}
+            (fun (_x: UInt64.t) -> [ &row_index <- _x ] s2)
+        | s2 = bb34 ]
+      | bb34 = s0 [ s0 = [ &begins_chain <- [%#spure'38] true ] s1 | s1 = bb36 ]
+      | bb35 = s0
+        [ s0 = UInt64.sub [%#spure'40] {remaining_in_row} {[%#spure'39] (1: UInt64.t)}
+            (fun (_x: UInt64.t) -> [ &remaining_in_row <- _x ] s1)
+        | s1 = [ &begins_chain <- [%#spure'41] false ] s2
+        | s2 = bb36 ]
+      | bb36 = s0
+        [ s0 = [ &_77 <- run_cursor ] s1
+        | s1 = [ &_78 <- Slice64Ops.length runs ] s2
+        | s2 = [ &_79 <- UInt64.lt _77 _78 ] s3
+        | s3 = {[@expl:index in bounds] [%#spure'42] _79} s4
+        | s4 = Slice64Ops.get [%#spure'43] <t_PureLocus> {runs} {_77}
+            (fun (r'0: t_PureLocus) -> [ &current''0 <- r'0 ] s5)
+        | s5 = UInt64.add [%#spure'45] {run_cursor} {[%#spure'44] (1: UInt64.t)}
+            (fun (_x: UInt64.t) -> [ &run_cursor <- _x ] s6)
+        | s6 = [ &current' <- current''0 ] s7
+        | s7 = bb40 ]
+      | bb38 = s0
+        [ s0 = [ &begins_chain <- [%#spure'46] true ] s1
+        | s1 = [ &_82 <- free_cursor ] s2
+        | s2 = [ &_83 <- Slice64Ops.length free ] s3
+        | s3 = [ &_84 <- UInt64.lt _82 _83 ] s4
+        | s4 = {[@expl:index in bounds] [%#spure'47] _84} s5
+        | s5 = Slice64Ops.get [%#spure'48] <t_PureLocus> {free} {_82}
+            (fun (r'0: t_PureLocus) -> [ &current''1 <- r'0 ] s6)
+        | s6 = UInt64.add [%#spure'50] {free_cursor} {[%#spure'49] (1: UInt64.t)}
+            (fun (_x: UInt64.t) -> [ &free_cursor <- _x ] s7)
+        | s7 = [ &_80 <- current''1 ] s8
+        | s8 = [ &current' <- _80 ] s9
+        | s9 = bb40 ]
+      | bb40 = any [ br0 -> {has_previous = false} (! bb63) | br1 -> {has_previous} (! bb41) ]
+      | bb41 = s0
+        [ s0 = [ &_88 <- UInt32.lt previous.station current'.station ] s1
+        | s1 = any [ br0 -> {_88 = false} (! bb43) | br1 -> {_88} (! bb42) ] ]
+      | bb42 = s0 [ s0 = [ &ascending <- [%#spure'51] true ] s1 | s1 = bb47 ]
+      | bb43 = s0
+        [ s0 = [ &_91 <- previous.station = current'.station ] s1
+        | s1 = any [ br0 -> {_91 = false} (! bb45) | br1 -> {_91} (! bb44) ] ]
+      | bb44 = s0 [ s0 = [ &ascending <- UInt64.lt previous.index current'.index ] s1 | s1 = bb47 ]
+      | bb45 = s0 [ s0 = [ &ascending <- [%#spure'52] false ] s1 | s1 = bb47 ]
+      | bb47 = any [ br0 -> {ascending = false} (! bb48) | br1 -> {ascending} (! bb49) ]
+      | bb49 = s0
+        [ s0 = [ &_105 <- previous.station = current'.station ] s1
+        | s1 = any [ br0 -> {_105 = false} (! bb54) | br1 -> {_105} (! bb50) ] ]
+      | bb50 = s0
+        [ s0 = [ &_108 <- UInt64.lt previous.index ([%#spure'53] const_MAX) ] s1
+        | s1 = any [ br0 -> {_108 = false} (! bb54) | br1 -> {_108} (! bb52) ] ]
+      | bb52 = s0
+        [ s0 = UInt64.add [%#spure'55] {previous.index} {[%#spure'54] (1: UInt64.t)}
+            (fun (_x: UInt64.t) -> [ &_111 <- _x ] s1)
+        | s1 = [ &consecutive <- current'.index = _111 ] s2
+        | s2 = bb55 ]
+      | bb54 = s0 [ s0 = [ &consecutive <- [%#spure'56] false ] s1 | s1 = bb55 ]
+      | bb55 = any [ br0 -> {consecutive = false} (! bb63) | br1 -> {consecutive} (! bb56) ]
+      | bb56 = any [ br0 -> {begins_chain = false} (! bb63) | br1 -> {begins_chain} (! bb57) ]
+      | bb57 = s0
+        [ s0 = [ &_117 <- previous ] s1
+        | s1 = chainable [%#spure'57] {_117} {current'} (fun (_x: bool) -> [ &_115 <- _x ] s2)
+        | s2 = any [ br0 -> {_115 = false} (! bb63) | br1 -> {_115} (! bb59) ] ]
+      | bb63 = s0
+        [ s0 = [ &_123 <- { station = current'.station;
+                            index = current'.index;
+                            anchor_tag = current'.anchor_tag;
+                            anchor_station = current'.anchor_station;
+                            anchor_index = current'.anchor_index;
+                            physical = current'.physical;
+                            logical = current'.logical;
+                            kairotic = current'.kairotic;
+                            rank_station = current'.rank_station } ] s1
+        | s1 = [ &previous <- _123 ] s2
+        | s2 = [ &has_previous <- [%#spure'58] true ] s3
+        | s3 = bb1 ] ] ]
+  | bb59 = s0
+    [ s0 = [ &_120 <- SplitChain (current'.station) (current'.index) ] s1
+    | s1 = [ &_ret <- Some _120 ] s2
+    | s2 = return {_ret} ]
+  | bb48 = s0
+    [ s0 = [ &_99 <- NonAscendingLoci (previous.station) (previous.index) (current'.station) (current'.index) ] s1
+    | s1 = [ &_ret <- Some _99 ] s2
+    | s2 = return {_ret} ]
+  | bb64 = s0 [ s0 = [ &_ret <- None ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: t_Option_PureSnapshotError = Any.any_l ()
+  | & rows: Slice64.slice t_RunRow = rows
+  | & runs: Slice64.slice t_PureLocus = runs
+  | & free: Slice64.slice t_PureLocus = free
+  | & run_cursor: UInt64.t = Any.any_l ()
+  | & free_cursor: UInt64.t = Any.any_l ()
+  | & remaining_in_row: UInt64.t = Any.any_l ()
+  | & row_index: UInt64.t = Any.any_l ()
+  | & has_previous: bool = Any.any_l ()
+  | & previous: t_PureLocus = Any.any_l ()
+  | & _24: bool = Any.any_l ()
+  | & _26: UInt64.t = Any.any_l ()
+  | & _28: bool = Any.any_l ()
+  | & _30: UInt64.t = Any.any_l ()
+  | & take_run: bool = Any.any_l ()
+  | & _33: bool = Any.any_l ()
+  | & _35: UInt64.t = Any.any_l ()
+  | & _37: bool = Any.any_l ()
+  | & _39: UInt64.t = Any.any_l ()
+  | & r: t_PureLocus = Any.any_l ()
+  | & _42: UInt64.t = Any.any_l ()
+  | & _43: UInt64.t = Any.any_l ()
+  | & _44: bool = Any.any_l ()
+  | & f: t_PureLocus = Any.any_l ()
+  | & _46: UInt64.t = Any.any_l ()
+  | & _47: UInt64.t = Any.any_l ()
+  | & _48: bool = Any.any_l ()
+  | & _49: bool = Any.any_l ()
+  | & _52: bool = Any.any_l ()
+  | & begins_chain: bool = Any.any_l ()
+  | & current': t_PureLocus = Any.any_l ()
+  | & _61: bool = Any.any_l ()
+  | & _64: bool = Any.any_l ()
+  | & _66: UInt64.t = Any.any_l ()
+  | & declared: UInt64.t = Any.any_l ()
+  | & _69: UInt64.t = Any.any_l ()
+  | & _70: UInt64.t = Any.any_l ()
+  | & _71: bool = Any.any_l ()
+  | & _72: UInt64.t = Any.any_l ()
+  | & _73: bool = Any.any_l ()
+  | & current''0: t_PureLocus = Any.any_l ()
+  | & _77: UInt64.t = Any.any_l ()
+  | & _78: UInt64.t = Any.any_l ()
+  | & _79: bool = Any.any_l ()
+  | & _80: t_PureLocus = Any.any_l ()
+  | & current''1: t_PureLocus = Any.any_l ()
+  | & _82: UInt64.t = Any.any_l ()
+  | & _83: UInt64.t = Any.any_l ()
+  | & _84: bool = Any.any_l ()
+  | & ascending: bool = Any.any_l ()
+  | & _88: bool = Any.any_l ()
+  | & _91: bool = Any.any_l ()
+  | & _99: t_PureSnapshotError = Any.any_l ()
+  | & consecutive: bool = Any.any_l ()
+  | & _105: bool = Any.any_l ()
+  | & _108: bool = Any.any_l ()
+  | & _111: UInt64.t = Any.any_l ()
+  | & _115: bool = Any.any_l ()
+  | & _117: t_PureLocus = Any.any_l ()
+  | & _120: t_PureSnapshotError = Any.any_l ()
+  | & _123: t_PureLocus = Any.any_l ()
+  | & variant_old_bb1: int = Any.any_l () ]) [ return (result: t_Option_PureSnapshotError) -> (! return {result}) ]

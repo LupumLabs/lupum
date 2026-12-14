@@ -1,0 +1,147 @@
+= Source capped dispatch with exact outcomes
+:revdate: 2026-09-11
+
+== Invariants and construction
+
+This implements the source capped-count obligation following the reviewed
+exact-prefix law in `96536c09`. `DependentPayload/CappedWork.lean` uses an
+explicit natural maximum. Small counts and admitted allowances contain a
+proof that their amount is at most that maximum; `above` means the exact
+nonnegative count exceeds it. Guarded increment and addition test available
+room before constructing their result. Payment subtracts only an affordable
+count and returns a bounded remainder.
+
+`Represents` states independent exact-count facts. Its characterization and
+increment, addition, and payment laws justify cap arithmetic. This concerns
+monotone dispatch costs. Decrementable false-occurrence or true-clause counts
+cannot discard excess without losing future zero crossings.
+
+`CappedModel.lean` constructs capped summaries directly, preserving the source
+Boolean accumulators and ordered validation. It does not compute an exact
+count before clipping it. Complete summaries retain the actual full `Record`;
+semantic refusals retain their full charge. An invalid summary retains the
+exact source `Usize` name and the capped count preceding its atom charge.
+Dispatch increments that count before payment. A preceding count equal to
+the maximum therefore becomes unaffordable without wrapping.
+
+The capped outcome itself carries a bounded remainder on every branch.
+`erase` removes only its bound proof when entering the existing natural-valued
+observation and packet boundary. `normal_bound` additionally proves the
+remainder cannot exceed the actual supplied allowance.
+
+The independent structural scan distinguishes `clear above` from
+`blocked above atom`. `clear_iff` characterizes complete `ValidInputs` and the
+represented full work. `blocked_iff` characterizes the existing independent
+`Prefix.FirstInvalid` decomposition and the represented preceding count.
+Neither raw `above` nor a private constructor certifies an actual subject.
+Equal world lengths preserve this structure under arbitrary truth changes;
+they need not preserve the canonical tag or complete returned record.
+
+== Refinement and actual returns
+
+`Capped.lean` relates every direct fold to the capped image of its exact
+counterpart. `normal_exact` preserves complete exact outcomes for every typed
+bounded allowance. `normal_form` composes that law with `packModel`.
+`returned_iff` then identifies actual generated `dependent_payload.pack`
+returns through the existing universal outcome theorem. The generated budget
+and returned remainder remain `Usize`; the chosen maximum and proof bounding
+that actual budget are separate inputs.
+
+`SemanticBridge/PayloadCapped.lean` transfers this result through `CallAt`.
+`checked_capped_iff` retains the call's exact input encoding and complete
+output encoding. `accepted_capped_normal_form` and `accepted_capped_return`
+expose that law at the same source operands, budget, and actual return.
+Success preserves all world bits, ordered regions, payload bits, and canonical
+seal; refusals preserve their constructor, exact name, and remainder.
+`not_admitted_work` derives complete validity and full-work consumption from
+semantic refusal without assuming success.
+
+`maximum_independent` compares two freshly constructed summaries at the same
+actual subject and allowance, with a bound proof for each maximum. It does
+not recover information discarded by an existing smaller-maximum cache.
+The independent Cubical counterpart remains separately kernel-checked;
+these theorems do not supply a common cross-foundation interpretation.
+
+== Verification and review
+
+All thirty source laws and three facade laws have exact axiom guards. Their
+dependencies are subsets of `propext`, `Classical.choice`, and `Quot.sound`;
+none reaches `sorryAx` or a new external axiom. Both package roots and source
+snapshots enroll the new modules. The guarded focused build passes 3,325 jobs.
+The read-only mathematical audit found no actionable P1/P2 issue.
+
+The mandatory `verify_source_prefix.py` phase retains its pinned extraction,
+bounded package build, source snapshots, and strict rejection diagnostics.
+It adds forty literal fixtures checked at two maxima each, using the actual
+bounded allowance and `CallAt`. Positive controls cover zero, exact and
+beyond-limit arithmetic, payment, name precedence, valid and invalid traces,
+full-work semantic refusal, exact large names, and complete record binding.
+Twenty-two negative controls reject wrapping, premature names, incorrect
+remainders, conflated shapes or budgets, truncated names, and altered retained
+subject fields. The existing twenty-one source-prefix controls remain.
+
+The focused runner passes all eighty calls, twenty-two capped rejections,
+twenty-one prefix rejections, positive witnesses, and pinned extraction replay.
+The existing 913-case pack corpus remains in forty-five batches; its generated
+Lean is byte-identical to the reviewed baseline. The prefix positive preamble
+and all twenty-one generated rejections are also byte-identical across the
+checker helper extraction. New controls stay in the mandatory source phase,
+preserving the existing pack workload and all process deadlines.
+The final read-only wiring audit found no actionable P1/P2 issue, confirming
+source enrollment, actual-call binding, rejection provenance, and deadlines.
+
+All forty active marcellus checks and eighteen proof-hygiene checks pass;
+four existing marcellus cases remain ignored. Pinned Cubical source replay,
+Python parsing, and diff hygiene also pass. The full `verify-lean.sh` wrapper
+passes dependency boundaries, the axiom provider, and all 4,366 Lean jobs.
+The full aggregate passes all 913 pack calls, 436 two-call clients, and 841
+pack/pack/transform compositions in both kernels and Rust at optimization
+levels zero and three. Its mandatory source phase repeats all eighty bounded
+calls and forty-three source rejections successfully. Semantic corruptions,
+malformed packets, typed witness boundaries, materialization/work laws,
+completion laws, and refusal buffers retain their checks. Reservation, codec,
+sequential-client, and diagnostic-provenance controls also pass. Pinned
+extraction remains byte-identical and all source snapshots remain unchanged.
+Logs use `/tmp/minerva-cubical-source-capped-`. The review subject is:
+
+[source,sh]
+----
+helen elenchus "feat(proofs): preserve extracted pack outcomes with capped counts"
+----
+
+== Next implementation decision
+
+The source and target exact-prefix and capped-dispatch obligations now have
+implementations. `PayloadReuse.adoc` now records the native comparison of
+structural summaries with fresh truth against exact decrementable counters.
+It includes construction, endpoint validation, updates, fallback, storage,
+and consumed borrowed outputs. The measured first extraction candidate is
+structural reuse; negative workloads retain a concrete case for counters. Normative allowance remains observable
+program behavior, separate from physical work.
+
+Measure cold and warm calls, sparse and dense changes, and zero, underfunded,
+first-name, and completion boundaries. Exact outcome refinement permits a
+cold summary builder to do more physical work than an early reference refusal;
+the experiment must expose that cost rather than report only successful hits.
+
+The opaque-endpoint lower bound concerns certification of the complete
+unchanged-coordinate relation between independently supplied buffers. It
+does not rule out freshly checking relevant truth at the actual new subject.
+An update receipt can establish the endpoint relation by construction, but
+ownership alone does not prove it. These alternatives need explicit cost and
+transition models before importing the report's incremental bounds.
+
+A chosen Rust implementation needs pinned extraction and representation
+refinement against these laws, including machine-operation bounds. A useful
+update protocol needs independently meaningful facts at actual old and new
+subjects, a proved admitted transition, and invariant preservation on misses
+and refusals. The existing two-call and transformation continuations retain
+the required actual intermediate record and remainder; transformation refusal
+buffers have additional observation obligations.
+
+Vav's current indexed lowering concerns the subject of actual generated calls.
+Reuse across changes adds a transition theorem rather than replacing that
+boundary. Cubical transport must preserve the chosen witness observations.
+A dCBPV connection additionally needs its implemented evaluator and state
+judgment. This slice changes no Rust API, runtime behavior, packet schema,
+dependency, extraction pin, native compiler claim, or general effect rule.

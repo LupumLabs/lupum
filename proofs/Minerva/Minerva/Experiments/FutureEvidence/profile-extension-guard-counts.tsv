@@ -1,0 +1,7 @@
+# Exact public axiom guards for same-carrier profile extensions and controls.
+FiniteProfileExtension.lean	34
+FiniteProfileExtensionExamples.lean	6
+ProfileExtension.lean	43
+ProfileExtensionControls.lean	27
+ProfileExtensionExamples.lean	10
+ProfileExtensionMultiplicationControls.lean	19

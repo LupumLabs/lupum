@@ -1,0 +1,57 @@
+= Target architecture: the core invariant
+
+Part of xref:index.adoc[the target architecture]. The packed `Kairos` layout,
+the single most important invariant in the crate, and the derived invariants
+every layer must preserve.
+
+== The core invariant: the `Kairos` stamp
+
+`Kairos` is a newtype over `u128` whose field layout is chosen so that the
+derived `Ord` _is_ the intended causal-then-spatial total order. This is the
+single most important invariant in the crate; everything else is built on it.
+
+[source,text]
+----
+bit 127                              64 63    48 47      32 31              0
++--------------------------------------+--------+----------+-----------------+
+|            physical (u64)            |logical |  kairotic|   station_id    |
+|              chronos                 | (u16)  |  (u16)   |     (u32)       |
++--------------------------------------+--------+----------+-----------------+
+  most significant  ----------------------------------->  least significant
+----
+
+Lexicographic comparison of the underlying `u128` therefore compares, in order:
+
+. `physical` (chronos): wall-clock-ish ordering first.
+. `logical`: Lamport tiebreak preserving causality at equal physical time.
+. `kairotic`: the qualitative tag, ranked above identity so a caller's notion of
+  "which kind of moment" outranks mere node identity.
+. `station_id`: spatial tiebreak guaranteeing global distinctness.
+
+[IMPORTANT]
+====
+The placement of `kairotic` _above_ `station_id` in the order is deliberate and
+is a public-contract decision. It means two events from different stations with
+the same physical and logical time order by their kairotic tag, not by node.
+Any change to the field layout is a breaking change to the wire and ordering
+contract and must be called out as such.
+====
+
+Since S86 this invariant is machine-checked *totally*: the Kani harness
+`order_is_field_lexicographic` discharges the derived-`Ord`-equals-lexicographic
+law for every pair of stamps, and `packing_roundtrips_every_field` the losslessness
+of the layout, beside the property tests that sample the same laws in the
+always-on gate (ruling R-9).
+
+=== Invariants every layer must preserve
+
+. *Total order.* Any two `Kairos` values compare. Equality implies identical
+  `(physical, logical, kairotic, station_id)`.
+. *Per-clock monotonicity.* Successive stamps from one `Clock` strictly increase.
+. *Causality through `after`.* `after(prev)` yields a stamp strictly greater than
+  `prev`, regardless of physical-clock skew.
+. *Station distinctness.* Stamps from clocks with distinct, non-zero
+  `station_id` never collide. Uniqueness of `station_id` across nodes is a
+  caller obligation, enforced only as non-zero at construction.
+. *Bounded fields.* `logical` overflow rolls into `physical`; `physical`
+  saturates rather than wraps.

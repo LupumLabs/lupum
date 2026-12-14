@@ -1,0 +1,246 @@
+= Cubical--Lean theorem-correspondence ledger
+
+*Status:* Reviewed interface specification. The theorem endpoints are
+machine-checked independently. This ledger is not checked by either kernel.
+
+[cols="2,3,2,4",options="header"]
+|===
+| Cubical declaration | Lean relationship | Classification | Permitted conclusion
+
+| `transport-parallel`, `transport-loop`, `set-quotient-loop`
+| `MinervaOrder.KernelDescent.transport_loop`
+| Independent restatement under different equality semantics
+| Setness or proof irrelevance makes native loop transport trivial. The
+  Cubical theorem additionally isolates that no h-level premise on the fiber
+  is required.
+
+| `transport-κ-swaps`, `transport-κ-nontrivial`
+| No native Lean `Eq` counterpart. Lean can encode the action as an explicit
+  groupoid action or bundled equivalence.
+| Free-path countermodel
+| Treating a bare commutativity witness as a path can make certificate
+  transport observable. This does not establish the same result for a
+  coherent symmetric or ACI 1-HIT.
+
+| `pullback-loop-trivial`, `pullback-loops-trivial`,
+  `no-preserved-descent`
+| Explains why `KernelDescent.transport_loop` refuses the nontrivial swap
+  action and why the Lean development keeps equivalence separate from type
+  equality.
+| Truncation obstruction
+| The checked theorem rules out literal family equality after pullback from
+  zero-truncation. A future claim using arbitrary fiber equivalences must add
+  and check the required conjugacy/coherence statement.
+
+| `fold-respects`, `summary`, `summary-set`, `summary-factors`
+| Corresponds to the boundary expressed by
+  `MinervaOrder.CollisionCompression`; it does not reprove
+  `compress_duplicate`, `compress_sigma`, or `map_joinAll`.
+| Set-level factorization corollary
+| ACI makes the representative fold respect the generators. Set-valuedness of
+  the target supplies factorization through zero-truncation.
+|===
+
+== Unchanged Lean and Rust claims
+
+`OccurrenceProduct.piEquivOfMultEq` remains equationwise. The Cubical artifact
+does not turn its chosen occurrence equivalences into a coherent action for
+all quotient derivations.
+
+`CollisionCompression` remains deliberate lossy compression. The Cubical
+factorization does not make compression an inverse to provenance loss.
+
+No declaration in this directory denotes a Rust representation, source
+operation, verifier model, translation, compiler, or binary. The production
+map is constrained to mean the extensional set quotient or a declared
+set-valued summary. The Cubical artifact proves no refinement arrow to that
+map.
+
+== Separate extracted source contact
+
+The Lean Aeneas lane now makes this set-level boundary explicit for consignment.
+`EpochBasis.SourceConsignment.Occurrence` retains the original input position and
+its exact generated translation image. `Certified.supportEquiv` identifies the
+quotient of these occurrences by equal images with the returned visible support;
+`construct_support_quotient` connects it to the actual source constructor under
+the existing decoded-map and capacity premises.
+
+`Certified.observation_descends` proves unique factorization precisely for
+observations constant on equal-image occurrences. `no_position_recovery` forbids
+recovering every position after a collision. The emitting-occurrence count equals
+output cardinality exactly when image labels are injective. Accepted wire maps
+now carry a source-derived compacted image law, which excludes translation collisions
+between distinct source dots. For these maps the occurrence quotient identifies
+exactly repeated emitting source identities; repeated positions remain distinct
+before quotienting. These are separate
+Lean theorems over the translated Rust model, not consequences transferred from
+this directory. They supply neither native Rust adequacy nor dependent-family
+descent or Cubical path coherence. A future dCBPV contact must retain occurrence
+indices until the chosen observation has its own justified quotient boundary.
+
+`EpochBasis.RefoundDomain` separately identifies finite stored survivor witnesses
+with the complete live-image prefix of an accepted decoded map. Both types retain
+the same map index. The proof-level inverse returns the unique source whose actual
+modeled translation produces that image. This reversible identity correspondence
+does not restore unmapped identities or distinguish repeated source occurrences;
+their quotient boundary remains explicit. No Cubical type equality, native inverse
+operation, or future dCBPV effect behavior follows from the Lean equivalence.
+
+The production rename-map encoder now lowers into the same Lean map carrier.
+Its station fold, image sorting and byte emission remain explicit. The Lean
+`RefoundImages` proofs now connect actual station collection to stored survivors
+and the exact sorted live-image prefix, with total success under an explicit
+capacity bound. `RefoundEncode` now also proves exact generated station-row
+append: the passed station and ceiling, the certified live count, and old-counter
+words in image order. These proofs retain explicit byte capacity and the existing
+output prefix. `RefoundFrame` composes both generated folds and checked capacity
+arithmetic into exact V1 frame emission. Canonical ceiling/live storage strengthens
+the structural map certificate; unique ceiling keys partition the compacted domain
+and discharge the final emitted-count assertion. The byte length equals the
+computed capacity. An encoder/decoder inverse remains separate. None of these Lean
+results establishes Cubical type equality or justifies a dCBPV effect interpretation.
+
+== stateful contact
+
+`proofs/SemanticBridge` now provides a separate, builtins-only Cubical Agda
+contact for an actual pinned Aeneas extraction of a proof-local reservation
+function. Both kernels check complete calls through the same finite
+natural-word lists, including domain
+refusal with updated state and outer panic without returned state. Agda
+constructs witnesses of an independent first-free/exact-state contract.
+The source equations retain the generated model's entire result. Lean's
+`reserve_owned_eq` now equates the actual generated call with a total
+structural evaluator for every model vector and counter, using exact loop
+scan invariants. Its reservation contract follows for every model input.
+
+Both kernels prove admitted-value codec round trips and injectivity. Their
+accepted words preserve every payload and state field. Source `CheckedCall`
+and target `EncodedRun` retain their actual computation at the same word
+indices; target output bounds follow from its contract. Lean's general word
+checker accepts exactly `CheckedCall`. Agda's checker returns `EncodedRun`
+and accepts the computed output for every admitted input. Its reconstructed
+contract witness stays at the same input and outcome while the output code
+is transported along the checked word equality. The common JSON
+reader, case-to-word conversion and natural-literal delivery remain trusted
+orchestration. Successful joint checks provide a pointwise relation for any
+supplied admitted words; the regression corpus includes the four published
+calls and another 158 cases. Separate universal checker theorems do not prove
+cross-foundation interpreter agreement. This is not a byte decoder, host
+capability, original
+witness recovery, native theorem or dependent effect-language semantics.
+`SemanticBridge/mod.adoc` records the relation, checks and next obligations.
+Existing claims in this document retain their scopes.
+
+`ReservationClient` now consumes the target witness after transport to the
+actual reservation return. Its continuation fixes the returned state, slot
+and route; first-call refusal and panic short-circuit. The first witness
+remains in dependent history even when the second call refuses or panics.
+`client-exact` proves complete-outcome erasure for every client, and
+`client-route-exact` preserves the observed route through that fixed-family
+transport. An `EncodedClient` retains one particular first `EncodedRun` and
+a final code at its continuation's outcome.
+
+Lean's `SemanticBridge.Client` independently proves and checks composition
+of the actual generated calls. Joint client word checks do not translate
+either kernel's witnesses. The target handlers expose distinguishable routes
+with identical erased outcomes; `no-route-decoder` proves that return words
+cannot recover every original route. This is a computational evidence and
+information-loss result, not a nontrivial higher-path action or an exclusive
+advantage over Lean data types. General dependent effect interpretation and
+certified-history coherence remain separate obligations.
+
+The dependent-payload contact now checks the actual extracted `pack` through
+structured natural-word packets. Complete success records retain the world,
+callable regions, payload region and bits, seal, and remaining work. Every
+refusal retains its exact tag, name payload if present, and remaining work.
+Source encoding injectivity and `accepted_return` bind a proposed complete
+return to the generated call. The source checker takes a typed input witness
+and checks its encoding; the target checker decodes the packet independently.
+
+Agda's `Sealed subject tag` contains validation of every region and a selection
+witness at the exact subject and truth values. Every evaluated result carries
+a remaining-work bound, and successful calls have an exact charge law.
+The budget-indexed `Contract` retains actual execution along with those facts,
+including the precise refusal result. These witnesses are freshly constructed in safe
+Cubical Agda. They are not translations of the source proof or a claim that
+the two evaluators universally agree.
+
+Lean's `PayloadNative.nativeRecord` connects a source-checked success to the
+existing native `PayloadRecord.Record`. Its bits, input meaning, and callable
+meaning are tied to the actual returned record, under explicit layout, scope,
+and world-agreement premises. This supplies a concrete source-to-native-type
+connection for the prototype without identifying it with the independent
+Agda witness. A general dCBPV interpretation, cross-foundation binding theorem,
+and native compiler correspondence remain separate.
+
+`PayloadPrefix` now proves the target packer's complete-outcome equality with a
+budget-independent summary followed by exact charge dispatch. A separate
+structural trace identifies the first invalid occurrence and its paid ordinal;
+a valid trace has exactly the declared full work. Refusal precedence and
+remainders are preserved, including fully charged `NotAdmitted`. The normal
+form transfers through each accepted packet at its actual subject and budget.
+This is the first target-side reuse prerequisite.
+`SemanticBridge/PayloadPrefix.adoc` records the proof boundary and next
+obligations. `DependentPayload/Prefix` now proves the source-model counterpart,
+with exact generated-return equivalence and `CallAt` input/output binding.
+`SemanticBridge/SourcePrefix.adoc` records that separate proof. Neither supplies
+a verified cache, a common cross-foundation interpretation, or a native
+performance result.
+
+`PayloadCapped` strengthens this target law with a direct bounded-counter
+construction. Guarded increment and addition refine exact counts under capping,
+including the invalid atom's own charge. The theorem takes a chosen maximum
+and a bound on the call's actual allowance as separate premises. Checked output
+equality retains that call's subject and budget. Valid and invalid summaries
+remain distinct beyond that maximum. `DependentPayload/Capped` now proves the
+source counterpart with bounded remainders, exact `Usize` names, independent
+structural facts, and actual generated-return and `CallAt` binding.
+`SemanticBridge/SourceCapped.adoc` records that proof. Machine-operation
+refinement remains separate. `SemanticBridge/PayloadReuse.adoc` records an
+independent native candidate comparison; it changes neither this kernel
+boundary nor the packet schema.
+
+`PayloadClient` retains a later call at a replacement Boolean world, using
+the actual first return's regions, payload, and remaining work. Its dependent
+history erases to the complete two-call outcome, including either refusal,
+and successful clients satisfy the exact two-call charge law. The Lean client
+composes two generated pack calls; it is not an extracted client wrapper.
+The second return's native adapter requires fresh layout, scope, and agreement
+for the replacement world and preserves the final canonical tag. Its converse
+readiness and semantic-refusal laws require valid names and sufficient actual
+remaining work. `SemanticBridge/PayloadClient.adoc` records the checks and review
+history.
+
+`PayloadTransform` composes the generated transform after the two-pack client.
+Its complete return distinguishes pack and transform refusals and retains
+partial buffers, written counts, and remaining work. Totality, frame, and
+nonincreasing-budget laws cover every branch. Success binds exact combined work
+and native output semantics to the actual second record under replacement-world
+agreement. The independent safe Cubical evaluator uses buffers indexed by their
+original contents and proves frame and work bounds for every result. Its
+continuation retains the checked two-call history and original buffers. A
+round-trip-checked structured encoding preserves complete success and refusal
+observations, including success provenance. Shared literal checks compare that
+encoding with actual generated returns for the corpus. The Cubical success laws
+now prove exact ordered materialization, cumulative ends, flipped bits, all
+original suffixes, counts, and charge accounting. They transfer through the
+actual checked second record and complete output packet, adding both pack calls'
+work. Its completion laws prove that sufficient capacity and work are necessary
+and sufficient, including existing written prefixes. Readiness at the actual
+second record and remainder produces the complete output contract through the
+checked continuation and decoded packet. Universal cross-kernel interpretation
+remains a separate obligation.
+`SemanticBridge/PayloadTransform.adoc` records the boundary and checks.
+
+== Drift protocol
+
+Changes to a public declaration above require all of:
+
+. successful `./verify.sh` execution;
+. intentional update of `BOUNDARY_SHA256` in `verify.sh`;
+. review of this ledger for equality notion, quotient constructor, truncation
+  level, conclusion, and semantic direction;
+. review of the corresponding architectural claim grade.
+
+Renaming or source-hash agreement does not machine-check the mathematical
+correspondence between foundations.

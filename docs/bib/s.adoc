@@ -1,0 +1,14 @@
+= Bibliography: S
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#SZ14]
+- [SZ14] Szawiel and Zawadowski, _Theories of Analytic Monads_, Mathematical
+  Structures in Computer Science, 2014.
+  https://arxiv.org/pdf/1204.2703[author PDF].

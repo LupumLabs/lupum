@@ -1,0 +1,12 @@
+# Original next-dot correspondence roots; exact allowed axioms.
+# The legacy numeral statement NonzeroModel.minimum_exact remains separately guarded.
+Minerva.Verification.DotSetNextDot.NonzeroModel.saturating_add_complete	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.row_high_water_normal	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.high_water_of_normal	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.next_dot_normal	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.next_dot_complete	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.row_high_bound	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.high_water_bound	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.next_dot_fresh	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.positive_high_supported	propext,Quot.sound
+Minerva.Verification.DotSetNextDot.next_dot_saturated	propext,Quot.sound

@@ -1,0 +1,5 @@
+# Exact public axiom guards for preparation-denial custody and source contact.
+PreparedDenial.lean	42
+PreparedDenialContact.lean	10
+PreparedDenialExamples.lean	12
+PreparedDenialSource.lean	21

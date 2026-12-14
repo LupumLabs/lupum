@@ -1,0 +1,5 @@
+# Exact public named-value axiom guards in each handwritten leaf.
+Entry.lean	3
+Loop.lean	3
+Transport.lean	4
+Verifier.lean	10

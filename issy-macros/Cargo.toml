@@ -1,0 +1,22 @@
+[package]
+name = "issy-macros"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Procedural macro implementation for the Issy frontend"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["formal-methods", "macros"]
+categories = ["development-tools", "mathematics"]
+include = ["/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*", "/src"]
+
+[lib]
+proc-macro = true
+
+[dependencies]
+belle = { path = "../belle", version = "0.2.0", features = ["frontend"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"

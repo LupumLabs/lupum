@@ -1,0 +1,37 @@
+# Local provider closure. Examples inherit the core providers.
+# The only peer import is PublishedReceiptCustodyExamples -> PublishedReceiptCustody.
+core	MinervaExtract/Desc/Admission.lean
+core	MinervaExtract/Desc/Allocation.lean
+core	MinervaExtract/Desc/Discriminant.lean
+core	MinervaExtract/Desc/Evaluation.lean
+core	MinervaExtract/Desc/Funs.lean
+core	MinervaExtract/Desc/Judgment.lean
+core	MinervaExtract/Desc/Ownership.lean
+core	MinervaExtract/Desc/OwnershipEvaluation.lean
+core	MinervaExtract/Desc/Prepared.lean
+core	MinervaExtract/Desc/PreparedAcceptance.lean
+core	MinervaExtract/Desc/PreparedBank.lean
+core	MinervaExtract/Desc/PreparedFactory.lean
+core	MinervaExtract/Desc/PreparedFill.lean
+core	MinervaExtract/Desc/PreparedLengths.lean
+core	MinervaExtract/Desc/PreparedRetirement.lean
+core	MinervaExtract/Desc/PreparedSchedule.lean
+core	MinervaExtract/Desc/Provenance.lean
+core	MinervaExtract/Desc/SingleStep.lean
+core	MinervaExtract/Desc/Store.lean
+core	MinervaExtract/Desc/StoreEvaluation.lean
+core	MinervaExtract/Desc/StoreInvariant.lean
+core	MinervaExtract/Desc/Substitution.lean
+core	MinervaExtract/Desc/SubstitutionEvaluation.lean
+core	MinervaExtract/Desc/Trace.lean
+core	MinervaExtract/Desc/Types.lean
+core	MinervaExtract/ResultModel.lean
+core	MinervaExtract/ResultModel/Dependent.lean
+core	MinervaExtract/ResultModel/State.lean
+examples	MinervaExtract/Desc/Dependent.lean
+examples	MinervaExtract/Desc/Result.lean
+examples	MinervaExtract/Desc/Source.lean
+examples	MinervaExtract/ResultModel/StateDependent.lean
+examples	Vav/Vav/Funs.lean
+examples	Vav/Vav/Owned.lean
+examples	Vav/Vav/Types.lean

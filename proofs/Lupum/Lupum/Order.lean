@@ -1,0 +1,33 @@
+import Lupum.Order.AdaptiveMenu
+import Lupum.Order.Checkpoint
+import Lupum.Order.CheckpointBalanced
+import Lupum.Order.CheckpointCertificate
+import Lupum.Order.CheckpointCritical
+import Lupum.Order.CheckpointCuts
+import Lupum.Order.CheckpointFour
+import Lupum.Order.CheckpointFourCount
+import Lupum.Order.CheckpointFourSharp
+import Lupum.Order.CheckpointFourStructure
+import Lupum.Order.CheckpointGap
+import Lupum.Order.CheckpointPotential
+import Lupum.Order.CheckpointPrice
+import Lupum.Order.CheckpointRoles
+import Lupum.Order.CheckpointSorting
+import Lupum.Order.CheckpointUnion
+import Lupum.Order.CheckpointWord
+import Lupum.Order.FirstCrossing
+import Lupum.Order.JoinCapacity
+import Lupum.Order.JoinCapacityReduction
+import Lupum.Order.JoinPolicy
+import Lupum.Order.LegalMerge
+import Lupum.Order.LegalMergeOneBit
+import Lupum.Order.LegalMergeRank
+import Lupum.Order.MenuComplement
+import Lupum.Order.MenuMoments
+import Lupum.Order.MenuTrade
+import Lupum.Order.PathCoefficients
+import Lupum.Order.PrefixObservation
+import Lupum.Order.StraightLine
+import Lupum.Order.SuccessExecution
+
+/-! Curated pure order-theoretic foundations in `Lupum`. -/

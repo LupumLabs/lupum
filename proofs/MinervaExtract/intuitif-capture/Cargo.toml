@@ -1,0 +1,16 @@
+[package]
+name = "intuitif-capture"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+build = false
+
+[workspace]
+
+[lib]
+path = "root.rs"
+
+[dependencies]
+intuit = { path = "../../../intuit", default-features = false }
+intuitif = { path = "../../../intuitif", default-features = false }

@@ -1,0 +1,2521 @@
+{
+  "schema": 2,
+  "rawInputSha256": "4fd2c39f2f04cb4c1a11eca0759e3b4f651af1cbff78ad1d078f493062b9af11",
+  "normalizedOutputSha256": "5ab14ab8762da4c36f043bd07f453fd2394c3c0a7b13d7bd2de1a51217ea7084",
+  "pathNormalization": "Only translated.options.dest_file becomes <CAPTURE_OUTPUT>; translated.short_names is sorted by its complete typed ItemId key, preserving every complete row and rejecting duplicate typed IDs. No other field is normalized.",
+  "metadataEdits": [
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "4",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "5",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "11",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "20",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "24",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "25",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "28",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "30",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "31",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "35",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 9
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_9",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "36",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 9
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_9",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "38",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "39",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "53",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "54",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "55",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "57",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "58",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "70",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "71",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "72",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "73",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "74",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "75",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "76",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "77",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "79",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "80",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "82",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "83",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "84",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "85",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "86",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "87",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "88",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "90",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 9
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_9",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "92",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "93",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "94",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "95",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "96",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "115",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "116",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "119",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "157",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "item_names",
+        "186",
+        "value",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "171",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 9
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_9",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "11",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "173",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "175",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "97",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "30",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "32",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "34",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 6
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_6",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "102",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "41",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "42",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "43",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "44",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "45",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "103",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 9
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_9",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "104",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "48",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "49",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "50",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "short_names",
+        "51",
+        "value",
+        "0"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "type_decls",
+        "10",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "type_decls",
+        "12",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "2",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "2",
+        "src"
+      ],
+      "before": {
+        "TraitImpl": {
+          "impl_ref": {
+            "id": 0,
+            "generics": {
+              "regions": [],
+              "types": [
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 0
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": [
+                {
+                  "Untagged": {
+                    "kind": {
+                      "Clause": {
+                        "Free": 0
+                      }
+                    },
+                    "trait_decl_ref": {
+                      "regions": [],
+                      "skip_binder": {
+                        "id": 0,
+                        "generics": {
+                          "regions": [],
+                          "types": [
+                            {
+                              "Untagged": {
+                                "TypeVar": {
+                                  "Free": 0
+                                }
+                              }
+                            }
+                          ],
+                          "const_generics": [],
+                          "trait_refs": []
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "trait_ref": {
+            "id": 2,
+            "generics": {
+              "regions": [],
+              "types": [
+                {
+                  "Untagged": {
+                    "Adt": {
+                      "id": {
+                        "Adt": 0
+                      },
+                      "generics": {
+                        "regions": [],
+                        "types": [
+                          {
+                            "Untagged": {
+                              "TypeVar": {
+                                "Free": 0
+                              }
+                            }
+                          }
+                        ],
+                        "const_generics": [],
+                        "trait_refs": []
+                      }
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": []
+            }
+          },
+          "item_id": {
+            "Method": 3
+          },
+          "reuses_default": true
+        }
+      },
+      "after": "TopLevel"
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "3",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "3",
+        "src"
+      ],
+      "before": {
+        "TraitImpl": {
+          "impl_ref": {
+            "id": 0,
+            "generics": {
+              "regions": [],
+              "types": [
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 0
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": [
+                {
+                  "Untagged": {
+                    "kind": {
+                      "Clause": {
+                        "Free": 0
+                      }
+                    },
+                    "trait_decl_ref": {
+                      "regions": [],
+                      "skip_binder": {
+                        "id": 0,
+                        "generics": {
+                          "regions": [],
+                          "types": [
+                            {
+                              "Untagged": {
+                                "TypeVar": {
+                                  "Free": 0
+                                }
+                              }
+                            }
+                          ],
+                          "const_generics": [],
+                          "trait_refs": []
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "trait_ref": {
+            "id": 2,
+            "generics": {
+              "regions": [],
+              "types": [
+                {
+                  "Untagged": {
+                    "Adt": {
+                      "id": {
+                        "Adt": 0
+                      },
+                      "generics": {
+                        "regions": [],
+                        "types": [
+                          {
+                            "Untagged": {
+                              "TypeVar": {
+                                "Free": 0
+                              }
+                            }
+                          }
+                        ],
+                        "const_generics": [],
+                        "trait_refs": []
+                      }
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": []
+            }
+          },
+          "item_id": {
+            "Method": 4
+          },
+          "reuses_default": false
+        }
+      },
+      "after": "TopLevel"
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "9",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 9
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_9",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "9",
+        "src"
+      ],
+      "before": {
+        "TraitImpl": {
+          "impl_ref": {
+            "id": 9,
+            "generics": {
+              "regions": [
+                {
+                  "Var": {
+                    "Free": 0
+                  }
+                }
+              ],
+              "types": [
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 0
+                    }
+                  }
+                },
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 1
+                    }
+                  }
+                },
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 2
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": [
+                {
+                  "Untagged": {
+                    "kind": {
+                      "Clause": {
+                        "Free": 0
+                      }
+                    },
+                    "trait_decl_ref": {
+                      "regions": [],
+                      "skip_binder": {
+                        "id": 0,
+                        "generics": {
+                          "regions": [],
+                          "types": [
+                            {
+                              "Untagged": {
+                                "TypeVar": {
+                                  "Free": 2
+                                }
+                              }
+                            }
+                          ],
+                          "const_generics": [],
+                          "trait_refs": []
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "trait_ref": {
+            "id": 6,
+            "generics": {
+              "regions": [],
+              "types": [
+                {
+                  "Untagged": {
+                    "Ref": [
+                      {
+                        "Var": {
+                          "Free": 0
+                        }
+                      },
+                      {
+                        "Untagged": {
+                          "Adt": {
+                            "id": {
+                              "Adt": 2
+                            },
+                            "generics": {
+                              "regions": [],
+                              "types": [
+                                {
+                                  "Untagged": {
+                                    "TypeVar": {
+                                      "Free": 0
+                                    }
+                                  }
+                                },
+                                {
+                                  "Untagged": {
+                                    "TypeVar": {
+                                      "Free": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "Untagged": {
+                                    "TypeVar": {
+                                      "Free": 2
+                                    }
+                                  }
+                                }
+                              ],
+                              "const_generics": [],
+                              "trait_refs": []
+                            }
+                          }
+                        }
+                      },
+                      "Shared"
+                    ]
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": []
+            }
+          },
+          "item_id": {
+            "Method": 0
+          },
+          "reuses_default": true
+        }
+      },
+      "after": "TopLevel"
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "10",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 11
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_11",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "10",
+        "src"
+      ],
+      "before": {
+        "TraitImpl": {
+          "impl_ref": {
+            "id": 11,
+            "generics": {
+              "regions": [
+                {
+                  "Var": {
+                    "Free": 0
+                  }
+                }
+              ],
+              "types": [
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 0
+                    }
+                  }
+                },
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 1
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": []
+            }
+          },
+          "trait_ref": {
+            "id": 4,
+            "generics": {
+              "regions": [],
+              "types": [
+                {
+                  "Untagged": {
+                    "Adt": {
+                      "id": {
+                        "Adt": 8
+                      },
+                      "generics": {
+                        "regions": [
+                          {
+                            "Var": {
+                              "Free": 0
+                            }
+                          }
+                        ],
+                        "types": [
+                          {
+                            "Untagged": {
+                              "TypeVar": {
+                                "Free": 0
+                              }
+                            }
+                          },
+                          {
+                            "Untagged": {
+                              "TypeVar": {
+                                "Free": 1
+                              }
+                            }
+                          }
+                        ],
+                        "const_generics": [],
+                        "trait_refs": []
+                      }
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": []
+            }
+          },
+          "item_id": {
+            "Method": 0
+          },
+          "reuses_default": true
+        }
+      },
+      "after": "TopLevel"
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "34",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 7
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_7",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "34",
+        "src"
+      ],
+      "before": {
+        "TraitImpl": {
+          "impl_ref": {
+            "id": 7,
+            "generics": {
+              "regions": [
+                {
+                  "Var": {
+                    "Free": 0
+                  }
+                }
+              ],
+              "types": [
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 0
+                    }
+                  }
+                },
+                {
+                  "Untagged": {
+                    "TypeVar": {
+                      "Free": 1
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": []
+            }
+          },
+          "trait_ref": {
+            "id": 4,
+            "generics": {
+              "regions": [],
+              "types": [
+                {
+                  "Untagged": {
+                    "Adt": {
+                      "id": {
+                        "Adt": 7
+                      },
+                      "generics": {
+                        "regions": [
+                          {
+                            "Var": {
+                              "Free": 0
+                            }
+                          }
+                        ],
+                        "types": [
+                          {
+                            "Untagged": {
+                              "TypeVar": {
+                                "Free": 0
+                              }
+                            }
+                          },
+                          {
+                            "Untagged": {
+                              "TypeVar": {
+                                "Free": 1
+                              }
+                            }
+                          }
+                        ],
+                        "const_generics": [],
+                        "trait_refs": []
+                      }
+                    }
+                  }
+                }
+              ],
+              "const_generics": [],
+              "trait_refs": []
+            }
+          },
+          "item_id": {
+            "Method": 0
+          },
+          "reuses_default": true
+        }
+      },
+      "after": "TopLevel"
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "54",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "55",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "56",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "fun_decls",
+        "92",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "trait_decls",
+        "20",
+        "item_meta",
+        "name",
+        "3",
+        "Ident",
+        "0"
+      ],
+      "before": "FnOnce",
+      "after": "FnOnce_MutArgs_20"
+    },
+    {
+      "path": [
+        "translated",
+        "trait_decls",
+        "21",
+        "item_meta",
+        "name",
+        "3",
+        "Ident",
+        "0"
+      ],
+      "before": "FnMut",
+      "after": "FnMut_MutArgs_21"
+    },
+    {
+      "path": [
+        "translated",
+        "trait_impls",
+        "15",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "trait_impls",
+        "16",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "trait_impls",
+        "17",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    },
+    {
+      "path": [
+        "translated",
+        "trait_impls",
+        "31",
+        "item_meta",
+        "name",
+        "4"
+      ],
+      "before": {
+        "Impl": {
+          "Trait": 0
+        }
+      },
+      "after": {
+        "Ident": [
+          "ExcludedTraitImpl_0",
+          0
+        ]
+      }
+    }
+  ],
+  "generatedSha256": {
+    "Types": "9de17980ecc4c210352bdd0f9db2a0742a9a485087b6b77c72d85902ceb5d643",
+    "Funs": "f206d73aeb0bf6cfe7a9f6ec19ba3e358fb9a6a4a4fd0fbbc468da1fb716c9c2",
+    "TypesExternal_Template": "aee47336ec6e12d6279395d3972be1576a40c65d66f90e2d3833b9395bc700a9",
+    "FunsExternal_Template": "53b299785893b6973dea81096b28f600da07b40a32b052c5af30282d53d812f8"
+  },
+  "canonicalSha256": {
+    "VersionVector/Types.lean": "3a6c058b124235688762834f22afce5699e8b2429d65503fb6de9a9dc530924a",
+    "Station/Types.lean": "73cbc317bea0546ed441cf98c2a3f5b1e82df0c6444ac7647b8991c7d700605b",
+    "DotFun/Types.lean": "cdd9259da241d2b8c6a61f8153c93377420281f95e4b178026e9d13df60231b3",
+    "VersionVector/Funs.lean": "11d38948b364bd83c430fae7b6ca36c8c290023dc4a1bf1c871d31d69bfb2c85",
+    "Station/Funs.lean": "c7ff351f1d02deedd014d53b0ac3165013cd12eccef93a416e226b232e97c211",
+    "DotFun/Funs.lean": "bbaed9b18f7d19d12916ac39e488267ebe9e3d13fa4138ff2144f99643feec07"
+  },
+  "shared": {
+    "Types": [
+      {
+        "header": "/-- Trait declaration: [core::borrow::Borrow]",
+        "owner": "VersionVector.Types",
+        "capturedBodySha256": "b29f4fd4a3b118167483c0bc3a7b4b7ee35afede1d05806288cb7ccbe1cf45a7",
+        "canonicalBodySha256": "b29f4fd4a3b118167483c0bc3a7b4b7ee35afede1d05806288cb7ccbe1cf45a7",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait declaration: [core::num::nonzero::private::Sealed]",
+        "owner": "Station.Types",
+        "capturedBodySha256": "d1fcc345c0ef7499e33b28341ba46afa0217d17486402f61dea3d09b09a13c88",
+        "canonicalBodySha256": "d1fcc345c0ef7499e33b28341ba46afa0217d17486402f61dea3d09b09a13c88",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait declaration: [core::num::nonzero::ZeroablePrimitive]",
+        "owner": "Station.Types",
+        "capturedBodySha256": "2cd71fd1e4f007444c7dd4217cbd077ae55fd31fb8cd81681a42026e0fc0a66e",
+        "canonicalBodySha256": "469490c8bd2caf7dca45250ae77bbcf973e4d2f98707671c682b81dfd9707d8b",
+        "repair": "exact-final-Copy-field-identifier"
+      },
+      {
+        "header": "/-- [alloc::collections::btree::map::entry::Entry]",
+        "owner": "VersionVector.Types",
+        "capturedBodySha256": "a3f4d362e2e551bc02761939843af0dd062d7653cd526c343f29192b049bde27",
+        "canonicalBodySha256": "a3f4d362e2e551bc02761939843af0dd062d7653cd526c343f29192b049bde27",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot_set::station::StationDots]",
+        "owner": "Station.Types",
+        "capturedBodySha256": "263f5f306fb6e1c96c714f9f4365cf55d44dde1dcd3bd154e3c1a756b57f647e",
+        "canonicalBodySha256": "263f5f306fb6e1c96c714f9f4365cf55d44dde1dcd3bd154e3c1a756b57f647e",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot_set::DotSet]",
+        "owner": "Station.Types",
+        "capturedBodySha256": "92350167639208e89066806805244c385fc96e61da7dd431f0d63526ead1d469",
+        "canonicalBodySha256": "92350167639208e89066806805244c385fc96e61da7dd431f0d63526ead1d469",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot::Dot]",
+        "owner": "Station.Types",
+        "capturedBodySha256": "fa46a8d0f8bb473e9066e687280249427cc5e46f7f6976e73729af89cefb2307",
+        "canonicalBodySha256": "fa46a8d0f8bb473e9066e687280249427cc5e46f7f6976e73729af89cefb2307",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::DotFun]",
+        "owner": "DotFun.Types",
+        "capturedBodySha256": "19e799ad5bf18cec8fc7da5abe780154e73250c4e48d36a75e53e2eb0897e291",
+        "canonicalBodySha256": "19e799ad5bf18cec8fc7da5abe780154e73250c4e48d36a75e53e2eb0897e291",
+        "repair": null
+      }
+    ],
+    "Funs": [
+      {
+        "header": "/-- Trait implementation: [core::borrow::{impl core::borrow::Borrow<T> for T}]",
+        "owner": "VersionVector.Funs",
+        "capturedBodySha256": "1c4bbc275d26a4707081ec944882e5d7c174c189454ad3f0edbf4b30612e8e40",
+        "canonicalBodySha256": "1c4bbc275d26a4707081ec944882e5d7c174c189454ad3f0edbf4b30612e8e40",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [core::num::niche_types::{impl core::clone::Clone for core::num::niche_types::NonZeroU64Inner}]",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "e9f9dac7ae214b947028a99d66f8a8dde05cf2bf4b08466f9ea4ebe7994140a6",
+        "canonicalBodySha256": "e9f9dac7ae214b947028a99d66f8a8dde05cf2bf4b08466f9ea4ebe7994140a6",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [core::num::niche_types::{impl core::marker::Copy for core::num::niche_types::NonZeroU64Inner}]",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "eacafd1a883156aaff71c9fa198a58577d268973657b03d678d681dd12f788c6",
+        "canonicalBodySha256": "eacafd1a883156aaff71c9fa198a58577d268973657b03d678d681dd12f788c6",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [core::num::nonzero::{impl core::num::nonzero::private::Sealed for u64}]",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "830e587852386e3a82c89edfaed47954f1b3648fef8b2f303babc81a5b222474",
+        "canonicalBodySha256": "830e587852386e3a82c89edfaed47954f1b3648fef8b2f303babc81a5b222474",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [core::num::nonzero::{impl core::num::nonzero::ZeroablePrimitive<core::num::niche_types::NonZeroU64Inner> for u64}]",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "e7ff81b689a44c00d47a8a2f60b40289a72d679916da440c84e639d64f397df5",
+        "canonicalBodySha256": "a713308dd26fd6e4f05238ee00d169b3dbeef26d9a3c5d3ec717fc0b9bd936ed",
+        "repair": "exact-final-Copy-field-identifier"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_set::station::{minerva::metis::dot_set::station::StationDots}::contains]:",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "de79053af80ffccc5676c069b251111d1f83960eebccef0581a94873ef6016f2",
+        "canonicalBodySha256": "de79053af80ffccc5676c069b251111d1f83960eebccef0581a94873ef6016f2",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot::{minerva::metis::dot::Dot}::counter]:",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "edceca9fac0f13b2a81839d0cd86e08bcb6dd25bef112d5748d14c452fb8ed3d",
+        "canonicalBodySha256": "edceca9fac0f13b2a81839d0cd86e08bcb6dd25bef112d5748d14c452fb8ed3d",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot::{minerva::metis::dot::Dot}::station]:",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "4e15148d6d3479672b15e06ced431bc97079b5feac39704ebd864004988d4894",
+        "canonicalBodySha256": "4e15148d6d3479672b15e06ced431bc97079b5feac39704ebd864004988d4894",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot_set::{minerva::metis::dot_set::DotSet}::contains]:",
+        "owner": "Station.Funs",
+        "capturedBodySha256": "d264b914059cda62332aabd339cc859db27e02ceb835989d38d677e6996f0b99",
+        "canonicalBodySha256": "d264b914059cda62332aabd339cc859db27e02ceb835989d38d677e6996f0b99",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot::{impl core::cmp::Ord for minerva::metis::dot::Dot}::cmp]:",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "0b5b031f00f11adf3da2845f45b43706556eb779b2ff0cf1d99da19c8ad39b79",
+        "canonicalBodySha256": "0b5b031f00f11adf3da2845f45b43706556eb779b2ff0cf1d99da19c8ad39b79",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot::{impl core::cmp::PartialOrd<minerva::metis::dot::Dot> for minerva::metis::dot::Dot}::partial_cmp]:",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "2f4adfe86781110ff5183bf649da43da4af04a5a6f57b4b9a08a1dbcec977d1b",
+        "canonicalBodySha256": "2f4adfe86781110ff5183bf649da43da4af04a5a6f57b4b9a08a1dbcec977d1b",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot::{impl core::cmp::PartialEq<minerva::metis::dot::Dot> for minerva::metis::dot::Dot}::eq]:",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "313f9b4e59767a94e66843ca7ab60b640a79661a2603a6cc4c4decee2f8718b0",
+        "canonicalBodySha256": "313f9b4e59767a94e66843ca7ab60b640a79661a2603a6cc4c4decee2f8718b0",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [minerva::metis::dot::{impl core::cmp::PartialEq<minerva::metis::dot::Dot> for minerva::metis::dot::Dot}]",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "1781b83c05259c8a26c554de1fb123422af73275e2177d3bc2968a21e5ade4b0",
+        "canonicalBodySha256": "1781b83c05259c8a26c554de1fb123422af73275e2177d3bc2968a21e5ade4b0",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [minerva::metis::dot::{impl core::cmp::PartialOrd<minerva::metis::dot::Dot> for minerva::metis::dot::Dot}]",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "fa2f3023fb617698f3d890a51de96869ca14066698aada7e1cd144786e9f0a0e",
+        "canonicalBodySha256": "fa2f3023fb617698f3d890a51de96869ca14066698aada7e1cd144786e9f0a0e",
+        "repair": null
+      },
+      {
+        "header": "/-- [minerva::metis::dot::{impl core::cmp::Eq for minerva::metis::dot::Dot}::assert_fields_are_eq]:",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "72f18ac917f55956a6ca2fdf540931c641bc4c3153057bbd0516c2a2791a9870",
+        "canonicalBodySha256": "72f18ac917f55956a6ca2fdf540931c641bc4c3153057bbd0516c2a2791a9870",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [minerva::metis::dot::{impl core::cmp::Eq for minerva::metis::dot::Dot}]",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "85cff2da284a0eec0e73cb299d060738fe670e366516c24a4fd279235b37e6aa",
+        "canonicalBodySha256": "85cff2da284a0eec0e73cb299d060738fe670e366516c24a4fd279235b37e6aa",
+        "repair": null
+      },
+      {
+        "header": "/-- Trait implementation: [minerva::metis::dot::{impl core::cmp::Ord for minerva::metis::dot::Dot}]",
+        "owner": "DotFun.Funs",
+        "capturedBodySha256": "c30638e831fd354599b1ab6c6766dbb872efe0cb73428ed3ff735aa10f12a613",
+        "canonicalBodySha256": "c30638e831fd354599b1ab6c6766dbb872efe0cb73428ed3ff735aa10f12a613",
+        "repair": null
+      }
+    ]
+  },
+  "retained": {
+    "Types": [
+      {
+        "header": "/-- Trait declaration: [core::ops::function::FnOnce_MutArgs_20::<_, (_, &_ mut _), _>]",
+        "sha256": "4306902bc3a984904b87f0f75123e50629c4c57fff227e3ad18dfaf345b23536"
+      },
+      {
+        "header": "/-- Trait declaration: [core::ops::function::FnMut_MutArgs_21::<_, (_, &_ mut _), _>]",
+        "sha256": "39cdfad3a01aacdf683a59016df3f77b5350f6406bcd57ef78222c4460aaf189"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure#1]",
+        "sha256": "44f20c0df199de71cd2cc626c826acba605ab407b01de10e32711676c6a927ae"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure]",
+        "sha256": "a38233588c6d492ccf6ed05e1f199b9b5736d4751fab3bb153e0a0bd32684200"
+      }
+    ],
+    "Funs": [
+      {
+        "header": "/-- [minerva::metis::causal_store::store::DotStore::survives]:",
+        "sha256": "97a871635c31de91969c2a107a89bc4b839df6859b2b5ecb312066bf99e3e91d"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge]: loop body 0:",
+        "sha256": "648412ae4e462ef1cea10452553059e9db579f5b47eced6c4ce3871e93538f2c"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge]: loop 0:",
+        "sha256": "7f01f54998d62cb0925cf02ad9f2956800eac6c1a27114645347181b95533956"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge]: loop body 1:",
+        "sha256": "100a66d8d21812ca5dd2c0bfa3ed38d2fe7483cad2a1debde0aa4b631f557b75"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge]: loop 1:",
+        "sha256": "65f3bb756339ef23a71b2df4eb7964a5eb3032d53559b029a1d9764bab01b012"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge]:",
+        "sha256": "99dcd4fe0d5168a5c13eb2f5a5d1f8f8a64df4c744248cd41c5194eba22c125c"
+      },
+      {
+        "header": "/-- [minerva::merge_contact::dot_fun_pure]:",
+        "sha256": "5997e4d1ae03d3d8dbfb9e73a15adb1bcac98762d48a1c93d6f149d69fbd7b89"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::{impl core::ops::function::FnOnce<(), V> for minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure#1<'_0, V>}::call_once]:",
+        "sha256": "797c0ce41fb5962416f797c0cfde14fd39bc5536f0a763b9deba1f64147682d0"
+      },
+      {
+        "header": "/-- Trait implementation: [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::{impl core::ops::function::FnOnce<(), V> for minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure#1<'_0, V>}]",
+        "sha256": "dcb1d6673c71ae4bcdb50b871dc3281d8ed0eddc5e99e7f4bb52a3131f7aabfc"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::{impl core::ops::function::FnMut::<_, (_, &_ mut _), _><'_, &'_ minerva::metis::dot::Dot, V, bool> for minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure<'_0, '_1, V>}::call_mut]:",
+        "sha256": "35a4a8fd787a81d718f858e5ff881b59a2388a341376f560f9b9deff30d0d9d4"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::{impl core::ops::function::FnOnce::<_, (_, &_ mut _), _><'_, &'_ minerva::metis::dot::Dot, V, bool> for minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure<'_0, '_1, V>}::call_once]:",
+        "sha256": "8d373d1599f7e88f71af2c053cc8a740cc766c499089b4449e23f0b2c5e7218b"
+      },
+      {
+        "header": "/-- Trait implementation: [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::{impl core::ops::function::FnOnce::<_, (_, &_ mut _), _><'_, &'_ minerva::metis::dot::Dot, V, bool> for minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure<'_0, '_1, V>}]",
+        "sha256": "f12873da9a5d48158b5d264191fa5907a4a528a9f005cf79d9bd6f2e743b610f"
+      },
+      {
+        "header": "/-- Trait implementation: [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::{impl core::ops::function::FnMut::<_, (_, &_ mut _), _><'_, &'_ minerva::metis::dot::Dot, V, bool> for minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from::closure<'_0, '_1, V>}]",
+        "sha256": "000a391a41a2dcd08d4aa91fc953d8a73669a8bb81d9fce54861cb10597a48d6"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from]: loop body 0:",
+        "sha256": "919b302da2b88b29b743a99db2a03d93a163e6f21d2d02bd95644423ef85f077"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from]: loop 0:",
+        "sha256": "ffb109ec9119a7dd129c78bb768fbeeb1ba70a406cd96fe630df8ed80ec26a57"
+      },
+      {
+        "header": "/-- [minerva::metis::dot_fun::store::ExcludedTraitImpl_0::causal_merge_from]:",
+        "sha256": "d36e9772ad3302552455b22d109146bd5d05871d71e1e403f399ddf6b3d45d95"
+      },
+      {
+        "header": "/-- [minerva::merge_contact::dot_fun_inplace]:",
+        "sha256": "b87afb1c3425904e2d5e1e229f39276f5e81a4a8d56acbd7e57e6a0675af12fe"
+      }
+    ]
+  },
+  "metadataMapOrder": {
+    "field": "translated.short_names",
+    "reason": "Charon compute_short_names.rs iterates a Rust HashMap into SeqHashMap; only entry order is nondeterministic.",
+    "source": "charon/charon/src/transform/add_missing_info/compute_short_names.rs:87",
+    "typeSource": "charon/charon/src/ast/krate.rs:302"
+  },
+  "trustedRepair": {
+    "classification": "Explicit trusted translation repair, not semantic adequacy proof",
+    "fiveTraitLinkageErasures": [
+      2,
+      3,
+      9,
+      10,
+      34
+    ],
+    "erasure": "TraitImpl source-classification metadata becomes TopLevel; impl_ref/trait_ref/item_id/reuses_default fields are not semantically validated by this repair.",
+    "preserved": "Every function body, signature and generic parameter tree, every other declaration field, complete name maps and declaration ordering are admitted by the whole canonical artifact identity."
+  },
+  "measuredCounts": {
+    "rawGenerated": {
+      "Types": 12,
+      "Funs": 34
+    },
+    "shared": {
+      "Types": 8,
+      "Funs": 17
+    },
+    "retained": {
+      "Types": 4,
+      "Funs": 17
+    },
+    "metadataEdits": 88,
+    "admissionControls": 33
+  },
+  "modelSha256": {
+    "TypesExternal": "2d357b9744326a739c953b2d1a4cc9f437799c41e1343ed716c6b096dc500525",
+    "FunsExternal": "3bef9ac48053b60d5fa8d499c8d918868a28c8076b7922347c41da42c60f59c2"
+  },
+  "sharedSha256": {
+    "Types": "7c294fb9e48a89aae8ddfa8459d510f7273798b7bf548bf04eb3062a55e35207",
+    "Funs": "32f376146c0cbe59a4dfd985ab8788c8782b9e5ac548d2609d2c363d9491c4d2"
+  }
+}

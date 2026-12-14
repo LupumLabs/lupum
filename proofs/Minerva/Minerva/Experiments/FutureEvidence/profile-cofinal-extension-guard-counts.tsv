@@ -1,0 +1,6 @@
+# Exact public-root axiom guards for finite cofinal profile extensions.
+ProfileAdmissible.lean	18
+ProfileCofinalExtension.lean	43
+ProfileCofinalExtensionFinite.lean	11
+ProfileCofinalExtensionExamples.lean	23
+ProfileCofinalExtensionControls.lean	11

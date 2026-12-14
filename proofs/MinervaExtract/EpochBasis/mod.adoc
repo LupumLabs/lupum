@@ -1,0 +1,710 @@
+= Module: MinervaExtract.EpochBasis
+
+Production coverage, materialization cursor/fold, and basis-constructor selectors
+delegate to the actual methods and retain their exact source inputs and returns.
+
+== Coverage and refusal
+
+`EpochShadow::consign` first consumes its shadow through the private `cover` method.
+The resulting `CoveredShadow` owns the unchanged shadow and computed context and
+borrows the checked seal. Materialization uses this value. Refusal returns the
+original shadow; no public signature, error ordering, or wire format changes.
+
+`Coverage.cover_retains` proves exact shadow/seal preservation for every normal
+coverage return without canonicality premises. Coverage cannot return `Unfoldable`.
+`Coverage.cover_spec` proves totality for canonical text and move contexts. Its
+indexed `Decision` retains the exact result and encodes ForeignSeal precedence,
+then the first Incomplete witness, then the first BeyondSeal witness, or acceptance.
+`CheckedContext` records the actual generated computations and their exact
+canonical text/move/protocol support union.
+
+`Protocol.loop_spec` proves the actual insertion loop total on canonical
+accumulators for any finite schedule, including duplicate dots. `VersionVector.Bounds`
+proves the actual map traversal's first-match semantics, ascending-station
+minimality, and no-witness equivalence with denotational order. Its private-field
+source witness carries a strict excess, making the first counter above its bound
+positive, representable, and no greater than the observation.
+
+`Coverage.incomplete_missing` proves that the returned counter is positive, belongs
+inside the sealed prefix, and is absent from the computed support. With an ordered
+sealed join, `beyond_exceeds` proves strict excess at the returned station and
+`accepted_bounds` proves join <= context floor and text/move high water <= join.
+Protocol bounds at seal creation are not derived here; arbitrary generated seals
+need not satisfy them. No theorem claims the complete context equals the sealed
+prefix without that additional premise.
+
+== Basis construction
+
+`Subject` binds every normal constructor result to the exact text, moves, map,
+full seal, and actual generated context floor. `constructor_subject` requires no
+canonicality premise. `constructor_spec` proves totality and `CanonicalSubject`
+from canonical input contexts. `Certified` carries those predicates over the
+actual return; `certify_erases` preserves outer success, failure, and divergence.
+
+== Materialization cursor
+
+`Recension::consign_store` lives in `rhapsody/refound/consignment.rs`. Its private
+`ConsignmentCursor` retains the last emitted dot and locus. Omitted identities
+leave it unchanged; emitted placements become the next predecessor. The outer
+fold keeps its pending-before-unplaced refusal order, streamed slot traversal,
+visibility insertion, and `Rhapsody::from_parts` construction.
+
+`Refound.translate_spec` proves the actual frozen-map read total under the queried
+station's live-count bound. Compacted entries take precedence; an unmapped prefix
+identity stays unmapped. A window image preserves its station, has the exact
+checked affine counter, exceeds the live range, and does not exceed the old counter.
+The proof does not establish global map validity or provenance for an unmapped dot.
+
+`Materialization.carry_exact` relates the actual mutable cursor to an exact state
+transition after the generated image read. Adjacent same-station images use the
+actual rank successor, including rollover and physical saturation. Other carried
+images use the deterministic station rank and anchor after the last emission.
+`carry_spec` supplies totality under the live-count bound; `carry_retains` and
+`emitted_spec` preserve exact normal-return state and filtering without that bound.
+
+== Materialization fold
+
+`OrderThread::slots` returns a concrete borrowed cursor with private traversal
+stacks. Its source fold accepts `&OrderThread` directly, retaining the immutable
+tree borrow and one-leaf slot buffering. `ConsignmentParts` owns the skeleton and
+visible set; only the outer preflight method passes them to `Rhapsody::from_parts`.
+This changes a private iterator-shaped API, with the same slot order and filtering.
+
+`SlotFold.Trace` records actual generated `next_slot` returns, including the final
+empty read. It is a finite-traversal premise, not an alternate store model.
+`loop_exact` factors the generated loop into `materialize`, preserving any failure
+or divergence of a materialization step under that normally terminating trace.
+`root_exact` connects this computation to the actual source selector with empty
+owned accumulators. `root_spec` proves totality and visible-set canonicality when
+each visited station's live count is at most its ceiling. `Refound.insert_exact`
+supplies total, exact Dot-key replacement in the existing ordered-list model.
+
+Initialization, buffered emission, exhausted reads, and sentinel-root empty
+materialization have direct theorems. Nine slot-fold guards and one insertion guard
+use only the accepted standard logical axioms. These fold theorems retain Trace
+as a premise; the structural contact below discharges it under static arena bounds.
+Existing arena properties compare every streamed slot, including
+tombstones, and stable exhaustion against an independent slot-vector model.
+
+== Structural traversal
+
+`SlotTraversal.Tree` is a finite unfolding of ordered source nodes. `Represents`
+binds each node ID to an actual arena lookup and the exact leaf vector or ordered
+child IDs. `RepresentsRoot` retains the sentinel/live-root distinction.
+`RepresentsCursor` relates the source stack to the pending forest and bounds its
+unfolded node count by Usize::MAX. Repeated finite subtrees are allowed; this is
+not a uniqueness or authoritative-walk invariant.
+
+`SlotBuffers` proves all three generated buffer loops total with exact output,
+under index, shift-width, and vector-capacity bounds. Leaf expansion retains the
+actual saturating counter and mask-bit semantics. Given at most eight fragments
+and at most 64 slots per fragment, `represents_leaf` discharges leaf capacity
+through the 512-slot bound. The general structural predicate requires capacity
+explicitly and does not impose that fragment-count limit. `fragment_excess_shift` proves that
+an offset above 64 fails at its first shift, before any push; the width premise
+cannot be discarded. Five guards cover these buffer results.
+
+`next_spec` preserves the exact borrowed thread and computes the head and tail of
+the recursive slot denotation. Its internal loop decreases the unfolded node
+count; `trace_spec` then decreases the remaining emitted sequence. `root_trace`
+derives the actual finite successful source Trace, including exhaustion, from
+`RepresentsRoot`. `consignment_exact` and `consignment_spec` feed it into the
+existing fold proof, preserving the full materialization Result and giving
+canonical visible output under per-visited-station live-count bounds. Six guards
+cover structural traversal and its source-leaf constructor.
+
+This replaces an execution premise with a static structural premise. The complete
+bulk-construction proof below establishes it; mutation preservation remains separate.
+The native invariant checker is runtime corroboration, not a proof of acyclicity,
+free-list ownership, or capacity. Parent/index/region metadata are passive for
+these reads. Unique identities, non-saturating run coordinates, and agreement with
+the authoritative Rhapsody walk require additional invariants. All eleven guards
+report only the accepted standard logical axioms.
+
+== Arena construction and allocation
+
+`thread_construction_extraction_root` owns a concrete fragment vector, calls the
+actual `OrderThread::new`, and borrows the vector through `build_from_fragments`.
+Both pinned translators now accept the entire bulk builder. Explicit indexed
+base collection and aggregate accumulation avoid reached higher-order lowering
+failures; base preallocation, chunk order, arena allocation, and metadata updates
+remain in the source path. No public Rust signature changes.
+
+`ChunksModel` retains a bounded borrowed suffix and a positive chunk width.
+Its three guarded laws cover construction, zero-width panic, and exact partition
+with strict suffix decrease. The final partial chunk is retained. The bit-count
+law identifies the exact BitVec population count and bounds it by 64. Optional
+filtering preserves the supplied predicate's effects; Result::ok retains the
+payload only on Ok.
+
+`ArenaAllocation` has seven guarded laws. Fresh allocation appends the exact node
+under the U32 ID-space bound; retired-ID allocation replaces exactly the selected
+in-bounds node and consumes the final free entry. Both preserve root, index, and
+region metadata. Appending preserves existing structural interpretations, while
+a separate transport law permits changes to parent/aggregate metadata that retain
+every looked-up node kind. At the sentinel boundary, fresh allocation panics
+before pushing. The actual empty constructor establishes `RepresentsRoot`.
+
+`ArenaRefresh` proves exact leaf and internal accumulation under explicit Usize
+sum bounds. Leaves count every mask bit; the source-producer proof below establishes mask hygiene. Internal
+children retain their order and repetitions through an exact successful-lookup
+relation. `Refreshed` carries the old-node lookup and the whole resulting thread,
+changing only the selected node's counters. Its four guarded laws include metadata retention and
+preservation of an existing finite structural interpretation.
+
+`ArenaConstruction` proves exact base collection with a bounded existing prefix
+and exact ordered index replacement. Its complete leaf-step theorem follows the
+actual chunk, clone, allocation, index, refresh, and level-append calls. Under
+width eight, nonempty input, an empty free stack, arena/level capacity, and fragment
+widths at most 64, it consumes precisely the next chunk and appends a fresh leaf
+with exact aggregates, a non-sentinel ID, and a structural interpretation. `BuiltLeaf` records the
+whole arena extension and index effect; its preservation law retains every prior
+interpretation. These five theorems have enforced axiom guards.
+
+`ArenaLeaves` closes the complete generated leaf pass with ten guarded laws.
+`BuiltLeaves` chains exact leaf effects, admitting only nonempty leaves with at
+most eight fragments and widths at most 64. It retains the cloned fragment order,
+per-leaf index effects, original node prefix, and free/root/region metadata. Its
+consumers derive the represented ordered forest, original slot expansion,
+consecutive fresh non-sentinel IDs, exact traversal work, and nonempty-forest
+equivalence. The loop carries capacity for every remaining chunk and returns
+exactly ceiling(fragment count / 8) leaves while retaining any initial level prefix.
+`initialize_spec` composes actual chunk creation with the empty initial level and
+discharges that level's capacity from the bounded input slice.
+
+`ArenaParents` closes the complete generated parent-update loop with four guarded
+laws. `ParentWrites` carries a successful lookup for each exact source update.
+The read law changes a node's parent precisely when its ID occurs in the borrowed
+suffix; repeated IDs are accepted. Every node kind, cached count, unselected
+parent, arena length, free stack, root, index, and region is preserved. Existing
+finite structural interpretations therefore survive parent assignment. The theorem
+requires in-bounds child IDs; it does not infer that the supplied parent is live.
+
+`ArenaBranches` composes one complete internal-node source iteration: exact child
+cloning, fresh allocation, parent assignment over the original borrowed group,
+aggregate refresh, and output-level append. `BuiltBranch` carries the original
+ordered reads, a nonempty group of at most eight IDs, a fresh non-sentinel parent,
+exact old-node parent changes, and the new branch's kind and sums. Kinds/counters
+of old nodes and free/root/index/region state are retained. Its three guarded laws
+include prior-tree preservation and the new branch interpretation.
+
+`ArenaMeasures` refines structural interpretation with exact cached counts at every
+node, including descendants. Leaf measures count actual lengths and all visible
+mask bits; branch measures sum ordered child occurrences. Nine guarded laws
+transport this recursive predicate, establish it for the completed leaf forest,
+recover ordered root reads and exact sums, and compose a measured branch. The
+measured source-step theorem derives its child-read and per-group refresh bounds
+from a measured input forest and global forest aggregate bounds. Repeated IDs
+remain repeated observations; these structural laws alone do not identify
+occurrence counts with emitted-support cardinality.
+
+`ArenaLevels` certifies complete internal levels with thirteen guarded laws. It
+retains exact tree groups and source partitions, permits a short final group,
+and proves exact ceiling(n/8) output length, fresh live IDs, counter conservation,
+and one additional unit of traversal work per branch. For n > 1, twice the next
+level's size is at most n. `ArenaAssembly` uses that inequality to prove complete
+outer-loop termination at a singleton and exact cumulative allocation/work bounds
+with seven guarded laws. A reserve of n-1 nodes suffices for all remaining levels.
+
+`ArenaBuilder` composes leaf initialization, assembly, actual singleton indexing,
+and root assignment. Its three guarded laws cover the nonempty borrowed builder,
+the complete empty/nonempty concrete extraction root, and the exact finite source
+trace. With k initial leaves, 2*k-1 nodes and work units suffice (zero for no leaves).
+Widths, total cached-slot/visible bounds, and fresh arena capacity remain explicit.
+The complete generated constructor establishes the measured root and exact slot
+order; it does not establish global identity or passive metadata consistency.
+Generic `from_slots` separately reaches an unbound extracted type variable in Aeneas. Runtime properties cover valid
+fragment masks and widths, plus partial levels around 8, 64, and 512 fragments;
+they do not establish universal validity or cross-kernel adequacy.
+
+== Constructed visible support
+
+`Refound.Image.returns` and `translate_iff` connect the algebraic compacted,
+unmapped, and affine-window cases to exact generated return values. Witnessed
+window bounds imply the needed arithmetic bound. Conversely, a queried station's
+live <= ceiling premise makes every successful return an algebraic image.
+
+`ConsignmentSupport.VisibleImage` denotes station-tagged images of visible source
+slots using that algebraic relation. Seven guarded laws prove invariance under
+slot permutation, exact visible accumulation for one step and the whole fold,
+exact visible support at the actual consignment root, finite support and its
+cardinality bound. Hidden slots can affect
+cursor/skeleton state but add no visible identities. Repeated images collapse by
+set insertion; neither source uniqueness nor map injectivity is assumed.
+`Image.returns` supplies per-slot functionality without a live/ceiling premise.
+The exact support witness is a Finset whose card is at most the source's
+`countP Prod.snd`. For a nonempty initial accumulator, materialization adds at
+most that many identities under initial canonicality and the existing map bounds.
+
+`ConstructedConsignment.construct` composes the existing generated constructor and
+materialization roots in Lean; no new Rust extraction selector is claimed. Five
+guarded laws preserve the exact materialization Result, prove totality and support
+under explicit input/map bounds, connect the actual contains observation, retain
+visible denotation under source-slot permutations, and erase a certified result
+back to the exact computation. The indexed `Certified` subtype carries canonical
+visibility, exact materialization, and visible-image support with the returned parts.
+Skeleton placement remains order-sensitive. The exact Result theorem needs no
+map-bound premise; failure or divergence at materialization is retained.
+
+== Accepted wire maps
+
+`RefoundDecode` reaches both public RefoundMap decoder methods through private
+source selectors. A checked-read loop now carries a consumed-byte offset instead
+of a borrowed suffix. The reduced xref:../probes/refound-wire/mod.adoc[probe]
+records the pinned borrow-join limitation; the production roots regenerate with
+all checks enabled. Byte format, refusal order and payloads, resource budgets,
+entry positions, returned tails and partial mutation effects are unchanged.
+
+Fourteen guarded laws prove the accepted row bound, every station's live <= ceiling
+bound, and compacted identity safety for successful decoded maps. Compacted images
+preserve station, lie within the live prefix, and identify at most one source dot.
+The entry loop tracks a natural-number frontier through inclusive-range exhaustion,
+including the final `u64::MAX` value. Ascending row stations separate their images;
+the outer loops retain the per-station bounds. Absent stations read zero in both
+tables; fully swept rows retain their positive ceiling and zero live count.
+These are successful-result proofs without an entry-loop termination premise.
+Decoder totality, full canonical-map lawfulness, and coverage identity remain separate.
+
+`Certified` carries `Valid`, combining `Bounded` and `Refound.CompactedLaw`, with
+the actual returned map. This intentionally strengthens the Lean certificate API;
+callers access affine bounds through `.property.bounded`. Certification uses the
+shared dependent Result operation; its erasure preserves Rust refusal payloads,
+outer failures and divergence. The certificate discharges all queried-map bounds
+for translation, constructed consignment support, and the actual contains
+observation. Compacted images lie at or below live, while affine images lie above
+live; together with compacted and affine injectivity this makes successful
+translation injective. Constructor width, node-capacity and cached-counter bounds remain
+explicit. No new Rust public API or validation path is introduced.
+
+The reader's saturating multiplication and Scholia's optional continuation model
+now live in their existing shared scalar/option modules. Definitions are unchanged;
+EpochBasis also reuses the supported-target checked integer conversion and adds
+an exact Option::ok_or model. Foreign-model correspondence remains assumed.
+
+== Source fragment construction
+
+`OrderThread::from_slots` delegates its unchanged greedy coalescing loop to a
+private iterator helper. The fragment and full-thread selectors consume concrete
+owned vectors and reach that same production helper. Taking Iterator at the
+helper boundary avoids the pinned Aeneas generic IntoIterator export failure.
+No public Rust signature, coalescing order, overflow decision, allocation order,
+translator pin, or translation check changes.
+
+`FragmentMasks.Valid` requires positive length, width at most 64, and zero mask
+bits outside the fragment. Seven guards establish singleton/extension validity,
+popcount <= length, aggregate leafVisible <= leafSlots, and the certificate's
+width and visibility bounds. These properties do not require unique dots.
+
+`FragmentSequence` has nine guards. The visibility-bit bridge identifies the
+source mask test with its indexed bit. Singleton expansion is exactly the input
+slot. Extension preserves every prior slot and appends exactly the incoming
+identity and visibility bit; successful checked addition supplies the counter
+equation, so saturation cannot change the appended identity.
+Range induction identifies visible occurrences with the mask's population
+recursion. Zero bits beyond a valid fragment's width then make its cached count
+exact for the expanded slots; aggregation preserves repeated occurrences.
+
+`FragmentConstruction` has seventeen guards. The exact mutable-last-element laws
+retain the prefix and write back only the borrowed final slot; empty access cannot
+grow a vector. The generated loop decreases its owned iterator length, preserves
+valid fragments, and retains expanded-prefix ++ remaining = original input.
+The actual fragment selector therefore terminates with the exact input sequence
+and total slot count. `Certified slots` carries mask validity and sequence equality
+indexed by that owned input. Certification preserves its precise Result under
+erasure and success. This intentionally strengthens the previous Lean API;
+Rust signatures, extraction, and runtime behavior are unchanged.
+`Certified.visible_count` derives cached visibility as the original input's
+`countP Prod.snd`. No additional certificate field or caller premise is needed.
+
+The full source selector factors through that producer and the actual arena
+builder. A monotone node-budget law discharges the builder's fragment capacity
+from the conservative input-slot budget; the input Vec supplies Usize capacity.
+Width, slot-count and cached-visible premises are all derived. The returned arena
+has a measured root, bounded node count, empty free stack and a finite traversal
+of exactly the original input sequence.
+Its measured-root visibility sum is exactly the original input's true-flag count.
+The source-facing `thread_spec` now presents this count directly, replacing the
+fragment-layout expression. Its length bound follows from `List.countP_le_length`.
+`root_cached_counts` exposes the actual cached node fields. NIL reports an empty
+input; a non-NIL root resolves to a node whose slots equal input length and whose
+visible count equals the input's true-flag count. The two cases are disjoint.
+
+`SourceConsignment` composes this source constructor with the actual materializer
+and a `RefoundDecode.Certified` map. Its twenty-three guards establish exact computation
+composition, complete materialization-result equality over the original input,
+total canonical visibility, exact translated support, actual contains observation,
+and certificate erasure/success. `Subject` now presents original-input semantics;
+its `produced` law recovers the actual fragment-producer and materialization
+witness. Only the input-slot node budget is an explicit construction premise.
+Existing arbitrary-fragment APIs retain their more general premises.
+The subject and returned certificate derive an output-cardinality bound from
+original-input support. `construct_visible_bound` exposes it for the actual
+constructor. `Certified.cached_visible_bound` compares emitted support to cached
+visibility using fragment and parts certificates indexed by the same input.
+`construct_cached_visible_bound` retains the actual constructed thread and its
+materializer return. NIL implies empty emitted support; a live root resolves to
+a node whose cached visible field bounds that support's cardinality.
+No new certificate field or caller premise is required.
+
+The runtime coalescing property independently expands fragments and compares the
+whole input sequence, visibility count, and mask bounds. Named cases cover empty,
+full and partial masks. The formal sequence equality admits duplicates and
+out-of-order identities. Identity injectivity and agreement with an authoritative
+walk remain separate obligations. Cached visibility is not claimed equal to set
+cardinality when identities or translated images repeat.
+
+Support-bound verification on 2026-09-10 passes the focused 1,899-job
+`EpochBasis.SourceConsignment` build, the full 4,142-job Lean build, all 40 active
+marcellus checks, all 17 proof-hygiene checks, the closed claim schema, and
+`git diff --check`. Eight additive theorem guards retain only `propext`,
+`Classical.choice`, and `Quot.sound`. Rust behavior, generated definitions,
+dependencies, and existing caller premises are unchanged. The claim history
+appends nine review rows and refreshes its proof from the unchanged checkpoint.
+Helen passed and committed this boundary as `40aa9f0e`, with no actionable
+findings. The adjacent source identity and mutation obligations remain open.
+Integration with reviewed `dev` commits `45b1557c` and `a22f8bdb` passes the
+combined 4,146-job Lean build and the same marcellus and proof-hygiene checks.
+
+== Source occurrences and quotient observations
+
+`SourceConsignment.Occurrence slots map` retains a finite index into the original
+input, its visible flag, and an algebraic image of that exact source slot.
+`position_injective` uses generated-return functionality to make the index
+determine the whole occurrence. This supplies finiteness even for arbitrary
+modeled maps, without deciding which translations terminate or return an image.
+Hidden positions and positions with no image do not inhabit this type.
+
+`Certified.observe` maps these occurrences onto the certified visible support.
+`IdentityClasses slots map` identifies exactly equal station-tagged images;
+`supportEquiv` is an equivalence with the actual output denotation, with a direct
+law on representatives. `construct_support_quotient` establishes this equivalence
+and exact class cardinality at the actual constructor under its existing bounds.
+No source uniqueness or map injectivity is assumed. Output cardinality equals
+the emitting-occurrence count exactly when the occurrence labels are injective;
+this count excludes visible inputs that produce no image.
+
+`observation_descends` characterizes unique factorization through the output:
+an observation must be constant on equal-image occurrences. `no_position_recovery`
+rules out recovery of every original position when distinct positions collide.
+These are set-level quotient laws over the extracted model. They do not supply
+dependent-family descent, Cubical path coherence, or cross-kernel transfer.
+Future effectful lowering can retain these input indices until an observation
+explicitly satisfies the quotient criterion; no dCBPV execution claim is made.
+
+Occurrence-quotient verification on 2026-09-10 passes the focused 1,899-job and
+full 4,146-job Lean builds, all 40 active marcellus checks, all 17 proof-hygiene
+checks, the closed claim schema, and `git diff --check`. Eleven new guarded
+endpoints retain only `propext`, `Classical.choice`, and `Quot.sound`. The claim
+history appends three reviews from its unchanged accepted checkpoint. Rust
+behavior, extraction, package dependencies, and existing premises are unchanged.
+This work remains on `codex/cubical`; reviewed `dev` changes may be synced into
+that branch without changing the other agent's worktree.
+
+The accepted decoder's compacted image law is now derived from the actual entry,
+row, and outer loops. Five additional guarded `RefoundMap` laws establish insertion
+and lookup membership, fresh-image uniqueness, and compacted/window separation.
+Three additional `SourceConsignment` guards connect the strengthened map certificate
+to the existing quotient: emitting occurrences have equal labels exactly when
+their source identities agree. The quotient removes repeated emitting identities;
+it does not merge distinct source dots. Its support cardinality equals the emitting
+occurrence count exactly when those source identities are unique. Repeated source
+positions and visible inputs with no image still prevent an unconditional count equality.
+
+Decoded-identity verification on 2026-09-10 passes the full 4,146-job Lean build,
+including the focused source-construction dependency chain, all 40 active marcellus
+checks, all 17 proof-hygiene checks, the closed claim schema, and `git diff --check`.
+The claim history appends fourteen reviews from its unchanged accepted checkpoint.
+All thirteen new guards admit only standard logical axioms. Rust, generated definitions, dependencies,
+wire behavior, refusal effects, and translator pins are unchanged. The existing
+dependent Result certificate retains exact erasure and successful-return equivalence.
+
+== Complete compacted domain
+
+`RefoundDecode.Valid` now also carries `Refound.CompactedDomain`: strict source-key
+order, checked source counters within their station's ceiling, and an actual
+lookup witness for every nonzero image at or below its station's live count.
+Together with `CompactedLaw`, this characterizes the complete compacted image
+prefix and excludes both missing images and hidden table entries.
+
+The entry invariant retains every initial pair and covers each counter below
+an exact Nat frontier. A successful insertion reports no replacement; its pair
+membership law retains prior entries. The final iterator step reaches `limit + 1`
+without a machine increment at `u64::MAX`. Successful rows retain the checked
+old-counter bound from the NonZero/filter path. The outer decoder preserves
+prior coverage and extends the live prefix at each ascending station.
+
+`entries_images` now requires ordered initial entries because it projects the
+shared complete-domain proof; `entries_domain` exposes ordering, retention,
+source bounds and exact current-station lookup coverage. Initial-table premises
+are discharged from empty initialization at the public decoder
+roots. This is an intentional Lean API strengthening. Rust source, generated
+bodies, wire behavior, refusal effects, dependencies and translator pins are unchanged.
+
+`RefoundDomain.Survivor map` stores a source identity, its image and exact lookup
+evidence. It is finite because every witness names a stored pair, and source
+projection is injective. For a certified map, `LiveImage map` contains exactly
+the nonzero counters bounded by each station's live count. `compactionEquiv`
+identifies these types, yielding equal cardinalities and a unique inverse source
+whose actual translation returns that image and whose counter lies within the cut.
+Both sides retain the same map index. This proof-level, noncomputable inverse
+does not introduce a Rust inverse API, recover unmapped identities, or distinguish
+repeated occurrences of the same source dot.
+
+Complete-domain verification on 2026-09-10 passes the full 4,147-job Lean build,
+all 40 active marcellus checks, all 17 proof-hygiene checks, the closed claim schema,
+and `git diff --check`. Eleven new guards admit only standard logical axioms.
+The ledger appends fifteen reviews from its unchanged accepted checkpoint.
+Work remains on `codex/cubical` in `~/minerva-cubical`; `dev` is unchanged.
+
+== Encoder lowering
+
+The production `RefoundMap::to_bytes` now passes the pinned Charon/Aeneas path
+through `refound_map_to_bytes_extraction_root`. Station traversal reuses the
+already translated `VersionVector::fold_observed`. The fold owns its output
+buffer and emitted count. `station_images` collects each station's old-to-new
+pairs explicitly, then sorts by `(new, old)`; `encode_station` consumes that
+buffer into the unchanged V1 row spelling. The contiguous-image check remains a
+short-circuiting predicate and retains its diagnostic. Station order, entry
+permutation, fully swept rows, public signatures and decoder behavior are unchanged.
+
+The former borrowing iterator and nested adapter graph reached pinned Aeneas
+loan-context failures and missing `Iterator::size_hint`/`all` model fields.
+The existing owned fold and explicit loops avoid those unsupported shapes without
+altering the public iterator, adding opacity, erasing regions, changing translator
+pins or dropping debug assertions. Collection still allocates one per-station
+buffer; no equivalence of allocator call traces is claimed.
+
+`MapRangeModel` reuses the ordered-map carrier and bound selection for valid
+inclusive bounds. Tree shape, invalid-range panic behavior and comparison traces
+are outside that model. `PairModel` supplies lexicographic comparisons through
+scalar operations. `SliceSortModel` is a functional insertion sort whose result
+carries its input permutation; successful slice sorting preserves every entry
+and its length. Its correspondence with native unstable sort is restricted to
+pure lawful comparisons, here pairs of `u64`; native comparison traces, stability
+among distinguishable equal elements, allocation and time costs are not modeled.
+No source sorting or encoder round-trip theorem follows merely from these models.
+
+Five guarded source definitions in `RefoundEncode` and the guarded sort-permutation
+law admit only standard logical axioms. The accepted-map certificate and the
+encoder now share the actual generated `RefoundMap` type. The station-image
+proofs below establish range exactness and sorted image-prefix correspondence.
+Byte-append composition and frame capacity arithmetic remain prerequisites for
+canonical re-encoding.
+Ordinary re-foundation still needs its walk-to-high-water relationship; neither
+the decoder certificate nor this lowering establishes native/Cubical/dCBPV adequacy.
+
+
+Encoder-lowering verification on 2026-09-10 passes the full 4,151-job Lean build,
+all 21 existing rename-map wire tests, all 40 active marcellus checks, all 17
+proof-hygiene checks, the closed claim schema, formatting and `git diff --check`.
+The default extraction check is byte-identical to pinned regeneration. Lean also
+checks the two exposed default-body reductions by definitional equality.
+The ledger appends fourteen hash renewals and one scoped contract review while
+retaining its accepted checkpoint. There is no public API or wire-format change.
+Work stays on `codex/cubical`; `dev` is unchanged.
+
+== Certified station images
+
+`RefoundImages.station_images_spec` proves total success of the actual generated
+station collector under the certified map laws and an explicit vector-capacity
+bound. Its output is exactly the pure insertion sort of the station's stored
+`(new, old)` counter pairs. The inclusive range proof uses nonzero counters and
+Dot's exact lexicographic comparison to select all and only that station's keys.
+The finite remaining range is the collector's termination measure; each push
+retains the accumulated prefix and consumes one entry.
+
+`mem_sortedImages_iff` identifies emitted pairs with successful compacted lookups.
+`mem_image_counters_iff` identifies their first counters with the positive live
+prefix. Ordered keys and compacted image injectivity rule out duplicate images;
+lexicographic sorting orders the first counters. `image_counters_prefix` therefore
+identifies that list exactly with `List.range' 1 live`. The generated
+`station_images_prefix_spec` transfers the prefix and exact count to the actual
+return, requiring only that the certified live count fit `Usize.max`. Empty rows
+need no exception. The certificate alone does not assert a machine-size bound.
+
+`SliceSortModel` now proves total, exact insertion-sort return whenever every
+comparison returns its supplied pure ordering. Its permutation invariant remains
+in the result type. The existing exact Dot-comparison lemma is now public so the
+range boundary can reuse it. These are additive Lean APIs; Rust code, wire bytes,
+generated artifacts, foreign operational definitions and dependency pins are
+unchanged. Eight added axiom guards admit only standard logical axioms.
+
+The station-emission proofs below discharge the contiguous-image predicate and
+exact row append. The frame proofs below compose them with checked capacity arithmetic.
+The collection theorem does not establish whole-encoder totality, canonical byte equality, allocator
+adequacy, native sort correspondence or Cubical/dCBPV transfer. Work remains on
+`codex/cubical` in `~/minerva-cubical`; `dev` is unchanged.
+
+Station-image verification on 2026-09-10 passes the focused 1,911-job and full
+4,152-job Lean builds. The review checks include the closed claim schema,
+`cargo test --test marcellus --test proof_hygiene`, `git diff --check`, and Helen's
+format, clippy, workspace-test and read-only review gates. The evidence update
+preserves all committed review rows and the accepted checkpoint; scoped contract
+version 5 adds collector and model-sort proof clauses without extending runtime
+test evidence or native adequacy claims.
+
+== Station-row byte emission
+
+`RefoundEncode.contiguous_spec` proves that the generated contiguous-image
+predicate returns true for a complete image prefix. Its loop invariant keeps the
+slice position aligned with the enumerator count. The slice bound makes the
+`usize` increment safe; each existing `u64` image counter bounds the cast and
+checked successor. This theorem concerns accepted prefixes, not arbitrary
+malformed predicate inputs.
+
+`encode_entries_spec` proves total execution of the actual owned byte loop under
+the final buffer-capacity premise. It appends each old counter's eight big-endian
+bytes in the supplied image order. The proof reuses `ByteVec.extendFromSlice_exact`
+and measures the remaining iterator length. `entryBytes_length` supplies the
+exact byte count without executing the iterator.
+
+`encode_station_spec` composes actual station collection, the contiguous-image
+check, the live-count assertion, three header appends and the owned byte loop.
+For a certified map, `out.length + 20 + 8 * live <= Usize.max` suffices for total
+success. The result retains the existing output bytes and appends `stationBytes`;
+its returned entry count is exactly `live`. The station and ceiling words are the
+arguments passed to the source helper. The live word comes from the same map.
+`stationBytes_length` identifies the exact 20-byte header plus eight bytes per
+live image, including an empty row. Word spelling is expressed using the pinned
+executable big-endian scalar models.
+
+The five new laws have guarded standard axiom footprints. Rust code, generated
+artifacts, operational models, public runtime APIs and dependency pins are
+unchanged. The proof APIs are additive. These row laws do not assert native
+allocator/sort adequacy, wire provenance, a whole-frame encoder/decoder inverse,
+or Cubical/dCBPV transfer. The frame proofs below discharge traversal, the final emitted-count assertion,
+station-row domain facts and checked frame capacity. Work stays on `codex/cubical`; `dev` is untouched.
+
+Station-row verification on 2026-09-10 passes the focused 1,912-job and full
+4,152-job Lean builds. Review checks include the closed claim schema,
+`cargo test --test marcellus --test proof_hygiene`, `git diff --check`, and Helen's
+format, clippy, workspace-test and read-only review gates. Contract version 6
+adds bounded station-emission clauses; runtime test evidence retains its decoder
+scope, and the accepted history checkpoint remains unchanged.
+
+== Dev synchronization on 2026-09-10
+
+The user-authorized sync rebases the six reviewed Cubical commits onto `dev`
+at `9004176f`. Work remains in `~/minerva-cubical` on `codex/cubical`.
+The other agent's branch and worktree are untouched. The original reviewed
+tip, `db4efff7`, remains at `codex/cubical-before-dev-sync-20260910`.
+
+The ledger audit orders committed review history as one sequence. A merge of
+the divergent branch ledgers would violate that existing prefix law. The
+rebase retains the complete `dev` prefix and appends fresh reviews for each
+replayed change, with the restored `ResultModel` default target and submodule
+glob included in the Lake anchor. Original source-branch records remain in
+the backup branch; no committed prefix is renumbered or audit policy weakened.
+The resulting history has 2,362 rows and root
+`d5294c2bbc3756f589516681fc8745124da04dbf68dfdaf23080ed12a1fe46f6`.
+The accepted checkpoint remains at 323 rows with a regenerated consistency proof.
+
+A three-way blob comparison confirms that every source, proof and configuration
+file matches its intended parent. Only the README, claim ledger and checkpoint
+require reconciliation. The rebased full Lean build passes all 4,280 jobs;
+all 40 active marcellus checks and 17 proof-hygiene checks pass, including the
+complete committed ledger chain. The closed claim schema also passes.
+The integration review boundary is
+`helen elenchus "chore(cubical): sync proof branch with dev"`.
+
+At integration review, the unfinished canonical-row certificate and frame-count
+proofs were preserved separately, then restored exactly. The certificate change
+had passed its focused build; the frame-count lemma still required repair.
+That integration introduced no new encoder or cross-kernel claim. The following
+slice completes the certificate and frame proof.
+
+== Certified frame emission
+
+`RefoundDecode.Valid` now requires `OrderedEntries.Canonical` for both ceiling
+and live rows. This intentionally strengthens the Lean certificate API: manually
+constructed certificates must prove strictly ordered keys and positive stored
+values. The actual decoder derives these fields through empty initialization,
+ceiling observation and positive live insertion. Runtime APIs, accepted wire
+behavior, diagnostics and complete `Result` erasure remain unchanged.
+
+`RefoundFrame.observed_count_spec` proves the actual header fold returns the
+stored ceiling-row count. `encode_rows_spec` proves the actual emission fold
+preserves the existing buffer and appends `rowsBytes`, while adding exactly
+`entriesCount` to its supplied count. Both loops use remaining iterator length
+and explicit bounds for checked arithmetic and append operations.
+
+`entriesCount_eq_compacted_length` proves that canonical ceiling keys partition
+all stored compacted entries exactly once. Each source's positive counter and
+checked ceiling establish key coverage; canonical ordering excludes duplicate
+rows. Certified station-image completeness identifies each filtered row length
+with its live count. This discharges the encoder's final emitted-count assertion,
+including fully swept stations and empty maps.
+
+`to_bytes_spec` proves total success of the actual generated encoder whenever
+`9 + 20 * ceiling_rows + 8 * compacted_entries <= Usize.max`. It returns exactly
+V1, the eight-byte ceiling-row count, and the station rows in stored order. The
+existential `U64` header word is fixed uniquely by its exact natural count;
+no wrapping or saturation is used to satisfy the specification. The capacity
+premise covers both counting folds, all multiplication/addition, the header cast,
+collection and byte appends. `to_bytes_length_spec` identifies the output length
+with that same capacity calculation. `rowsBytes_length` supplies its pure row law.
+
+Six new guarded laws admit only standard logical axioms. Verification passes
+the focused 1,913-job and full 4,281-job Lean builds, all 40 active marcellus
+checks, all 17 proof-hygiene checks, the closed claim schema and `git diff --check`.
+A separate read-only proof review found no actionable P1/P2 findings. Contract
+version 7 adds four scoped clauses and ten anchors; runtime evidence retains its
+decoder scope. Fifteen reviews append to the existing history, now 2,377 rows
+with root `edb3d9d3d0f30942e89449b885b3d8259c295d560000e1b4c10c316f81f92365`.
+The accepted checkpoint remains at 323 rows. The review boundary is
+`helen elenchus "feat(proofs): prove certified rename-map frame emission"`.
+Rust, generated definitions, operational models and dependency pins are unchanged. The certificate is structural, with no original-byte provenance.
+Decoder totality, canonical encoder/decoder inversion, native allocation/sort
+adequacy and Cubical/dCBPV transfer remain separate. The next coherent slice is
+canonical encoded-row decoding and frame reconstruction under explicit budgets.
+
+== Translation boundary
+
+`extract-epoch-basis.sh` uses the pinned generic Charon/Aeneas path.
+`shared-declarations.json` lists 17 type and 60 function declarations imported
+from Station, VersionVector, and Hlc. Exact comparison follows the established pinned
+NonZero field-name, Ord::max projection, and mutable-closure return-carrier repairs.
+Four exact panic-literal repairs supply kernel-checked string bounds instead of
+the backend's native-decision default. The pair `Ord::max` projection follows
+the existing scalar repair. The pair `Eq` marker uses the pinned Rust default
+empty body instead of a recursive dictionary reference. An unused display argument
+reduces definitionally in the existing Aeneas formatting model; its panic branch
+and diagnostic bytes remain present. Literal bytes are unchanged, and all
+eleven allocation and primitive theorem guards reject additional axioms.
+Unexpected have-set declarations fail closed; neither output is written until
+both comparisons pass. Nine positive/negative normalization controls exercise it.
+
+Collections and passive frame carriers reuse the existing models. Optional payload
+operations and short-circuiting use `OptionModel`; nonzero construction and
+comparisons use the existing `NonZeroModel`. Its newly reached generic PartialEq
+implementation receives that explicit capability through an exact one-occurrence
+normalization, covered by missing/duplicate refusal controls. Timestamp packing reuses Hlc's proof.
+Vector pop, mutable final-slot access, and nonzero checked/saturating addition
+have executable definitions over the existing carriers. Their allocation behavior is outside the functional model.
+All operational models are definitions. Public theorem guards reject additional
+logical axioms. Their correspondence with Rust core/alloc remains assumed.
+
+== Limits and next contact
+
+The constructor, coverage, cursor, and finite fold are distinct production contacts. Full
+`EpochShadow::consign` composition, `Recension::consign_store`, global map validity,
+input-store coveredness, `Consigned` witness minting, restore authentication,
+allocation failure, destructors, and native Rust/LLVM preservation remain outside
+these proofs. Passive store and recursion-frame values are retained exactly
+without interpreting their contents.
+
+The actual fold now passes both pinned translators. `Rhapsody::from_parts` still
+reaches a Charon iterator-clause mismatch before derived indices can be certified.
+The xref:../probes/consignment/mod.adoc[minimal diagnostic] isolates conditional
+Iterator default-method references under associated-type lifting. A concrete
+cursor and direct thread borrow avoid separate Aeneas signature/join limitations;
+no translation check or region is removed. DotStore GAT/RPITIT appears later at
+causal-pair construction; it is not a dependency of `consign_store` itself.
+Monomorphization loses regions required by Aeneas. No opaque store model or
+lifetime-erased translation is substituted. Wire decoding now supplies queried map bounds. Ordinary re-foundation still needs
+the walk-to-high-water relationship. Exact source-slot expansion is established.
+Next contacts are source identity invariants and preserving structure through
+mutations. Derived-index
+construction, context translation, pair coveredness, and composition with coverage
+and basis construction remain separate.
+Cubical and future dCBPV proof transfer remain separate obligations.

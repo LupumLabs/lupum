@@ -1,0 +1,87 @@
+= Module: MinervaExtract.Epoch
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of durable epoch addressing, latching, adoption, registry
+preservation, and snapshot rehydration.
+
+toc::[]
+
+== Purview
+
+Generated `Types.lean` and `Funs.lean` cover the selected production contacts:
+address construction, latch policy, public adoption and pending pruning, candidate
+registry mutation, witness minting, typed decoder assembly, checked rehydration, and
+owned stability construction, reporting, and membership narrowing.
+External files model the reached maps, sets, iterators, options, nonzero values, and
+source-ordered normal-return retention.
+
+== Proof layers
+
+`Proofs.lean`:: Address validation, exact latch choice, adoption pruning, singleton and
+insertion policy, fresh-winner provenance, and opaque `Adopted` mint provenance.
+
+`VersionVectorOrder.lean`:: Exact refinement of the generated
+`VersionVector::get` and `VersionVector::is_at_most` contacts to the shared sparse-map
+observations and zero-defaulting pointwise order. Only the upper ordered-map contract
+is required by the order decision; every stored left occurrence is checked directly.
+
+`VersionVectorPreservation.lean`:: Exact refinement of the independently generated
+merge and meet loops to shared sparse maximum and minimum folds. Merge preserves an
+ordered accumulator without constraining its update schedule; meet rebuilds a
+strictly ordered map from empty without requiring canonical input schedules.
+
+`CollectionInvariant.lean`:: Predicate preservation for generated map lookup,
+insertion, and removal, plus exact ordered `u32` set insertion and membership
+preservation. This is the shared executable collection boundary for registry and
+stability proofs.
+
+`StabilityOrder.lean`:: `ReportsOrdered` states the retained-report boundary once.
+Generated watermark folding preserves it through cloning, abandoned-report skips,
+and repeated meet; the witnessed path either refuses with `none` or returns an ordered
+watermark.
+
+`StabilityMembership.lean`:: `AttestationsAbandoned` states the source invariant that
+every recorded attestation belongs to a member already outside the live stability
+family.
+
+`StabilityReachability.lean`:: The generated concrete-vector constructor establishes
+ordered retained reports and an empty attestation relation. Both attributed report
+doors preserve these invariants for arbitrary incoming schedules and return the exact
+input state on unknown-station refusal. Bare and attested abandonment retain the
+report map, preserve attestation membership, and return the exact input state on every
+refusal. `Reachable` closes all five transitions under finite histories.
+
+`StabilityProvenance.lean`:: A fresh latch over ordered retained reports exposes the
+complete confirmation join, witnessed ordered watermark, exact pointwise coverage,
+and selected winner in one denotational provenance theorem. The reachable-state
+corollary derives report order from lifecycle provenance instead of convention.
+
+`Registry.lean`:: `Valid` ties every registry key to its declaration. Generated insert,
+remove, and adoption folds preserve it; `Reachable` closes preservation over arbitrary
+finite generated mutation histories.
+
+`Snapshot.lean`:: Registry validity survives decoder assembly and conversion to live
+epochs. `Compatible` separates roster and horizon checks; `rehydrate_checked_sound`
+proves that accepted installation satisfies both configuration compatibility and the
+live registry invariant.
+
+== Invariants
+
+Successful address construction enforces validation; production provenance enters
+through the named constructor policy.
+Registry keys agree with their declarations after every admitted transition. Adoption
+proofs track the fresh winning declaration and prune only the modeled pending set.
+Snapshot installation is configuration checked before it can yield live state.
+Generated construction, attributed reports, and both membership-narrowing doors make
+retained-report order and `attested` being a subset of `abandoned` inductive lifecycle
+invariants. Generated merge, meet, and watermark folds preserve the same sparse-map
+contract; a fresh successful latch over a reachable stability state then proves the
+complete confirmation join lies below the witnessed watermark.
+
+The model does not justify arbitrary pre-existing `Epochs` or `Stability` values,
+external durable-report restore procedures, destructor behavior, or Rust collection
+internals. Those remain explicit premises or external boundaries.
+
+Epoch proofs consume the glossary's station, vector, cut, and causal-order vocabulary;
+see xref:../../../docs/glossary.adoc[the project glossary].

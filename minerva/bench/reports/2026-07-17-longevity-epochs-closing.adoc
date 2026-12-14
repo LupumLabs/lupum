@@ -1,0 +1,275 @@
+= The closing measurement: longevity with the epoch boundary on
+:date: 2026-07-17
+
+The epoch program's own success metric (PRD 0024; horizons axis 13),
+measured for the first time. The current-plane tables came from `cargo run
+--release --manifest-path bench/Cargo.toml --bin longevity_epochs` (one
+million events per arm, cadence 20,000; the run started 2026-07-16 and
+crossed midnight). Helen's first review correctly found that the original
+boundary column measured the frozen old plane rather than the shadow and
+that agreement assertions omitted causal contexts and epoch records. The
+final 2026-07-17 corrective run used `-- 1000000 20000 retention`: it profiles the
+real shadow, accounts for every variable-size document-state component
+and compares the complete seal witness across the roster at every
+boundary, and compares complete pairs plus epoch records at drain.
+Wall-time readings describe an arm64 macOS 26.5.0 laptop with
+`rustc 1.98.0-nightly (a595d0da2 2026-06-20)`; every structural column is
+deterministic and replays from the seed.
+
+== The verdict
+
+The curve flattens. At one million events the epochless control's current
+plane retains a 700,000-dot skeleton and a 13,662,358-byte snapshot over 65
+live characters, while the retention arm's 100,000-, 300,000-, and
+1,000,000-event checkpoints stay between 14,280 and 14,308 dots and between
+278,586 and 286,398 snapshot bytes (47.7x at the last checkpoint, and the gap
+grows without bound).
+
+That current-plane comparison is not the peak-retention claim. Immediately
+before consignment, every simultaneously retained `Rhapsody` store totals
+57,760 skeleton entries at seal one and then cycles between 58,672, 58,850,
+and 58,952 through seal 49. This total includes the frozen plane, opening
+base, generation-log deltas, the shadow's carried text and separately
+maintained decision surface, the native view, and native-log deltas. The
+remaining structural terms are bounded too: total carried testimonies stay
+at 2,400; causal-context rows at 25,724 to 25,996 and sparse exceptions at
+72,184 to 72,693; the shadow map at 280 to 308 explicit identities plus
+three ceiling/live station rows; its projection at 280 identities; and the
+lineage at four epochs, four protocol dots, and twelve join entries once its
+configured horizon fills. No heap-byte total is claimed for these internal
+components; the stable evidence is their cardinality.
+
+The maintained decision surface is fully counted too. Across all 49 seals,
+its carried and performed sequence profiles stay in the same 14,280-to-14,588
+skeleton band; explicit loci are 5,199 to 5,752 and 5,630 to 6,221,
+fragments 9,208 to 9,939 and 9,346 to 10,094, visible pages six to eight,
+visible exceptions 280, and woven exceptions 13,580 to 14,280. Its play log,
+capacity, and folded record stay exactly 800; the monotone anchor guard ranges
+from 10,212 to 10,557; refused, pending, dangling, and their vector capacities
+stay zero; both possession marks keep three station rows, with six to eight
+visible pages. Exact ancestry retains 14,280 to 14,588 nodes, 14,281 to 29,042
+node slots, 285 to 295 address pages of 64 slots, 12 to 55 prefix slots in 12
+to 96 allocated slots, 231 to 278 exception pages, three station fibers, and
+no free nodes or capacity. Projection length is 280 in 512 slots. These are
+the remaining variable-size fields of `EpochShadow`; none grows with epoch
+number.
+
+The charter's steady state `O(live + one window's churn + one shadow)` is
+therefore confirmed by the enumerated variable-size component profile, not
+inferred from a single current-plane snapshot. The movement plane is reborn empty at every
+seal, so current-plane testimonies pin at about 783 against the control's
+39,983; neither suspected residual (testimony-anchor pins, the first epoch's
+whole-history shadow) resisted the sweep.
+
+== The instrument
+
+Two arms over one deterministic workload (seed `0x6A09E667F3BCC909`,
+stations 1/2/3), differing in exactly one thing: whether a declaration
+cadence runs. The workload is the S210 fixed-live churn mix per 1,000
+events: 700 tail weaves in 20-character station runs, 250 delete bursts
+removing exactly 700 characters (200 of three and 50 of two, alternating
+tail backspaces and interior punches), and 40 line moves; the S210
+instrument's 10 mark ticks idle here, because the epoch machinery carries
+exactly the text and movement planes and a mark plane would cross the
+plane-family boundary. Deltas reach peers after fixed 17- and 113-event
+delays. A rolling target oracle (entries expiring one event past the longest
+delay) keeps a lagging writer from spending a burst on elements a peer
+already deleted, the same fixed-live bookkeeping the S210 instrument kept
+with its global retired set.
+
+The retention arm re-derives the fleet recipe's happy path
+(`src/metis/tests/fleet/replica.rs`) from shipped parts only, exactly as an
+external consumer would, since the fleet itself is test-only: honest
+`Stability` floor reports, the declarer's dry-run before the window opens,
+confirmation and adoption rounds under the watermark, old-addressed window
+traffic judged in the `EpochShadow`, native movement intents deferred to the
+seal, and `EpochShadow::consign` taken as the next generation's base. Being
+genuinely external, the instrument caught the recipe reaching through the
+crate-private `RefoundMap::bind_cut` seam for its native allocator basis;
+the recipe now derives it from public reads (the refounded store is born
+coalesced, so a station's survivors are exactly `(s, 1..=live)` and its own
+above-cut mints shift affinely past them). Crash, repair, retirement, and
+condense machinery stay out: the subject is retention, not recovery, and no
+state is condensed in either arm.
+
+== The epochless control arm: current-plane checkpoints
+
+[cols="13*1",options="header"]
+|===
+| Events | Seals | Live | Snapshot bytes | Bytes/live | Skeleton | Explicit loci | Fragments | Visible pages | Visible exceptions | Woven exceptions | Testimonies | Generation log
+| 10,000 | 0 | 65 | 132,894 | 2,044.52 | 7,000 | 2,560 | 4,538 | 7 | 65 | 6,300 | 383 | 0
+| 30,000 | 0 | 56 | 400,262 | 7,147.54 | 21,000 | 7,739 | 13,716 | 8 | 56 | 20,300 | 1,180 | 0
+| 100,000 | 0 | 65 | 1,353,510 | 20,823.23 | 70,000 | 26,338 | 46,769 | 7 | 65 | 69,300 | 3,983 | 0
+| 300,000 | 0 | 56 | 4,098,110 | 73,180.54 | 210,000 | 80,072 | 142,357 | 9 | 56 | 209,300 | 11,980 | 0
+| 1,000,000 | 0 | 65 | 13,662,358 | 210,190.12 | 700,000 | 266,984 | 474,592 | 7 | 65 | 699,300 | 39,983 | 0
+|===
+
+The S210 slope reproduced through the fleet vocabulary (dotted deletes mint
+markers, moves ride the shared allocator): linear history at fixed live
+size, within 4% of the 2026-07-10 instrument's 13,239,562 bytes despite the
+changed delete evidence shape. The control retains no generation log; an
+epochless consumer has no boundary to rebuild.
+
+== The retention arm: current-plane checkpoints (cadence 20,000)
+
+[cols="13*1",options="header"]
+|===
+| Events | Seals | Live | Snapshot bytes | Bytes/live | Skeleton | Explicit loci | Fragments | Visible pages | Visible exceptions | Woven exceptions | Testimonies | Generation log
+| 10,000 | 0 | 65 | 132,894 | 2,044.52 | 7,000 | 2,560 | 4,538 | 7 | 65 | 6,300 | 383 | 9,860
+| 30,000 | 1 | 56 | 142,530 | 2,545.18 | 7,280 | 2,777 | 4,685 | 6 | 56 | 7,000 | 380 | 9,580
+| 100,000 | 4 | 65 | 282,406 | 4,344.71 | 14,280 | 5,533 | 9,578 | 7 | 65 | 14,000 | 783 | 19,480
+| 300,000 | 14 | 56 | 278,586 | 4,974.75 | 14,308 | 5,424 | 9,433 | 7 | 56 | 14,000 | 780 | 19,480
+| 1,000,000 | 49 | 65 | 286,398 | 4,406.12 | 14,280 | 5,640 | 9,766 | 5 | 65 | 14,000 | 783 | 19,480
+|===
+
+Before the first seal the arms are byte-identical (the 10,000-event rows
+agree column for column). From the second boundary on, every retained term
+in the current plane is periodic in the cadence rather than monotone in
+history: the skeleton is one window's weaves over the consigned base, woven
+exceptions pin at 14,000, and bytes/live oscillates near 4,400 against the
+control's unbounded climb (210,190 at one million). The next section measures
+the simultaneous peak rather than extrapolating it from this table.
+
+== Per-boundary cost (49 boundaries, station 1)
+
+Windows are short (438 to 525 events, two watermark rounds under the 17- and
+113-event delays) and the boundary's two halves price differently:
+
+* *The seal half has no history trend.* `EpochShadow::consign` plus folding
+  the window's native log over the consigned base costs 2.59 to 3.50 ms.
+* *The adoption half is linear in the window's churn and dominates.* The
+  stratum rebuild (base plus one generation's log, about 19,480 deltas),
+  its re-foundation folds, and the shadow replay cost 0.71 to 2.70 s per
+  boundary on this machine. The earlier 5,000-cadence probe scales at the
+  same per-delta rate (87 to 543 ms), so the term is `O(window churn)`,
+  roughly 0.04 to 0.12 ms per window delta here. The factor-three spread
+  within each run is deterministic and tracks the declarer rotation
+  (station 1's own adoption is dearest when station 1 declares); at this
+  report's first cut the attribution of that constant was left named, not
+  guessed. The S270 addendum below attributes it and retires most of the
+  term.
+
+Representative rows (the full 49-row table replays from the seed):
+
+[cols="10*1",options="header"]
+|===
+| Seal | Generation | Declared at | Sealed at | Window deltas | Frozen old skeleton | Base skeleton | Base snapshot bytes | Adopt ms | Seal ms
+| 1 | 1 | 20,000 | 20,505 | 180 | 14,280 | 560 | 14,330 | 2,211.46 | 2.93
+| 2 | 2 | 40,000 | 40,438 | 102 | 14,520 | 588 | 13,926 | 1,350.48 | 3.02
+| 3 | 3 | 60,000 | 60,525 | 200 | 14,488 | 578 | 16,474 | 742.72 | 2.90
+| 25 | 25 | 500,000 | 500,505 | 180 | 14,578 | 560 | 17,014 | 2,553.15 | 2.82
+| 49 | 49 | 980,000 | 980,505 | 180 | 14,578 | 560 | 16,138 | 2,577.06 | 2.84
+|===
+
+The frozen old plane is only one component. The complete peak is:
+
+[cols="21*1",options="header"]
+|===
+| Seal | Gen | Frozen text | Opening base | Gen-log text | Shadow text | Shadow decision | Native view | Native-log text | Total text skeleton | Testimonies | Context rows | Context exceptions | Map dots | Map ceilings | Map live rows | Projection | Projection capacity | Lineage | Protocol dots | Join entries
+| 1 | 1 | 14,280 | 0 | 14,280 | 14,280 | 14,280 | 460 | 180 | 57,760 | 2,400 | 25,974 | 72,693 | 280 | 3 | 3 | 280 | 512 | 1 | 1 | 3
+| 2 | 2 | 14,520 | 560 | 13,960 | 14,560 | 14,560 | 410 | 102 | 58,672 | 2,400 | 25,724 | 72,184 | 308 | 3 | 3 | 280 | 512 | 2 | 2 | 6
+| 3 | 3 | 14,488 | 588 | 13,900 | 14,588 | 14,588 | 498 | 200 | 58,850 | 2,400 | 25,878 | 72,260 | 298 | 3 | 3 | 280 | 512 | 3 | 3 | 9
+| 25 | 25 | 14,578 | 578 | 14,000 | 14,578 | 14,578 | 460 | 180 | 58,952 | 2,400 | 25,972 | 72,420 | 280 | 3 | 3 | 280 | 512 | 4 | 4 | 12
+| 49 | 49 | 14,578 | 578 | 14,000 | 14,578 | 14,578 | 460 | 180 | 58,952 | 2,400 | 25,951 | 72,420 | 280 | 3 | 3 | 280 | 512 | 4 | 4 | 12
+|===
+
+The first whole-history shadow is no larger than the later shadows, and the
+complete first peak is lower than every steady-state peak. The lineage alone
+grows for the first four seals, then pins exactly at the declared horizon.
+
+== What this settles, and what it does not
+
+The program's victory condition is measured: unbounded documents at bounded
+retention, by the shipped mechanism, under live traffic, with agreement
+asserted at every seal (sealed record, projection, and complete base pairs
+equal across all replicas) and at drain (complete text and movement pairs,
+bases, and epoch records equal).
+Against ruling R-42's three-license menu, the slope confirms epoch-window
+condense as the dominant retirement license: retention follows the cadence,
+so only a consumer that cannot tolerate cadence latency would pay the
+mid-window discipline's placement tax, and that door stays gated exactly as
+recorded. What the measurement deliberately does not settle: a heap-byte peak
+across private in-memory structures; the per-boundary cost at
+consumer-realistic cadences is a policy question (the cadence knob trades
+retained bytes against boundary seconds, and both terms are now priced); and
+a mark-bearing consumer still meets the plane-family boundary the charter
+left uncrossed. The declarer-position constant, unattributed at this
+report's first cut, is attributed by the S270 addendum below.
+
+== S270 addendum: the adoption half, attributed and re-priced
+
+The aggregate `Adopt ms` column above was too coarse to choose a cure, so
+S270 split it into phases inside the same instrument (the rebuild's log
+re-merge, the stratum construction, and the shadow replay of the window
+traffic already delivered), then re-measured after each change. All runs
+below use the same seed, mix, and delays; every structural column stayed
+byte-identical across all three configurations, so the only thing that
+moved is when and whether work happens.
+
+*The attribution.* At the first phase split (60,000 events, cadence
+20,000, the shipped path as this report first measured it) the dominant
+term was not the rebuild but the shadow replay: each already-delivered
+above-cut delta was folded through `EpochShadow::deliver_text` /
+`deliver_moves`, and each delivery refreshed the maintained decision
+surface, one collation per delta at 2 to 4 ms. The replay counts (420,
+390, 326 deltas across the rotation, against 102 to 200 unique window
+deltas) and the per-collation cost both vary with when a station adopts
+relative to the declarer, which is the whole declarer-position spread.
+The re-foundation fold itself was 15 ms, and the duplicate derivations
+inside the old `EpochStratum::new` (a second fold for the map beside the
+recipe's, plus a third decision replay) cost about 30 ms twice over.
+
+[cols="8*1",options="header"]
+|===
+| Seal | Declarer | Rebuild ms | Refound ms | Stratum ms | Replay ms | Replayed deltas | Adopt ms
+| 1 | 1 | 517.10 | 14.52 | 28.91 | 1,627.82 | 420 | 2,188.36
+| 2 | 2 | 514.75 | 14.99 | 29.52 | 755.59 | 390 | 1,314.87
+|===
+
+*The shipped cure (the fused stratum and the batch doors).* S270 fused
+`EpochStratum::new` (one decision replay now serves the re-foundation
+fold, the maintained surface, and the frozen projection, and the stratum
+retains the pristine refounded core instead of forcing every adopter to
+fold again) and added `EpochShadow::deliver_text_batch` /
+`deliver_moves_batch` (per-delta validation, one maintenance refresh per
+plane). The replay term collapses to its merges plus two collations, and
+the declarer-position spread vanishes with it:
+
+[cols="7*1",options="header"]
+|===
+| Seal | Declarer | Rebuild ms | Stratum ms | Replay ms | Replayed deltas | Adopt ms
+| 1 | 1 | 502.41 | 15.56 | 23.31 | 420 | 541.29
+| 2 | 2 | 504.57 | 16.14 | 22.67 | 390 | 543.40
+|===
+
+*The recipe-side cure (declaration-scheduled assembly).* What remains is
+the log re-merge, and its cure is scheduling, not mechanism: the adopted
+cut is pinned the moment a station witnesses the declaration, so the
+fold input is deterministic from that point and the covered log entries
+fold forward in bounded background chunks across the declare-to-adopt
+gap (256 entries per event here). The declarer's dry-run already builds
+the same pairs, so it seeds its own staging complete and is never paid
+twice. Adoption verifies the pinned cut and pays only the residual; a
+mismatched winner or cut falls back to the full rebuild. Over 100,000
+events and the full rotation:
+
+[cols="9*1",options="header"]
+|===
+| Seal | Declarer | Residual ms | Staged ms | Stratum ms | Replay ms | Replayed deltas | Adopt ms | Dry-run ms
+| 1 | 1 | 0.00 | 0.01 | 15.66 | 23.42 | 420 | 39.09 | 519.95
+| 2 | 2 | 0.00 | 500.29 | 15.69 | 22.62 | 390 | 38.33 | 0.00
+| 3 | 3 | 0.00 | 501.35 | 15.66 | 21.11 | 326 | 36.79 | 0.00
+| 4 | 1 | 0.00 | 0.01 | 15.48 | 22.67 | 420 | 38.16 | 511.51
+|===
+
+The boundary stall is 36.8 to 39.1 ms at every seal, 19x to 65x below
+the first-cut rows, with the remaining cost split between the one fused
+stratum construction (about 16 ms) and the batched replay's merges
+(about 23 ms). `Staged ms` is the same rebuild work the boundary used to
+stall on, paid in background chunks where a consumer's idle loop would
+pay it; the deterministic columns prove the schedule change moved no
+semantics. What this addendum does not claim: the background chunks are
+free (a real consumer pays them on its own thread or idle ticks), or
+that the continuously-maintained cut-state arc is settled (the addendum
+prices the declaration-pinned schedule only; the horizons entry records
+why the continuous form needs its own soundness design).

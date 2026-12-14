@@ -1,0 +1,6 @@
+# Exact axiom-guard counts for actual affine caller passage and its controls.
+Basic.lean	84
+Fixtures.lean	51
+Examples.lean	46
+Scoped.lean	24
+ScopedExamples.lean	38

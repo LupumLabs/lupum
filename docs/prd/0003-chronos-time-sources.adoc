@@ -1,0 +1,196 @@
+= PRD 0003: Chronos OS-Backed Time Sources
+:toc: macro
+:toclevels: 2
+:status: Implemented (S9)
+
+Specifies the `chronos` module: concrete, production-grade `TimeSource`
+implementations backed by the operating system, kept separate from the
+logical-clock policy in `kairos`. Vocabulary is in xref:../glossary.adoc[the
+glossary]; the layering context and the `TimeSource` seam are in
+xref:../target_arch/index.adoc[the target architecture]; the seam itself is specified
+in xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001].
+
+This module landed in S9 (`minerva/src/chronos/mod.rs`). The implementer's view is in
+xref:../../minerva/src/chronos/mod.adoc[`minerva/src/chronos/mod.adoc`].
+
+toc::[]
+
+== Problem
+
+`kairos` defines the `TimeSource` seam but, before this module, shipped only the
+deterministic `TickCounter` for tests. A deployed clock needs a real physical
+source: a reading that tracks actual time so a `Kairos` stamp's `physical`
+component means something, and that two nodes can compare. There was nowhere to
+put such a source without dragging `std` into the `no_std` core.
+
+`chronos` is that place: a `std`-gated adapter layer holding the OS-backed
+sources, so the core stays `no_std` and the dependency on `std` is opt-in and
+localized.
+
+The module name states its office. Aristotle defines chronos as "a number of
+change with respect to the before and after" (ἀριθμὸς κινήσεως κατὰ τὸ πρότερον
+καὶ ὕστερον, Physics IV.11 219b1-2), and the definition needs something to
+count. `chronos` supplies the change to be counted (the physical reading);
+the `kairos` clock does the numbering by before and after.
+
+== Requirements
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | Provide a wall-clock `TimeSource` (nanoseconds since the Unix epoch) as the
+       cross-node-comparable production source. | Done
+| R2 | Provide a per-process monotonic `TimeSource` for single-node ordering and
+       elapsed-time measurement. | Done
+| R3 | The module is `std`-only and opt-in; the `no_std` core build is unaffected
+       and `std` is never in `default`. | Done
+| R4 | A reading never wraps: it saturates at the `u64`-nanosecond ceiling. | Done
+| R5 | A clock set before the Unix epoch degrades to a `0` reading rather than
+       panicking. | Done
+| R6 | Each source drives a real `Clock` to a strictly monotonic, collision-free
+       output, proving it is a valid `TimeSource`. | Done
+|===
+
+== Design
+
+=== Two sources, one decision
+
+The module ships two sources because the right choice depends on whether stamps
+cross a network.
+
+`SystemTimeSource`:: Reads `std::time::SystemTime` as nanoseconds since the Unix
+  epoch. This is the recommended production source for a *distributed* HLC: wall
+  time is a frame of reference shared across machines, so the `physical`
+  component stays comparable between nodes and `Clock::after(remote)` folds a
+  remote stamp in against the same scale.
+`MonotonicTimeSource`:: Reads `std::time::Instant` as nanoseconds since
+  construction. It never steps backward, but its zero point is process-local, so
+  readings are not comparable across machines. It is for single-node ordering or
+  measuring elapsed time.
+
+=== Why wall time is correct despite "monotonic" in the plan
+
+The slice was framed as adding "a monotonic `std` time source." Grounding that in
+HLC correctness refined it: the HLC's *output* is what must be monotonic, and the
+clock already guarantees that for any source (it takes the max of its last
+physical and the reading, and increments the logical counter on ties). Feeding it
+a per-process monotonic clock would buy nothing the HLC does not already provide,
+while *losing* cross-node comparability of the `physical` field, which is the
+whole point of using wall time in a hybrid logical clock.
+
+So the production default is the wall clock, and its backward steps (NTP, operator
+resets) are safe: the clock's `advance` fold absorbs them as backward skew rather than
+correcting them (xref:../target_arch/boundaries.adoc#_error_model[the error model]). The monotonic source is kept as the right tool
+for the single-node and elapsed-time cases, not as the clock's physical source.
+
+=== Saturation and the epoch edge
+
+A `u64` of nanoseconds spans ~584 years. Past that, a reading saturates at
+`u64::MAX` rather than wrapping (R4), so it can never jump backward on overflow.
+A `SystemTime` before the Unix epoch (a misconfigured clock) makes
+`duration_since` fail; the source maps that failure to `0` (R5), a very old
+reading the HLC's last-physical floor immediately overtakes.
+
+=== Feature and dependency posture
+
+`std` is a new, opt-in Cargo feature, never in `default` (R3). `chronos` is
+`#[cfg(feature = "std")]`; `extern crate std;` is declared at the crate root under
+the same gate. The `no_std`, `--no-default-features` build excludes the module
+entirely, so the pure `no_std` target is unaffected. `chronos` does not depend on
+`rand`; it builds under `--no-default-features --features std`.
+
+=== Dependency direction
+
+`chronos` depends on `kairos` for the `TimeSource` trait (the port) and implements
+it. The `kairos` core depends only on that abstraction, never on a concrete
+source: dependency inversion, not a cycle. See
+xref:../target_arch/layers.adoc#_layered_architecture[the layered architecture] for the
+DAG. `TickCounter` deliberately stays in `kairos` (it is `no_std` and the `kairos`
+tests need it under `--no-default-features`); `chronos` owns only the `std`
+sources.
+
+== API
+
+[source,rust]
+----
+// feature = "std"
+pub struct SystemTimeSource;
+impl SystemTimeSource { pub const fn new() -> Self; }
+impl TimeSource for SystemTimeSource { /* nanos since the Unix epoch */ }
+
+pub struct MonotonicTimeSource { /* base: Instant */ }
+impl MonotonicTimeSource { pub fn new() -> Self; }
+impl TimeSource for MonotonicTimeSource { /* nanos since construction */ }
+----
+
+Both implement `Default` (deriving it for the unit `SystemTimeSource`; delegating
+to `new` for `MonotonicTimeSource`, whose base `Instant` is not `Default`). Wiring
+into a clock is the caller's concern and keeps `kairos` free of `chronos`:
+
+[source,rust]
+----
+// Concrete ownership: an allocation-free Clock<SystemTimeSource> (S291).
+let clock = Clock::with_default_config(SystemTimeSource::new(), station_id)?;
+// Erasure is explicit and opt-in: a boxed source yields DynClock.
+let erased: DynClock = Clock::with_default_config(Box::new(SystemTimeSource::new()), station_id)?;
+----
+
+== Invariants and their tests
+
+Tests run under any feature set with `std` (`cargo test --features std`). The
+input is the OS clock, not a generable value, so coverage is by example tests; the
+HLC's own logic is covered by the `kairos` proptest harness.
+
+[cols="1,3,2",options="header"]
+|===
+| Invariant | Meaning | Guarding test
+
+| Monotonic source is non-decreasing | `Instant`-backed reads never step backward |
+  `monotonic_source_is_nondecreasing`
+| System source reads wall time | reading is bracketed by two independent
+  `SystemTime` samples; a since-boot mistake fails | `system_source_reads_wall_clock`
+| Valid `TimeSource` (system) | drives a real `Clock` to strictly monotonic,
+  unique output | `clock_driven_by_system_source_is_strictly_monotonic`
+| Valid `TimeSource` (monotonic) | drives a real `Clock` to strictly monotonic
+  output | `clock_driven_by_monotonic_source_is_strictly_monotonic`
+|===
+
+R4 (saturation) and R5 (pre-epoch degrade) are structural (a saturating cast and
+a `map_or(0, ..)`); they are guaranteed by construction and not separately tested,
+since forcing a >584-year or pre-1970 system clock in a unit test is not portable.
+
+== Non-goals
+
+* No physical-clock synchronization (NTP, PTP). `chronos` reads the OS clock; it
+  does not steer it. Consistent with the crate non-goals
+  (xref:../target_arch/non-goals.adoc#_non_goals[non-goals]).
+* No test sources in `chronos`. The caller-advanced `VirtualTimeSource` that S13
+  added lives in `kairos`, not here: it is `no_std`, so it must sit beside
+  `TickCounter` to serve the `--no-default-features` tests (see open questions).
+  A `std`-only deadline source could belong here, but none ships; S9 added only the
+  two production sources.
+* No wall-time backoff strategy in `chronos`. PRD 0001 gap 1 was resolved in S12
+  by making the `Backoff` seam time-free: strategies spin a bounded count and
+  never read a `TimeSource`. If a caller later needs real wall-time backoff, it is
+  an additive `std`-only `Backoff` strategy that owns whatever clock it reads; the
+  stamp `TimeSource` seam stays uncontaminated.
+
+[#open-questions]
+== Open questions
+
+* _Resolved (S13)._ Should `chronos` provide the test sources? Placement is by
+  capability, not module tidiness. A caller-advanced `VirtualTimeSource` is just an
+  `Arc<AtomicU64>`, so it is `no_std` and shipped in `kairos` beside `TickCounter`
+  (it now backs `prop_now_is_monotonic_under_skew` and retired the ad-hoc
+  `ScriptedTimeSource`). Only a `DeadlineTimeSource` reading a real `Instant` would
+  be `std`-only and belong in `chronos`; it is deferred until a caller needs one
+  (the crate has no deadline/timeout surface today), so its `TimeSource` semantics
+  stay unspecified rather than guessed.
+* _Resolved (S12)._ Should backoff timing move to its own monotonic source?
+  No. The fix was stronger: remove time from `Backoff` entirely. Real wall-time
+  backoff, if a caller needs it, is a future `std`-only strategy that reads its
+  own clock; `MonotonicTimeSource` remains a physical-time source, not the
+  contention seam.
+* Should `MonotonicTimeSource` expose its `base` instant or a `since(other)`
+  helper, or stay a pure `TimeSource`? Deferred until a concrete caller needs it.

@@ -1,0 +1,350 @@
+= Module: MinervaExtract
+:toc: macro
+:toclevels: 2
+
+Kernel-checked Lean claims over Aeneas models extracted from selected production Rust
+call graphs, a proof-local Rust diagnostic prototype, and theorem-only semantic modules.
+
+toc::[]
+
+== Purview
+
+The generated `Types.lean` and `Funs.lean` files are translation output. Handwritten
+models make reached external operations executable; handwritten proofs state the
+refinement and algebraic claims. Top-level `.lean` files are either stable aggregate
+imports or the shared support modules inventoried below.
+
+The source-level claim is conditional on Charon/Aeneas translation, the audited
+post-generation normalization in `extract.sh`, and the adequacy of external models.
+`GuardedRelease` is explicitly theorem-only and denotes no Rust source.
+`EvidenceQuery` denotes its proof-local complete predecessor index and resumable
+merging experiment, including the extracted two-call client.
+`Retention` denotes only its proof-local kernel, with no production effect producer.
+`NameWorld` denotes its proof-local validated table and bounded positive evaluator.
+`Adapter` denotes its proof-local exact validator for a supplied finite adapter;
+no theorem refers to its generated model yet.
+`Cubical` denotes the unpatched translation of the production `cubical` kernel,
+proved against the vector systems of `Minerva.Process.Cubes`.
+`ExactHistory` denotes its proof-local checked physical tables and exact record
+carrier; physical replay and source correspondence remain separate from
+structural validation and equality.
+
+`Affectus` translates the production cube constructor, coordinate accessor,
+evaluation, composition, and identity. Its admitted-carrier adapter connects
+these operations to contextual cube syntax without external-model axioms.
+
+== Modules
+
+[cols="1,3",options="header"]
+|===
+| Module | Purview
+
+| link:Affectus/mod.adoc[`Affectus`] | Admitted production cube maps and their geometric correspondence.
+
+| link:Desc/README.md[`Desc`] | Admitted description execution, framed ownership,
+ordered provenance, and the dependent interpretation of Vav's finite source.
+`Desc.Vave` connects production preparation and dispatch to that interpretation,
+including actual-return selection and authority on interrupted execution.
+`Desc.Vave.FiniteObservation` classifies the generated bounded diagonal example
+by its write/stop observation and private stored prefix.
+`Desc.Frame` commutes accepted store commands on distinct owned resources.
+`Desc.FrameSchedule` relates disjoint store schedules by block swaps of a keyed log.
+`Desc.Vave.Frame` commutes vave runs on owners with distinct slots.
+| xref:Span/mod.adoc[`Span`] | Span arithmetic, canonical prefix codecs, consuming
+budgets, orchestration, and canonical row cost.
+| xref:Pure/mod.adoc[`Pure`] | Map-free have-set decoder totality and canonical-frame
+refinement.
+| xref:HaveSetAdapter/mod.adoc[`HaveSetAdapter`] | Source-derived public
+flat-to-map adapter relation across budget conversion, concrete collections,
+tail retention, error lifting, terminating canonical materialization, and
+success-only provenance through all public decoder wrappers.
+| xref:HaveSetSession/mod.adoc[`HaveSetSession`] | Source-linked production
+provenance, finite client-ledger closure, and exact held-value membership, floor,
+and high-water observations, guarded by the fail-closed producer census.
+| xref:Reader/mod.adoc[`Reader`] | Snapshot cursor, bounded count preflight, and exact
+suffix retention.
+| xref:DecodeVector/mod.adoc[`DecodeVector`] | Nested version-vector admission through
+the cursor boundary.
+| `Hlc` | Finite packed-rank capacity, source-derived sequential clock traces,
+final-mint normalization, exact stamp-word layout with four-field
+injectivity, and family-wide composition with generated
+independent-prefix frontiers under explicit time-source and final-headroom premises.
+| xref:VersionVector/mod.adoc[`VersionVector`] | Vector lattice operations, canonical
+wire codec, provenance, and client reachability.
+| xref:Dot/mod.adoc[`Dot`] | Nonzero dot construction and raw-parts round trip.
+| xref:DotFun/mod.adoc[`DotFun`] | Generic dot-keyed insertion and duplicate refusal.
+| link:../Issy/README.md#bisimulation-certificates[`Issy.Bisimulation`] | The bounded negative certificate checker: totality, graph validity, and non-bisimilarity at acceptance.
+| xref:Kripke/mod.adoc[`Kripke`] | Generated explorer totality, complete closed-table coverage, concrete violation paths, conditional intended-model transfer, and semantic completion evidence from row prefixes.
+| xref:Intuit/mod.adoc[`Intuit`] | Shipped finite constructors, evaluation, and recorded reachability; exact acceptance, generated table and closure correspondence, storage preservation, forcing classification, and cone binding to the returned presentation.
+| xref:Envelope/mod.adoc[`Envelope`] | The signed dependency envelope: its arcs, masks, union, and the exact fork-freedom decision at the generated code.
+| xref:Petri/mod.adoc[`Petri`] | Source-derived scalar arithmetic and dense firing, ordered refusals, exact scratch prefixes, and ordinary/coupled Petri correspondence.
+| `Ranked` | Source-connected numeric and Boolean node evaluation, mutable prefix scans,
+and decoded-tree correspondence. Selection and completion are extracted but their
+execution certificates remain outstanding.
+| xref:Influence/mod.adoc[`Influence`] | Influence relations over a bounded station set: the
+temporal product and exact agreement horizon of a declared sequence, and the static union
+and strong-connectivity decisions of a declared set.
+| xref:Scholia/mod.adoc[`Scholia`] | Exact finite-image anchor reads over surviving
+marks, with fixed boundaries and invalid raw dots omitted.
+| xref:Station/mod.adoc[`Station`] | Station-local exception absorption, insertion,
+removal, merge, intersection, and exact public observations; whole-set point insertion,
+removal, merge, and intersection; canonical set-backed denotation, finite-support
+accounting, and conditional canonical-frame grade transport.
+| xref:Fifo/mod.adoc[`Fifo`] | Deliverable/stale regions and sender-watermark advance.
+| xref:Ideal/mod.adoc[`Ideal`] | One-step FIFO release and bounded exact drain:
+chooser, removal, advance, witness minting, trace, survivors, and stop reason.
+| xref:Epoch/mod.adoc[`Epoch`] | Epoch addressing, latching, adoption, registry, and
+snapshot rehydration.
+| xref:GuardedRelease/mod.adoc[`GuardedRelease`] | Abstract guarded-release semantics,
+countermodel, and lawful scan construction.
+| xref:Retention/mod.adoc[`Retention`] | Proof-local retained diagnostics: generated
+initialization, complete effect classification, and exact semantic updates.
+| xref:EvidenceQuery/mod.adoc[`EvidenceQuery`] | Complete local predecessor admission,
+ordered resumable enumeration, exact occurrence charges, complete returned presentations,
+and the actual two-resume Rust borrow-return client.
+| xref:NameWorld/mod.adoc[`NameWorld`] | Proof-local positive name constraints:
+coherent construction, total generated scans, exact forcing, and work refusal.
+| xref:Adapter/mod.adoc[`Adapter`] | Proof-local exact validation of a supplied
+finite adapter: located table defects, receptiveness, and shortest witnesses.
+Extraction only.
+| xref:Cubical/mod.adoc[`Cubical`] | Production cube kernel over marked boxes:
+legal cubes, pair graphs, the top-filling and chordality checks, and the count
+recursion; the certified table counts run classes, the checks decide, no panic.
+| xref:ExactHistory/mod.adoc[`ExactHistory`] | Registry-scoped exact records:
+bounded physical-table and fact validation, set equality, accepted-table interpretation,
+exact boundary facts, and conditional C1 comparison.
+|===
+
+`SliceModel.lean` is shared executable support for checked slice splitting. It proves
+decomposition laws for the model, not correctness of Rust `core::slice`.
+
+`Desc/Vave/RecordSigma.lean` connects the existing endpoint snapshot to generic
+strong-sum display. Its two guarded theorems preserve the complete record read
+interface and selected continuation after every classified tail outcome.
+They reuse actual binding and retained-record equations; native heap and loan
+realization remain separate premises.
+
+`Desc/Vave/RecordReturnWitness.lean` constructs the exact-return witness from
+`Continuation.Checked` and the actual complete record generator. `RetainedReturn`
+identifies the witness's observation with the retained generated record API;
+it implies the existing `RetainedMotive` contract. `run_return_witness` combines
+this evidence with the actual run, derivation, authority, ordered trace, and
+classified outcome. `run_signed_return` also identifies that value with the
+constructed signed return interpretation at the pure retained-record index.
+Nine guards pin the interface.
+Source checking and readiness
+remain premises; a natural generator map and branch certificate do not. No
+native allocation, heap-world interpretation, or executable handler checker is added.
+
+`Desc/Vave/RecordReturnPasting.lean` constructs the canonical pasted seed from
+`Checked.recordValue`, identifies its free embedding with `Checked.returnWitness`,
+and preserves the generated retained-record observation after reassociation.
+`run_reassociated_return` carries this result alongside the existing actual run,
+derivation, authority, trace, outcome, and retained-return contract. No caller
+supplies a semantic witness or a comparison map. Seven guards pin the interface.
+Source checking and readiness
+remain premises; native allocation and ownership correspondence remain separate.
+
+`Desc/Vave/ContinuationSubstitution.lean` preserves the complete semantic
+record in every world category, deriving equality from assignment construction
+and capture uniqueness. Its accepted-call interfaces reconstruct checking from
+successful record or owned substitution. The owned form fixes the exact returned
+program and derives producer compatibility; no construction budgets are needed.
+A checked original source, encoded replacements, and compatible captures remain
+premises, and readiness is transported rather than synthesized. Seven exact
+guards cover the module. The existing budgeted `substitute_source` statement is
+preserved as a constructive wrapper.
+`Desc/Vave/RecordReturnSubstitution.lean` combines fresh source admission,
+exact return-witness equality, and the signed run theorem. Original and rebuilt
+programs reach the same state and store under readiness, preserving authority,
+trace, outcome, and the retained signed witness. Its two exact guards cover the
+accepted-call and budgeted interfaces. Neither proves unconditional termination
+or necessary resource bounds.
+
+`Desc/Vave/RecordRead.lean` connects that fixed read operation to
+`Continuation.Checked`. `run_read_return` retains run, derivation, authority,
+trace, outcome, and exact signed return, and adds a graph witness whose read
+component equals the successful generated `get_record` result. The complete
+semantic record remains in the same witness. Every continued tail outcome is
+covered; first-stage stops retain the no-record law through `RetainedReturn`.
+`substitute_read_return` rebuilds the checked source, preserves the signed read
+witness by heterogeneous equality, and derives the same state and store.
+Its accepted-call variant obtains the same contract from successful owned
+substitution without construction budgets. Six exact guards pin this boundary. Callers supply no natural observation map
+or signed certificate. This is one fixed admitted operation, not a general
+source handler checker or native heap/loan correspondence.
+
+`Desc/Vave/RecordConsumer.lean` assembles actual consumer admission, owned
+program admission, capture, and `Continuation.Checked` from the existing
+checked template, two-slot quotation, producer scope, and compatible captures.
+Its signed graph contains the exact Boolean used by generated `apply` and
+`select`; `Derivation.consumer_tail` identifies the actual store call selected
+by that Boolean. `prepare_consumer_return` retains all execution contracts
+through generated preparation and running. Bounded source substitution keeps
+the consumer meaning, signed witness, state, and store. The accepted-call variant
+reconstructs the same contract without budget premises. Ten exact guards
+cover the boundary. Runtime authority and capacity remain `Ready` premises;
+no native allocation, loan restoration, or general handler soundness follows.
+
+`ResultModel.lean` owns executable result combinators and conjunction of exact
+postconditions used across generated call graphs.
+The default Lake build includes every `ResultModel` submodule, including the
+standalone examples and their rejection checks.
+`ResultModel/StateDependent.lean` extends the actual mutable-state return
+interface with result-indexed tails and payloads. Composition transports the
+tail through the existing chain-unit equality; it assumes no definitional
+equality of normalized returns. Erasing a dependent continuation recovers an
+ordinary continuation only when the complete successful-branch computations
+agree, including their returned state and refusal behavior. The accompanying
+examples reject stale-state fibres and retain writes before refusal.
+Pure payload mapping also preserves composition and lifts a supplied commuting
+observation equation to equality of the entire returned computation. A bounded
+value inclusion preserves erasure; Boolean complementation is a separating
+control. No pointwise observation law is inferred for an arbitrary cast.
+These are laws of the pinned Aeneas/Rust Result model. Native future-evidence
+extension and source-to-generated simulation remain separate obligations.
+
+`ResultModel/StateRetained.lean` adds witness-dependent sequencing retaining the
+producer beside either returned tail branch. Its twelve exact guards cover phase
+inversion, refusal-state preservation, outer failure/divergence, ordinary
+sequencing erasure, and reindexing of the dependent payload. Seven guarded
+declarations in `StateRetainedExamples` exercise `Fin (witness + 1)` payloads,
+committed refusal states, and skipped diverging tails. `Desc.Vave.Compositional`
+instantiates this operation and proves equality to the complete generated caller
+with mathematical record selection and explicit extracted primitives, without
+assuming runtime readiness. Native realization remains a separate obligation.
+
+`ResultModel/StateRetainedMap.lean` constructs same-producer dependent payload
+maps and proves that they commute with retained sequencing. Six exact guards
+cover identity, composition, and recovery of the complete computation under
+a fiberwise left inverse. Both typed errors, outer failure/divergence, and
+returned states are preserved. No replacement primitive correspondence or
+transport through a noninjective producer map is inferred.
+
+`ResultModel/FiniteCollection.lean` observes the pinned Aeneas vector as a finite
+set and lifts that observation through exact result/state branches and retained
+sequencing. Its hand-written `pushAll` traversal calls the pinned `Vec.push`:
+success returns exact list concatenation, overflow is exactly outer
+`maximumSizeExceeded`, and the traversal does not diverge. The full list length,
+not support cardinality, supplies the sufficient size premise. `pushAllState`
+leaves external state unchanged on success, has no typed refusal, and returns
+no state on outer failure. Twenty-six guards pin this model boundary.
+`FiniteCollectionExamples` has twelve guards for dependent exhaustive collection,
+all-future kernel agreement, ordinary substitution retaining the new input,
+composition through `State.retain`, and same-set vectors distinguished by
+capacity. These reference-model results are used by the separately extracted
+`DependentPayload/Collection` caller. Its generated loop equals `pushAll`;
+`CollectionEncoding` supplies a bijection with the dependent Sigma carrier;
+`CollectionSemantics` derives exact substituted coverage from returned records.
+The caller preflights output capacity and work, preserves allowance on refusal,
+and retains the original input. Native allocation remains outside the proof.
+
+`ResultModel/StateRelation.lean` relates successful values and refusals together
+with their actual returned states. Outer failure and divergence cannot inhabit
+this returning relation. Eleven exact guards cover decidability, relational
+composition, dependent tails, payload mapping, and handlers that receive the
+refusal post-state. No law resets provider state or recovers consumed work.
+
+`ResultModel/FiniteDemand.lean` provides a decidable exact-response relation over
+depth-indexed request interfaces and a separate compatible-client derivation.
+Thirteen exact guards cover checker soundness, transitivity, conditional
+reflexivity, and dependent sequencing from the actual producer value and world.
+Every client leaf, including a terminal refusal, must satisfy the supplied world
+postcondition. A producer's successful postcondition must therefore establish
+the selected tail's interface; an empty interface promises no additional demand.
+The returned dependent pair keeps the same logical producer value in both fibres.
+Native retained owners and resumable failures are not constructed by this law.
+
+Twenty guarded examples instantiate ordinary spending and a named grant with a
+bootstrap fee, consumed ticket, and changed provider attempt state on denial.
+They cover recovery handlers, terminal refusals, selected dependent demands,
+distinct empty witnesses, invalid worlds, protected observations, and outer
+failure/nonreturn rejection. The universal laws quantify over the supplied pure
+transition model. The depth bounds primitive invocations; native realization,
+checking cost, reporting provision, and arbitrary Rust callbacks remain separate
+obligations. This checker does not authorize replaying native provider effects.
+
+`Desc/Vave/ProtectedDemand.lean` instantiates this finite relation with the
+actual extracted factory callback. The world is the complete protocol store and
+the provider state; the protected observer compares the complete store. An
+accepted reservation chain preserves its invariant and constructs the actual
+receipt and provider endpoint. Receipt equality follows from deterministic
+source execution, the original live view, and the retained trace. The source
+ownership judgment supplies current authority and the preserved claim frame.
+
+The one-call client retains the actual first receipt on both tail outcomes.
+Its interpretation agrees with the actual callback, and the dispatcher theorem
+selects the tail from the actual endpoint binding. Local tail admission and
+reservation calls establish the finite relation at the producer's returned
+worlds. A denied call preserves the source store but requires an explicit
+validity postcondition on its actual provider successor. Twenty-seven exact
+guards cover these contracts and seven examples, including generated-bank
+readiness/exhaustion and a denial that advances a logical attempt counter.
+This is an exact source-active contract, not the source-passive progress rule.
+Logical receipt retention and source claim frames do not establish native
+buffer identity, loan framing, allocator return, or funded exits.
+
+`Desc/PreparedNativeScalar.lean` derives the existing conditional fill laws from
+separate native guard, read, push, increment, and return contracts. Every supplied
+operation successor must preserve the fixed backing descriptor and frame. The
+logical loop index synchronizes at push; the following native increment discharges
+a separate control step. This follows the actual emitted body equations.
+
+`Desc/PreparedNativeCumulative.lean` joins the take, both scalar segments, native
+handoffs, and final return on one supplied execution relation. A scalar segment's
+return can have an enclosing successor; the final helper return must be terminal
+within that relation. Readiness fixes the selected empty slot, exact request, and
+capacity. Both fills use one owner relation whose frame contains the actual
+`Done` bank state, exact remaining slot descriptors, and retained predicates.
+The bound is `4 * (before.length + extra.length) + 9` supplied operation
+transitions. It does not bound primitive internals or compiled machine time.
+
+Thirty-four new exact guards cover these modules, seven separating examples, and
+the bounded-segment composition laws. The examples reject inconsistent primitive
+contracts and incompatible provider policies. The supplied native configuration
+projection, backing realization, stable source borrows, and take/return operation
+contracts still need an actual implementation interpretation. These are conditional
+proofs, with no new Rust API, native interpreter, allocator model, or extraction
+replacement. Concrete native realization and funded exits remain open.
+
+`ByteVec.lean` owns exact successful byte-vector extension within the modeled
+`usize` capacity; encoder modules consume that law without duplicating the clone and
+failure analysis.
+`WireWords.lean` owns fixed-width big-endian round trips and numeric interpretations.
+`ScalarCasts.lean` owns exact supported-target `usize` to `u64` value preservation.
+`ScalarSaturation.lean` owns supported-target `usize` and `u64` addition saturation.
+`CollectionBounds.lean` owns exact represented lengths over the executable map and set models.
+`ListChain.lean` owns constructive transport and elimination for adjacent, mapped,
+dependent-mapped, and pairwise list invariants.
+`verus-bench/` is the separately checked tool-fit probe documented in
+xref:verus-bench/mod.adoc[its module note]. Terminology follows
+xref:../../docs/glossary.adoc[the project glossary].
+
+== Invariants
+
+* Generated files are changed only through their documented extraction script.
+* Reached externals have concrete models; unreachable opaque externals remain visible
+  in the axiom audit.
+* Canonical representations exclude zero rows, disorder, ambiguous prefixes, and
+  unbounded resource claims before higher theorems consume them.
+* `#print axioms` guards pin each public theorem's admitted foundation.
+
+`verify.sh` checks pins and semantic manifests, extraction drift, Lean elaboration,
+axiom footprints, sibling capability policy, and the Verus benchmark. The complete
+claim ledger is `claims.json`; xref:README.md[`README.md`] is the long-form inventory.
+
+== Ranked reference completion
+
+`Envelope/RankedReference.lean` constructs indexed execution and terminal
+certificates for the checked flat Lean reference evaluator. A successful completed
+finite word has its least endpoint; an unconfirmed word retains represented
+progress. Six exact axiom guards cover this adapter and its separating examples.
+The reference certificates do not yet certify the production selected mutation.
+
+`Ranked/Nodes.lean` and `Ranked/Forest.lean` now connect generated production
+numeric and guard evaluation to those decoded trees. They prove exact `u64`
+arithmetic and in-place prefix scans from arbitrary scratch. Ten axiom guards
+cover these proofs and their generated-loop examples. The extraction includes
+production selection and completion, but their certificates, validator acceptance,
+row/domain and bounded-state relations, demand/release composition, and terminal
+observation remain outstanding. No Petri-net trace correspondence is inferred.

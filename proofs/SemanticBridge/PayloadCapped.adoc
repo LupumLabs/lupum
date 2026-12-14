@@ -1,0 +1,155 @@
+= Capped dispatch with exact outcomes
+:revdate: 2026-09-10
+
+== Invariants and representation
+
+This implements the capped-count refinement after the reviewed exact-prefix
+theorem in `d6badf83`. The maximum is an explicit natural parameter. Every
+admitted budget and every small counter contains its amount and a proof that
+the amount is at most that maximum. A budget above the chosen maximum cannot
+inhabit the dispatch input type.
+
+`CappedWork.agda` defines `Count maximum` as `small (Bounded maximum)` or `above`.
+Increment checks for remaining room before forming a successor. Addition
+compares the left amount with `maximum - right` before forming the sum. Payment
+compares cost with allowance before subtracting and returns a bounded remainder.
+`above` is absorbing under increment and addition and is never affordable.
+
+The exact arithmetic laws are:
+
+[source,text]
+----
+increment (cap M n) = cap M (n + 1)
+add (cap M n) (cap M k) = cap M (n + k)
+remaining (pay (cap M cost) budget) = Exact.pay cost budget.amount
+----
+
+No runtime branch forms `M + 1` to represent overflow. The proofs may refer to
+that mathematical natural. Uniqueness of the bound proofs is proved for the
+particular natural-order relation; no general proof-irrelevance axiom is used.
+
+These are guarded arithmetic definitions over mathematical naturals. Relating
+them to concrete machine operations still requires a representable maximum and
+source-operation refinement. The existing source uses `usize` for both work
+and name indices. No fixture-derived word maximum, new Rust algorithm,
+extraction change, or native compiler theorem is introduced here.
+
+== Direct capped construction
+
+`PayloadCappedModel.agda` accumulates capped counters directly for clauses,
+regions, and packs. It never constructs an exact total count before clipping
+it. Complete and semantic-refusal summaries carry their capped charge; invalid
+summaries carry the capped count of charges *preceding* the bad atom and the
+exact natural name. Dispatch applies guarded increment to that preceding count
+before payment. In particular, a preceding count equal to `M` becomes
+unaffordable without wrapping or returning a name prematurely.
+
+The structural scanner uses the same bounded arithmetic. `clear above` remains
+distinct from `blocked above name`: neither is affordable, but only the former
+describes complete name validity when related to the actual input. Every name
+is retained exactly, including a name larger than the dispatch maximum.
+
+`above` alone has no input provenance. The raw summary and count types describe
+representations; the construction/refinement theorems establish their meaning
+at an actual subject. Future external certificates must establish independently
+meaningful subject-bound facts before their counts can be trusted. Private
+construction or a matching hash would not supply that theorem.
+
+== Complete refinement and checked calls
+
+`PayloadCapped.agda` proves that each direct capped fold equals the capped image
+of its exact counterpart. The structural `scan-abstract`, `join-abstract`, and
+`pack-shape` laws preserve ordered failure shape and the exact name. Fixed
+carrier length and ordered regions preserve the structural summary under
+arbitrary Boolean-world and payload changes; no canonical-tag stability is
+inferred from this fact.
+
+For every typed bounded budget, `normal-exact` equates the complete capped and
+exact outcomes. `normal-form` composes that result with the existing reference
+packer theorem. Success retains the actual full subject and canonical seal;
+refusal retains its constructor, exact name when present, and remainder.
+This includes charge-before-name precedence and full-cost `NotAdmitted`.
+
+`maximum-independent` compares executions at two maxima using the same explicit
+subject and allowance, with a bound proof for each maximum. It cannot compare
+different allowances by silently forgetting their indices.
+Each side constructs its summary at that maximum. This law does not recover
+information discarded by an existing cache built at a smaller maximum.
+
+`checked-normal-form` binds the result to a decoded `CheckedCall`. Its budget
+is that call's own allowance, and the additional premise bounds that allowance
+by the chosen maximum. No new field is added to the input or output packets.
+For each shared pack case the verifier instantiates the maximum with the actual
+allowance, exercising clipped counts throughout the corpus.
+
+== Verification and review
+
+The three new modules compile under safe Cubical Agda with warnings treated as
+errors. They are included in the isolated pack closure and both source
+snapshots. The read-only audit found no actionable P1/P2 issue and confirmed the
+preceding-count offset and the explicit provenance boundary for raw `above`.
+The wiring audit also passed. The maximum and its allowance bound are separate
+theorem inputs; only the allowance is carried by the existing packet.
+
+Twenty-four additional shared cases cover exact large names and long valid or
+invalid traces at every budget from zero through seven. Positive target
+controls exercise zero maximum, exact/over-limit successor and addition,
+payment remainders, first-name and completion boundaries, semantic refusal,
+prefix combination, and independence of the chosen maximum. Twenty-three
+rejection controls cover out-of-range budget/counter construction, wrapping,
+incorrect payment, collapsing valid and invalid summaries, truncating names,
+mixing allowances, and altering complete checked outputs.
+
+All twenty-three capped rejection controls and their positive preamble pass in
+an isolated safe Agda closure with interfaces ignored. The twenty-four new
+boundary cases pass both kernels. The full Lean build passes all 4,359 jobs.
+The pinned Cubical replay, forty active marcellus checks, eighteen proof-hygiene
+checks, Python parsing, and diff hygiene pass; four existing marcellus cases
+remain ignored. The final aggregate passes 913 complete pack calls, 436
+dependent clients, and 841 pack/pack/transform compositions in both kernels
+and Rust at optimization levels zero and three. Semantic corruptions, malformed
+packets, typed witness boundaries, materialization/work laws, completion laws,
+and refusal buffers retain their checks. The reservation, codec, sequential
+client, and diagnostic-provenance controls also pass. Pinned extraction remains
+byte-identical and both source snapshots are unchanged. Logs use the prefix
+`/tmp/minerva-cubical-capped-`.
+
+The first aggregate run exceeded the existing sixty-second Agda process limit
+on a batch with large natural-name literals; a sixteen-case trial also exceeded
+it. Batching now isolates cases containing an allowance or atom above 1,024 and
+retains batches of up to sixty-four ordinary cases. A flattening check protects
+the complete ordered corpus. Five heavy single-case trials passed in 6.8 to
+7.0 seconds; the largest ordinary batch passed in 2.6 seconds. The final
+partition retains all 913 cases in 45 batches. No fixture, theorem use, or
+process bound was removed. The failed aggregate log is retained at
+`/tmp/minerva-cubical-capped-aggregate-first.log`.
+The final batching audit passed after checking the completed aggregate; its
+earlier concern about uniform batches applied to a superseded partition.
+
+The review subject is:
+
+[source,sh]
+----
+helen elenchus "feat(proofs): preserve pack outcomes with capped work counts"
+----
+
+== Next source boundary
+
+`SourcePrefix.adoc` now records the single-call exact-prefix law against
+`DependentPayload.packModel`, with transfer through `pack_outcome_iff` and
+`Payload.CallAt`. It covers every outcome and derives full-work semantic
+refusal without a success premise. `SourceCapped.adoc` now implements direct
+capped-dispatch refinement against that law. Source operands remain `Usize`;
+allowances and remainders carry explicit bounds. Actual generated-return and
+`CallAt` laws preserve exact source names and complete records.
+
+`PayloadReuse.adoc` now compares both native candidates with the reference.
+Structural reuse with fresh truth is the first extraction candidate; the
+measured negative workload justifies retaining counters as a later option. Exact decrementable
+false-occurrence and true-clause statistics are outside this capped arithmetic;
+their excess cannot be discarded without losing future zero crossings.
+
+The current result adds no cache update protocol, universal cross-foundation
+interpretation, or dCBPV effect rule. Those interfaces must retain actual
+endpoint binding and complete intermediate observations, as the existing
+checked client and transformation continuations do.

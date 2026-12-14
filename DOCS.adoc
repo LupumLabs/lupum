@@ -1,0 +1,278 @@
+= Issy Documentation
+:toc: macro
+:toclevels: 2
+
+This file defines the organization and maintenance rules for documentation in the
+Issy workspace. It is an operating guide, not a project status ledger. New
+technical documents use Typst; link:docs/authoring.typ[the authoring guide] owns
+the pinned preview and checking workflow. Current dependent-effects boundaries
+are in link:docs/dcbpv-status.typ[the status guide]; package and proof guides
+own their scoped implementation and verification status.
+link:todos.typ[The September 2026 checkpoint] is a retained historical record,
+not a current backlog, and is excluded from the crate archive. Completed work
+also remains in Git history and the local `archive/` directory.
+
+toc::[]
+
+== Documentation invariants
+
+* Code and tests define shipped behavior. A contradictory document is stale
+  unless it is explicitly marked as target or planned state.
+* Each document has one responsibility and one time model. Stable guidance,
+  current work, historical record, target architecture, and point-in-time
+  decisions do not share a ledger.
+* Compatibility surfaces are documented where callers look for them:
+  manifests, configuration, wire layouts, lifecycle ordering, errors, feature
+  flags, extension hooks, and user-visible diagnostics.
+* Claims name their evidence. Behavioral guarantees cite guarding tests or
+  proof artifacts. Performance claims name a reproducible measurement.
+* A document owns interpretation and navigation. It does not duplicate source
+  inventories that can be discovered from the tree.
+
+== Read in this order
+
+The reading order below covers maintained architecture and consumer contracts.
+Package READMEs and the
+link:proofs/MinervaExtract/README.md#build[proof build guide] own verification
+commands. Development workflows, roadmaps, and research assessments are local
+working material, separate from those contracts.
+
+. link:docs/index.typ[The reader's guide] maps the guides rewritten from
+  17 November 2026: the journey of a new user, how a claim is earned, and the
+  mathematics. The earlier guides (glossary, consumer guide, architecture of
+  proof, foundations notes) are no longer in the tree; rows of the table below
+  that name them describe a class whose replacement is not yet written.
+. link:minerva/docs/journey/first-document.typ[A first replicated document] exercises
+  the public surface as a new consumer would. Its companion,
+  link:docs/assurance/evidence.typ[kinds of evidence], states what each kind of
+  evidence quantifies over.
+. xref:docs/target_arch/index.adoc[Target architecture] states the north star,
+  capability boundaries, and non-goals.
+. Read the relevant PRD, foundations note, and co-located module note before
+  changing that subsystem.
+
+== Document classes
+
+[cols="2,3,3",options="header"]
+|===
+| Location | Responsibility | Time model
+
+| `DOCS.adoc`
+| Documentation operating guide and navigation.
+| Stable. Change only when the documentation system changes.
+
+| `CHANGELOG.md`
+| Release notes for crates.io consumers: one section per published version,
+  with migrations summarized from the consumer guide's table.
+| Append a section at each release. Never rewrite a published section.
+
+| `todos.typ`
+| Retained September 2026 implementation and research checkpoint.
+| Historical. Its test counts, pending gates, and next steps describe that
+checkpoint; use the current status and owning package/proof guides for live boundaries.
+
+| `owner-comments.adoc`
+| Laconic cross-cutting owner precedents and active dictates.
+| Amend only through explicit owner direction. Keep chronology and superseded
+  grounds in Git and the local archive.
+
+| `docs/target_arch/`
+| Architectural thesis, capability boundaries, non-goals, and imagined
+  primitives.
+| Target state. Mark unimplemented surfaces plainly.
+
+| `docs/prd/NNNN-*`
+| Requirements, invariants, non-goals, compatibility surfaces, and acceptance
+  evidence for one product boundary.
+| Point-in-time decision record with an explicit implementation status.
+
+| `docs/metis-*.adoc` and other foundations notes
+| Derivations, laws, counterexamples, and design boundaries shared across
+  implementations.
+| Stable reference. Amend when the underlying argument changes.
+
+| `src/<module>/mod.adoc`
+| Implementer-facing map of one module beside its source.
+| Live with the code. Re-synchronize paths and line references when it moves.
+
+| `docs/consumer-guide.adoc`
+| Public API expectations, migrations, and caller-owned responsibilities.
+| Live compatibility surface.
+
+| `minerva/docs/journey/first-document.typ`
+| Minimal public-surface narrative backed by executable examples.
+| Live with its integration test.
+
+| `docs/proof-architecture.adoc`
+| The shape of the evidence: lanes, quantifiers, and transfer edges.
+| Architecture, not inventory. `claims.json` owns the per-claim record.
+
+| `docs/glossary.adoc`
+| Terms whose names carry architectural meaning.
+| Stable vocabulary. Admit a term only when it supports an invariant or
+  boundary.
+
+| `docs/working/`
+| Active integration plans, implementation experiments, and working status.
+| Local and untracked. Keep current while the work is active.
+
+| `docs/miscellany/`
+| Retained development guides, session rules, roadmaps, research assessments,
+and calibration notes.
+| Local and untracked. State provenance and verification limits; these files
+are absent from fresh clones and crate archives.
+
+| `docs/lit-review/` and `docs/research/`
+| Research intake and external material.
+| Evidence, not shipped contract. `docs/lit-review/` is local and untracked;
+tracked research must state its provenance and verification limits.
+
+| `docs/bib/`
+| Canonical citation keys, bibliographic identities, and stable external links.
+| Stable catalog. Citing documents retain claim scope, page loci, and source
+  interpretation.
+
+| `archive/`
+| Superseded status ledgers and completed chronology retained locally.
+| Historical and intentionally ignored by git.
+|===
+
+== Sources of truth
+
+Behavior::
+  Code and executable tests. Rustdoc is part of the public surface and must
+  agree with both.
+
+Public compatibility::
+  The consumer guide plus the relevant PRD and wire or manifest specification.
+  If they disagree with shipped behavior, reconcile them in the same slice.
+
+Architecture::
+  Target architecture for direction, PRDs for accepted boundary decisions,
+  foundations notes for derivations, and owner rulings for gated policy.
+
+Current work::
+  The dependent-effects status guide and the relevant package/proof guide own
+  current boundaries. Active integration plans in `docs/working/` are explicitly
+  local and untracked. `todos.typ` retains a dated checkpoint and must not be
+  extended as a second current story.
+
+Verification status::
+  The evidence index and reproducible command output. Do not turn this file
+  into a rolling test-count or release-status log.
+
+== File placement and names
+
+* Use Typst (`.typ`) for new authored technical documentation. Follow
+  link:docs/authoring.typ[the authoring guide] and register maintained PDF
+  entrypoints in `docs/documents.json`.
+* Name PRDs `NNNN-kebab-title` under `docs/prd/`. Preserve existing AsciiDoc
+  PRDs and their consumers until an explicit migration is undertaken.
+* Name co-located module notes `mod.adoc` beside the corresponding
+  `mod.rs`.
+* Put cross-cutting derivations and foundations under `docs/`. Do not hide
+  compatibility requirements in miscellany.
+* Put active development notes in `docs/working/` and retained process or
+  research notes in `docs/miscellany/`. Both are local and untracked. Qualify
+  references to them as such; do not publish links that imply Git contains
+  them. Tracked documents must state their own contracts and proof limits.
+* Put canonical external source identities under `docs/bib/`. Partition them
+  by the first citation-key character and keep each bucket lexicographically
+  ordered.
+* Put transient scoping and research intake in the appropriate non-contract
+  directory and label its provenance.
+* Archive replaced ledgers under `archive/`. Keep the tracked replacement
+  self-contained because fresh clones do not contain the archive.
+
+== Writing conventions
+
+Prose::
+  Write for senior Rust engineers. Be laconic, direct, and mathematically
+  precise. Lead with the object, invariant, or result. Define notation once;
+  state domains and assumptions before the conclusion. Use an equation when
+  it expresses the relationship more clearly than prose.
+  Keep paragraphs short but connected. Prefer concrete verbs and stable
+  technical terms. Explain ownership, failure, cost, and proof scope where
+  they affect implementation. Do not narrate obvious syntax.
+  Omit ceremonial introductions, decorative quotations, repeated caveats,
+  session numbers, and review chronology from explanatory prose. Keep a
+  limitation beside the claim it bounds; link to its derivation or evidence.
+  Use source inventories for discovery and documentation for interpretation.
+  Preserve exact Rust identifiers, theorem names, and protocol terms.
+  Do not use em dashes.
+
+Contracts::
+  Distinguish shipped, planned, gated, and rejected states explicitly. Use
+  normative language only for an actual contract.
+
+Security and operations::
+  Document concrete trust boundaries, validation, resource bounds,
+  cancellation, retries, shutdown, and partial-failure behavior where they
+  exist. Do not add generic security boilerplate.
+
+Examples::
+  Prefer examples compiled or synchronized by tests. Mark illustrative
+  pseudocode so it cannot be mistaken for an accepted API.
+
+Claims::
+  Use exact type, method, error, feature, and frame names. Date measurements
+  and verification counts. State assumptions and known limits next to the
+  claim.
+
+== References
+
+* Use the source-link helper and guide links described in the Typst authoring
+  guide. Existing AsciiDoc documents retain `xref:` or `link:` references.
+* Cite canonical external sources through stable keys in
+  xref:docs/bib/index.adoc[the bibliography]. Keep claim scope and page loci
+  in the citing document.
+* Co-located `mod.adoc` notes may cite `path:line`. Update them
+  when source moves.
+* PRDs and foundations notes cite stable symbol names or bare paths rather
+  than volatile line numbers.
+* Link to the owning document instead of copying its explanation.
+* Every added xref must resolve, and every named test or symbol must exist.
+* Preserve exact Unicode names in paths and vocabulary.
+
+== Change workflow
+
+. Identify the document class and its source of truth before editing.
+. State the invariant or compatibility surface the change records.
+. Update all documents that own the same boundary in one coherent slice:
+  public rustdoc, PRD, consumer migration, module note, and evidence index as
+  applicable.
+. Remove superseded status prose instead of layering a second current story
+  beside it.
+. Keep live plans separate from retained checkpoints. Preserve useful history
+  and its evidence references; do not append new status to `todos.typ`.
+. Re-run the relevant executable examples, documentation checks, and broad
+  verification proportional to the affected contract.
+. Record the durable decision in the owning document and git history, not in
+  this index.
+
+== Verification
+
+At minimum:
+
+* follow the pinned Typst compilation, link, and rendered-page checks in
+  link:docs/authoring.typ[the authoring guide]; render existing AsciiDoc when
+  Asciidoctor is available.
+* resolve every added xref and verify named symbols and tests.
+* run `cargo fmt --all --check` and `git diff --check`.
+* run rustdoc with warnings denied when source docs or public links change.
+* run tests that compile or synchronize examples.
+* run the repository review gate before commit.
+
+For wire layouts, manifests, configuration, public API, lifecycle ordering, or
+error contracts, run the focused contract tests and the broad workspace matrix.
+Documentation-only edits do not excuse stale or unverifiable claims.
+Apply the current task/review restrictions to these commands. If a wrapper or
+check is excluded, record it as unrun and use the permitted direct compiler and
+manual checks; do not report the excluded command as passing.
+
+== Archival
+
+The local `archive/` directory preserves superseded ledgers for convenient
+reference but is not part of a fresh clone. Git history remains the durable
+record. An archived file receives an `archived-through` attribute. The new
+tracked file must stand alone without the archive.

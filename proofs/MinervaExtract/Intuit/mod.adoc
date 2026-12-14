@@ -1,0 +1,622 @@
+= Module: MinervaExtract.Intuit
+
+`Types.lean` and `Funs.lean` are unpatched pinned Charon/Aeneas output from
+`intuit/src`. One hundred and one extraction roots delegate to shipped public operations:
+row, frame, model, formula, query, reachability, presentation, completion, and
+completion-query construction, evaluation, refutation, cone checking, and
+frontier-query construction, witness checking, layout, and materialization, plus
+classical CNF layout and encoding, RUP admission and checking, and frontier
+negation coordination, mapped-cover admission, covered-negation checking, and
+dense certificate layout admission, bounded signature/assignment selection,
+layout/index getters, atomic/signature/assignment coordinate reads, and bounded
+signature decoding with all decoded-view getters, complete certificate-table
+admission with all admitted-handle getters, and local-law validation with both
+local-receipt getters, ranked exclusion validation with both receipt getters,
+assignment reconstruction with all row-view getters, world-profile encoding,
+full case validation, claim mapping, and all conclusion getters, and boundary
+formula sizing, writing from the query, a settled table, or a validated table,
+certification, and the formula, layout, and claim getters, complete-case
+production with its coverage/counterassignment getters, and symbolic weighted
+certificate checking, phase-scoped querying and all retained-artifact/answer
+getters.
+There is no shadow Rust kernel or external function model. Temporary borrows stay local,
+and enum values are copied before matching where the pinned lowering requires
+that shape. The source preserves its existing public contracts.
+
+`Memory` owns bounded slice and matrix reads and writes, checked products,
+and exact owned work decrement. `Intuit.Preserves` records length and cells
+outside a write interval, with identity, composition, and update lemmas.
+Evaluation, reachability, and the Kripke bridge share that invariant. `Validation`
+composes charged scans while retaining structural rejection or insufficient
+work as distinct outcomes. Its loop invariant records the validated prefix
+and exact remaining work.
+
+`Formula` characterizes successful construction, including the exact input
+vocabulary and nodes, nonemptiness, all operand/atom bounds, and limits. It
+decodes raw nodes into typed earlier-operand programs and proves prefix and
+node correspondence. `Frame` characterizes accepted shape, reflexivity,
+transitivity, and construction limits; `Model` establishes accepted shape,
+persistence, and limits over an already validated frame. Their semantic
+adapters obtain preorder and valuation persistence from these invariants.
+
+`Rows` characterizes the generated row constructor over raw slices and every
+budget. Accepted inputs partition every slot contiguously and bound each target
+by the row carrier. Successful work is exactly the row count plus the slot
+count. Its finite semantic decoder preserves prefix lengths, slot positions,
+target values, and declared exhaustion. No callback provenance follows from
+structural validity. The pinned backend requires optional entries copied into
+the slot checker before matching; no generated files are patched.
+
+`Query` characterizes binding an exact model, formula, and selected world.
+Acceptance requires matching vocabulary sizes, an in-range world, and a
+representable scratch-cell product. The returned query retains all three
+inputs and that exact product. `valid_of_query` supplies its typed subject
+from the formula constructor's invariants; generated record construction alone
+does not establish validity.
+
+`Implication` proves termination, exact work exhaustion or remaining work,
+and agreement with forcing when earlier operand rows are correct.
+`Classification` proves the corresponding complete-root scan and identifies
+all three formula/negation outcomes. `Row` establishes those operand values
+while preserving cells outside its own row, including on refusal. `Table`
+composes completed rows into the typed semantic program with exact work.
+`Evaluation` proves normal extracted termination over a validated query,
+acceptance exactly when resources permit it, and the returned judgement's
+forcing classification, exact query identity, and consumed work. Its Rust
+result carries only `Refusal`; constructor checks retain the combined `Error`
+through the generated conversions. The unused scratch suffix survives both
+success and refusal. Capacity refusal preserves all scratch, with a public
+preflight theorem shared by refutation. The Intuit lane has 982 exact guards;
+none reaches an external-model axiom or admission.
+
+`Reachability` proves the generated cone scan under an equal row/frame carrier
+and a square matrix. It terminates for every budget, refuses exactly when work
+is short, and succeeds after one charged iteration per world. The public cone
+operation additionally checks dimensions and the selected world. Its acceptance
+theorem retains the exact input presentation and selected world and requires
+every accessible row to declare exhaustion. It does not need transitivity for
+this scan theorem and does not infer callback provenance.
+
+`Reachability.Closure` proves each generated cell, row, and pivot implements
+the mathematical sweep with exact remaining work. `Reachability.Seed` retains
+exactly the recorded slots and diagonal; `Reachability.Initialization` first
+clears every stale cell. `Reachability.Construction` composes these operations
+with preflight and the final borrowed prefix. Its totality and acceptance
+theorems cover every budget over validated rows. Preflight refusal retains all
+storage; work refusal retains its length and unused suffix and returns no
+completed frame. Successful work is `w³ + 2w² + 2w + slots`. The `Built`
+postcondition retains the source rows, carrier, prefix, and exact accessibility.
+It supplies `Frame.Valid`, a finite presentation, and an iff between generated
+cone acceptance and the presentation's closed-cone predicate.
+
+`MinervaOrder.IntuitionisticReachability` constructs a finite presentation from
+recorded rows. Pivot closure preserves all previous pivots, and after every
+world has been processed the relation is reflexive and transitive with exactly
+the recorded paths. Its in-place sweep invariant proves that pivot rows and
+columns remain stable and each cell update agrees with the staged recurrence.
+Eighteen exact guards cover those mathematical theorems.
+
+`Completion` uses the same generated model's validated frame and vocabulary in
+a finite row presentation. A closed-cone premise transfers every returned truth
+classification to every admissible completion, retaining subject identity,
+exact work, and scratch preservation. Positive forcing and non-forcing transfer
+without closure; the evaluator's `Neither` is not an inconclusive outcome.
+
+`Presentation` proves that generated `with_valuation` retains the exact
+reachability and persistent model, with the existing model acceptance contract.
+`built_self` supplies the normalized reachability premise from actual generated
+construction. `MinervaOrder.IntuitionisticAdmissibility` constructs a semantic
+completion from two finite presentations and an injective, atom-preserving,
+immediate-edge-preserving map with exact closed observed rows. It proves that
+one countercompletion refutes the corresponding universal claim.
+
+`CompletionQuery` proves total generated construction and exact acceptance,
+retaining the completion, formula, observed world, mapped candidate world, and
+scratch product. `Countercompletion.Valid` indexes admissibility by the actual
+retained source value and constructs that semantic completion. `Refutation`
+proves the whole generated return, including the evaluator's returned scratch.
+Under checked query and admissibility premises, successful refutation contradicts
+the universal for the exact observation, formula, world, and claim, while
+retaining query identity, exact work, and the scratch frame. `Ok(None)` establishes
+only the candidate's claim; refusal grants no semantic authority.
+
+`Countercompletion.Construction` derives `Valid` from successful generated
+`Completion::new` over validated input presentations. Acceptance is equivalent
+to both retained-input limits, admissibility, and sufficient work; the returned
+record retains the exact observation, candidate, and embedding. Embedding,
+atom, recorded-edge, and closed-row checks have totality and exact remaining-work
+proofs. Nonuniform scans charge all disabled and duplicate slots, including
+complete nested membership scans after a hit. `Semantic` proves both directions
+between these raw checks and admissibility. `Refutation.sound_of_construction`
+composes actual completion construction, query binding, and refutation without
+an independently supplied admissibility premise. Work counts source charges;
+setup and physical operation costs remain outside that counter.
+
+`Frontier` gives an exact interpretation of classical frontier profiles over
+the retained generated presentation. The pending branch requires observed
+reachability, a false exhaustion flag, and preservation of every true atom.
+The sealed branch requires a terminal accessibility component, closure of its
+whole reachable cone, and equality of every atom, including false values.
+The profile predicate is equivalent to `Exploration.FrontierProfile` using the
+constructor's exact reachability, header, and valuation correspondence.
+Universal negation is equivalent to classical falsity at every profile; a
+satisfying profile is equivalent to a semantic countercompletion with at most
+`worlds + 1` worlds. `constructed_query` retains the actual generated return's
+model, formula, world, and scratch size and binds this equivalence to its decoded
+formula. Six exact guards pin these declarations. `FrontierExamples` has seven
+guards for atom agreement, pending profiles, and terminal cycles, plus two
+negative elaboration controls rejecting another presentation or formula.
+
+The eight `Frontier/` modules connect that proposition to the shipped borrowed
+`FrontierQuery` and `FrontierWitness`. `Query` retains the exact observation and
+checked query. `Scan` proves the atom and sealed-cone loops; `Profile` proves
+their composition, including rejection and work refusal. `Classical` reuses the
+generated evaluator on a singleton model and the terminal-world classical
+correspondence. `Capacity` proves admission against observed dimensions and
+singleton scratch. `Check` proves total execution, exact witness acceptance,
+charged work, scratch suffix preservation, and independence from initial
+scratch contents. `Soundness` composes actual query construction and checking
+with universal-negation refutation and the semantic `worlds + 1` bound.
+`Examples` includes six negative controls for substituted observations,
+formulas, roots, queries, sources, and profiles. Forty-four exact guards cover
+these declarations, with only standard Lean axioms.
+
+The Rust source separates local singleton construction from scalar evaluation
+results so the pinned borrow lowering succeeds. Generated output is unpatched;
+no toolchain pin, dependency, or external model changed. The witness owns no
+evaluation scratch. `None` rejects one proposal; work or capacity refusal
+establishes no logical answer. The semantic size bound still provides no
+machine representability or storage/work allowance for constructing a candidate.
+The typed CNF specification and generated encoder now have correspondence
+theorems. The bounded coordinator has generated source-loop and public-return
+proofs, with independent sufficient-resource acceptance conditions.
+
+`Frontier/Materialize/` proves the concrete table boundary. `Subject`, `Layout`,
+and `Admission` recover checked inputs and prove exact arithmetic and capacity.
+`Copy`, `Prefixes`, `Entries`, and `Writes` prove every generated write and tail
+preservation. `Rows` establishes the returned structural invariant; `Construction`
+proves totality, exact acceptance, returned borrows, and atomic refusal. `Content`
+identifies known values, sink values, and identity images. `Soundness` composes
+actual successful generated validators and refutation with independent budgets,
+without an assumed admissible completion. `Examples` rejects seven input/output
+substitutions. These twelve modules have 42 exact guards using standard axioms.
+
+Materialization work is `(k + e) + (s + e) + (k + e) * a + k`, for known worlds,
+slots, atoms, and optional sink. Layout checks representability; admission
+precedes mutation. Returned rows need no repeated structural validation.
+Later accessibility, valuation, completion, and refutation remain explicit calls:
+their acceptance does not follow from table-writing capacity. Synthetic candidate
+exhaustion grants no external provenance.
+
+`Frontier.Encoding` binds a shared formula CNF to the exact generated query.
+Positive units include every true atom at each reachable pending source;
+sealed terminal sources retain exact values. Assignment-extension and projection
+theorems compose with the existing frontier theorem: universal negation holds
+exactly when every pending formula is unsatisfiable and every sealed profile
+is classically false. Source assumptions are independent. Formula output size
+is at most `3n + 1` clauses and `7n + 1` literals, with at most `a` source units.
+`EncodingExamples` checks shared DAG growth, constants, nested implication,
+unused atoms, incompatible assumptions, and terminal cycles, and rejects four
+subject substitutions. Eighteen exact guards cover these two modules.
+`Cnf/` adds the generated encoder boundary: checked dimensions and exact work,
+pre-mutation admission, contiguous clause writes, and the complete node loop.
+Its thirteen modules prove normal termination, acceptance iff capacities permit,
+atomic refusal, exact returned prefixes, subject identity, and untouched tails.
+Decoding the flat result recovers the typed asserted program, preserving both
+assignment extension and SAT projection. Ends strictly increase to the literal
+count; each clause has one to three literals, and every variable is in range.
+`Frontier.Cnf` binds the returned base to the same query and its full-atom source
+assumptions. Sixty new exact guards use only standard Lean axioms. Five negative
+elaboration controls reject substituted formula, buffers, limits, and return.
+`Frontier.Rup` proves that the exact pending baseline fixes all recorded true
+atoms and leaves false atoms unconstrained. The semantic RUP checker refutes
+each source's CNF obligation; complete pending evidence plus sealed evaluation
+implies universal negation. `returned_negation` starts from the actual generated
+encoder return. Four exact guards cover this composition.
+
+`Rup/` proves the generated bounded leaf checker in 27 modules with 111 exact
+guards. Admission establishes syntax, exact retained tables, and work equal to
+the step, candidate-literal, and hint counts. `Public.constructed_check_run`
+discharges replay premises through actual formula, encoder, and proof-constructor
+returns. Every return is normal and preserves scratch tails; preflight failure
+preserves all scratch. Direct model preservation establishes contextual refutation,
+and successful rollback precedes publication.
+
+`AdditionsAccepted` is an independent per-addition judgment over the exact
+baseline and earlier-clause database. Scanning and negation match the list semantics,
+including distinct signed residuals and hint-free seed contradiction. Public success
+establishes this judgment. `constructed_check_accepts` proves the converse when
+structural preflight and the independent `checkWork` bound fit the limits, from
+arbitrary stale scratch. The bound includes initialization, addition dispatch,
+candidate visits, repeated hint scans, transient assignments, and rollback; it
+is sufficient rather than an exact threshold. `Examples.bottom_public_accepts`
+constructs every public prerequisite and witnesses useful acceptance.
+
+`Frontier.RuntimeRup.returned_pending_refuted` binds the actual returned leaf to
+one exact pending source through its full-vocabulary assumption slice. Its three
+guards do not establish source-loop coverage or a universal Rust result.
+`Frontier.Negation` adds exact range admission, selected evidence slices, observed
+source profiles, and sealed-profile classical correspondence. Its combined pending
+operation proves totality, exact admission-plus-replay work, scratch frames, and
+source-local refutation from actual constructor returns. `pending_accepts` uses
+independent admission, replay, semantic, and sufficient-work conditions. The
+classical evaluator exposes exact work for both truth values. `Source` proves
+every generated source-checking path against the separate `SourceSpec` contract.
+`CoverageSpec` tracks exact consumed source names and discharged obligations;
+`Coverage` proves the complete generated traversal and all three scratch frames.
+Universal success discharges every pending and sealed obligation and consumes
+every entry. A true sealed source returns an independently sufficient witness.
+
+`Preflight` characterizes capacity admission. `Public.public_returned` connects
+the actual extraction-root return to universal negation or its refutation, with
+the retained observation, formula, root, and exact witness row. `public_run`
+proves normal return and scratch frames for every result under valid observation
+and actual formula/encoder construction. `preflight_preserves` gives exact
+unchanged scratch on preflight refusal. The public error postcondition otherwise
+does not classify diagnostics; successful work is bounded by the supplied limit.
+
+`SourceAllowance` transports sufficient readiness across increased work and
+changed scratch contents of equal lengths, and bounds actual source charges.
+`WholeAvailability` proves acceptance from independent evidence conditions,
+capacity, and a uniform `worlds * allowance` reserve. This is a sufficient bound,
+not a minimum budget or exact total-cost theorem. `Examples.bottom_public_proven`
+constructs the prerequisites for a pending one-world `Bottom` case and proves an
+actual public universal result from arbitrary stale scratch. These thirteen
+coordinator modules have 36 exact guards using only standard Lean axioms.
+
+`Frontier.Cover` proves positive-assumption inclusion, exact finite reference
+admission, identity coverage, and equivalence between full pending obligations
+and representative obligations. The checked predicate retains the observation,
+root, and representative list; all representatives are reachable pending sources,
+and every actual pending source is covered. Persistence proves coverage along
+recorded reachability; a pending root alone covers all reachable pending sources.
+Sealed obligations remain complete.
+`RuntimeCover` transfers the actual generated RUP return to a covered source
+with the same formula and exact representative row. `CoverExamples` establishes
+a valid observation with three pending sources and one representative, a covered
+universal `Bottom` result, and rejection/counterexample controls. Strict hint
+replay need not survive stronger assumptions even though refutation transfers.
+These three modules add 22 exact guards. The reference computation has no
+machine-work or runtime-cache claim; the independent Rust coordinator replays each pending source.
+See link:../../../docs/intuit-universal-certificates.adoc[the certificate architecture].
+
+== Dense cover maps
+
+`Frontier.Map` binds `Presentation::check_cover` and its actual extraction-root
+return to a dense fixed-point mapping. `Spec` derives the complete representative
+cover and exact `worlds + pending * atoms` admission work. `Preflight`, `Source`,
+`Traversal`, and `Public` establish totality, exact dimension admission, full-map
+coverage, sufficient-resource acceptance, and retained observation/root/map identity.
+`Refutation` composes actual map admission with actual CNF construction, RUP
+admission, and contextual replay before transferring the checked conclusion.
+`Examples` includes actual public acceptance with a later representative, a
+one-unit work refusal, identity, missing and reversed mappings, and negative
+subject-substitution controls. Nineteen exact guards cover this boundary.
+
+The retained map borrows immutable caller storage and grants no refutation by
+itself. Admission has its own explicit allowance, like existing construction
+phases. Covered checking is a separate bounded operation. No generated
+definitions are patched and no external function model is introduced.
+
+== Covered negation
+
+`Frontier.Mapped` connects `Cnf::check_covered_negation` to an actual admitted
+cover. `Spec` records the fixed-point representative prefix. Deferred sources
+establish no refutation; completion transfers the checked representative
+obligations through the full admitted cover. `Coverage` proves the generated
+world-order traversal terminates under every work allowance, consumes exactly
+the representative entries on universal success, preserves scratch tails,
+and returns only bounded universal or sealed-witness results.
+
+`Public` composes actual map admission, formula construction, CNF encoding,
+and coordinator execution. Results retain the observation and root from the
+cover and the formula from the encoding. Preflight refusal preserves all
+scratch; later failure publishes no logical conclusion. One shared allowance
+pays for every world visit, including one-unit deferrals, representative
+admission/replay, and the original sealed checks. Cover admission work is
+separate. Refutation transfer does not replay strict hints under stronger
+assumptions, and results retain neither the map nor the proof tables.
+
+`Availability` proves acceptance from complete representative names, independent
+readiness of each nondeferred source, capacity, and a positive uniform per-world
+reserve. This sufficient bound is not an exact minimum-cost characterization.
+`Examples` constructs a two-world `Bottom` query with a later representative,
+proves actual universal acceptance from arbitrary stale scratch, and supplies
+zero-work refusal and omitted-representative controls. These five modules
+have 22 exact guards using only standard Lean axioms.
+
+== Symbolic capture boundary
+
+The nineteen `intuit_symbolic_*` roots reach the actual public checker, query,
+and getters. Ten new generated type blocks and 111 function/support blocks
+retain canonical `Formula`, exact errors, consuming `Budget` values and
+immutable borrowed owners. All 91 preceding type blocks and 593 preceding
+function/support blocks are preserved; only the 82 existing root source-span
+comments move with `lib.rs` enrollment. The exact two-output allowlist remains
+`Types.lean` and `Funs.lean`: there is no new external template, model or axiom.
+The newly reached `checked_sub` operation uses pinned Aeneas standard support.
+
+The native source checks the complete original menu, derived gcd/least demand,
+phase, neutral evidence and every node/mask/residue row. It retains zero
+normalized acquisition costs and distinguishes finite machine maximum from
+infinity. Constructor loops share one budget; queries separately charge
+`atoms + 1`, preserve exact owners and reject phase misses before a verdict.
+Bounded tests compare an independent finite execution oracle and validate
+mutations, resource thresholds and immutable subject binding.
+
+These roots are extracted and compile with warnings as errors, but are not
+covered by a handwritten native correspondence theorem. The accepted
+`Minerva.Intuit.SymbolicForcing.Acceptance` theory remains a separate semantic
+layer. A bridge must derive its artifact from actual formula admission, word
+arithmetic, masks/flat storage, phase/minima/row checks and successful returned
+owners, then prove phase-scoped query equivalence for representable credit.
+Source-level borrow guarantees, translation/primitive adequacy and external
+atom/source association remain explicit. No producer, serialization or
+all-phase classifier is supplied here.
+
+== Boundary
+
+The nine `intuit_boundary_*` roots are extracted and unproved. Their semantic
+target is `MinervaOrder.IntuitionisticBoundaryAcceptance`: the written node list
+must decode to `BoundaryCircuit.gates`, and certification must compose the CNF,
+RUP, and `unsatisfiable_universal` theorems. `intuit/src/dense/boundary.rs` keeps
+one loop per function, copies enum values before matching, and returns no
+`'static` slice, as the pinned lowering requires.
+
+The model constructor theorem assumes `Frame.Valid` because the Rust API
+accepts an already validated `Frame`. Formula atom slots match model atom
+slots by position; query construction checks their vocabulary sizes.
+Constructor totality covers raw inputs and all budgets under the stated
+input-type invariants. Acceptance iff theorems characterize success; they
+do not claim a canonical diagnostic when several checks can fail.
+
+The public evaluator theorem requires `Query.Valid` and `Model.Valid`, matching
+the source constructor boundary. It supplies scan premises through those
+invariants and generated table execution. Its work threshold includes the
+classification scan exactly when the root is false. Resource refusal before
+table execution preserves all scratch; a work refusal may retain a partial
+prefix. Query rejection occurs before any scratch is supplied.
+Exact diagnostic priority is outside the acceptance and soundness statements.
+Source transfer assumes Charon/Aeneas translation adequacy and Rust's source
+ownership guarantees. A complete supplied preorder is not evidence that an
+explorer exhausted an external model.
+The generated constructor and cone results now supply the finite presentation
+and closure premises for these recorded rows. Completion transfer still
+requires a validated persistent valuation on that same frame. No constructor
+or closure flag supplies identity correspondence, actual callback agreement,
+or external exhaustion. Snapshot capture and external exhaustion checking
+remain unimplemented. The Kripke lane's `FiniteRows` bridge binds
+finite rows to the actual enumeration.
+
+The Rust limit discriminator is named `LimitKind` so the pinned Aeneas backend
+does not emit the same global discriminant-instance name as Kripke's `Resource`.
+Both generated lanes now import together without patches or aliases.
+The new helpers similarly avoid parameter names that shadow generated module
+names. Nested fallible loops are factored into functions, and optional slot
+values are copied before matching, as required by the pinned backend.
+
+`BoundaryCoverage` binds the finite-signature coverage contract to the
+actual generated `FrontierQuery`. It retains the validated observation, complete
+positional vocabulary, typed formula DAG, selected world, and final-node root.
+A successful generated query constructor establishes this subject; a separately
+supplied valid semantic case table then proves universal forcing or nonforcing
+over every completion. The executable Lean checker uses typed dense tables and
+separate per-table cell and row-inspection limits. Its accepted result proves the
+same exact root claim; the successful generated query constructor supplies the
+subject validity and identity. Six guards cover soundness and completeness at
+the exact constructor result. Completeness requires successful table admission
+and proves semantic certificate existence using finite classical choice. This
+adds no Rust certificate producer or new extraction root. Formula reconstruction,
+slot membership, and scalar-operation costs remain outside the inspection count.
+
+== Verification
+
+From the repository root, run `proofs/MinervaExtract/extract-intuit.sh` for
+pinned byte-identical regeneration. Generated files remain unpatched. Run
+`proofs/verify-lean.sh MinervaOrder Intuit Kripke`, proof hygiene, and Marcellus
+checks from the same root. The full
+`proofs/MinervaExtract/verify.sh` gate runs Intuit's Rust tests and retains
+the Vav and Reader audits.
+Completion semantics is formalized in MinervaOrder. `Kripke.Completion`
+relates semantic row prefixes and closed tables to that boundary. The runtime finite-countercompletion API retains its observation and checked
+candidate. External coverage and complete search remain separate.
+
+`Dense` proves total machine sizing, exact acceptance, exact owned work, and
+retention of the generated frontier query. Its fifty modules contain 292 exact
+guards. Node and row scans count every explicit implication and pending header;
+powers stop on work, overflow, or per-table capacity refusal. Semantic adapters
+identify these counts with production program implications and pending worlds,
+retain raw operand positions, and prove both finite-space cardinalities.
+`constructed_layout` composes actual successful query construction and layout
+admission without a separate coordinate-agreement assumption. Implication-position
+inversion is mathematical and noncomputable. `Ordinals` proves that computable
+prefix counts agree with semantic implication and pending-world numbering.
+The access modules prove actual generated word selection, retained layout,
+public layout/index getter returns,
+safe shifts, total coordinate reads, absence handling, and exact scan work.
+Signature reads charge the preceding node prefix; assignment reads charge
+the preceding row and node prefixes from one allowance. `AccessSemantics`
+identifies generated Boolean returns with the complete semantic numbering,
+including unused atoms, repeated implications, and unreachable pending rows.
+No rank or width agreement is an extra adapter hypothesis.
+
+`DecodeMeaning` reconstructs arbitrary signature words in the original DAG order
+and proves prefix and node equations without local laws. `DecodeTable` carries
+validated earlier-operand bounds through the generated loop, proves exact
+initialized contents, and preserves the untouched suffix at every work cutoff.
+`Decode` proves total generated decoding, exact acceptance, input/storage refusal
+before writes, work refusal without a view, and every public getter. Actual
+query construction, layout admission, and word selection supply its validity
+premises. A successful view retains the exact signature and complete node prefix,
+whose values agree with the semantic signature. Certificate validity,
+realizability, and complete checker work remain separate boundaries.
+
+`AdmissionRows` establishes total structural validators. `AdmissionScans` checks
+every row with a shared owned budget. `Admission` proves total public admission,
+exact acceptance, retained layout and tables, combined row work, and all five
+extraction roots. `Certificate` constructs the semantic vectors from actual
+successful query, layout, and certificate returns. It preserves dense indices,
+optional record presence, raw implication positions, positive ranks, reason tags,
+and every world coordinate. The existing query invariant identifies model,
+observation, and stored-row world carriers. These four modules add 22 exact
+guards. Structural representation does not assert a row's logical truth, rank
+descent, witness closure, or realizability; the logical checker remains separate.
+
+`Inclusion` identifies full semantic signature inclusion with scalar bitwise
+containment. Its constructor theorem binds both selected words and index-getter
+returns to one actual query/layout; unused atom coordinates remain represented.
+Successful generated decoder views preserve true node values under containment.
+Three exact guards cover these bridges. This adds no Rust comparison operation,
+work charge, or logical receipt, and assumes no local laws for either signature.
+Containment does not preserve target local validity; future witness checking
+must retain that separate predicate.
+
+`Predicates` characterizes local validity solely by the returned values at every
+explicit implication and its operands. Witnesses are exactly full word
+containment with a true target antecedent and false target consequent. Both
+words share one layout, and operand values come from an actual successful
+public decode return. Four exact guards cover these equivalences and their
+shared value-level adapters. Neither
+Witness nor decoding adds target Local or a false source-reason condition;
+logical exclusion checking keeps those separate. No runtime predicate checker
+or work charge is introduced.
+
+`LocalityMeaning` equates raw local-law checks with every semantic implication
+occurrence. `LocalityScan` proves the generated read-only scan total under the
+validated DAG bounds, with first-violation detection and exact remaining work.
+`Locality` proves exact public acceptance, negative answers and work refusal,
+input-refusal precedence, retained decoded identity and successful work getters.
+Actual successful decoding supplies the complete values and connects acceptance
+to `Signature.Local`. Fourteen exact guards cover these three modules. Each raw
+node is charged before inspection; a negative answer can precede a full scan.
+The immutable `DenseLocalValues` receipt establishes local validity, with
+realizability, witness closure and ranked exclusion checking still separate.
+
+`ExclusionMeaning` identifies source slots and target laws with the existing
+semantic checker. `ExclusionBasis` retains a checked layout, complete numbering,
+actual raw-to-semantic row representation and resource composition laws.
+`ExclusionDecode` composes the owned-budget decoder with the local-law scan;
+`Decode` now returns the remaining internal allowance while preserving its public
+contract. Source classification retains only scalar operands before scratch reuse.
+The target and source loops prove totality, strict rank descent, complete finite
+coverage and untouched excess scratch, including partial work refusals.
+
+`Exclusions` proves public receipt retention, sound acceptance and rejection,
+and checker equivalence under sufficient storage and work. For `S` signatures
+and `N` nodes, `S * (1 + 2N + S * (1 + 2N))` bounds the complete runtime check,
+including decoding and local-law scans. This is a sufficient bound, not an exact
+cost for every table. The successful receipt reports actual consumed work.
+`ExclusionCertificate` derives every premise from actual query, layout and
+certificate constructor returns. Its mapped rows preserve positive ranks,
+explicit reason occurrences, unused atoms and the original borrowed tables.
+Thirty new guards cover these ten modules; seven more guard the owned-budget
+decoder and shared predicate adapters. These results use only the existing
+foundational axioms. The logical receipt proves that no realized profile is
+excluded. Missing records still provide no realization evidence. Case/root
+validation consumes this receipt separately.
+
+
+`ReconstructBasis` bounds every pending coordinate and bridges recorded row
+headers. `ReconstructFuture` proves the generated exhaustive implication scan;
+`ReconstructMeaning` equates arbitrary numbered assignments with the existing
+`BoundaryAssignment.rows`, without locality or completion assumptions.
+`ReconstructWork` establishes the exact natural-number cost
+`N + N*W + H*C*W`, with `C` exhausted rows. Every source node, world-cell and
+exhausted implication future visit is charged from one owned allowance.
+
+`ReconstructCell`, `ReconstructRow` and `ReconstructTable` prove that the actual
+lowered loops initialize each DAG row from completed operands, preserve prior
+rows and excess scratch, and account for every consumed unit. `Reconstruct`
+proves the public and composable internal operations total, including input,
+storage and work refusal. `ReconstructAccess` proves exact public acceptance,
+immutable view retention, all getters and structural semantic equality from
+actual query/layout/assignment constructor returns. `ReconstructRefusal` proves
+that the extracted entry point returns exactly the first input, table-cell,
+storage or work refusal. Sixty-two exact guards cover these ten modules.
+The returned `DenseRows` grants no local-law,
+realizability or root conclusion. The case checker uses this view to validate
+its proposed reasons.
+
+
+`ProfileBits`, `ProfileAtoms` and `ProfileImplications` prove exact bounded words,
+complete atomic and implication coordinates, and one unit of work per visited
+atom or node. The atom vocabulary is complete, including unused atoms; repeated
+implication nodes keep distinct positions. `Profile` proves the generated public
+and internal operations total, exact shared work and first-refusal precedence.
+A successful None means the world is absent; every in-range world with sufficient
+limits yields a signature retaining the original layout. Profiling mutates no
+scratch and the returned snapshot does not retain the scratch borrow.
+
+`ProfileMeaning` equates the numbered result with BoundaryAssignment.profile
+and proves complete decode round trips for arbitrary reconstructed assignments.
+The semantic decode/encode theorem uses reconstruction's structural equations
+without a Local or realizability premise. `ProfileConstruction` composes actual
+query, layout, assignment, reconstruction, profile and decoder returns. Thirty-three
+exact guards cover these six modules; two further guards cover the semantic
+reconstruction round trip. The case checker consumes these exact profiles.
+
+
+`CaseEdge` proves exact recorded-row selection, immediate membership and first-hit
+work, including disabled and duplicate slots. `CaseProfile` binds encoded profiles
+to the same reconstructed assignment and composes profile/decode/local-law work.
+`CaseReason`, `CaseExcluded` and `CasePersistent` prove all four candidate reasons:
+retained-root truth, nonlocality, an immediate recorded edge violating profile
+inclusion, or a local profile with a present exclusion record. Nonpersistence
+requires no locality premise for either endpoint. An arbitrary absent record
+still supplies no realization evidence.
+
+`CaseMeaning` identifies each reason with `BoundaryAssignment.ValidCase` under
+exact admitted coordinate representation. `CaseAssignment` composes reconstruction
+and reason checking with one allowance and both scratch frames. `CaseScan` proves
+exhaustive coverage on success and bounds every charged case. `CaseCoverage`
+connects the actual admitted tables to the existing universal soundness theorem.
+
+`CaseValidation` proves total public execution, exact first input/table/storage
+refusal before writes, both scratch capacities before work, rejection without an
+opposite claim, and retained tails after partial work. `CaseConclusion` proves
+all getters, receipt identity, sufficient-resource acceptance and universal
+forcing/nonforcing through the actual query, layout, certificate, exclusion and
+case-validation constructor chain. Twenty-eight exact guards cover these eleven
+modules. The new public claim/conclusion API is additive and borrows no scratch.
+
+For `K` assignments, `E` recorded slots, `A` atoms, `N` nodes and reconstruction
+cost `R`, `K * (1 + R + max(A + 3N, E + 2(A + N)))` bounds case-validation work.
+The receipt reports actual case work; admission and exclusion costs remain
+separate. The dense checker requires complete tables and may refuse machine
+bounds. Semantic certificate existence does not implement a producer or promise
+that every mathematical certificate fits those bounds.
+
+`Dense/Serial` adds four guards connecting serial producer states to the existing
+generated exclusion boundary. The next positive rank fits the admitted signature
+count, and exactly represented state tables pass the actual extraction root
+under sufficient input, scratch and work bounds. Local raw-slot absence matches
+the state's record absence and characterizes bounded realizability only with a
+settled-state proof. The saturation modules supply the executable producer
+refinement using these serial invariants.
+
+
+Seventeen `Dense/Saturation*` modules supply forty-seven exact guards for the
+actual generated producer; `SaturationCases` adds four for its semantic case
+production boundary. Initialization clears exactly the affordable prefix;
+selection checks complete local witness coverage, including the source, with
+stored implication coordinates. Each insertion preserves the serial exclusion
+state. Changing sweeps strictly increase its count; an unchanged sweep establishes
+saturation. One shared budget bounds initialization, scans, insertions and the
+final unchanged sweep. The sufficient envelope is
+`S + (S+1) * (1 + S * (2 + 3*N + H*S*(1+2*N)))`, with S signatures, N nodes and
+H explicit implications.
+
+Input and storage refusal precede writes; work refusal carries no settled result.
+The borrowed receipt retains the exact layout and exclusion prefix, scratch and
+storage tails are preserved, and charged work equals initial minus remaining
+work. Local empty slots characterize bounded realizability, nonlocal slots remain
+empty, and present records have distinct consecutive ranks `1..removed`. Actual
+query and layout construction discharge the semantic premises. This receipt
+establishes no observation-boundary completion or selected-root claim.
+
+`Dense/SaturationCases` packages the represented receipt table with valid and
+complete exclusions. Its semantic producer uses the retained observation, formula,
+world and claim. A complete reason table is produced exactly for a universal
+claim; the first uncovered assignment yields a bounded countercompletion.
+The actual saturation return supplies this typed premise. Case production and
+countercompletion extraction have no generated Rust refinement yet.

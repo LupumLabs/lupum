@@ -1,0 +1,2861 @@
+{
+  "schema": 1,
+  "roots": [
+    [
+      "dependent_occurrence_shared::seed_adapter::continuation::{dependent_occurrence_shared::seed_adapter::continuation::Completion}::advanced",
+      "seed_adapter.continuation.Completion.impl.advanced",
+      "DependentPayload/continuation.rs",
+      [
+        72,
+        4,
+        74,
+        5
+      ],
+      "public",
+      "pub fn advanced(&self) -> Advanced {",
+      "def seed_adapter.continuation.Completion.impl.advanced (self : seed_adapter.continuation.Completion) : Result seed_adapter.continuation.OccSharedAdvanced := do"
+    ],
+    [
+      "dependent_occurrence_shared::is_reassociated",
+      "is_reassociated",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        153,
+        0,
+        158,
+        1
+      ],
+      null,
+      "fn is_reassociated(layout: Layout) -> bool {",
+      "def is_reassociated (layout : Layout) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::is_stop",
+      "is_stop",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        160,
+        0,
+        165,
+        1
+      ],
+      null,
+      "fn is_stop(tag: Tag) -> bool {",
+      "def is_stop (tag : Tag) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::is_ordinal",
+      "is_ordinal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        167,
+        0,
+        172,
+        1
+      ],
+      null,
+      "fn is_ordinal(declaration: Decl) -> bool {",
+      "def is_ordinal (declaration : Decl) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::empty_work",
+      "empty_work",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        261,
+        0,
+        275,
+        1
+      ],
+      "public",
+      "pub fn empty_work() -> Work {",
+      "def empty_work : Result Work := do"
+    ],
+    [
+      "dependent_occurrence_shared::initialize_scratch",
+      "initialize_scratch",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        280,
+        0,
+        305,
+        1
+      ],
+      "public",
+      "pub fn initialize_scratch(",
+      "def initialize_scratch (frame_capacity : Std.Usize) (tag_capacity : Std.Usize) (remaining : Std.Usize) : Result (core.result.Result (Scratch \u00d7 Std.Usize) OccSharedError) := do"
+    ],
+    [
+      "dependent_occurrence_shared::recover",
+      "recover",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        308,
+        0,
+        310,
+        1
+      ],
+      "public",
+      "pub fn recover(run: Run<'_>) -> Scratch {",
+      "def recover (run : Run) : Result Scratch := do"
+    ],
+    [
+      "dependent_occurrence_shared::store_frame",
+      "store_frame",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        312,
+        0,
+        320,
+        1
+      ],
+      null,
+      "fn store_frame(scratch: &mut Scratch, index: usize, frame: Frame) -> Result<(), Error> {",
+      "def store_frame (scratch : Scratch) (index : Std.Usize) (frame1 : Frame) : Result ((core.result.Result Unit OccSharedError) \u00d7 Scratch) := do"
+    ],
+    [
+      "dependent_occurrence_shared::store_tag",
+      "store_tag",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        322,
+        0,
+        330,
+        1
+      ],
+      null,
+      "fn store_tag(scratch: &mut Scratch, index: usize, tag: SiteTag) -> Result<(), Error> {",
+      "def store_tag (scratch : Scratch) (index : Std.Usize) (tag : SiteTag) : Result ((core.result.Result Unit OccSharedError) \u00d7 Scratch) := do"
+    ],
+    [
+      "dependent_occurrence_shared::prefix_seed",
+      "prefix_seed",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        333,
+        0,
+        335,
+        1
+      ],
+      "public",
+      "pub fn prefix_seed(view: &CutView<'_, '_>) -> Seed {",
+      "def prefix_seed (view1 : CutView) : Result shared_seed.Seed := do"
+    ],
+    [
+      "dependent_occurrence_shared::tick",
+      "tick",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        356,
+        0,
+        375,
+        1
+      ],
+      null,
+      "fn tick(meter: &mut Meter, charge: Charge) -> Result<(), Error> {",
+      "def tick (meter : Meter) (charge : Charge) : Result ((core.result.Result Unit OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::site_tag_equal",
+      "site_tag_equal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        377,
+        0,
+        386,
+        1
+      ],
+      "public",
+      "pub fn site_tag_equal(left: SiteTag, right: SiteTag) -> bool {",
+      "def site_tag_equal (left : SiteTag) (right : SiteTag) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::read_input",
+      "read_input",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        394,
+        0,
+        406,
+        1
+      ],
+      null,
+      "fn read_input(input: Input<'_>, index: usize, meter: &mut Meter) -> Result<SiteTag, Error> {",
+      "def read_input (input : OccSharedPathInput) (index : Std.Usize) (meter : Meter) : Result ((core.result.Result SiteTag OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::successor",
+      "successor",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        408,
+        0,
+        413,
+        1
+      ],
+      null,
+      "fn successor(value: usize) -> Result<usize, Error> {",
+      "def successor (value : Std.Usize) : Result (core.result.Result Std.Usize OccSharedError) := do"
+    ],
+    [
+      "dependent_occurrence_shared::max_release",
+      "max_release",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        415,
+        0,
+        417,
+        1
+      ],
+      null,
+      "fn max_release(left: usize, right: usize) -> usize {",
+      "def max_release (left : Std.Usize) (right : Std.Usize) : Result Std.Usize := do"
+    ],
+    [
+      "dependent_occurrence_shared::assoc_parts",
+      "assoc_parts",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        419,
+        0,
+        430,
+        1
+      ],
+      null,
+      "fn assoc_parts(level: &Level, meter: &mut Meter) -> Result<(usize, usize, usize), Error> {",
+      "def assoc_parts (level : Level) (meter : Meter) : Result ((core.result.Result (Std.Usize \u00d7 Std.Usize \u00d7 Std.Usize) OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::walk_step",
+      "walk_step",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        536,
+        0,
+        609,
+        1
+      ],
+      null,
+      "fn walk_step(",
+      "def walk_step (level : Level) (input : OccSharedPathInput) (cursor : WalkCursor) (meter : Meter) : Result ((core.result.Result Walked OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::start_site",
+      "start_site",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        467,
+        0,
+        534,
+        1
+      ],
+      null,
+      "fn start_site(",
+      "def start_site (level : Level) (menu : Menu) (input : OccSharedPathInput) (start : Std.Usize) (meter : Meter) : Result ((core.result.Result WalkCursor OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::walk_site",
+      "walk_site",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        451,
+        0,
+        465,
+        1
+      ],
+      null,
+      "fn walk_site(",
+      "def walk_site (level : Level) (menu : Menu) (input : OccSharedPathInput) (start : Std.Usize) (meter : Meter) : Result ((core.result.Result Parsed OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::admission_tick",
+      "admission_tick",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        641,
+        0,
+        646,
+        1
+      ],
+      null,
+      "fn admission_tick(meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def admission_tick (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::ordinal_field",
+      "ordinal_field",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        648,
+        0,
+        659,
+        1
+      ],
+      null,
+      "fn ordinal_field(source: &Source, call: usize, field: usize) -> bool {",
+      "def ordinal_field (source : Source) (call : Std.Usize) (field : Std.Usize) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::term_valid",
+      "term_valid",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        661,
+        0,
+        673,
+        1
+      ],
+      null,
+      "fn term_valid(source: &Source, call: usize, declaration: Decl, term: Term) -> bool {",
+      "def term_valid (source : Source) (call : Std.Usize) (declaration : Decl) (term : Term) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::target_at",
+      "target_at",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        675,
+        0,
+        680,
+        1
+      ],
+      null,
+      "fn target_at(source: &Source, target: usize, level: usize) -> bool {",
+      "def target_at (source : Source) (target : Std.Usize) (level : Std.Usize) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::key_equal",
+      "key_equal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        682,
+        0,
+        700,
+        1
+      ],
+      null,
+      "fn key_equal(left: &SiteKey, right: &SiteKey, meter: &mut Meter) -> Result<bool, AdmissionError> {",
+      "def key_equal (left : SiteKey) (right : SiteKey) (meter : Meter) : Result ((core.result.Result Bool OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_entries",
+      "validate_entries",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        740,
+        0,
+        762,
+        1
+      ],
+      null,
+      "fn validate_entries(",
+      "def validate_entries (level : Level) (call : Std.Usize) (node : Std.Usize) (entries : alloc.vec.Vec Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_node",
+      "validate_node",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        702,
+        0,
+        738,
+        1
+      ],
+      null,
+      "fn validate_node(",
+      "def validate_node (level : Level) (call : Std.Usize) (node : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_captures",
+      "validate_captures",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        805,
+        0,
+        820,
+        1
+      ],
+      null,
+      "fn validate_captures(level: &Level, i: usize, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_captures (level : Level) (i : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_emissions",
+      "validate_emissions",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        790,
+        0,
+        803,
+        1
+      ],
+      null,
+      "fn validate_emissions(source: &Source, i: usize, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_emissions (source : Source) (i : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_level",
+      "validate_level",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        764,
+        0,
+        788,
+        1
+      ],
+      null,
+      "fn validate_level(source: &Source, i: usize, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_level (source : Source) (i : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_plan_routes",
+      "validate_plan_routes",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        857,
+        0,
+        875,
+        1
+      ],
+      null,
+      "fn validate_plan_routes(",
+      "def validate_plan_routes (source : Source) (plan : Std.Usize) (routes : alloc.vec.Vec Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_plan",
+      "validate_plan",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        822,
+        0,
+        855,
+        1
+      ],
+      null,
+      "fn validate_plan(source: &Source, i: usize, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_plan (source : Source) (i : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_case",
+      "validate_case",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        877,
+        0,
+        944,
+        1
+      ],
+      null,
+      "fn validate_case(",
+      "def validate_case (source : Source) (route_id : Std.Usize) (prior_call : Std.Usize) (cases : alloc.vec.Vec SiteCase) (j : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_cases",
+      "validate_cases",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        973,
+        0,
+        988,
+        1
+      ],
+      null,
+      "fn validate_cases(",
+      "def validate_cases (source : Source) (route : Std.Usize) (prior_call : Std.Usize) (cases : alloc.vec.Vec SiteCase) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_route",
+      "validate_route",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        946,
+        0,
+        971,
+        1
+      ],
+      null,
+      "fn validate_route(source: &Source, i: usize, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_route (source : Source) (i : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::tri_equal",
+      "shared_seed.tri_equal",
+      "DependentPayload/shared_seed.rs",
+      [
+        44,
+        0,
+        49,
+        1
+      ],
+      "public",
+      "pub fn tri_equal(left: Tri, right: Tri) -> bool {",
+      "def shared_seed.tri_equal (left : shared_seed.Tri) (right : shared_seed.Tri) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::width",
+      "shared_seed.width",
+      "DependentPayload/shared_seed.rs",
+      [
+        36,
+        0,
+        42,
+        1
+      ],
+      "public",
+      "pub fn width(root: Tri) -> usize {",
+      "def shared_seed.width (root : shared_seed.Tri) : Result Std.Usize := do"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::seed_valid",
+      "shared_seed.seed_valid",
+      "DependentPayload/shared_seed.rs",
+      [
+        51,
+        0,
+        53,
+        1
+      ],
+      "public",
+      "pub fn seed_valid(seed: Seed) -> bool {",
+      "def shared_seed.seed_valid (seed : shared_seed.Seed) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_routes",
+      "validate_routes",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1042,
+        0,
+        1051,
+        1
+      ],
+      null,
+      "fn validate_routes(source: &Source, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_routes (source : Source) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_plans",
+      "validate_plans",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1031,
+        0,
+        1040,
+        1
+      ],
+      null,
+      "fn validate_plans(source: &Source, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_plans (source : Source) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate_levels",
+      "validate_levels",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1020,
+        0,
+        1029,
+        1
+      ],
+      null,
+      "fn validate_levels(source: &Source, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate_levels (source : Source) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::validate",
+      "validate",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        992,
+        0,
+        1018,
+        1
+      ],
+      null,
+      "fn validate(source: &Source, meter: &mut Meter) -> Result<(), AdmissionError> {",
+      "def validate (source : Source) (meter : Meter) : Result ((core.result.Result Unit OccSharedAdmitError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::admit",
+      "admit",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1054,
+        0,
+        1072,
+        1
+      ],
+      "public",
+      "pub fn admit(source: Source, remaining: usize) -> Result<Admission, AdmissionRefusal> {",
+      "def admit (source : Source) (remaining : Std.Usize) : Result (core.result.Result Admission AdmissionRefusal) := do"
+    ],
+    [
+      "dependent_occurrence_shared::raw_source",
+      "raw_source",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1075,
+        0,
+        1077,
+        1
+      ],
+      "public",
+      "pub fn raw_source(source: &CheckedSource) -> &Source {",
+      "def raw_source (source : CheckedSource) : Result Source := do"
+    ],
+    [
+      "dependent_occurrence_shared::checked_seed",
+      "checked_seed",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1080,
+        0,
+        1082,
+        1
+      ],
+      "public",
+      "pub fn checked_seed(source: &CheckedSource) -> Seed {",
+      "def checked_seed (source : CheckedSource) : Result shared_seed.Seed := do"
+    ],
+    [
+      "dependent_occurrence_shared::write_tag",
+      "write_tag",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1084,
+        0,
+        1097,
+        1
+      ],
+      null,
+      "fn write_tag(",
+      "def write_tag (scratch : Scratch) (cursor : Std.Usize) (tag : SiteTag) (meter : Meter) : Result ((core.result.Result Unit OccSharedError) \u00d7 Scratch \u00d7 Std.Usize \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::copy_word",
+      "copy_word",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1099,
+        0,
+        1139,
+        1
+      ],
+      null,
+      "fn copy_word(",
+      "def copy_word (input : OccSharedPathInput) (start : Std.Usize) (end1 : Std.Usize) (normalize_head : Bool) (scratch : Scratch) (cursor : Std.Usize) (meter : Meter) : Result ((core.result.Result Std.Usize OccSharedError) \u00d7 Scratch \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::frame_at",
+      "frame_at",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1141,
+        0,
+        1146,
+        1
+      ],
+      null,
+      "fn frame_at(scratch: &Scratch, index: usize) -> Result<Frame, Error> {",
+      "def frame_at (scratch : Scratch) (index : Std.Usize) : Result (core.result.Result Frame OccSharedError) := do"
+    ],
+    [
+      "dependent_occurrence_shared::tag_at",
+      "tag_at",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1148,
+        0,
+        1153,
+        1
+      ],
+      null,
+      "fn tag_at(scratch: &Scratch, index: usize) -> Result<SiteTag, Error> {",
+      "def tag_at (scratch : Scratch) (index : Std.Usize) : Result (core.result.Result SiteTag OccSharedError) := do"
+    ],
+    [
+      "dependent_occurrence_shared::read_ordinal",
+      "read_ordinal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1155,
+        0,
+        1173,
+        1
+      ],
+      null,
+      "fn read_ordinal(",
+      "def read_ordinal (source : Source) (scratch : Scratch) (completed : Std.Usize) (field : Std.Usize) (meter : Meter) : Result ((core.result.Result shared_seed.Ordinal OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::bits",
+      "shared_seed.bits",
+      "DependentPayload/shared_seed.rs",
+      [
+        56,
+        0,
+        68,
+        1
+      ],
+      "public",
+      "pub fn bits(origin: Ordinal, head: bool, rest: bool) -> Option<Packet> {",
+      "def shared_seed.bits (origin : shared_seed.Ordinal) (head : Bool) (rest : Bool) : Result (Option shared_seed.Packet) := do"
+    ],
+    [
+      "dependent_occurrence_shared::evaluate",
+      "evaluate",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1175,
+        0,
+        1214,
+        1
+      ],
+      null,
+      "fn evaluate(",
+      "def evaluate (source : Source) (scratch : Scratch) (completed : Std.Usize) (term : Term) (meter : Meter) : Result ((core.result.Result shared_seed.Packet OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::case_word_equal",
+      "case_word_equal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1269,
+        0,
+        1286,
+        1
+      ],
+      null,
+      "fn case_word_equal(",
+      "def case_word_equal (word : alloc.vec.Vec SiteTag) (scratch : Scratch) (first : Std.Usize) (meter : Meter) : Result ((core.result.Result Bool OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::select_case",
+      "select_case",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1243,
+        0,
+        1267,
+        1
+      ],
+      null,
+      "fn select_case(",
+      "def select_case (cases : alloc.vec.Vec SiteCase) (otherwise : Std.Usize) (plan : Std.Usize) (first : Std.Usize) (last : Std.Usize) (scratch : Scratch) (meter : Meter) : Result ((core.result.Result Std.Usize OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::route_next",
+      "route_next",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1216,
+        0,
+        1241,
+        1
+      ],
+      null,
+      "fn route_next(",
+      "def route_next (route : Route) (incoming : Closure) (start : Std.Usize) (end1 : Std.Usize) (scratch : Scratch) (meter : Meter) : Result ((core.result.Result Std.Usize OccSharedError) \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::selected_menu",
+      "selected_menu",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1376,
+        0,
+        1378,
+        1
+      ],
+      null,
+      "fn selected_menu(normalize: bool, actual: Menu) -> Menu {",
+      "def selected_menu (normalize : Bool) (actual : Menu) : Result Menu := do"
+    ],
+    [
+      "dependent_occurrence_shared::normalize_at",
+      "normalize_at",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1372,
+        0,
+        1374,
+        1
+      ],
+      null,
+      "fn normalize_at(completed: usize, layout: Layout) -> bool {",
+      "def normalize_at (completed : Std.Usize) (layout : Layout) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::select_step",
+      "select_step",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1380,
+        0,
+        1471,
+        1
+      ],
+      null,
+      "fn select_step(",
+      "def select_step (raw1 : Source) (layout : Layout) (address : Address) (scratch : Scratch) (used_frames : Std.Usize) (used_tags : Std.Usize) (cursor : Cursor) (meter : Meter) : Result ((core.result.Result Cursor OccSharedError) \u00d7 Scratch \u00d7 Std.Usize \u00d7 Std.Usize \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::select_steps",
+      "select_steps",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1325,
+        0,
+        1363,
+        1
+      ],
+      null,
+      "fn select_steps(",
+      "def select_steps (source : CheckedSource) (layout : Layout) (address : Address) (scratch : Scratch) (used_frames : Std.Usize) (used_tags : Std.Usize) (meter : Meter) : Result ((core.result.Result Std.Usize OccSharedError) \u00d7 Scratch \u00d7 Std.Usize \u00d7 Std.Usize \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::select_inner",
+      "select_inner",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1290,
+        0,
+        1323,
+        1
+      ],
+      null,
+      "fn select_inner(",
+      "def select_inner (source : CheckedSource) (layout : Layout) (address : Address) (scratch : Scratch) (used_frames : Std.Usize) (used_tags : Std.Usize) (meter : Meter) : Result ((core.result.Result Unit OccSharedError) \u00d7 Scratch \u00d7 Std.Usize \u00d7 Std.Usize \u00d7 Meter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::select",
+      "select",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1474,
+        0,
+        1514,
+        1
+      ],
+      "public",
+      "pub fn select<'s>(",
+      "def select (source : CheckedSource) (layout : Layout) (address : Address) (scratch : Scratch) (remaining : Std.Usize) : Result (core.result.Result Run Refusal) := do"
+    ],
+    [
+      "dependent_occurrence_shared::recover_refusal",
+      "recover_refusal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1517,
+        0,
+        1519,
+        1
+      ],
+      "public",
+      "pub fn recover_refusal(refusal: Refusal) -> Scratch {",
+      "def recover_refusal (refusal : Refusal) : Result Scratch := do"
+    ],
+    [
+      "dependent_occurrence_shared::view",
+      "view",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1522,
+        0,
+        1528,
+        1
+      ],
+      "public",
+      "pub fn view<'r, 's>(run: &'r Run<'s>, layout: Layout) -> CutView<'r, 's> {",
+      "def view (run : Run) (layout : Layout) : Result CutView := do"
+    ],
+    [
+      "dependent_occurrence_shared::restrict",
+      "restrict",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1531,
+        0,
+        1540,
+        1
+      ],
+      "public",
+      "pub fn restrict<'r, 's>(view: &CutView<'r, 's>, cut: usize) -> Result<CutView<'r, 's>, Error> {",
+      "def restrict (view1 : CutView) (cut : Std.Usize) : Result (core.result.Result CutView OccSharedError) := do"
+    ],
+    [
+      "dependent_occurrence_shared::transport",
+      "transport",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1543,
+        0,
+        1553,
+        1
+      ],
+      "public",
+      "pub fn transport<'r, 's>(view: &CutView<'r, 's>) -> CutView<'r, 's> {",
+      "def transport (view1 : CutView) : Result CutView := do"
+    ],
+    [
+      "dependent_occurrence_shared::frame_count",
+      "frame_count",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1556,
+        0,
+        1562,
+        1
+      ],
+      "public",
+      "pub fn frame_count(view: &CutView<'_, '_>) -> usize {",
+      "def frame_count (view1 : CutView) : Result Std.Usize := do"
+    ],
+    [
+      "dependent_occurrence_shared::frame",
+      "frame",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1565,
+        0,
+        1576,
+        1
+      ],
+      "public",
+      "pub fn frame<'r, 's>(view: &CutView<'r, 's>, index: usize) -> Option<&'r Frame> {",
+      "def frame (view1 : CutView) (index : Std.Usize) : Result (Option Frame) := do"
+    ],
+    [
+      "dependent_occurrence_shared::retained_source",
+      "retained_source",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1579,
+        0,
+        1581,
+        1
+      ],
+      "public",
+      "pub fn retained_source<'r, 's>(view: &CutView<'r, 's>) -> &'s CheckedSource {",
+      "def retained_source (view1 : CutView) : Result CheckedSource := do"
+    ],
+    [
+      "dependent_occurrence_shared::release",
+      "release",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1584,
+        0,
+        1593,
+        1
+      ],
+      "public",
+      "pub fn release(view: &CutView<'_, '_>) -> usize {",
+      "def release (view1 : CutView) : Result Std.Usize := do"
+    ],
+    [
+      "dependent_occurrence_shared::available",
+      "available",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1596,
+        0,
+        1598,
+        1
+      ],
+      "public",
+      "pub fn available(view: &CutView<'_, '_>, endpoint: usize) -> bool {",
+      "def available (view1 : CutView) (endpoint : Std.Usize) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::run_work",
+      "run_work",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1601,
+        0,
+        1603,
+        1
+      ],
+      "public",
+      "pub fn run_work(run: &Run<'_>) -> (Work, usize) {",
+      "def run_work (run : Run) : Result (Work \u00d7 Std.Usize) := do"
+    ],
+    [
+      "dependent_occurrence_shared::run_sizes",
+      "run_sizes",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1606,
+        0,
+        1608,
+        1
+      ],
+      "public",
+      "pub fn run_sizes(run: &Run<'_>) -> (usize, usize) {",
+      "def run_sizes (run : Run) : Result (Std.Usize \u00d7 Std.Usize) := do"
+    ],
+    [
+      "dependent_occurrence_shared::encode_push",
+      "encode_push",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1625,
+        0,
+        1641,
+        1
+      ],
+      null,
+      "fn encode_push(",
+      "def encode_push (buffer : alloc.vec.Vec Tag) (used : Std.Usize) (remaining : Std.Usize) (tag : Tag) : Result ((core.result.Result Unit OccSharedError) \u00d7 (alloc.vec.Vec Tag) \u00d7 Std.Usize \u00d7 Std.Usize) := do"
+    ],
+    [
+      "dependent_occurrence_shared::encoding_end",
+      "encoding_end",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1643,
+        0,
+        1650,
+        1
+      ],
+      null,
+      "fn encoding_end(view: &CutView<'_, '_>) -> Result<usize, Error> {",
+      "def encoding_end (view1 : CutView) : Result (core.result.Result Std.Usize OccSharedError) := do"
+    ],
+    [
+      "dependent_occurrence_shared::encode_inner",
+      "encode_inner",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1652,
+        0,
+        1691,
+        1
+      ],
+      null,
+      "fn encode_inner(",
+      "def encode_inner (scratch : Scratch) (end1 : Std.Usize) (layout : Layout) (buffer : alloc.vec.Vec Tag) (used : Std.Usize) (remaining : Std.Usize) : Result ((core.result.Result Unit OccSharedError) \u00d7 (alloc.vec.Vec Tag) \u00d7 Std.Usize \u00d7 Std.Usize) := do"
+    ],
+    [
+      "dependent_occurrence_shared::encode",
+      "encode",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1696,
+        0,
+        1742,
+        1
+      ],
+      "public",
+      "pub fn encode(",
+      "def encode (view1 : CutView) (buffer : alloc.vec.Vec Tag) (remaining : Std.Usize) : Result (core.result.Result Encoding EncodingRefusal) := do"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::from_completion",
+      "seed_adapter.from_completion",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        32,
+        0,
+        65,
+        1
+      ],
+      "public",
+      "pub fn from_completion(original: &Completion) -> NativeSeed<'_> {",
+      "def seed_adapter.from_completion (original : seed_adapter.continuation.Completion) : Result seed_adapter.NativeSeed := do"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::bind_source",
+      "seed_adapter.bind_source",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        103,
+        0,
+        117,
+        1
+      ],
+      "public",
+      "pub fn bind_source<'a>(",
+      "def seed_adapter.bind_source (original : seed_adapter.continuation.Completion) (checked : CheckedSource) : Result (core.result.Result seed_adapter.NativeSource seed_adapter.BindRefusal) := do"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::select_native",
+      "seed_adapter.select_native",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        138,
+        0,
+        149,
+        1
+      ],
+      "public",
+      "pub fn select_native<'s, 'a>(",
+      "def seed_adapter.select_native (source : seed_adapter.NativeSource) (layout : Layout) (address : Address) (scratch : Scratch) (remaining : Std.Usize) : Result (core.result.Result seed_adapter.NativeRun seed_adapter.NativeRefusal) := do"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::view_native",
+      "seed_adapter.view_native",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        194,
+        0,
+        202,
+        1
+      ],
+      "public",
+      "pub fn view_native<'r, 's, 'a>(",
+      "def seed_adapter.view_native (run : seed_adapter.NativeRun) (layout : Layout) : Result seed_adapter.NativeCutView := do"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::restrict_native",
+      "seed_adapter.restrict_native",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        205,
+        0,
+        216,
+        1
+      ],
+      "public",
+      "pub fn restrict_native<'r, 's, 'a>(",
+      "def seed_adapter.restrict_native (view1 : seed_adapter.NativeCutView) (cut : Std.Usize) : Result (core.result.Result seed_adapter.NativeCutView OccSharedError) := do"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::transport_native",
+      "seed_adapter.transport_native",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        219,
+        0,
+        224,
+        1
+      ],
+      "public",
+      "pub fn transport_native<'r, 's, 'a>(view: &NativeCutView<'r, 's, 'a>) -> NativeCutView<'r, 's, 'a> {",
+      "def seed_adapter.transport_native (view1 : seed_adapter.NativeCutView) : Result seed_adapter.NativeCutView := do"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::{dependent_occurrence_shared::seed_adapter::NativeCutView<'r, 's, 'a>}::retained_source",
+      "seed_adapter.NativeCutView.retained_source",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        233,
+        4,
+        235,
+        5
+      ],
+      "public",
+      "pub fn retained_source(&self) -> &'s NativeSource<'a> {",
+      "def seed_adapter.NativeCutView.retained_source (self : seed_adapter.NativeCutView) : Result seed_adapter.NativeSource := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::weight_tick",
+      "weights.weight_tick",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        68,
+        0,
+        82,
+        1
+      ],
+      null,
+      "fn weight_tick(meter: &mut WeightMeter, charge: WeightCharge) -> Result<(), WeightError> {",
+      "def weights.weight_tick (meter : weights.WeightMeter) (charge : weights.WeightCharge) : Result ((core.result.Result Unit weights.WeightError) \u00d7 weights.WeightMeter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::admits",
+      "weights.admits",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        84,
+        0,
+        89,
+        1
+      ],
+      null,
+      "fn admits(mode: CountMode, release_value: usize) -> bool {",
+      "def weights.admits (mode : weights.CountMode) (release_value : Std.Usize) : Result Bool := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::read_weight",
+      "weights.read_weight",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        91,
+        0,
+        105,
+        1
+      ],
+      null,
+      "fn read_weight(",
+      "def weights.read_weight (cells : alloc.vec.Vec Std.Usize) (committed : Std.Usize) (child : Std.Usize) (meter : weights.WeightMeter) : Result ((core.result.Result Std.Usize weights.WeightError) \u00d7 weights.WeightMeter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::add_weights",
+      "weights.add_weights",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        107,
+        0,
+        113,
+        1
+      ],
+      null,
+      "fn add_weights(left: usize, right: usize, meter: &mut WeightMeter) -> Result<usize, WeightError> {",
+      "def weights.add_weights (left : Std.Usize) (right : Std.Usize) (meter : weights.WeightMeter) : Result ((core.result.Result Std.Usize weights.WeightError) \u00d7 weights.WeightMeter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::captured_weight",
+      "weights.captured_weight",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        115,
+        0,
+        142,
+        1
+      ],
+      null,
+      "fn captured_weight(",
+      "def weights.captured_weight (level : Level) (entries : alloc.vec.Vec Std.Usize) (mode : weights.CountMode) (cells : alloc.vec.Vec Std.Usize) (committed : Std.Usize) (meter : weights.WeightMeter) : Result ((core.result.Result Std.Usize weights.WeightError) \u00d7 weights.WeightMeter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::node_weight",
+      "weights.node_weight",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        144,
+        0,
+        178,
+        1
+      ],
+      null,
+      "fn node_weight(",
+      "def weights.node_weight (level : Level) (node : Node) (mode : weights.CountMode) (cells : alloc.vec.Vec Std.Usize) (committed : Std.Usize) (meter : weights.WeightMeter) : Result ((core.result.Result Std.Usize weights.WeightError) \u00d7 weights.WeightMeter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::build_weights",
+      "weights.build_weights",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        180,
+        0,
+        210,
+        1
+      ],
+      null,
+      "fn build_weights(",
+      "def weights.build_weights (source : CheckedSource) (level_index : Std.Usize) (mode : weights.CountMode) (cells : alloc.vec.Vec Std.Usize) (committed : Std.Usize) (meter : weights.WeightMeter) : Result ((core.result.Result Std.Usize weights.WeightError) \u00d7 (alloc.vec.Vec Std.Usize) \u00d7 Std.Usize \u00d7 weights.WeightMeter) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::build_local",
+      "weights.build_local",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        218,
+        0,
+        256,
+        1
+      ],
+      "public",
+      "pub fn build_local<'s>(",
+      "def weights.build_local (source : CheckedSource) (level : Std.Usize) (mode : weights.CountMode) (cells : alloc.vec.Vec Std.Usize) (remaining : Std.Usize) : Result (core.result.Result weights.LocalWeights weights.WeightRefusal) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::total",
+      "weights.total",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        260,
+        0,
+        262,
+        1
+      ],
+      "public",
+      "pub fn total(index: &LocalWeights<'_>) -> usize {",
+      "def weights.total (index : weights.LocalWeights) : Result Std.Usize := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::weight_at",
+      "weights.weight_at",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        265,
+        0,
+        273,
+        1
+      ],
+      "public",
+      "pub fn weight_at(index: &LocalWeights<'_>, node: usize) -> Option<usize> {",
+      "def weights.weight_at (index : weights.LocalWeights) (node : Std.Usize) : Result (Option Std.Usize) := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::retained_source",
+      "weights.retained_source",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        276,
+        0,
+        278,
+        1
+      ],
+      "public",
+      "pub fn retained_source<'s>(index: &LocalWeights<'s>) -> &'s CheckedSource {",
+      "def weights.retained_source (index : weights.LocalWeights) : Result CheckedSource := do"
+    ],
+    [
+      "dependent_occurrence_shared::weights::details",
+      "weights.details",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        281,
+        0,
+        289,
+        1
+      ],
+      "public",
+      "pub fn details(index: &LocalWeights<'_>) -> (usize, CountMode, usize, WeightWork, usize) {",
+      "def weights.details (index : weights.LocalWeights) : Result (Std.Usize \u00d7 weights.CountMode \u00d7 Std.Usize \u00d7 weights.WeightWork \u00d7 Std.Usize) := do"
+    ]
+  ],
+  "types": [
+    [
+      "dependent_occurrence_shared::seed_adapter::collection::Input",
+      "DependentPayload/collection.rs",
+      [
+        4,
+        0,
+        8,
+        1
+      ],
+      "public",
+      "pub enum Input {",
+      "@[discriminant isize] inductive seed_adapter.collection.OccSharedInput where | Zero : seed_adapter.collection.OccSharedInput | One : seed_adapter.collection.OccSharedInput | Two : seed_adapter.collection.OccSharedInput"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::collection::Trit",
+      "DependentPayload/collection.rs",
+      [
+        11,
+        0,
+        15,
+        1
+      ],
+      "public",
+      "pub enum Trit {",
+      "@[discriminant isize] inductive seed_adapter.collection.OccSharedTrit where | Zero : seed_adapter.collection.OccSharedTrit | One : seed_adapter.collection.OccSharedTrit | Two : seed_adapter.collection.OccSharedTrit"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::collection::Payload",
+      "DependentPayload/collection.rs",
+      [
+        19,
+        0,
+        23,
+        1
+      ],
+      "public",
+      "pub enum Payload {",
+      "@[discriminant isize] inductive seed_adapter.collection.OccSharedPayload where | Zero : seed_adapter.collection.OccSharedPayload | One : Bool \u2192 seed_adapter.collection.OccSharedPayload | Two : seed_adapter.collection.OccSharedTrit \u2192 seed_adapter.collection.OccSharedPayload"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::collection::Collection",
+      "DependentPayload/collection.rs",
+      [
+        44,
+        0,
+        47,
+        1
+      ],
+      "public",
+      "pub struct Collection {",
+      "structure seed_adapter.collection.Collection where input : seed_adapter.collection.OccSharedInput values : alloc.vec.Vec seed_adapter.collection.OccSharedPayload"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::continuation::Quart",
+      "DependentPayload/continuation.rs",
+      [
+        6,
+        0,
+        11,
+        1
+      ],
+      "public",
+      "pub enum Quart {",
+      "@[discriminant isize] inductive seed_adapter.continuation.OccSharedQuart where | Zero : seed_adapter.continuation.OccSharedQuart | One : seed_adapter.continuation.OccSharedQuart | Two : seed_adapter.continuation.OccSharedQuart | Three : seed_adapter.continuation.OccSharedQuart"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::continuation::Advanced",
+      "DependentPayload/continuation.rs",
+      [
+        14,
+        0,
+        18,
+        1
+      ],
+      "public",
+      "pub enum Advanced {",
+      "@[discriminant isize] inductive seed_adapter.continuation.OccSharedAdvanced where | Zero : Bool \u2192 seed_adapter.continuation.OccSharedAdvanced | One : seed_adapter.collection.OccSharedTrit \u2192 seed_adapter.continuation.OccSharedAdvanced | Two : seed_adapter.continuation.OccSharedQuart \u2192 seed_adapter.continuation.OccSharedAdvanced"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::continuation::Completion",
+      "DependentPayload/continuation.rs",
+      [
+        28,
+        0,
+        32,
+        1
+      ],
+      "public",
+      "pub struct Completion {",
+      "structure seed_adapter.continuation.Completion where collected : seed_adapter.collection.Collection selected : seed_adapter.collection.OccSharedPayload advanced : seed_adapter.continuation.OccSharedAdvanced"
+    ],
+    [
+      "dependent_occurrence_shared::Decl",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        16,
+        0,
+        19,
+        1
+      ],
+      "public",
+      "pub enum Decl {",
+      "@[discriminant isize] inductive Decl where | OrdinalRoot : Decl | BitsAt : Std.Usize \u2192 Decl"
+    ],
+    [
+      "dependent_occurrence_shared::Term",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        22,
+        0,
+        37,
+        1
+      ],
+      "public",
+      "pub enum Term {",
+      "@[discriminant isize] inductive Term where | OrdinalZero : Term | OrdinalLast : Term | OrdinalField : Std.Usize \u2192 Term | BitsFill : Std.Usize \u2192 Bool \u2192 Term | BitsPattern : Std.Usize \u2192 Bool \u2192 Bool \u2192 Term"
+    ],
+    [
+      "dependent_occurrence_shared::Node",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        40,
+        0,
+        46,
+        1
+      ],
+      "public",
+      "pub enum Node {",
+      "@[discriminant isize] inductive Node where | Empty : Node | Emit : Std.Usize \u2192 Std.Usize \u2192 Node | Choice : Std.Usize \u2192 Std.Usize \u2192 Node | Gate : Std.Usize \u2192 Std.Usize \u2192 Node | Captured : alloc.vec.Vec Std.Usize \u2192 Node"
+    ],
+    [
+      "dependent_occurrence_shared::Capture",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        49,
+        0,
+        52,
+        1
+      ],
+      "public",
+      "pub struct Capture {",
+      "structure Capture where release : Std.Usize child : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Level",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        55,
+        0,
+        61,
+        1
+      ],
+      "public",
+      "pub struct Level {",
+      "structure Level where declaration : Decl emissions : alloc.vec.Vec Term nodes : alloc.vec.Vec Node captures : alloc.vec.Vec Capture base : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Menu",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        64,
+        0,
+        68,
+        1
+      ],
+      "public",
+      "pub enum Menu {",
+      "@[discriminant isize] inductive Menu where | Original : Menu | HeadAssoc : Menu | SwapCapturedPair : Menu"
+    ],
+    [
+      "dependent_occurrence_shared::PlanKind",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        71,
+        0,
+        74,
+        1
+      ],
+      "public",
+      "pub enum PlanKind {",
+      "@[discriminant isize] inductive PlanKind where | Done : PlanKind | Call : Menu \u2192 alloc.vec.Vec Std.Usize \u2192 PlanKind"
+    ],
+    [
+      "dependent_occurrence_shared::Plan",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        77,
+        0,
+        80,
+        1
+      ],
+      "public",
+      "pub struct Plan {",
+      "structure Plan where level : Std.Usize kind : PlanKind"
+    ],
+    [
+      "dependent_occurrence_shared::SiteTag",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        83,
+        0,
+        89,
+        1
+      ],
+      "public",
+      "pub enum SiteTag {",
+      "@[discriminant isize] inductive SiteTag where | Left : SiteTag | Right : SiteTag | Gate : SiteTag | Capture : Std.Usize \u2192 SiteTag | Emit : SiteTag"
+    ],
+    [
+      "dependent_occurrence_shared::SiteKey",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        92,
+        0,
+        95,
+        1
+      ],
+      "public",
+      "pub struct SiteKey {",
+      "structure SiteKey where plan : Std.Usize word : alloc.vec.Vec SiteTag"
+    ],
+    [
+      "dependent_occurrence_shared::SiteCase",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        98,
+        0,
+        101,
+        1
+      ],
+      "public",
+      "pub struct SiteCase {",
+      "structure SiteCase where key : SiteKey next : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::RouteKind",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        104,
+        0,
+        111,
+        1
+      ],
+      "public",
+      "pub enum RouteKind {",
+      "@[discriminant isize] inductive RouteKind where | Closed : Std.Usize \u2192 RouteKind | Select : Std.Usize \u2192 alloc.vec.Vec SiteCase \u2192 Std.Usize \u2192 RouteKind"
+    ],
+    [
+      "dependent_occurrence_shared::Route",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        114,
+        0,
+        117,
+        1
+      ],
+      "public",
+      "pub struct Route {",
+      "structure Route where owner_call : Std.Usize kind : RouteKind"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::Tri",
+      "DependentPayload/shared_seed.rs",
+      [
+        4,
+        0,
+        8,
+        1
+      ],
+      "public",
+      "pub enum Tri {",
+      "@[discriminant isize] inductive shared_seed.Tri where | Zero : shared_seed.Tri | One : shared_seed.Tri | Two : shared_seed.Tri"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::Ordinal",
+      "DependentPayload/shared_seed.rs",
+      [
+        11,
+        0,
+        14,
+        1
+      ],
+      "public",
+      "pub struct Ordinal {",
+      "structure shared_seed.Ordinal where descriptor : shared_seed.Tri child : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::Seed",
+      "DependentPayload/shared_seed.rs",
+      [
+        17,
+        0,
+        20,
+        1
+      ],
+      "public",
+      "pub struct Seed {",
+      "structure shared_seed.Seed where root : shared_seed.Tri ordinal : shared_seed.Ordinal"
+    ],
+    [
+      "dependent_occurrence_shared::Source",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        120,
+        0,
+        127,
+        1
+      ],
+      "public",
+      "pub struct Source {",
+      "structure Source where scope : Std.Usize seed : shared_seed.Seed levels : alloc.vec.Vec Level plans : alloc.vec.Vec Plan routes : alloc.vec.Vec Route root_plan : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::CheckedSource",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        130,
+        0,
+        132,
+        1
+      ],
+      "public",
+      "pub struct CheckedSource {",
+      "structure CheckedSource where source : Source"
+    ],
+    [
+      "dependent_occurrence_shared::Tag",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        135,
+        0,
+        138,
+        1
+      ],
+      "public",
+      "pub enum Tag {",
+      "@[discriminant isize] inductive Tag where | Site : SiteTag \u2192 Tag | Stop : Tag"
+    ],
+    [
+      "dependent_occurrence_shared::Address",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        141,
+        0,
+        145,
+        1
+      ],
+      "public",
+      "pub struct Address {",
+      "structure Address where scope : Std.Usize cut : Std.Usize tags : alloc.vec.Vec Tag"
+    ],
+    [
+      "dependent_occurrence_shared::Layout",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        148,
+        0,
+        151,
+        1
+      ],
+      "public",
+      "pub enum Layout {",
+      "@[discriminant isize] inductive Layout where | Source : Layout | ReassociatedHead : Layout"
+    ],
+    [
+      "dependent_occurrence_shared::Closure",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        175,
+        0,
+        178,
+        1
+      ],
+      "public",
+      "pub struct Closure {",
+      "structure Closure where plan : Std.Usize capture_end : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::BitsData",
+      "DependentPayload/shared_seed.rs",
+      [
+        23,
+        0,
+        28,
+        1
+      ],
+      "public",
+      "pub enum BitsData {",
+      "@[discriminant isize] inductive shared_seed.BitsData where | One : Bool \u2192 shared_seed.BitsData | Two : Bool \u2192 Bool \u2192 shared_seed.BitsData | Three : Bool \u2192 Bool \u2192 Bool \u2192 shared_seed.BitsData | Four : Bool \u2192 Bool \u2192 Bool \u2192 Bool \u2192 shared_seed.BitsData"
+    ],
+    [
+      "dependent_occurrence_shared::shared_seed::Packet",
+      "DependentPayload/shared_seed.rs",
+      [
+        31,
+        0,
+        34,
+        1
+      ],
+      "public",
+      "pub enum Packet {",
+      "@[discriminant isize] inductive shared_seed.Packet where | Ordinal : shared_seed.Ordinal \u2192 shared_seed.Packet | Bits : shared_seed.Ordinal \u2192 shared_seed.BitsData \u2192 shared_seed.Packet"
+    ],
+    [
+      "dependent_occurrence_shared::Frame",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        181,
+        0,
+        189,
+        1
+      ],
+      "public",
+      "pub struct Frame {",
+      "structure Frame where incoming : Closure site_start : Std.Usize site_end : Std.Usize emit_slot : Std.Usize packet : shared_seed.Packet next : Closure accumulated_release : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::FrameSlot",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        192,
+        0,
+        194,
+        1
+      ],
+      "public",
+      "pub struct FrameSlot {",
+      "structure FrameSlot where value : Option Frame"
+    ],
+    [
+      "dependent_occurrence_shared::TagSlot",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        197,
+        0,
+        199,
+        1
+      ],
+      "public",
+      "pub struct TagSlot {",
+      "structure TagSlot where value : Option SiteTag"
+    ],
+    [
+      "dependent_occurrence_shared::Scratch",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        202,
+        0,
+        205,
+        1
+      ],
+      "public",
+      "pub struct Scratch {",
+      "structure Scratch where frames : alloc.vec.Vec FrameSlot tags : alloc.vec.Vec TagSlot"
+    ],
+    [
+      "dependent_occurrence_shared::Error",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        208,
+        0,
+        216,
+        1
+      ],
+      "public",
+      "pub enum Error {",
+      "@[discriminant isize] inductive OccSharedError where | Scope : OccSharedError | Path : OccSharedError | Capacity : OccSharedError | Overflow : OccSharedError | Resource : OccSharedError | Restriction : OccSharedError | Invariant : OccSharedError"
+    ],
+    [
+      "dependent_occurrence_shared::Work",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        219,
+        0,
+        231,
+        1
+      ],
+      "public",
+      "pub struct Work {",
+      "structure Work where spent : Std.Usize metadata : Std.Usize table_reads : Std.Usize nodes : Std.Usize input_tags : Std.Usize tag_writes : Std.Usize route_cases : Std.Usize key_tags : Std.Usize field_reads : Std.Usize packet_ops : Std.Usize frame_writes : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Run",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        234,
+        0,
+        242,
+        1
+      ],
+      "public",
+      "pub struct Run<'s> {",
+      "structure Run where source : CheckedSource requested_cut : Std.Usize scratch : Scratch used_frames : Std.Usize used_tags : Std.Usize work : Work remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Refusal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        245,
+        0,
+        252,
+        1
+      ],
+      "public",
+      "pub struct Refusal {",
+      "structure Refusal where error : OccSharedError scratch : Scratch committed_frames : Std.Usize committed_tags : Std.Usize work : Work remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::CutView",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        255,
+        0,
+        259,
+        1
+      ],
+      "public",
+      "pub struct CutView<'r, 's> {",
+      "structure CutView where run : Run requested_cut : Std.Usize layout : Layout"
+    ],
+    [
+      "dependent_occurrence_shared::Charge",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        338,
+        0,
+        349,
+        1
+      ],
+      null,
+      "enum Charge {",
+      "@[discriminant isize] inductive Charge where | Metadata : Charge | Table : Charge | Node : Charge | Input : Charge | TagWrite : Charge | RouteCase : Charge | KeyTag : Charge | Field : Charge | Packet : Charge | Frame : Charge"
+    ],
+    [
+      "dependent_occurrence_shared::Meter",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        351,
+        0,
+        354,
+        1
+      ],
+      null,
+      "struct Meter {",
+      "structure Meter where work : Work remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Input",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        389,
+        0,
+        392,
+        1
+      ],
+      null,
+      "enum Input<'a> {",
+      "@[discriminant isize] inductive OccSharedPathInput where | Word : alloc.vec.Vec SiteTag \u2192 OccSharedPathInput | Address : alloc.vec.Vec Tag \u2192 OccSharedPathInput"
+    ],
+    [
+      "dependent_occurrence_shared::Parsed",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        432,
+        0,
+        436,
+        1
+      ],
+      null,
+      "struct Parsed {",
+      "structure Parsed where \u00abend\u00bb : Std.Usize slot : Std.Usize release : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::WalkCursor",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        439,
+        0,
+        443,
+        1
+      ],
+      null,
+      "struct WalkCursor {",
+      "structure WalkCursor where node : Std.Usize cursor : Std.Usize release : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Walked",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        445,
+        0,
+        448,
+        1
+      ],
+      null,
+      "enum Walked {",
+      "@[discriminant isize] inductive Walked where | Continue : WalkCursor \u2192 Walked | Done : Parsed \u2192 Walked"
+    ],
+    [
+      "dependent_occurrence_shared::AdmissionError",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        612,
+        0,
+        624,
+        1
+      ],
+      "public",
+      "pub enum AdmissionError {",
+      "@[discriminant isize] inductive OccSharedAdmitError where | Seed : OccSharedAdmitError | Declaration : Std.Usize \u2192 OccSharedAdmitError | Term : Std.Usize \u2192 Std.Usize \u2192 OccSharedAdmitError | Node : Std.Usize \u2192 Std.Usize \u2192 OccSharedAdmitError | Capture : Std.Usize \u2192 Std.Usize \u2192 OccSharedAdmitError | Plan : Std.Usize \u2192 OccSharedAdmitError | Route : Std.Usize \u2192 OccSharedAdmitError | CaseKey : Std.Usize \u2192 Std.Usize \u2192 OccSharedAdmitError | DuplicateKey : Std.Usize \u2192 Std.Usize \u2192 OccSharedAdmitError | Root : OccSharedAdmitError | Resource : OccSharedAdmitError"
+    ],
+    [
+      "dependent_occurrence_shared::Admission",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        627,
+        0,
+        631,
+        1
+      ],
+      "public",
+      "pub struct Admission {",
+      "structure Admission where checked : CheckedSource work : Work remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::AdmissionRefusal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        634,
+        0,
+        639,
+        1
+      ],
+      "public",
+      "pub struct AdmissionRefusal {",
+      "structure AdmissionRefusal where error : OccSharedAdmitError source : Source work : Work remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Cursor",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1366,
+        0,
+        1370,
+        1
+      ],
+      null,
+      "struct Cursor {",
+      "structure Cursor where incoming : Closure input_cursor : Std.Usize release : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::Encoding",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1611,
+        0,
+        1615,
+        1
+      ],
+      "public",
+      "pub struct Encoding {",
+      "structure Encoding where address : Address written : Std.Usize remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::EncodingRefusal",
+      "DependentPayload/occurrence_shared.rs",
+      [
+        1618,
+        0,
+        1623,
+        1
+      ],
+      "public",
+      "pub struct EncodingRefusal {",
+      "structure EncodingRefusal where error : OccSharedError buffer : alloc.vec.Vec Tag written : Std.Usize remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::NativeSeed",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        14,
+        0,
+        17,
+        1
+      ],
+      "public",
+      "pub struct NativeSeed<'a> {",
+      "structure seed_adapter.NativeSeed where original : seed_adapter.continuation.Completion seed : shared_seed.Seed"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::NativeSource",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        69,
+        0,
+        72,
+        1
+      ],
+      "public",
+      "pub struct NativeSource<'a> {",
+      "structure seed_adapter.NativeSource where native : seed_adapter.NativeSeed checked : CheckedSource"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::BindRefusal",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        76,
+        0,
+        79,
+        1
+      ],
+      "public",
+      "pub struct BindRefusal<'a> {",
+      "structure seed_adapter.BindRefusal where native : seed_adapter.NativeSeed checked : CheckedSource"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::NativeRun",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        120,
+        0,
+        123,
+        1
+      ],
+      "public",
+      "pub struct NativeRun<'s, 'a> {",
+      "structure seed_adapter.NativeRun where source : seed_adapter.NativeSource run : Run"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::NativeRefusal",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        126,
+        0,
+        129,
+        1
+      ],
+      "public",
+      "pub struct NativeRefusal<'s, 'a> {",
+      "structure seed_adapter.NativeRefusal where source : seed_adapter.NativeSource refusal : Refusal"
+    ],
+    [
+      "dependent_occurrence_shared::seed_adapter::NativeCutView",
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      [
+        132,
+        0,
+        135,
+        1
+      ],
+      "public",
+      "pub struct NativeCutView<'r, 's, 'a> {",
+      "structure seed_adapter.NativeCutView where source : seed_adapter.NativeSource view : CutView"
+    ],
+    [
+      "dependent_occurrence_shared::weights::CountMode",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        9,
+        0,
+        12,
+        1
+      ],
+      "public",
+      "pub enum CountMode {",
+      "@[discriminant isize] inductive weights.CountMode where | Full : weights.CountMode | At : Std.Usize \u2192 weights.CountMode"
+    ],
+    [
+      "dependent_occurrence_shared::weights::WeightError",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        15,
+        0,
+        21,
+        1
+      ],
+      "public",
+      "pub enum WeightError {",
+      "@[discriminant isize] inductive weights.WeightError where | Level : weights.WeightError | Capacity : weights.WeightError | Overflow : weights.WeightError | Resource : weights.WeightError | Invariant : weights.WeightError"
+    ],
+    [
+      "dependent_occurrence_shared::weights::WeightWork",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        24,
+        0,
+        31,
+        1
+      ],
+      "public",
+      "pub struct WeightWork {",
+      "structure weights.WeightWork where spent : Std.Usize nodes : Std.Usize captures : Std.Usize reads : Std.Usize additions : Std.Usize writes : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::weights::LocalWeights",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        34,
+        0,
+        43,
+        1
+      ],
+      "public",
+      "pub struct LocalWeights<'s> {",
+      "structure weights.LocalWeights where source : CheckedSource level : Std.Usize mode : weights.CountMode cells : alloc.vec.Vec Std.Usize committed : Std.Usize total : Std.Usize work : weights.WeightWork remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::weights::WeightRefusal",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        46,
+        0,
+        52,
+        1
+      ],
+      "public",
+      "pub struct WeightRefusal {",
+      "structure weights.WeightRefusal where error : weights.WeightError cells : alloc.vec.Vec Std.Usize committed : Std.Usize work : weights.WeightWork remaining : Std.Usize"
+    ],
+    [
+      "dependent_occurrence_shared::weights::WeightCharge",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        55,
+        0,
+        61,
+        1
+      ],
+      null,
+      "enum WeightCharge {",
+      "@[discriminant isize] inductive weights.WeightCharge where | Node : weights.WeightCharge | Capture : weights.WeightCharge | Read : weights.WeightCharge | Add : weights.WeightCharge | Write : weights.WeightCharge"
+    ],
+    [
+      "dependent_occurrence_shared::weights::WeightMeter",
+      "DependentPayload/occurrence_shared_weights.rs",
+      [
+        63,
+        0,
+        66,
+        1
+      ],
+      null,
+      "struct WeightMeter {",
+      "structure weights.WeightMeter where work : weights.WeightWork remaining : Std.Usize"
+    ]
+  ],
+  "entrypoints": [
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn initialize_scratch("
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn recover(run: Run<'_>) -> Scratch {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn prefix_seed(view: &CutView<'_, '_>) -> Seed {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn admit(source: Source, remaining: usize) -> Result<Admission, AdmissionRefusal> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn raw_source(source: &CheckedSource) -> &Source {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn checked_seed(source: &CheckedSource) -> Seed {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn select<'s>("
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn recover_refusal(refusal: Refusal) -> Scratch {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn view<'r, 's>(run: &'r Run<'s>, layout: Layout) -> CutView<'r, 's> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn restrict<'r, 's>(view: &CutView<'r, 's>, cut: usize) -> Result<CutView<'r, 's>, Error> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn transport<'r, 's>(view: &CutView<'r, 's>) -> CutView<'r, 's> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn frame_count(view: &CutView<'_, '_>) -> usize {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn frame<'r, 's>(view: &CutView<'r, 's>, index: usize) -> Option<&'r Frame> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn retained_source<'r, 's>(view: &CutView<'r, 's>) -> &'s CheckedSource {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn release(view: &CutView<'_, '_>) -> usize {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn available(view: &CutView<'_, '_>, endpoint: usize) -> bool {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn run_work(run: &Run<'_>) -> (Work, usize) {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn run_sizes(run: &Run<'_>) -> (usize, usize) {"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      "pub fn encode("
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      "pub fn from_completion(original: &Completion) -> NativeSeed<'_> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      "pub fn bind_source<'a>("
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      "pub fn select_native<'s, 'a>("
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      "pub fn view_native<'r, 's, 'a>("
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      "pub fn restrict_native<'r, 's, 'a>("
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      "pub fn transport_native<'r, 's, 'a>(view: &NativeCutView<'r, 's, 'a>) -> NativeCutView<'r, 's, 'a> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_weights.rs",
+      "pub fn build_local<'s>("
+    ],
+    [
+      "DependentPayload/occurrence_shared_weights.rs",
+      "pub fn total(index: &LocalWeights<'_>) -> usize {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_weights.rs",
+      "pub fn weight_at(index: &LocalWeights<'_>, node: usize) -> Option<usize> {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_weights.rs",
+      "pub fn retained_source<'s>(index: &LocalWeights<'s>) -> &'s CheckedSource {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_weights.rs",
+      "pub fn details(index: &LocalWeights<'_>) -> (usize, CountMode, usize, WeightWork, usize) {"
+    ]
+  ],
+  "getters": [
+    [
+      "seed_adapter.continuation.Completion.impl.selected",
+      "def seed_adapter.continuation.Completion.impl.selected (self : seed_adapter.continuation.Completion) : Result seed_adapter.collection.OccSharedPayload := do ok self.selected"
+    ],
+    [
+      "seed_adapter.continuation.Completion.impl.advanced",
+      "def seed_adapter.continuation.Completion.impl.advanced (self : seed_adapter.continuation.Completion) : Result seed_adapter.continuation.OccSharedAdvanced := do ok self.advanced"
+    ],
+    [
+      "checked_seed",
+      "def checked_seed (source : CheckedSource) : Result shared_seed.Seed := do ok source.source.seed"
+    ],
+    [
+      "raw_source",
+      "def raw_source (source : CheckedSource) : Result Source := do ok source.source"
+    ],
+    [
+      "prefix_seed",
+      "def prefix_seed (view1 : CutView) : Result shared_seed.Seed := do ok view1.run.source.source.seed"
+    ],
+    [
+      "retained_source",
+      "def retained_source (view1 : CutView) : Result CheckedSource := do ok view1.run.source"
+    ],
+    [
+      "recover",
+      "def recover (run : Run) : Result Scratch := do ok run.scratch"
+    ],
+    [
+      "recover_refusal",
+      "def recover_refusal (refusal : Refusal) : Result Scratch := do ok refusal.scratch"
+    ],
+    [
+      "run_work",
+      "def run_work (run : Run) : Result (Work \u00d7 Std.Usize) := do ok (run.work, run.remaining)"
+    ],
+    [
+      "run_sizes",
+      "def run_sizes (run : Run) : Result (Std.Usize \u00d7 Std.Usize) := do ok (run.used_frames, run.used_tags)"
+    ]
+  ],
+  "closure": [
+    "seed_adapter.continuation.Completion.impl.selected",
+    "seed_adapter.continuation.Completion.impl.advanced",
+    "Tag.Insts.CoreCloneClone.clone",
+    "Tag.Insts.CoreCloneClone",
+    "is_reassociated",
+    "is_stop",
+    "is_ordinal",
+    "empty_work",
+    "initialize_scratch_loop0.body",
+    "initialize_scratch_loop0",
+    "initialize_scratch_loop1.body",
+    "initialize_scratch_loop1",
+    "initialize_scratch",
+    "recover",
+    "store_frame",
+    "store_tag",
+    "prefix_seed",
+    "tick",
+    "site_tag_equal",
+    "read_input",
+    "successor",
+    "max_release",
+    "assoc_parts",
+    "walk_step",
+    "start_site",
+    "walk_site_loop.body",
+    "walk_site_loop",
+    "walk_site",
+    "admission_tick",
+    "ordinal_field",
+    "term_valid",
+    "target_at",
+    "key_equal_loop.body",
+    "key_equal_loop",
+    "key_equal",
+    "validate_entries_loop.body",
+    "validate_entries_loop",
+    "validate_entries",
+    "validate_node",
+    "validate_captures_loop.body",
+    "validate_captures_loop",
+    "validate_captures",
+    "validate_emissions_loop.body",
+    "validate_emissions_loop",
+    "validate_emissions",
+    "validate_level_loop0.body",
+    "validate_level_loop0",
+    "validate_level_loop1.body",
+    "validate_level_loop1",
+    "validate_level",
+    "validate_plan_routes_loop.body",
+    "validate_plan_routes_loop",
+    "validate_plan_routes",
+    "validate_plan",
+    "validate_case_loop.body",
+    "validate_case_loop",
+    "validate_case",
+    "validate_cases_loop.body",
+    "validate_cases_loop",
+    "validate_cases",
+    "validate_route",
+    "shared_seed.tri_equal",
+    "shared_seed.width",
+    "shared_seed.seed_valid",
+    "validate_routes_loop.body",
+    "validate_routes_loop",
+    "validate_routes",
+    "validate_plans_loop.body",
+    "validate_plans_loop",
+    "validate_plans",
+    "validate_levels_loop.body",
+    "validate_levels_loop",
+    "validate_levels",
+    "validate",
+    "admit",
+    "raw_source",
+    "checked_seed",
+    "write_tag",
+    "copy_word_loop0.body",
+    "copy_word_loop0",
+    "copy_word_loop1.body",
+    "copy_word_loop1",
+    "copy_word_loop2.body",
+    "copy_word_loop2",
+    "copy_word_loop3.body",
+    "copy_word_loop3",
+    "copy_word",
+    "frame_at",
+    "tag_at",
+    "read_ordinal",
+    "shared_seed.bits",
+    "evaluate",
+    "case_word_equal_loop.body",
+    "case_word_equal_loop",
+    "case_word_equal",
+    "select_case_loop.body",
+    "select_case_loop",
+    "select_case",
+    "route_next",
+    "selected_menu",
+    "normalize_at",
+    "select_step",
+    "select_steps_loop.body",
+    "select_steps_loop",
+    "select_steps",
+    "select_inner",
+    "select",
+    "recover_refusal",
+    "view",
+    "restrict",
+    "transport",
+    "frame_count",
+    "frame",
+    "retained_source",
+    "release",
+    "available",
+    "run_work",
+    "run_sizes",
+    "encode_push",
+    "encoding_end",
+    "encode_inner_loop0.body",
+    "encode_inner_loop0",
+    "encode_inner_loop1.body",
+    "encode_inner_loop1",
+    "encode_inner_loop2.body",
+    "encode_inner_loop2",
+    "encode_inner_loop3.body",
+    "encode_inner_loop3",
+    "encode_inner_loop4.body",
+    "encode_inner_loop4",
+    "encode_inner",
+    "encode",
+    "seed_adapter.NativeSeed.impl.original",
+    "seed_adapter.NativeSeed.impl.seed",
+    "seed_adapter.from_completion",
+    "seed_adapter.NativeSource.original",
+    "seed_adapter.bind_source",
+    "seed_adapter.select_native",
+    "seed_adapter.NativeRun.original",
+    "seed_adapter.NativeRefusal.original",
+    "seed_adapter.view_native",
+    "seed_adapter.restrict_native",
+    "seed_adapter.transport_native",
+    "seed_adapter.NativeCutView.original",
+    "seed_adapter.NativeCutView.retained_source",
+    "weights.weight_tick",
+    "weights.admits",
+    "weights.read_weight",
+    "weights.add_weights",
+    "weights.captured_weight_loop.body",
+    "weights.captured_weight_loop",
+    "weights.captured_weight",
+    "weights.node_weight",
+    "weights.build_weights_loop.body",
+    "weights.build_weights_loop",
+    "weights.build_weights",
+    "weights.build_local",
+    "weights.total",
+    "weights.weight_at",
+    "weights.retained_source",
+    "weights.details"
+  ],
+  "renames": [
+    [
+      "DependentPayload/collection.rs",
+      2,
+      "OccSharedInput",
+      "seed_adapter.collection.OccSharedInput"
+    ],
+    [
+      "DependentPayload/collection.rs",
+      9,
+      "OccSharedTrit",
+      "seed_adapter.collection.OccSharedTrit"
+    ],
+    [
+      "DependentPayload/collection.rs",
+      16,
+      "OccSharedPayload",
+      "seed_adapter.collection.OccSharedPayload"
+    ],
+    [
+      "DependentPayload/continuation.rs",
+      4,
+      "OccSharedQuart",
+      "seed_adapter.continuation.OccSharedQuart"
+    ],
+    [
+      "DependentPayload/continuation.rs",
+      12,
+      "OccSharedAdvanced",
+      "seed_adapter.continuation.OccSharedAdvanced"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      206,
+      "OccSharedError",
+      "OccSharedError"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      610,
+      "OccSharedAdmitError",
+      "OccSharedAdmitError"
+    ],
+    [
+      "DependentPayload/occurrence_shared.rs",
+      387,
+      "OccSharedPathInput",
+      "OccSharedPathInput"
+    ]
+  ],
+  "contracts": {
+    "bootstrap": {
+      "roots": [
+        "crate::seed_adapter::from_completion",
+        "crate::shared_seed::width",
+        "crate::shared_seed::tri_equal",
+        "crate::shared_seed::seed_valid",
+        "crate::shared_seed::bits"
+      ],
+      "attribute": false,
+      "functions": [
+        "seed_adapter.continuation.Completion.impl.selected",
+        "seed_adapter.continuation.Completion.impl.advanced",
+        "shared_seed.tri_equal",
+        "shared_seed.width",
+        "shared_seed.seed_valid",
+        "shared_seed.bits",
+        "seed_adapter.from_completion"
+      ]
+    },
+    "admission": {
+      "roots": [
+        "crate::admit",
+        "crate::raw_source",
+        "crate::checked_seed",
+        "crate::seed_adapter::bind_source"
+      ],
+      "attribute": false,
+      "functions": [
+        "is_ordinal",
+        "empty_work",
+        "tick",
+        "site_tag_equal",
+        "read_input",
+        "successor",
+        "max_release",
+        "assoc_parts",
+        "walk_step",
+        "start_site",
+        "walk_site_loop.body",
+        "walk_site_loop",
+        "walk_site",
+        "admission_tick",
+        "ordinal_field",
+        "term_valid",
+        "target_at",
+        "key_equal_loop.body",
+        "key_equal_loop",
+        "key_equal",
+        "validate_entries_loop.body",
+        "validate_entries_loop",
+        "validate_entries",
+        "validate_node",
+        "validate_captures_loop.body",
+        "validate_captures_loop",
+        "validate_captures",
+        "validate_emissions_loop.body",
+        "validate_emissions_loop",
+        "validate_emissions",
+        "validate_level_loop0.body",
+        "validate_level_loop0",
+        "validate_level_loop1.body",
+        "validate_level_loop1",
+        "validate_level",
+        "validate_plan_routes_loop.body",
+        "validate_plan_routes_loop",
+        "validate_plan_routes",
+        "validate_plan",
+        "validate_case_loop.body",
+        "validate_case_loop",
+        "validate_case",
+        "validate_cases_loop.body",
+        "validate_cases_loop",
+        "validate_cases",
+        "validate_route",
+        "validate_routes_loop.body",
+        "validate_routes_loop",
+        "validate_routes",
+        "validate_plans_loop.body",
+        "validate_plans_loop",
+        "validate_plans",
+        "validate_levels_loop.body",
+        "validate_levels_loop",
+        "validate_levels",
+        "validate",
+        "admit",
+        "raw_source",
+        "checked_seed",
+        "seed_adapter.NativeSeed.impl.seed",
+        "seed_adapter.bind_source"
+      ]
+    },
+    "weights": {
+      "roots": [
+        "crate::weights::build_local",
+        "crate::weights::total",
+        "crate::weights::weight_at",
+        "crate::weights::retained_source",
+        "crate::weights::details"
+      ],
+      "attribute": false,
+      "functions": [
+        "weights.weight_tick",
+        "weights.admits",
+        "weights.read_weight",
+        "weights.add_weights",
+        "weights.captured_weight_loop.body",
+        "weights.captured_weight_loop",
+        "weights.captured_weight",
+        "weights.node_weight",
+        "weights.build_weights_loop.body",
+        "weights.build_weights_loop",
+        "weights.build_weights",
+        "weights.build_local",
+        "weights.total",
+        "weights.weight_at",
+        "weights.retained_source",
+        "weights.details"
+      ]
+    },
+    "navigation": {
+      "roots": [],
+      "attribute": true,
+      "functions": []
+    }
+  },
+  "method_entrypoints": [
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      83,
+      "    pub fn original(&self) -> &'a Completion {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      153,
+      "    pub fn original(&self) -> &'a Completion {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      172,
+      "    pub fn original(&self) -> &'a Completion {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      228,
+      "    pub fn original(&self) -> &'a Completion {"
+    ],
+    [
+      "DependentPayload/occurrence_shared_seed_adapter.rs",
+      233,
+      "    pub fn retained_source(&self) -> &'s NativeSource<'a> {"
+    ]
+  ],
+  "function_digests": {
+    "seed_adapter.continuation.Completion.impl.selected": "cd1f4b0a022c530571c3353cabebdd495ee7b1e1f897b85150fa7a456dbd4a62",
+    "seed_adapter.continuation.Completion.impl.advanced": "ad65bfa8ca89a3cac4f01a53d708714cad83982f2035996398b00a78b5612381",
+    "Tag.Insts.CoreCloneClone.clone": "58051dd51332758d682d203c92c25fa15b72520c85b5e22ea912237624417e2b",
+    "Tag.Insts.CoreCloneClone": "d4f21cfd4215c5e823b5a873b88c8c17b09c253dc5d9c06248dfc9cb805a4fa8",
+    "is_reassociated": "3612d02183a6d91bb05c85b661c3ab3873f614eed7615aa8c549dd8387619813",
+    "is_stop": "830ed2afc1f37f2104a9289beead9d74bd99761f8dc9acc16bd2bbc80e8d7a30",
+    "is_ordinal": "f2f790f1199e6961df71882291f6e3095b6fbae3487988399bd7d6b3e0690d69",
+    "empty_work": "9d05538ada6ec958ff5f3b25adee8657606ac2337d649e799ceba7d6345a957f",
+    "initialize_scratch_loop0.body": "4f41f5d26f3efb5c8c36d0e426f96a22611010e457f9342862977c64cf7e31ed",
+    "initialize_scratch_loop0": "f5d45b28db7892a9d84288a90903e8fcc83700cdb3e05df5daa2c0822c5e339e",
+    "initialize_scratch_loop1.body": "6e018bc607040939e60cb86740e24e813465be077b8819a45d71a0d5488a8ae1",
+    "initialize_scratch_loop1": "a330a34cc900c475f9b6eabbaa964f364a91bb3fecb2af3d5f05aae84f81bbd4",
+    "initialize_scratch": "e95f1918583ccc02ddea57545ef0d335f75fa7117d686a5ff54a0cb7b7171654",
+    "recover": "cf0ecb7247f8566fab138f6fecd6b1f1e5e52843194c9bfe6d4f7848e99222f5",
+    "store_frame": "e4b80ca92bbd5afd9f3c057e5e3b827704a9cef4b42d0dc8f0bcb0dd87d9388a",
+    "store_tag": "948282398caea4d4ceff7cdc7b5146d1fb2cb839d9671ea0ff80092511ef4777",
+    "prefix_seed": "2061ba8698e404ed7027740e9b55204156e28a44e6fcee9b7e0689dd5d1369e4",
+    "tick": "e23a666b12a1a4defcc17faaa2f52bb0f7858dda7987e0d4c94098b9c2ec7389",
+    "site_tag_equal": "d631e0452635cfca82c0146daca920bf6143723183f437bb45f47d4763264930",
+    "read_input": "5e60651edbe22debcdeb094801982e8d138e79ee509227f4a644fffd8335e4ca",
+    "successor": "a7a0b7ace32891db554e1518e2dd7144bc38ae29f852d4592c9baa2eee1ddc94",
+    "max_release": "0fc95ea7d6d62b3821f0b593320eb55cf40e253cb57c34f62f720dc9bff31028",
+    "assoc_parts": "ea3f20260e17af275fa696dda9799095f7d5f999ada7ceb88ced00428e66b5be",
+    "walk_step": "0843e7b61903a7aac51dae59e461f874d2000f1149b373bd14093d9cd8c5f650",
+    "start_site": "7fb7e77c5f3363220c58c6b108fb9bdcefe168533bf6684f5f0fcd957036751e",
+    "walk_site_loop.body": "6a60d0ec9ed5ed905f13b5d10321b4a12199ef49bc5a5b234199418c89829ac9",
+    "walk_site_loop": "ffbb418945a7f12d10d860d84f15f3d02d161cb4cc71c10a6926af68c28f92b2",
+    "walk_site": "0114926b696e11a0ed651c0b15a65912913feb6a81c0289db679b60aae149dde",
+    "admission_tick": "63c45c1206bdccb74c16654af03b33aacfeb888746a12fa777eab3c6076d5924",
+    "ordinal_field": "da956b33cf89c2465e4c5e149f40c76147450fb62b91d494ec0f0bd7493fcd3b",
+    "term_valid": "0b670b025e217816f900f283b93a726acbccd7645faba497d586ae973473a963",
+    "target_at": "2a28e1c2d2ce05d5f94abb9d084d98bf1d5350b64a46b391b1902b006485081e",
+    "key_equal_loop.body": "19b5a0af542e3fa702075d88cd3d65f8460be9d447deacfecfbf709dcb1f6c3e",
+    "key_equal_loop": "58eeb27178386919a5ac3126223fa9be29a7cd37d3fa1e2cea2ae1842f68af06",
+    "key_equal": "b6f84b957e94b606908424b794221c1c4c71544db09d8e0f8757278704b20c5d",
+    "validate_entries_loop.body": "cc833ef8a33a7dece4b30849534795ca2022b42629af4663c747aac0d3f5d38d",
+    "validate_entries_loop": "daaa34a1c42bf07db733c1fddab32143f24f2fc67165dda37d294e3cd546ce14",
+    "validate_entries": "73b4370b55114ec4f1f0778bbbe3bef42d501be39f0a334c56bd200a2829e310",
+    "validate_node": "a8319d50d6fc4835fa22ccf815bf8611e9df4fb38182e5f04d57c60fd1df40a5",
+    "validate_captures_loop.body": "67f772ba284e49a73b06ddcb4aae2054fefb27389f1ece3e483f9340a913bc60",
+    "validate_captures_loop": "9ca25fcdb6ec83cb9e53d917ffa88556df561238cc9fabbd2eb07f28e1373a69",
+    "validate_captures": "c5dcf415d7f3497f3b9d487c80dd935a0f821a88a82025934ab136f4fad684ac",
+    "validate_emissions_loop.body": "39ffbc253e36d5efc8a72d6a647d9d965a04bfa81d76088816a9bea3577badf4",
+    "validate_emissions_loop": "e709d053cbb5ae27339d912ff5e53728df9b93f7288ca8c41b6c5417fdab11ff",
+    "validate_emissions": "5719250773dddd832aef399d1f3a753fae85534f764edb175347995b3522cc78",
+    "validate_level_loop0.body": "9d85b9ae3184ea227423b899a7c00ecf8924dc4cec80d8a148556c00d3a0730e",
+    "validate_level_loop0": "bc8aec6649a4e464b776b21ca8139090432def8c02e81d18b9b6dc43c1374e8b",
+    "validate_level_loop1.body": "996f5289a9cd4f48556604eae3effe101b3e99134a49c3fc5c6199c707f0e177",
+    "validate_level_loop1": "307d2bfa10b7578c851694baee9175d7e063d2a08e72c4876116cda6ed68305a",
+    "validate_level": "4af723f02786d3263053be150beef3619965146d945691e12dfcb12ee44de5a8",
+    "validate_plan_routes_loop.body": "68aa0fbe9872fabf62aa6d189a4c6147a603e7e83c5891e2751e79beb1bb8e93",
+    "validate_plan_routes_loop": "79dbd619c7499615eb5e1bf85b611f8b861e76db2edd3cf3fb5a5f6e4df0c0f2",
+    "validate_plan_routes": "e6fb72a848e021420283d804d5a57a9a158781da6851a0b07932ef78751d56db",
+    "validate_plan": "760c693f8250fed9e74ac9c1b51f4efe5385dc5b169d8a6924f03341bfad6a43",
+    "validate_case_loop.body": "2e9a00fcc8242976a1c9dbeeae159b78b76213bef2d12b572fffa09872dac422",
+    "validate_case_loop": "1647baa3aebaaea64290c91ea34e78126db172d5c93a57fd1bb25ac346d83a57",
+    "validate_case": "111ab3f1b2296d20e83b753a92f0875adcb4c22e3661ed76279487d44179cb50",
+    "validate_cases_loop.body": "f3cd3708373264b41a77837c62a3464ab70624528835908493fafab8bb3c79ae",
+    "validate_cases_loop": "0b903bcc875ac48f37a5cc9af9b1fddb5e199ff86bb951b27182e09e9ac1743a",
+    "validate_cases": "a5a96d45a11a77ddfafcbe579c5ca6527d9d2394528ab1c2d3128dfa54cedb5f",
+    "validate_route": "97cf2eba87ab25c70b056e077ad0fd5688aec8a49ca32a1af68a8bf833701514",
+    "shared_seed.tri_equal": "9bf9989d7fa2897f62d9c3033e940aa7b5eaaf9b62ababd64e9d4aaa5e5373d0",
+    "shared_seed.width": "d7240656693b29efc0f4e504a4c00d5c53893cb10774e9c23a9577bb0fdcd815",
+    "shared_seed.seed_valid": "d9c80bbf7f75a0d1127e0c8e178cb83353c8878d3cd0077310c829634b6b4f80",
+    "validate_routes_loop.body": "8d2e5c7f99b3422c51b11f0da475c1a8695553bed0517387c0e1bc8b12c6dc1e",
+    "validate_routes_loop": "5971244da0c0145c3d5e2cbe94199f069aceccc98b6471ca6f6254c3b5e9fcb2",
+    "validate_routes": "c200dced9a090252ea9215fc640fdb6cc11baead8f9601b1635de1d3ed90a9c5",
+    "validate_plans_loop.body": "f75ba97b2141e9e87ac460c9e54ed6f677ca07be480d1a896f8ad421a72e6652",
+    "validate_plans_loop": "6211fea4d44214b1dd59191b9b963c5984a9520e0327454efc56950c9c7e32d6",
+    "validate_plans": "3f31b8e766ee863d0521191d59e7d1a3f9b1642cb01c948ca22e5cb0788d44b6",
+    "validate_levels_loop.body": "b5a64312647d60d17404c50d509ffb79e5b175030aebc4c57add8495673cab26",
+    "validate_levels_loop": "41cc8815196e52477d78a877b30c5751b809e924ca44a2b0c5533be5cbbd918c",
+    "validate_levels": "bc7c9bae67b2cd16c3b64ee62f9ff2796784372865bd51b3d80514dc09eb62bf",
+    "validate": "ed22db67de6019c8bf719e0154e8f50a05dc229c82681bb04ddb025569af8a55",
+    "admit": "1f4150d6be3a5235b9d135526c8c2a7e595492ed233b252d070bb5eb1f9cb983",
+    "raw_source": "8f19d30ed835b1a33f9270ef79885dcc6e9bfdcf9d15396d6cb5f6e2a181373f",
+    "checked_seed": "ab1adf0f466a44216e10a43f48dacca6dc16d10608c44dffe22947a903de2ec6",
+    "write_tag": "354d9cbe3abf853fbe3abfa283f07bae12e6630dabea52a632db1a8a41ed0a86",
+    "copy_word_loop0.body": "c0ff01a6b19d5076c504060dcda3fb0a2cce97eaacf3172e560a0fc5157d30eb",
+    "copy_word_loop0": "fd80a999550f0aea64466b02024a0ed58e9daf5741a091b89ddad163abd4c2a9",
+    "copy_word_loop1.body": "5cb591f693877b5f31e3ca845ef8cd0e8d92308bb0de75607855a1359b064f4b",
+    "copy_word_loop1": "a8ba591d1ffca864439a3ed4f032ee7acbfd7b8268f017bf5b9955c345733bb1",
+    "copy_word_loop2.body": "b5e4f29db64959b7fbe4470f5299c2169ffc1d3a9250a06d9cabb4480163032c",
+    "copy_word_loop2": "4f25d0e17113dcdf6875cfdc9e78f65bcc70db206192600ccf7d856988cfdcdf",
+    "copy_word_loop3.body": "007b582714f63ecc7e8a311614521f25477ff7c32ac9f1b764601cf74ec9f267",
+    "copy_word_loop3": "f6f9cdaa874ca0b18717c9c8121b50d02a98d0e25216edae52f68447d4fd4ec7",
+    "copy_word": "8da4644d57d4eb26968fa46af8cb220d0acbf993a5f5e7d86d60339aa5538504",
+    "frame_at": "6b2ccd8a90a1e80c1f63ca3ad954843b4407e2f61e61ce8bb1a206786f972275",
+    "tag_at": "c2f781e000cd7c5841f3fd31bf92fc3d1839ad0a516918a0947a804fcc756056",
+    "read_ordinal": "b30ba483b0b1a2e8a4280e3e8d1273341cee7b260f6d8ce06784d4996fe4a211",
+    "shared_seed.bits": "8c765dd2da513e10410b0363af1080681c3a1910148a40cb048ef3b154afe90e",
+    "evaluate": "2d0310290a99d2b4e8f0d49e2580265207f17cb183ea3f83a54f134aa9b56096",
+    "case_word_equal_loop.body": "0cbe445fa6bbe3e93da07048d7e01b091f1ee44eb7eef012719d602725a25f2b",
+    "case_word_equal_loop": "c47e3a8fc51d43f3715d29637a63c2c4fd7089716dc23bb6a8bcad46324aa923",
+    "case_word_equal": "f07910d4945fbb4b9fce0b7f42024c2bca7d2f01fe5a660233e7c6d1dfddd88e",
+    "select_case_loop.body": "5ecfa63e48c8a1f332a9146c397c064be290561b70470caddcd96821fbc3129c",
+    "select_case_loop": "608a5a3fd40d9b8bfa07099b35d3af51f764e6b8205189d2a79a7b6cf3dfe343",
+    "select_case": "9f3f9677c1440c33cd2fbb8da38da3f6bfd73aeaf273c99fab59a417653604b3",
+    "route_next": "70d883efd985a44e94efa812ad174fd91067d659374d8fd7754b367e75d40ab6",
+    "selected_menu": "d6929e4293b9e7f9f9030d38d972d97dbfb02140844854d9abf7df8d3aa9e984",
+    "normalize_at": "3e8404a9a76f706cbf93a436e2c2e842666e268ae0e67d34cbb3b7124b538bad",
+    "select_step": "03dbf7c94634c17323b0d3f8b388a611e66e494722a0f760524b32b72bf42f22",
+    "select_steps_loop.body": "4ea0981c6a02ea7d34a79e30c3ab02d7fea6a7fcb2e8f914812a4c55563545f2",
+    "select_steps_loop": "87af258872dd7d3c51c2065094ca45c252cb9d92fe66af1c8cf89f6ea385eb39",
+    "select_steps": "24e40831d5fd5768843cabf9d473afc907fc285fd051fda924453251df127682",
+    "select_inner": "43d2ccc2b098c9d071e7de20bc3efe1d1ab61f0fc8f53a25036690bc4faa6844",
+    "select": "f572748d33356ca2d544903de7a3e55f0c6cd7c2e63a8b44e4036db4d156ba8f",
+    "recover_refusal": "9028665ef67f2850466d3b7467b6649240f7daee010d1ba2f9dac82dabe933d2",
+    "view": "dd18bae3e0c39f5414f4077629734970844248a9d4148a9db22470dcaaa5c3b8",
+    "restrict": "32a556b75213082abdb5e17438fbd400d4a034373d8406403acf5d0c1e748695",
+    "transport": "ea7e34e72c3902ca1e5d035b28a2bc94dac02050b484d548ae3c4dc04022fdb5",
+    "frame_count": "a5cb03fceb877c5200d443173b3a863a177b6a4cd12d032e604a37b8fee92fca",
+    "frame": "fb638cea9bde47e0f705e139067807f1fd9f1faa253031d5011dcadf4129d1d8",
+    "retained_source": "e8371f9ea1d7e45fcf70a64a880401de283fe3ec20445218b8920d219fb279ed",
+    "release": "270b6451478b4c2588fc5307f52062a1ed5b497813b0ad2489105b2645798959",
+    "available": "39621a9120bad262ac89ae5e431f1c0ece02bbe7c164f2944df943228d1bd5bb",
+    "run_work": "80ce24f04cb4e2234ec5dbfa98f5f2feccd7d23496d4c5ca85398f01b0fd84b9",
+    "run_sizes": "b27bab89d4571a9d8689947031a6fe0007b11704190e55886a0d2f74aa4ae250",
+    "encode_push": "6057dd8f774a324e9103b5e2876a6957353f220c03c8de04b78b24070f0c718a",
+    "encoding_end": "c00545df244e9332834434af53a036425e479de74286c4306a5d60b5349eb4d8",
+    "encode_inner_loop0.body": "ea1f04a629e8a237ab67babdb5a836d56868e9b43b272bec418f6d403a59391c",
+    "encode_inner_loop0": "81f206e3b05485561fd545ece3bf3088e74a061f425ae95322b5957f5de021c2",
+    "encode_inner_loop1.body": "4229cc3f9a6429fed97ce15e6714a7348d628e1d0ee95310a045b4fb726feeb0",
+    "encode_inner_loop1": "01c979ace3c51fde0c9217b0c794e6bb6e494bf32d950fa6525f9d8afd7e3198",
+    "encode_inner_loop2.body": "5d9f73c207d1adfbac513c57d3c0754bb4361eb5b24d4d368c0431f9a0135bba",
+    "encode_inner_loop2": "d6df04247b3cd6e5ca4326531e7ce8237c272873c854222233c0a3edabf67df9",
+    "encode_inner_loop3.body": "23389478dfde1da4cd0cb4d3a59e485c63d52981c916b4d2529430bdbdb821a9",
+    "encode_inner_loop3": "9d7d9bb43aa2f9ea1035329f4d5a6f38fe60a4729eedab71ab6a304612bceabb",
+    "encode_inner_loop4.body": "2e5331e68b0cd353e2c5e8db61d37fb8f38831c6866f889e492f2d5c94bea81d",
+    "encode_inner_loop4": "4431bd29ff4de194118ca62346ea441ada08c1c9386f8074d0fc06b8c246c6fd",
+    "encode_inner": "9fe336b8b03989dd5bdd6763a04dffcfb2beab9b285cb8e114f6a2754b61b68c",
+    "encode": "94d8e6bec5c94a99e0da7e60b2dd93a6f8502f4ee84b26013d3616b0de9521aa",
+    "seed_adapter.NativeSeed.impl.original": "24c4c058b30ff94e7498d8d235bd7e023e095653ba591564276ba6c82018357d",
+    "seed_adapter.NativeSeed.impl.seed": "82552f49b2117be3b21e65c99cb01156c18875f810bd296524bf7ac147f8791d",
+    "seed_adapter.from_completion": "0785915eccb870b688db59c292c7d4a10d24f0ae3f4a0106db0e5c9f913790ae",
+    "seed_adapter.NativeSource.original": "33994c38b1f6f9841d831a0a6ff5ae0f43bb56292281926d19dbfbd37e9711b1",
+    "seed_adapter.bind_source": "ffbc624fdc9ce429e59bb0645f4f5b8656486f1275da786e75fb3baa7a335bd3",
+    "seed_adapter.select_native": "d0b0fa651f70e946bc27dc02cd14024be867132d756032719565d0d339e35c2f",
+    "seed_adapter.NativeRun.original": "67345127c4bc6658427050852b765e1a3476e8a2c95780891d62cb6768d84704",
+    "seed_adapter.NativeRefusal.original": "9611d45d665172b2dc712ea297e6e91611601d244a1497dc66e3069b08936e67",
+    "seed_adapter.view_native": "bc72929bed8ffff7fc9b02749339456be9086afa8f5433b975d619f1d1ed3af9",
+    "seed_adapter.restrict_native": "30bb8f2be2b65776d98a716cf5d68ee787e78fda53e0b7284d48543c839b6555",
+    "seed_adapter.transport_native": "f0e311074d2a3595ea1387383a5244ced7fa9a025d95fd6be1f2c22b217c3617",
+    "seed_adapter.NativeCutView.original": "ae532da718fbb668aa8e7923e52fc3c4d016d1b9f8eecdd611550edf15dd197b",
+    "seed_adapter.NativeCutView.retained_source": "c4ce72696b2402850529840a60bb896a834bffc81a9807b80e8fe7a8a32dc66c",
+    "weights.weight_tick": "d3655ee3104df819f8af6ff684843a3d2e0cd34d54a012e5ee51481f51eba69d",
+    "weights.admits": "9432f37cd2546cd1770faff5896bdcfc3039d5cfc0a14aff408591ff5ca7e2b3",
+    "weights.read_weight": "71dc5a7e1155e248e54f06dade473e5588bd0f2f26f9be36d3220c94fd0bcf67",
+    "weights.add_weights": "9f3b43af8f1c8e75d3c05ce0f4c8dbb86774eb6ef94158f486edb71eb56dcdf3",
+    "weights.captured_weight_loop.body": "0958870421d9f0f81467b670a985f2c6861d1cef7c0bca0f398e2f118212f1d2",
+    "weights.captured_weight_loop": "6a8f1b05a1bc9eb106f7f59370200fb8b786cfb730f8d5a11f954f40d306864a",
+    "weights.captured_weight": "29de963fd5e9ee67deeeb6964cb008379ef2db93ea8bb83b38e44977ec7d19aa",
+    "weights.node_weight": "df9f71a8e301eb583e18f55a66071e8b334336755d22abb20b7053090f561512",
+    "weights.build_weights_loop.body": "fd1338b784a3c3dc760198c859398e280b4dfff8256ebe86c725132120a1b30b",
+    "weights.build_weights_loop": "a8d71b8e0149ff0fbc0a7ce62c5970ca128d8e9433f4ec2ff0efe1f1e425f197",
+    "weights.build_weights": "3eb9bd8af8fd6416bc2e41e375c8700f6262aabefefebd3323813985396c5d77",
+    "weights.build_local": "b65c18598022b8435924101b5c4678579f49c12518922cd50cde73bb4cb88efc",
+    "weights.total": "b3f43605e7bcd8d2ef73e8ae8c5e94afeda7dc9badc49d756a15d1c04b4ea8e8",
+    "weights.weight_at": "b45c8300365757100ebc159172fded57923502705409dc6d88fdae2561ad63ee",
+    "weights.retained_source": "d4280f9ad80cd14a743c2c5717d632be42346be920adc943c76dcfbc9de3e549",
+    "weights.details": "f57910b2f16c51c2d86ffc8fd7fa72b355a17085895a0271aef9fdfba8806011"
+  }
+}

@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0b159aa70cf4dd02ed0b6d3e42a62047ced52dd1293f3309be86ed4422c2d74e # shrinks to tape = [87, 189, 24, 61, 29, 7, 137, 223, 107, 44, 1, 0, 86, 0, 0, 98, 39, 189, 98, 172, 36, 168, 202, 113, 199, 157, 188, 202, 48, 54, 143, 7, 252, 252, 112, 93, 241, 70, 78, 155, 96, 158, 169, 77, 77, 182, 239, 29, 182, 233, 142, 199, 140, 23, 160, 80, 112, 51, 62, 255, 146, 19]
+cc 5b0c087d024c5890e9c4e4570a98b13802b8bdbae1f04384c6cb05d7531c0752 # shrinks to tape = [143, 249, 77, 200, 27, 10, 170, 4, 107, 63, 45, 0, 7, 4, 133, 0, 125, 0, 162, 176, 215, 104, 254, 253, 172, 45, 46, 118, 216, 40, 84, 248, 9, 74, 30, 149, 17, 35, 252, 87, 59, 76, 131, 173, 240, 124, 183, 255, 87, 239]
+cc 2351a9dbad766274a32f2c34aea8b8cb4f216e20d65aa18c94fd061ea1a0119b # shrinks to tape = [69, 55, 93, 189, 113, 147, 226, 26, 99, 45, 28, 220, 157, 10, 195, 4, 204, 50, 21, 213, 13, 222, 227, 181, 6, 194, 199, 216, 149, 176, 247, 213, 20, 98, 17, 155, 143, 97, 213, 13, 136, 248, 255, 139, 116, 225, 11, 200, 41, 212, 207, 208, 212, 150, 102, 243, 251, 198, 85, 250, 84, 14, 38, 34, 150, 177, 27, 203, 27, 141, 212, 58, 123, 232, 48, 2]

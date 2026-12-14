@@ -1,0 +1,575 @@
+= Module: MinervaExtract.DependentPayload
+:toc: macro
+
+Actual generated admission of finite records for a native dependent payload.
+
+The link:../../../docs/dcbpv-source-and-execution.typ[signed-extension
+realization contract] explains how these selected returns can participate in
+an admitted source evaluator. General section algebraicity, callable selection,
+and signed argument transport remain separate proof obligations.
+
+toc::[]
+
+== Purview
+
+`dependent_payload.rs` borrows an immutable Boolean world, callable index, and
+payload. Regions are ordered finite DNF lists; empty conjunction is true and
+empty disjunction is false. The callable stores lower coefficient C and
+extension E, with upper coefficient C union E. Normalization is structural.
+The payload retains an input region and a Boolean vector. Private record
+fields bind the returned seal to those exact borrowed operands.
+
+The packer charges one entry unit, every clause and atom in lower/extension/input
+order, and one final packaging unit. It validates every name before choosing a
+seal, including redundant branches and empty payloads, unless fuel or an
+earlier invalid name stops the scan. It allocates no storage and uses constant
+auxiliary space. Duplicate clauses and atoms retain their order and charges.
+For valid inputs, adequate work is exactly two plus all clause and atom counts.
+Typed refusal retains consumed work; the caller keeps the operands for retry.
+
+`Types.lean` and `Funs.lean` are unpatched pinned Charon/Aeneas output rooted at
+`pack`, `transform::transform`, and `collection::collect`. The packer result is `Result ((core.result.Result Record PackError) × Usize)`.
+`Model.lean` retains both returned branches and their remaining work in a total
+list model. `Evaluation.lean` proves termination of the generated loops and
+exact correspondence for every modeled input and budget. Its outcome
+equivalence covers successful records, name errors, exhausted work, and failed
+semantic admission. It establishes no rollback on native outer failure.
+
+`Admission.lean` derives validated name bounds, actual Boolean meaning, exact
+successful charges, and completeness under adequate representable work.
+`PrefixModel.lean` and `Prefix.lean` add a budget-independent normal form for
+every outcome. An independent ordered scan identifies the earliest invalid
+atom and its paid prefix; a clear scan is equivalent to `ValidInputs` with the
+existing full `work` count. `pack_prefix` preserves charge-before-name ordering,
+canonical records, and exact remainders. `returned_iff` transfers this law
+through the actual generated call; `NotAdmitted` now implies valid names and
+exact full-work consumption without a success premise. `../../SemanticBridge/SourcePrefix.adoc` records the
+proof and verification boundary.
+
+`CappedWork.lean`, `CappedModel.lean`, and `Capped.lean` construct capped counts
+directly with bounded allowances and remainders. Their exact refinement
+retains complete records and source `Usize` names, including first-name
+precedence and semantic-refusal work. Independent validity and first-invalid
+facts remain distinct beyond the chosen maximum. Actual generated returns
+and `CallAt` bind these laws to the original operands and allowance.
+`../../SemanticBridge/SourceCapped.adoc` records the source boundary.
+`../../SemanticBridge/PayloadReuse.adoc` compares native structural and counter
+candidates without changing this extraction. Machine-operation refinement
+remains separate.
+
+`Native.lean` translates validated DNF into the existing finite formula family
+without sorting, deduplicating, or changing clause order. A supplied naming
+layout and actual future scope must relate every Boolean input to named-atom
+membership there. Remaining fuel is never treated as a semantic world.
+
+An actual generated success constructs `PayloadRecord.Record`, whose existing
+decoder supplies the native dependent payload. The returned raw record's
+world, index, payload, and seal are bound by `returned_contract`.
+`returnedRecord_packed` identifies the canonical Lean repacking of that return;
+`returnedRecord_bits` identifies its decoded bits with the generated output.
+`returnedRecord_input` and `returnedRecord_index` identify the complete native
+future behaviors decoded from the actual returned input and callable records.
+Those meanings come from the retained formulas and naming layout; current
+Boolean membership is used only to admit the payload at the supplied scope.
+`ready_returns` excludes an always-refusing implementation on valid adequately
+resourced inputs. `not_admitted_returns` recovers the exact typed refusal and
+remaining work when the native packer refuses under the same conditions.
+
+This is a proof-local packer. It does not compare callable indices, consume an
+equality-checker certificate, implement a source binder, or prove a production
+compiler correspondence. The formulas represent selected native values, not
+the entire native evidence carrier. Charon/Aeneas source transfer and modeled
+library correspondence remain their existing assurance boundaries. No new
+external-model axiom is introduced.
+
+The generated Lean `Record` is ordinary data. `returnedRecord` requires an
+equality to the actual generated successful return; it does not trust arbitrary
+record construction. Rust lifetimes enforce the source borrowing boundary.
+Theorems establish generated-value correspondence under the existing transfer
+assumptions, not a separate native aliasing theorem. All modeled refusal states
+are covered by `pack_outcome_iff`; the native refusal theorem concerns valid,
+adequately resourced operands whose semantic admission fails.
+
+== Materialized affine application
+
+`Materialization.lean` constructs the finite output input region as C followed
+by the clause product of E and X. Pair clauses concatenate their atom lists;
+duplicates and ordering are retained. Empty conjunctions remain true and empty
+disjunctions remain false. `Fits` requires the outer clause count and every
+concatenated atom list to fit the pinned modeled `Vec` carrier before a raw
+`Region` can be constructed. Valid names are inherited from the operands.
+
+If c, e, x count clauses and aC, aE, aX count atom occurrences, the actual output
+has c + e*x clauses and aC + x*aE + e*aX atom occurrences. `region_work` identifies
+their sum with the existing packer's charge for scanning this output region.
+These are logical element counts, not allocator capacity, byte storage, or the
+work cost of constructing the output. In particular, independently valid input
+vectors need not admit their concatenation or Cartesian product.
+
+`region_native` identifies the actual constructed output's whole native
+behavior with application of the selected callable, whose upper coefficient
+is C union E. `region_native_restrict` preserves this equation at every future
+scope. `transform` additionally flips the actual bit vector without changing
+length. `transform_fields` matches both fields with the native H transformation
+when the supplied native source has the represented input and bit vector.
+It does not infer those source equalities from current Boolean observations.
+
+This construction supplies the reference representation for the generated
+worker below. It introduces no extraction pin or modeled library changes.
+
+== Bounded affine transformation
+
+`transform.rs` takes a packed `Record` and caller-owned buffers for cumulative
+clause ends, atom identifiers, and output bits. `Transformed` borrows the actual
+source and written output; private fields prevent a successful view detached
+from those operands. It exposes only the written prefixes. The source and
+output lifetimes are separate. The worker allocates no memory and retains the
+source seal at the same world.
+
+Every output write has a preceding charge and capacity check. Each product row
+also charges once, including when its right-hand region is empty. Successful
+work is `2 + e + (c + e*x) + (aC + x*aE + e*aX) + bit_count`. These are logical
+work units and element counts, not a claim about wall-clock time or physical
+byte costs. Array lengths bound all written-counter increments.
+
+Typed refusals distinguish work exhaustion and the three output capacities.
+Work takes precedence if both limits are reached at the same step. Refusal
+retains the actual buffers, written counts, and remaining budget. An unfinished
+clause can leave copied atoms after the last completed clause end. Retrying
+starts the counts at zero and can overwrite the previously written prefixes.
+The caller retains ownership throughout; there is no rollback claim.
+
+`TransformEvaluation.lean` proves total generated outcomes, including both
+branches, by relating every extracted loop to `TransformModel.lean`.
+`TransformBuffers.lean`, `TransformCompletion.lean`, and
+`TransformAccounting.lean` prove exact successful contents and charges, and
+completion when the actual capacities and budget suffice. `completes` produces
+an actual generated success, without a semantic-admission premise beyond the
+packed-source capability used by Rust.
+
+`TransformOutput.lean` decodes actual returned ends/atoms, including empty
+clauses and duplicates. Every successful generated return decodes to
+`Materialization.output`, with exactly the flipped bits. Successful capacities
+derive `Fits`; no caller-supplied output-size axiom is assumed.
+`packed_transform` in `TransformNative.lean` requires the actual original pack
+return and actual transformation return, a naming layout, and the Boolean
+world's agreement at the supplied future scope. Its conclusion identifies the
+actual decoded region and bit prefix with the native source payload's H result
+on the whole future cone. Arbitrary construction of a generated Lean `Record`
+does not discharge those premises.
+
+`TransformFrame.lean` covers success and every modeled refusal. It proves
+physical lengths preserved, counts bounded and monotone, remaining work
+nonincreasing, and every suffix after a returned written count unchanged.
+These are the buffers returned by the generated public worker, including on
+refusal. The total outcome model additionally specifies the actual partial
+prefix. The frame theorem alone is not a semantic decoding theorem for refused
+outputs.
+
+This remains a specialized proof-local worker. It does not consume an equality
+certificate, execute a general closure proxy, prove signed product/K
+interchange, or provide a source compiler. The native model and existing
+Charon/Aeneas source-transfer boundary remain unchanged.
+
+== Native dependent closure application
+
+`TransformClosure.lean` decodes the actual returned region and bit prefix into
+the native `Output` fiber of the actual packed payload. Its constructor requires
+the successful generated pack and transformation equations. Admission, length,
+and the whole input-behavior equation follow from those returns; arbitrary
+generated records or refused buffers cannot supply the constructor's premises.
+The complete dependent output equals the native H transformation.
+
+`applicationContext` binds the decoded callable index and actual argument.
+`returned_application` identifies the full native product-closure result at
+every reachable argument with the singleton of that decoded output.
+`returned_observation` identifies its later observations through the actual
+dependent result transport. No argument at the closure's initial world is
+required. `application_completes` produces an actual generated success under
+the existing capacity/work bounds, together with this application equation,
+the returned-buffer frame, and exact successful work accounting.
+
+This realizes the fixed H worker at represented arguments. It introduces no
+general saved-closure representation, dispatch mechanism, equality adapter,
+source evaluator, negative-restriction realizer, or recursive admission law.
+The source pack, naming layout, scope, and Boolean-world agreement remain
+explicit premises. The construction uses the unchanged pinned lowering.
+
+== Correlated dependent program results
+
+`TransformProgram.lean` instantiates the generic correlated two-bind consumer
+with the native payload display and its actual dependent `Output` family.
+The existing category-of-elements lift retains the callable index and payload
+through this instantiation. Its ordinary body is the natural H transformation.
+
+`returnedResult` retains the outer supported argument, the actual packed
+payload observed from that argument's native call, and the output decoded from
+the generated return. `mem_program_iff` characterizes all outputs at this
+selected pair: membership in the evaluated two-bind program is equivalent to
+equality with the actual decoded output. Its arrows permit both a future
+callable and a later observation endpoint.
+
+`selected_completes` produces an actual successful H return under its existing
+storage/work bounds, with correlated program membership, the returned-buffer
+frame, and exact H work accounting. The selection premise is an observation
+of the actual native callable at the supplied argument. It is not a theorem
+that an outer runtime closure produces that payload. The result does not
+execute either source bind or enumerate the entire native answer set. Source
+closure realization, restriction adapters, and recursive limits remain
+separate obligations; no evaluator overhead is included in the worker bound.
+
+== Verification
+
+Run `../extract-dependent-payload.sh` with the pinned `AENEAS_ROOT` for fourteen
+standalone Rust tests and byte-identical regeneration. The script rejects
+additional generated support files, changed source revisions, and off-pin
+binaries. The length test uses the pinned modeled `Vec.len` primitive; this
+avoids introducing an unmodeled `Vec.is_empty` external declaration.
+
+Lean controls exercise both native scopes, exact successful remainders,
+exhausted work, semantic refusal, and a hidden invalid name. Every public
+theorem has an exact axiom guard enrolled in `minerva/tests/proof_hygiene.rs`.
+The prefix modules add thirty-two guarded public laws; the checked-call facade
+adds three more guards in `SemanticBridge/PayloadPrefix.lean`.
+The capped modules add thirty guarded source laws and three facade laws in
+`SemanticBridge/PayloadCapped.lean`. The focused source runner checks eighty
+bounded calls and twenty-two capped rejections alongside the prefix controls.
+
+The materialization modules add twenty-two exact guards, including the two
+proof-bearing constructors. Six controls cover duplicate clauses, exact counts,
+flipped bits, name validity, changed future membership, and empty input.
+
+The transformation adds ninety-four exact guards, including its three
+proof-bearing decoding/validation constructors. Seven Lean controls cover
+actual source admission, exact work, completed output, suffix preservation,
+final-charge exhaustion, an unfinished-clause refusal, and a nonempty actual
+future return whose decoded fields match native H. Eight Rust controls cover
+all smaller budgets of the nontrivial fixture, each capacity refusal, actual
+source borrowing, spare storage, duplicate/empty clauses, and empty products.
+
+The closure application adds ten exact guards, including its two semantic
+constructors. Two controls prove that the concrete argument has no admitted
+root preimage and that the actual later application returns the expected
+dependent output, flipped bits, and exact remainder.
+
+The correlated program bridge adds thirteen exact guards. Its concrete
+identity callable returns the actual supported argument as the selected
+payload. A completing generated run retains both fields and produces the
+expected transformed output. A second control constructs an unflipped value
+in the same dependent output type and proves that the program rejects it.
+These controls use identity program arrows; the general bridge theorem covers
+arbitrary reachable callable and observation arrows.
+
+From `proofs/`, run `./verify-lean.sh MinervaOrder DependentPayload` for the
+dependency boundary, axiom provider, and complete relevant Lean build. The
+aggregate extracted-proof verifier also invokes the standalone drift check.
+
+== Exhaustive finite collection
+
+`collection.rs` is a separate proof-local caller. Its nested enum represents the
+full dependent total space `Sigma y : Fin 3, Fin (y.val + 1)`: witness zero has
+one payload, witness one has two, and witness two has three. Input zero selects
+the first witness; inputs one and two select both remaining witnesses. The
+returned collection retains the exact input independently of its witnesses.
+`CollectionEncoding.lean` proves bijections for the input and semantic dependent pair.
+Arbitrary generated collections still need formation evidence for their row.
+
+The order is `(0,0)` or `(1,0),(1,1),(2,0),(2,1),(2,2)`, with no duplicate rows.
+An output-count capacity check precedes an output-work allowance check. Either
+typed refusal returns the unchanged allowance and no collection. Success charges
+one unit per payload before traversal and returns the exact row. Capacity is an
+application output limit, not reserved allocator capacity; work counts outputs,
+not machine instructions or allocator effort. This caller invokes no user tail.
+
+`Collection.lean` proves that the actual generated loop equals the existing
+`pushAll` model for arbitrary starting vectors. Its successful concatenation and
+outer size failure therefore remain exact. The public collector starts empty and
+returns at most five elements, so every representable input and allowance has an
+outer normal result: one classified refusal or the exact successful record.
+`CollectionSemantics.lean` derives `Checked` from actual successful returns,
+proves exhaustive coverage of the substituted kernel at every future of the fixed
+world category, and composes the caller through retained sequencing with the
+actual allowance, including propagation of unsuccessful producer outcomes.
+Readiness is exactly the two explicit numerical preconditions.
+
+The pinned extraction lane runs eighteen Rust tests, including the collector's
+exact-row controls and all 147 input/capacity/work combinations up to six. The
+Lean claims concern generated execution under the pinned primitives. Native
+allocation failure, allocator work, cleanup during unwinding, and correspondence
+to a future production source constructor are not established here. This is not
+permission to exhaustively invoke arbitrary effectful continuations.
+
+
+== Restricted collector rewriting
+
+`CollectionRewrite.lean` separates intrinsically scoped pure guards from atomic
+collection calls. Branch selection, equal-branch elimination, and reductions in
+all three branch positions form a terminating confluent relation. Its reachable
+normal forms are irreducible and idempotent; substitution preserves reduction
+and exact execution. No rule discards, duplicates, or exchanges an executed
+collector call. Twenty-five exact guards cover the syntax and laws.
+
+`CollectionRewriteExecution.lean` relates a proof-level source tree with actual
+generated Boolean guards to that syntax. Its dispatcher invokes the generated
+Boolean evaluator and collector. Target representation is constructed along
+reductions; normalization supplies a represented target with equal execution
+for every agreeing environment, capacity, and allowance. Reductions preserve the selected input, and successful results
+inherit exact dependent formation and decoded rows. The thirty-one
+guards include erased-branch and duplicate-branch peaks, a concrete generated
+guard rewrite, collapsing substitution, and charged-call erasure counterexamples
+for returned allowance and typed refusal.
+
+The dispatcher is a Lean composition of generated primitives, not an extracted
+recursive Rust caller or a production admission API. The theorems preserve all
+modeled outcomes without a readiness premise. They neither establish arbitrary
+dependent-bind confluence nor quotient away cost, refusal, or selected witnesses.
+
+
+== Extracted admitted dispatcher
+
+`dispatcher.rs` adds a complete proof-local Rust constructor/execute caller.
+`Program` privately borrows the immutable source and capture slice together.
+Admission scans every guard and branch, including unselected branches, checks
+all parameter indices, and counts one validation unit per source or guard node.
+The shared path-depth limit is 32. Depth refusal precedes work refusal at a node;
+parameter checking follows its charge. Validation allocates no storage and its
+recursion is bounded independently of the supplied tree. Source construction and
+destruction are outside this borrowed operation.
+
+Only after admission does execution evaluate guards and call the collector at
+the selected leaf. Collection work counts returned payloads, not guard evaluation
+or machine steps. Admission and collection refusals are distinct, and the complete
+caller returns both remaining budgets. Admission refusal preserves collection
+work. No production public API changes.
+
+`Dispatcher/Admission.lean` gives total models for the generated recursive
+validators and constructor, including all refused outcomes and consumed work.
+`formed` derives scope for the exact returned source and capture slice.
+`Bounds.lean` proves admission succeeds for in-scope trees of height at most 32
+when the representable allowance covers their node count; successful validation
+then consumes exactly that count. These are logical bounds, not native timing or
+stack-byte measurements.
+
+`Execution.lean` constructs the intrinsic source representation and capture
+environment. `run_exact` covers the actual generated complete caller for every
+input and both budgets, preserving admission/collection refusals and their state.
+Successful returns derive the existing collection `Checked` predicate and exact
+dependent rows indexed by the selected input. `rewrite_execution` reuses the
+existing reduction relation to prove exact post-admission execution equality.
+`Examples.lean` shows why this does not imply complete-caller equality: the same
+guard simplification reduces validation work from seven nodes to four. Other
+controls cover captured selection, invalid unselected branches, admission work,
+and collection capacity/work precedence.
+
+`extract-collection-dispatcher.sh` reproduces the dependency models first.
+Charon sees the Boolean enum so admission can inspect it; the checked repair
+compares its full declaration against canonical Vav before removing the duplicate.
+The external shims are pinned aliases to canonical types, constructors, evaluator,
+and collector. Raw generated types and external templates are checked snapshots,
+not imported axioms. The lane runs six Rust tests and three repair tests and checks
+all emitted artifacts for drift. The six handwritten Lean modules carry 68 exact
+axiom guards. Native translation, allocation, and primitive-model adequacy retain
+the existing trust boundary. General dependent bind and exchange are not added.
+
+== Selected dependent continuation
+
+`continuation.rs` adds an extracted complete collector, ordered lookup, and
+continuation caller. It calls the collector once. A successful lookup selects an
+actual row `(y,b)`; the metered tail returns `b+1` in the family `Fin(y+2)`.
+The Rust variants encode the finite witness-dependent carriers, and private
+completion fields bind the collected record, selected row, and advanced payload.
+Generated Lean structures still require the constructor-derived `Checked` proof.
+
+Capacity and collector-work refusal precede selection. An invalid index retains
+the collection and the requested index, with collector work already committed.
+A tail-work refusal retains the collection and actual selected row. Successful
+execution consumes exactly the collector's required output count plus one.
+Lookup is uncharged by this logical work model. No runtime choice, exhaustive
+invocation of a user callback, effect exchange, or production API is introduced.
+
+`ResultModel.StateChronological` uses the existing Aeneas/Rust result and state
+carriers. Its `keep` admits dependent success and error families. `classify` and
+`unclassify` are inverse adapters to the retained-result convention; they do not
+silently change `State.retain`. Three-stage association uses explicit invertible
+success and refusal maps, preserving the actual successful prefix and committed
+state. Ordinary producer reindexing transports both dependent families.
+
+`Continuation.lean` proves total generated-caller equality with an independent
+model and with chronological sequencing. `run_reassociated` supplies the actual
+association comparison. `advance_interprets` and `run_interprets` connect execution
+to a computation whose result type depends on the selected row. Refusals and
+allowances remain exact. `ContinuationFormation.lean` derives formation for both
+completed and refused prefixes, reconstructs the dependent value from the actual
+generated completion, and proves exact successful work consumption.
+`complete` separately proves sufficient capacity, work, and index bounds yield a
+checked successful return.
+
+The four new handwritten modules carry 64 exact axiom guards. The two additional
+Rust tests cover all six row fibres and refusal precedence; Lean controls cover
+selected fibres, dependent refusal association, preserved prefixes, outer failure,
+and modeled divergence. Pinned extraction adds three function bodies, including
+the existing collection slice accessor, without changing previous bodies.
+The translator's enum-constructor `map_err` name clash is avoided by an explicit
+match; `collected` avoids a generated namespace-shadowing field name.
+
+This closes the concrete sequential execution experiment. The restricted source
+extension below supplies its first confluence boundary. General dependent
+Kleisli extension and native allocator/translation adequacy remain separate.
+
+
+== Retained sequential source
+
+`RetainedSource.lean` instantiates `Vav.Sequential.Program` with four history
+interfaces. The collected subtype requires constructor-derived `Checked` evidence;
+the selected sigma retains the exact collection and row membership; the advanced
+sigma retains the selected row and its `Fin(y+2)` value. Finite collect, select,
+and advance codes construct these proofs. Generic sequential interpretation
+propagates the independently proved successful-prefix relation. Success retains
+the selected payload and membership evidence, not the original lookup index or
+an occurrence identity. Selection refusal retains collection/index; tail refusal
+retains collection/payload; collection refusal has no completed prefix. These
+error shapes are preserved by the separate execution comparison.
+
+Identity, association, and pure-guard reductions preserve complete modeled
+execution through `ResultModel.SourceExecution`. `caller_interprets` compares the
+concrete three-stage source term to the actual generated caller, retaining raw
+collection, selected payload, dependent witness/value, errors, and allowance.
+`RetainedSourceExamples.lean` checks normalized/reassociated caller correspondence,
+noninjective Boolean substitution, actual dependent output, tail refusal, and
+mixed branch/sequence joins. The older collector syntax embeds in
+`RetainedSourceCollection.lean`, preserving substitution, every old reduction,
+and generated execution after erasing checking evidence and tagging refusals.
+
+`Vav.SequentialNormalization` proves reachable, idempotent, irreducible normal
+forms and confluence for every operation signature; it never reorders atoms.
+Its proof normalizer uses classical code equality. Substitution is restricted to
+pure Boolean contexts, with fixed operation arguments. No arbitrary dependent
+context substitution, effect exchange, or executable normalizer is claimed.
+The native extension below supplies admission for this finite grammar; its
+admission charges remain separate from execution equality.
+
+
+== Admitted sequential execution
+
+`sequential.rs` is the actual borrowed constructor/execute caller for the six
+source constructors: identity, collect, select, advance, sequence, and branch.
+Unchecked source is separate from the private admitted `Program`. Validation
+checks every stage transition, both branch outputs, all pure guard parameters,
+shared depth 32, and node work. It requires Start-to-Advanced endpoints and never
+executes effects. The old dispatcher entry/guard validators are reused directly;
+their depth/work/parameter errors are wrapped as `Validation`.
+
+The interpreter moves owned histories. `continuation.rs` now exposes a private-field
+`Selection`, actual ordered lookup constructor, consuming `finish`, and tagged
+collector wrapper. The previous complete caller has unchanged signature/outcomes;
+its exact and compositional proofs still pass. New APIs are proof-local. Source
+allocation/destruction, native stack bytes, and allocator failure are outside the
+borrowed call's logical resource bounds.
+
+`Sequential/Admission.lean` proves exact generated validation and constructor
+outcomes. `formed` constructs an intrinsic term and its representation from the
+successful constructor. `Bounds.lean` separately gives sufficient admission bounds
+and exact successful node charge. `RetainedSourceNative.lean` provides the finite
+Advanced encoding equivalence and primitive correspondence, erasing proof fields
+while retaining collection, actual payload, and its dependent value.
+
+`Execution.lean` composes those primitives for every represented source. Generated
+execution preserves exact completion, typed refusals, effect allowance, outer
+failure, and modeled divergence. `constructed_execution` derives the representation
+from the actual constructor, keeps its returned validation allowance, and relates
+the complete caller. `admitted_no_stage_fault` rules out the defensive raw-history
+faults for admitted programs. Refused admission preserves effect work.
+
+`Rewrite.lean` constructs represented targets for one or many reductions; normal
+forms preserve generated execution. This is post-admission equivalence. Target
+admission still requires depth/work bounds and can consume different work. The
+normalizer remains classical, and substitution remains Boolean-context only.
+The examples cover full generated dependent output, retained tail refusal, invalid
+unselected stages, branch endpoint mismatch, exhausted validation, and identity
+rewrites with distinct validation charges. Thirteen native tests include five new
+sequential cases and eight dependency cases. Eighty-three new exact axiom guards
+cover the handwritten additions, including shared observation composition.
+
+`extract-sequential.sh` replays canonical dependency extraction, tests the native
+fixture, pins external aliases by hash, and compares all generated artifacts and
+interface snapshots. `verify.sh` includes this root. The whole finite source
+grammar now has generated execution correspondence; translator/primitive-model
+adequacy, native allocation, unrestricted dependent bind, and effect exchange
+remain separate obligations. Bounded executable guard-context substitution is
+admitted below.
+
+Verification at the native sequential review boundary: the focused 3,584-job and
+integrated 4,474-job Lean builds, import/axiom-provider audits, pinned extraction
+replay, 23 proof-hygiene tests, and all five maintained documents (190 evaluated
+links) passed. Standalone Rust formatting, shell syntax, and diff checks passed.
+Independent read-only review found no actionable P1/P2 correctness or formation
+gap. That checkpoint preceded the bounded substitution slice below.
+
+The committed extraction-lane change also renews fifteen shared `verify.sh`
+ledger anchors and the append-only history checkpoint. This records the changed
+pipeline identity without extending the existing claims to the sequential
+fragment. Relevant pinned regeneration and Lean checks ran separately; the full
+extraction/Verus lane was not rerun.
+
+== Bounded executable substitution
+
+`substitution.rs` copies Boolean-context replacements into an admitted sequential
+source. Replacement count is checked first. Replacement validation then checks
+all scope indices with the shared depth 32; construction charges source visits
+and every copied replacement node. Typed errors retain the failing replacement
+index or construction error. Refusal executes no effects. Successful construction
+returns unchecked source, which still needs separate target admission.
+
+The four handwritten modules now live under
+`Minerva.Verification.DependentPayload.Sequential`: `SubstitutionModel`,
+`SubstitutionCheck`, `Substitution` and `SubstitutionBounds`. Their declaration
+namespace remains `DependentPayload.Sequential.Substitution`. Twenty-two exact
+axiom guards cover charged generated models, total replacement validation,
+stage and Boolean-context representation preservation, complete modeled execution
+and effect-allowance agreement, insertion-depth bounds, and target admission.
+There is no old generator-path facade.
+
+The pinned extraction and external alias checks include the new functions.
+Seventeen native tests include four substitution controls: complete outcomes and
+effect work, every insufficient construction allowance, replacement-count and
+scope-error precedence, and insertion depth. Logical work and depth bounds do
+not bound native allocation, stack bytes, or allocator failure. Unrestricted
+dependent bind, external effect authenticity and effect exchange remain separate.
+
+== Actual child-dependent native pair
+
+`Program::run_pair` starts with the supplied admitted program. On success, the
+actual first advanced child determines both selectors of a fixed successor
+source, and the actual returned effect allowance supplies its allowance. Both
+calls start at `History::Start`. First refusal bypasses construction and execution
+of the successor. Second normal refusal retains the whole first completion and
+the precise second remainder in the existing nested result.
+
+The successor is constructed inside the private admitted boundary. Its source
+collects `One` at capacity five, reads head parameter zero with empty captures,
+selects the child index in either branch, and advances. The universal generated
+constructor theorem admits this source for every machine-sized selector with
+height four and exact validation charge eight. Admission concerns stage and
+scope validity; an out-of-range selection can still refuse during execution.
+The pair does not invoke validation or charge eight additional effect units.
+
+`Minerva.Verification.DependentPayload.Sequential.NativePacketPair` proves that
+the genuine generated method equals the existing `ActualPacketContext.run`.
+The advancement getter is generated in this root, using the canonical completion
+carrier. The correspondence preserves complete returned packets and all modeled
+outcomes. Exact successor linkage and field-origin agreement remain separate;
+a linked successful call can cross descriptors and fail original-root append.
+
+The pinned replay requires all four new bodies with exact provenance and rejects
+opaque getter substitution. Eight included carrier declarations are removed only
+after canonical provenance, declaration-kind, attribute and full-token checks.
+Nonshared types and all generated function bodies remain unpatched. Conditional
+Charon root metadata follows the existing writer convention; old source spans
+shift mechanically while old runtime bodies remain unchanged.
+
+Twenty-four native tests include seven pair controls and run in both normal and
+verification configurations. Six `Box` allocations and source drop occur inside
+the pair, outside logical effect accounting. Native allocator and stack adequacy,
+chronology, invocation identity, custody, fairness and service remain separate
+obligations. Outer failure or divergence supplies no invented normal final
+residual. These proof leaves and examples stay outside public umbrellas.

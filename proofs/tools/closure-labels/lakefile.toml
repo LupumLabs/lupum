@@ -1,0 +1,7 @@
+# Isolated on purpose: a tool-side model, not a Minerva subject, built by Lake alone.
+name = "ClosureLabels"
+version = "0.1.0"
+defaultTargets = ["ClosureLabels"]
+
+[[lean_lib]]
+name = "ClosureLabels"

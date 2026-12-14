@@ -1,0 +1,29 @@
+= Module: MinervaExtract.Fifo
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of the per-sender FIFO gate.
+
+toc::[]
+
+== Purview
+
+Generated files model shipped `deliverable`, `stale`, and owned `advance`, including
+their version-vector lookup and update contacts. External files provide the shared
+ordered finite-map model.
+
+`Semantics.lean` gives FIFO names to the neutral ordered sparse-entry lookup,
+seek/replacement, and maximum transition in `OrderedEntries.lean`. The shared owner
+imports no generated graph. FIFO retains only its domain-specific reconstruction and
+counter laws.
+`Proofs.lean` partitions the full counter domain into exact regions relative to the
+sender watermark: the next counter is deliverable, counters at or below the watermark
+are stale, and later counters are pending. `advance_eq` gives the exact owned update;
+`advance_counter` proves the sender coordinate becomes the pointwise maximum while all
+other coordinates and canonical frame invariants are preserved.
+
+No arrival, buffering, or retry policy lives here. The module proves only the scalar
+gate and its monotone progress transition.
+
+For the distinction between this gate and the once-only release semantics of `Ideal`,
+see xref:../../../docs/glossary.adoc[the project glossary].

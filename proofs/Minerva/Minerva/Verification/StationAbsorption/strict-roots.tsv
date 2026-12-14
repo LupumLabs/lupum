@@ -1,0 +1,6 @@
+# Selected computational/body/finite-execution roots, not every imported declaration.
+minerva.metis.dot_set.station.StationDots.absorb_loop.body	propext
+Station.remove_eq_eraseCounter	propext
+Station.absorb_body_normal_cases	propext,Quot.sound
+Minerva.Verification.StationAbsorption.maintained_finite_normal	propext,Quot.sound
+Minerva.Verification.StationAbsorption.maintained_finite_post	propext,Quot.sound

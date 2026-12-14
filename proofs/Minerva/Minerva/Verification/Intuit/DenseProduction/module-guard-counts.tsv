@@ -1,0 +1,10 @@
+# Exact named foundation guards for total dense case production.
+Access.lean	2
+Plan.lean	18
+Targets.lean	7
+Preflight.lean	13
+Selection.lean	29
+Meaning.lean	9
+Scan.lean	17
+Contract.lean	18
+Examples.lean	11

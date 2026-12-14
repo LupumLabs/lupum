@@ -1,0 +1,14 @@
+= Bibliography: J
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#JT94]
+- [JT94] Janelidze and Tholen, _Facets of Descent I_, Applied Categorical
+  Structures 2, 245-281, 1994, DOI 10.1007/BF00878100.
+  https://doi.org/10.1007/BF00878100[version of record].

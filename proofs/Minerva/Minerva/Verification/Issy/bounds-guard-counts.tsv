@@ -1,0 +1,18 @@
+# Exact public declaration guard census.
+BoundsObservation.lean	29
+BoundsObservationExamples.lean	15
+BoundsExpansion.lean	18
+BoundsExpansionExamples.lean	19
+BoundsExpansionIntuit.lean	16
+BoundsExpansionIntuitExamples.lean	11
+BoundsFiniteObserver.lean	29
+BoundsFiniteObserverExamples.lean	14
+BoundsObserverCaller.lean	22
+BoundsObserverCallerExamples.lean	14
+BoundsRenewalIntuit.lean	15
+BoundsObserverConsumer.lean	13
+BoundsObserverConsumerExamples.lean	8
+BoundsIndependentOwners.lean	21
+BoundsIndependentOwnersExamples.lean	6
+BoundsScopeAdmission.lean	16
+BoundsScopeAdmissionExamples.lean	15

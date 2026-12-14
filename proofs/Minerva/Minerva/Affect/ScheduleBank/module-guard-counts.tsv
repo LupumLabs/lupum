@@ -1,0 +1,12 @@
+# Exact #guard_msgs counts for the mathematical ScheduleBank proof leaves.
+Basic.lean	21
+Certificate.lean	3
+Compiler.lean	5
+Dependent.lean	11
+Examples.lean	8
+FiniteProfile.lean	12
+FiniteProfileExamples.lean	7
+Host.lean	15
+Replay.lean	9
+Source.lean	12
+SourceExamples.lean	11

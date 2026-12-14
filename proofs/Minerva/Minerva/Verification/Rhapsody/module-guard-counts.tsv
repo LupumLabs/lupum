@@ -1,0 +1,11 @@
+# Exact axiom guards for canonical assignment-context composition and emitted envelopes.
+Context.lean	7
+ContextExamples.lean	11
+EditEnvelope.lean	10
+EditEnvelopeExamples.lean	13
+StructuralReaders.lean	8
+Admission.lean	15
+AdmissionExamples.lean	9
+FreshCounts.lean	6
+LocalPreflight.lean	10
+LocalPreflightExamples.lean	13

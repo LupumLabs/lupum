@@ -1,0 +1,48 @@
+#![allow(dead_code, unused_imports)]
+#[path = "../bounds.rs"]
+mod bounds;
+#[path = "../../contract/try_bounds_u32.rs"]
+mod bounds_contract;
+#[path = "../protocol.rs"]
+mod protocol;
+#[path = "../release.rs"]
+mod release;
+#[path = "../shared_bounds.rs"]
+mod shared_bounds;
+#[path = "../shared_bounds_client.rs"]
+mod shared_bounds_client;
+#[path = "../shared_bounds_intuit.rs"]
+mod shared_bounds_intuit;
+
+use intuit::{Limits, Node};
+use shared_bounds_intuit::observe_evaluate;
+
+fn main() {
+    let owner = match shared_bounds_client::issue(1, 2, 1, 2, 1) {
+        Ok(owner) => owner,
+        Err(_) => panic!("ordered fixture refused"),
+    };
+    let mut access = [false; 64];
+    let mut values = [true; 16];
+    let nodes = [Node::Atom(0)];
+    let mut scratch = [false; 8];
+    let limits = Limits {
+        worlds: 8,
+        atoms: 2,
+        nodes: 1,
+        cells: 64,
+        work: 1024,
+    };
+    let answer = observe_evaluate(
+        &owner,
+        &mut access,
+        &mut values,
+        &nodes,
+        &mut scratch,
+        limits,
+        limits,
+    );
+    access[0] = false;
+    assert!(answer.outcome().is_ok());
+    assert!(!access[0]);
+}

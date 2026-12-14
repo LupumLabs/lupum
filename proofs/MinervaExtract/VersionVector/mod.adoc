@@ -1,0 +1,99 @@
+= Module: MinervaExtract.VersionVector
+:toc: macro
+:toclevels: 2
+
+Source-linked proof of the version-vector algebra, canonical wire format, and safe
+client reachability.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated from private wrappers around construction,
+mutation, lattice operations, relative reads, and the wire codec. External files give
+executable finite-map, length, default, and checked-slice models.
+
+`Semantics.lean` is the Aeneas-only sparse maximum and minimum fold, their positivity
+and order preservation, zero-defaulting list denotation, and pointwise entry order
+shared by independently generated VersionVector contacts. It gives domain names to
+the canonical storage invariant and neutral sparse-entry mechanics in
+`OrderedEntries.lean` and owns no generated carrier or source operation.
+
+== Proof layers
+
+`Proofs.lean`:: Generated lookup and replacement refinement, iterator exhaustion,
+and exact `merge`, `meet`, and `difference` fold contacts. Pure maximum/minimum fold
+canonicality and pointwise-maximum semantics stay in `Semantics.lean`.
+
+`Denotation.lean`:: The denotational layer over the fold contacts: `meet` denotes the
+pointwise minimum; one private pointwise invariant characterizes each generated
+`differenceStep`, and `difference` denotes the resulting exact owed-set filter and
+the station residual of `MinervaOrder.Repair`; the co-Heyting universal property, exact
+repayment, pointwise zero-iff-dominated classification, and global
+bottom-iff-dominated transport the corresponding `chainResidual` laws over the
+generated results, with the generated `merge` as the join; and the owed spans are
+reconstructed from the claim and the creditor. This is the denotational
+consumer under R-179.
+
+`Claim.lean`:: The claim-envelope laws at the generated code (S817). Against
+a trusted lower bound of the creditor, the generated `difference` is the least
+claim sound for every creditor above the bound and repays exactly against each,
+with the generated `merge` as the join; it never exceeds the debtor; and a claim
+computed against a synthetic model stalls at a station exactly where the creditor
+lies below the debtor and the model at or above it. Creditors above the bound are
+quantified as meanings. Corollaries of the denotation contact over the same
+roots; no new touchpoint.
+
+`LatticeLaws.lean`:: Neutral canonical sparse storage makes the extensional counter
+denotation injective. The zero-defaulting coordinate order is a partial order on
+canonical vectors. Generated `merge` and `meet` return its canonical least upper and
+greatest lower bounds; joining to the right and meeting to the left characterize
+domination exactly. The same bridge proves commutativity, associativity, idempotence,
+absorption, and both distributive laws. The raw extracted carrier gets no global
+order instance; each theorem states its canonical-input boundary.
+
+`WireRows.lean` and `WireProofs.lean`:: Row and header uniqueness through the shared
+`WireWords.lean` big-endian laws, ordered insertion, functional canonical
+representations, generated prefix-parser soundness, and unique accepted prefixes.
+
+`EncoderProofs.lean` and `Preservation.lean`:: Exact header and row emission through
+the shared `ByteVec.lean` append law; canonical encoding; and preservation of the
+encoder invariant by every primitive constructor and lattice transition.
+
+`ParserCompleteness.lean`:: The canonical encoder is accepted by the generated parser,
+closing the semantic codec premise for production-reachable values.
+
+`Reachability.lean`:: `ProductionReachable` provenance, exact schedule models for
+`restrict` and `try_glue`, first-disagreement refusal, and codec round trip.
+
+`ClientBoundary.lean`:: `SessionReachable` quantifies over finite public interaction
+histories with arbitrary decode bytes and yielded values. Every retained vector keeps
+provenance, the encoder invariant, and the bounded round trip, subject to the named
+Rust encapsulation premise.
+
+`CausalLabels.lean`:: The fixed-roster transfer seam from abstract cross frontiers to
+source-derived `VersionVector` operations. A bounded frontier is constructed through
+the extracted `new` and `observe` roots, is proved constructor-reachable, and is read
+exactly through generated `VersionVector::get`; the resulting common-probe encoding is
+injective. The module does not claim that every frontier is realized by a Kairos event
+history or that `Kairos` identities are opaque.
+
+== Invariants
+
+Canonical vectors are strictly station-ordered, positive, zero-free finite maps.
+For an ordered upper map, the pointwise order is equivalent to checking every stored
+left entry; the left representation need not itself be canonical because duplicate
+keys contribute through their maximum.
+`merge` is pointwise maximum; `meet` pointwise minimum with zero elision;
+both operations are the least upper and greatest lower bounds of the pointwise
+causal order, satisfy their exact semilattice laws, and distribute over one another;
+`difference` records claims still owed. Relative gluing rejects the first shared-
+authority disagreement rather than silently joining it.
+
+The meanings of station, causal order, cut, and cut lattice are fixed by
+xref:../../../docs/glossary.adoc[the project glossary]. This module proves their vector
+representation; it does not redefine them.
+
+The client theorem is deliberately conditional on representation privacy and the
+audited exported surface. It is not a proof of arbitrary forged Lean values or of the
+Rust standard library models.

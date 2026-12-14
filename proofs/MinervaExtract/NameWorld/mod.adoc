@@ -1,0 +1,69 @@
+= Module: MinervaExtract.NameWorld
+:toc: macro
+
+Generated refinement for the proof-local positive-constraint kernel.
+
+toc::[]
+
+== Purview
+
+`name_world.rs` accepts a square three-valued name table only when diagonals
+are equal, cells are symmetric, and equal names have identical rows. The
+private `World` field borrows that validated table immutably. Equal, distinct,
+and undecided remain different states; undecided forces neither atom.
+Construction allocates nothing and admits at most the explicit name budget,
+with cubic worst-case work in that bound. Evaluation charges every clause and
+atom, including redundant branches, before accessing its names. It allocates
+nothing and uses constant auxiliary space. All indices remain validated even
+after a conjunction becomes false or a disjunction becomes true, unless the
+work budget is exhausted first. Refusal reports the first encountered domain
+error or exhausted work budget, never a proof of disequivalence.
+
+`Types.lean` and `Funs.lean` are unpatched output from pinned Charon/Aeneas.
+`Validation.lean` proves total construction, soundness, completeness, and exact
+table binding. `Evaluation.lean` proves total atom, clause, and guard evaluation
+against a model retaining typed name errors and remaining work.
+`Refinement.lean` connects decoded finite names to positive forcing and proves
+the exact clause-plus-atom budget threshold. `constructed_forces` joins the
+public constructor and evaluator.
+
+`Reindexing.lean` transports both table coordinates and every raw guard name
+with one finite permutation. Invalid indices retain their diagnostic identities.
+The transported table is coherent and accepted at the same name budget.
+`accepted_transport` constructs one generated world preserving the complete
+evaluator result for every raw guard and budget, including malformed-name and
+work refusals. Index and guard transports have inverse and composition laws.
+`ReindexingExamples.lean` checks aliased, distinct, and undecided names, the
+failure of guard-only renaming, and error precedence after an already true
+branch. Forty-nine guards cover every public theorem without an external-model
+axiom or admission.
+
+The semantic `NameConstraintTable` module uses no extraction imports. Its
+coherent cells produce `NameConstraints.World`; Boolean evaluation coincides
+with that world's constructive forcing. This remains a proof-local kernel,
+not a production-source claim or a complete replacement checker. Charon/Aeneas
+source transfer is conditional. There is no serializer, DNF normalizer,
+least-world algorithm, graph certificate decoder, mobile binder adapter,
+runtime integration, or unbounded responsiveness claim.
+Reindexing constructs generated Lean values; no Rust renaming operation is
+extracted. It does not transport malformed-table refusal, mobile binders,
+allocation/disclosure histories, or archived support.
+
+== Verification
+
+Run `../extract-name-world.sh` for standalone Rust tests and byte-identical
+pinned regeneration. `--write` adopts intentional generated changes. The
+script rejects extra generated support files and off-pin tools. Small private
+slice helpers keep loop control and shared borrowing within the pinned
+translator's supported surface; generated files need no patches.
+
+Five Rust tests exhaust every three-valued square table through three names,
+comparing acceptance with independent partition/distinction construction.
+All fifteen coherent three-name worlds evaluate every two-atom conjunction
+and disjunction at exact and insufficient budgets. Named regressions cover
+partial forcing, empty guards/clauses, redundant invalid atoms, both name
+bounds, and specific validation errors.
+
+From `proofs/`, run `./verify-lean.sh MinervaOrder NameWorld` for dependency,
+axiom-provider, and Lean checks. The complete `MinervaExtract/verify.sh` lane
+also runs the standalone Rust tests and extraction drift check.

@@ -1,0 +1,5 @@
+# Exact axiom-guard counts for the affine packet native correspondence modules.
+DescPacket.lean	25
+DescPacketExamples.lean	2
+DescPacketResidual.lean	26
+DescPacketResidualExamples.lean	12

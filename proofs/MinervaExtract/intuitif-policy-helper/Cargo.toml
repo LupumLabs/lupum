@@ -1,0 +1,19 @@
+[package]
+name = "intuitif-capture-cargo-policy"
+version = "0.1.0"
+edition = "2024"
+publish = false
+build = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[[bin]]
+name = "intuitif-capture-cargo-policy"
+path = "src/main.rs"
+
+[dependencies]
+toml = { version = "=0.8.23", default-features = false, features = ["parse"] }
+
+[workspace]

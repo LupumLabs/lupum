@@ -1,0 +1,3 @@
+# Exact axiom guards for generated continuation stable formation.
+StableFormation.lean	13
+StableFormationExamples.lean	6

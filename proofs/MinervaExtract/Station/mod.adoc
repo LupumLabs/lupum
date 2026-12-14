@@ -1,0 +1,101 @@
+= Module: MinervaExtract.Station
+:toc: macro
+:toclevels: 2
+
+Generated station-local canonicalization, insertion, removal, restriction, merge, and intersection,
+plus whole-set construction, cloning, point insertion, removal, merge, and intersection over executable finite-set and
+finite-map boundaries.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated from crate-private owned-result contacts
+that delegate to `StationDots::absorb`, `StationDots::insert`,
+`StationDots::insert_run`, `StationDots::remove`, `StationDots::merge`,
+`StationDots::intersect`,
+`DotSet::from_witnessed`, `DotSet::new`, `DotSet::default`, `DotSet::clone`, `DotSet::insert`,
+`DotSet::remove`, one shared `DotSet::restrict` station step, `DotSet::merge`, and
+`DotSet::intersect`, plus the checked v1 encoder root and both maximal-run passes.
+`TypesExternal.lean` reuses the shared NonZero and finite-set carriers;
+`FunsExternal.lean` models NonZero projection, ordered membership, insertion, removal,
+clear, ordered split, inclusive-range extension, and borrowed finite-map update and
+deletion.
+
+No theorem in this module implies allocator, unwind, destructor, aliasing, runtime-abort,
+or source-to-binary behavior. Correspondence with Rust's `NonZeroU64`, Rust's
+`BTreeSet`, the pinned Charon/Aeneas translation, and the recorded fail-closed
+field-name repair remain explicit assumptions.
+
+Whole-set construction and defaulting produce the canonical empty map. Clone is
+exact in the executable model. Point insertion follows the generated entry/writeback
+protocol, preserves ordered nonempty canonical rows, adds exactly its tagged dot, and
+returns exact novelty.
+
+Witnessed-cut embedding retains the owned `Cut`, folds its ordered positive
+coordinates into one canonical nonempty row per station, introduces no exception
+dots, and denotes exactly the station-tagged down-closed prefixes. The nominal
+`Cut`/`VersionVector` distinction is restored at the session boundary because the
+translator emits it as a reducible alias.
+
+Removal proves exact denotational subtraction, the returned membership bit,
+canonical preservation, floor nonincrease, and the shared finite-support funding
+equation. The funding equation is semantic accounting, not a runtime-complexity bound.
+Whole-set removal additionally proves exact station-tagged subtraction and membership,
+ordered canonical-map preservation, empty-row deletion, and identity of every
+non-selected row. Receipt-role policy remains outside the store-role contact.
+Station and whole-set merge preserve their canonical carriers and denote exact
+finite-support and station-tagged union, respectively. Station intersection preserves
+canonical form and denotes exact finite-support intersection across all floor-order
+branches. Whole-set intersection preserves ordered canonical nonempty rows, omits empty
+station fibers, and denotes exact station-tagged intersection.
+
+Restriction composes the generated empty constructor with exact generated station
+steps over an explicit finite consumed schedule. The result is the source-row filter
+by the schedule's station set, preserving ordered canonical nonempty rows and exact
+station-fiber denotation. Roster order and duplicates are irrelevant. Selection
+distributes over union and intersection, composes by roster intersection, and
+preserves each selected station's floor and high water exactly. The schedule is the
+normal-return envelope for the generic caller iterator, not a termination or
+side-effect theorem about arbitrary iterators.
+
+`Observations.lean` proves the generated public membership result against the
+station-tagged denotation. Generated floor and high water return the exact stored
+row values and zero for a missing station while preserving the owned receiver.
+Canonical rows make floor the contiguous received-prefix boundary and high water
+the greatest represented counter, or zero for an empty row.
+
+`Encoder.lean` proves the allocation-free maximal-run preflight and allocating
+emitter compute the same run count over every positive ordered exception carrier
+within the executable collection bound. The proof covers checked `u64` overflow,
+saturating `usize` increments, shared ordered and positive head-tail elimination,
+cursor endpoint validity, and vector capacity.
+`EncoderRuns.lean` proves the emitted pairs denote exactly the source exceptions,
+form a positive maximally separated chain, and equal the unique machine-word spelling
+of `canonicalRow`. `EncoderPlan.lean` threads that count through
+the generated map preflight and proves the successful plan retains the exact station
+count, encoded byte length, and exception budget without saturation. Exact frame-byte
+emission follows in `EncoderBytes.lean`: the generated inner run loop, outer station
+loop, and `DotSet::encode_v1` return the exact canonical V1 spelling and planned decode
+budget under `WholeCanonical` and `Admissible`, using the shared `ByteVec.lean` law for
+each successful append. The Pure lane now accepts each exact
+counted station block and the complete canonical V1 frame before an arbitrary suffix.
+`HaveSetAdapter/Completeness.lean` carries that acceptance through the generated
+materializer and recovers the unique originating canonical `DotSet`.
+
+`Grades.lean` relates a generated whole state to any canonical frame with the same
+tagged support. Adding `WholeCanonical` yields the frame refinement boundary used by
+generated merge. The empty relation is inhabited, every two representatives have the
+same codec grade, and exact generated support union transports the semantic aggregate
+bound. `Normalize.lean` converts ordered generated exceptions to maximal canonical
+runs without expanding the compact prefix, constructs an exact canonical frame for
+every `WholeCanonical` state, and makes the generated merge classifier total.
+
+`Extensionality.lean` closes canonical-map extensionality (R-188): an inhabited
+canonical station row is determined by its tagged denotation, a canonical frame by
+its tagged dots, a canonical `StationDots` value by its finite denotation, and a
+canonical whole state by `denoteWhole`, with no dependence on map traversal or
+insertion history. A canonical whole state refines exactly one canonical frame, every refined
+frame is the constructed `canonicalFrame`, and at most one canonical whole state
+refines a given frame. The later `HaveSetAdapter` completeness and range layers use
+this faithfulness to recover the originating state and identify its accepted bytes.

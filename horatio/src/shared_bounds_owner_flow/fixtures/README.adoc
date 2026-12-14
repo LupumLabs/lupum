@@ -1,0 +1,45 @@
+= Retained shared Bounds owner-flow fixtures
+
+`original.llbc` is an exact copy of the maintained structured LLBC artifact at
+`$SCRATCH_ROOT/quiv-articulation/review-state/shared-followup-20261010/capture-2/original.llbc`.
+Its SHA-256 is
+`c29d6697c20896537c7743793626440da673dc3bad57767169bd648aeef5ad31`.
+This prior policy-only capture and its pinned declaration/statement IDs remain
+the basis of the existing structural mutation regressions.
+
+`fresh_allowance.llbc` is an exact copy of the separately extracted actual-source
+control at
+`$SCRATCH_ROOT/quiv-articulation/review-state/shared-followup-20261010/integration-3/fresh_allowance/capture/original.llbc`.
+Its SHA-256 is
+`e576fed111e3480211d7ae709486852535040c6b3fb71b64c32c4eccfc11d726`.
+The source control replaces `Reply { owner: self, ... }` in `invoke` with
+`SharedBounds::from_issued(self.left, self.right, Allowance::issue(self.allowance.remaining))`.
+Every decoded owner field has the same value; its allowance has a fresh issuance
+origin. The retained artifact exposes the actual `Allowance::issue` call at
+function 18, normal statement 565, before the owner factory call.
+
+`joined_observer.llbc` is an exact, unmodified copy of the maintained joined
+capture at
+`$SCRATCH_ROOT/quiv-articulation/review-state/shared-observer-capture-20261010/capture-1/original.llbc`.
+Its SHA-256 is
+`b6ad573809c11a7d7d9b2117c2206db0b00211b508dcf047d9343480ef4a639c`.
+The 1,845,799-byte document retains the actual observer root, shared policy,
+native adapter and reached Intuit bodies: 35 type declarations, 73 function
+declarations, six globals and 28 source files. Its encoded census has 162,508
+nodes and depth 95. Both `u32::MAX` and the unrelated `usize::MAX` occur in this
+actual extraction envelope.
+
+The joined positive regression checks admission and exact document coupling for
+all eight existing policy owner-flow roles, their two audited summaries and
+both policy source contacts. It exercises the separate encoded-document depth
+allowance and typed scalar selection in a larger actual capture, while owned
+type bounds and the inspected role boundary stay fixed. It does not establish
+adapter execution correspondence or add an audited `usize::MAX` summary.
+Fresh maintained source-control rejection remains an integration obligation;
+the prior retained fresh-allowance artifact still covers its pinned origin refusal.
+
+All three fixtures retain their complete embedded sources and shared-node encodings.
+Unit tests supply source bindings from those embedded buffers. Production callers
+must supply their independently retained current package buffers.
+Synthetic unit mutations exercise the structural admission rules; they do not
+claim to be compiled source controls or native compiler correspondence evidence.

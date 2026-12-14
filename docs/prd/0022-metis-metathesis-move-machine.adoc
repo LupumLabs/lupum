@@ -1,0 +1,541 @@
+= PRD 0022: Mētis Metathesis, the Move Machine and the Recension Read
+:toc: macro
+
+*Status: implemented (S196, owner ruling R-24); PRD 0019 stage C's reorder
+half, fired on the field-pinned identity fork (alma COLLAB-8) with the
+subtree-across-containers half still gated on the structured surface.
+Ships the movement record (`Metathesis` / `Metatheses`) and the replay
+read (`Rhapsody::recension` / `Recension`); the R7 cost seam fired as S203
+(ruling R-30): `Recension::collate` is the maintained form, the eager
+replay its contract oracle, so a per-keystroke consumer holds one view and
+brings it to the pair's current state at the cost of the changed
+regions' replay work plus per-call possession scans (since S205, ruling
+R-32: one `O(pages)` word-comparison walk over the visible occupancy planes plus flipped-dot extraction (the visible scan's cost no longer depends on its have-set fragmentation), beside the woven have-set diff (floor-compact on honest traffic) and the surviving-testimony record scan). Since S272 (ruling R-56) the canonical wire frame ships, superseding the no-wire-frame non-goal on the trigger it named (see the non-goals section).*
+
+The structured document horizon
+(xref:0019-metis-structured-document-horizon.adoc[PRD 0019]) chartered
+stage C as "the genuinely hard one": movement that preserves identity,
+where naive compositions fork it (move-as-delete-plus-reinsert) or corrupt
+the tree (concurrent moves forming a cycle). The field consumer pinned the
+fork at the flat sequence (alma COLLAB-8, verified on live source: its
+`:move` is a hull replace, so a concurrent edit converges *stranded* at
+the old identity's order slot, recorded caller-unfixable, with the exhibit
+test written to fail the day moves preserve identity). This PRD answers
+that half. The name is the classical grammarians' own term for
+transposition, the reordering of elements within a text, and it carries
+the design's one load-bearing idea whole:
+
+*A move is a second placement testimony for an existing identity.*
+
+A weave records `(dot, Locus)`: this identity hangs here, ranked so. A
+metathesis records exactly the same shape about an existing dot: this
+identity now hangs *here*. Once both are testimonies of one kind, the
+whole tree-move problem reduces to a single replay rule, and the crate's
+production-recording-decision separation gives each half its lawful home:
+the *record* is monotone survivor-law state (so it merges, restricts, and
+travels like every other store, and undoing a move is an observed-remove,
+not a new operation kind), while the *decision*, which testimony wins and
+which is refused, lives in one read, by fixed public rules.
+
+toc::[]
+
+== The problem: the two failure shapes of naive movement
+
+*The identity fork.* Compose a move as delete-plus-reinsert and the moved
+element's dot dies with its payload history: a concurrent edit anchored
+to it converges onto the tombstone, rendering next to nothing (stage A's
+identity-fork exhibit; COLLAB-8's field twin). Caller-unfixable, because
+the anchor names an identity the move destroyed and no caller-side
+projection can resurrect an identity.
+
+*The cycle.* Give elements a mutable parent pointer and two concurrent
+moves (A under B, B under A) detach both from every read at every
+replica that applies both, silently. The literature's answer (the
+replicated tree-move design of Kleppmann, Mulligan, Gomes and Beresford,
+cited for fit, S36c) is an ordered move log with undo-redo replay; read
+through minerva's separation it becomes: a grow-only record in the
+monotone sea, and a deterministic replay *read* that refuses
+cycle-formers at their point in a fixed total order.
+
+== The object, in two parts
+
+*The record.* `Metathesis { target, to }`: the moved element's dot
+(identity preserved) and its new `Locus` (the fresh anchor, plus the rank
+that both orders it among its new siblings and timestamps the testimony
+in the replay). `Metatheses` is the store: dot-tagged testimonies,
+structurally the payload store applied to movement
+(`DotFun<Metathesis>`, pure delegation for its `DotStore` instance, so
+every axis law is inherited and the conformance harness holds it beside
+the other instances). It lives in its own causal pair beside the text's
+(the parallel-pair recipe the mark store also uses), so moving is
+`compose`, re-moving tidily is `compose_super` over
+`moves_of(target)`, and undo is `retract` of the testimony's dot,
+converging by the survivor law like every other removal.
+
+*The read.* `Rhapsody::recension(&Metatheses) -> Recension`: the replay.
+The skeleton's births apply first, unconditionally: the weave skeleton is
+a forest (an element anchors only to an already-woven element or the
+origin), so a birth never forms a cycle and is *never refused*, which is
+what keeps refusal from ever detaching content. Then the record's moves
+apply in one total order (the locus rank, a `Kairos`, hence already total;
+the metathesis dot breaks ties), each overwriting its target's effective
+locus and *refused*, readably and deterministically, exactly when applying
+it would place its target inside its own anchor cycle (the walk from the
+new anchor through the current effective skeleton reaches the target). So a
+cycle is always broken by refusing the *move*, never a birth, even for a
+move a malformed record ranks below its anchor's birth. The `Recension` is
+a sealed
+decision-layer view: it exposes the sequence reads by delegation
+(`order`, the lazy walks, `extent`, placement and visibility queries,
+`anchor_for_visual_insert` against the effective order) plus the two
+verdict surfaces (`refused()`, `pending()`), and deliberately no path
+back to a mergeable store and no recording-possession witness, so the
+chosen reading can never masquerade as the record.
+
+== What falls out for free
+
+* *Identity preservation, and therefore the exhibit's flip.* The moved
+  element keeps its dot, so a concurrent edit anchored to it follows it
+  (`test_the_exhibit_flips_a_concurrent_edit_follows_the_move`), and
+  whole subtrees follow because followers anchor through the moved
+  identity (`test_marks_follow_moved_content` shows the follower riding
+  along; `test_moving_a_tombstone_carries_its_subtree` shows the slot
+  itself moving while staying invisible).
+* *Marks compose with moves.* A `Recension` exposes `extent`, so a span
+  whose verges name a moved element projects at its new place: the
+  stage C/D intersection both charters recorded as open has its first
+  pinned floor (full subtree-move interaction waits on the subtree
+  half).
+* *Undo of a move.* Because convergence is state convergence (a pure
+  function of the merged pair states), superseding owned testimony with fresh
+  inverse testimony is lawful and convergent. A caller that needs pure
+  retraction can still retract the witness. Alma's identity record instead
+  uses selected supersession so the next redo edge owns a fresh witness and
+  unselected testimony survives (S381/R-101).
+* *Concurrent moves of one element are not conflicts.* They are sibling
+  testimonies; the highest rank wins in the read, nothing is refused,
+  and every replica agrees (`test_concurrent_moves_of_one_element_resolve_by_rank`).
+
+== Requirements
+
+. *R1, the record never chooses.* `Metatheses` carries every surviving
+  testimony; winners, losers, and refusals exist only in the read.
+. *R2, the replay order is total and public.* Births apply first
+  (canonical, never refused); then moves in ascending rank (a `Kairos`),
+  ties broken by the metathesis dot: stated in the rustdoc, pinned by the
+  determinism arms of the property suite.
+. *R3, refusal is exactly cycle formation, and only a move is ever
+  refused.* A move is refused iff its application would place its target
+  inside its own anchor chain; births are canonical (the weave skeleton
+  is a forest, so a birth never forms a cycle), so applying every birth
+  first means a cycle is always broken by refusing the move, never a
+  birth, and no visible content is detached. Refusals are surfaced in
+  replay order (`Recension::refused`), move-free histories refuse nothing
+  (`prop_no_moves_means_no_refusals`), and the review-caught edges (a
+  self-anchoring move; a move ranked below its anchor's birth) refuse the
+  move and leave every element rendered (`test_a_self_move_is_refused`,
+  `test_a_move_ranked_below_its_anchor_birth_refuses_the_move`).
+. *R4, convergence.* The recension is a pure function of the two
+  converged states: identical order, refusals, and pending sets at every
+  replica, pinned against an independent replay oracle computed from
+  public reads alone
+  (`prop_recension_converges_and_matches_the_reference`).
+. *R5, the empty record is the identity.* `recension(bottom)` reads
+  exactly the canonical order with nothing refused and nothing pending.
+. *R6, out-of-order honesty.* A move whose target has no birth here yet
+  takes no part and is surfaced (`Recension::pending`), never fabricated
+  into a placement; the weave's arrival resolves it
+  (`test_a_pending_move_surfaces_and_resolves`). Visibility is untouched
+  by movement: moving neither revives nor deletes.
+. *R7, the cost seam is recorded, not built.* The recension is one eager
+  replay (births applied in a linear pass, `O(M log M)` to order the
+  moves, one `from_parts` rebuild), the honest whole-read contract,
+  measured by the `recension/{n}` bench sweep (the stage-C cost model PRD
+  0019 demanded). That sweep earned its keep on its first run: it caught a
+  *quadratic* cycle walk (the birth cycle-check walked a forward-typed
+  anchor chain to its root once per birth, 0.41 s / 7.4 s / ~167 s at 4k /
+  16k / 64k chars). The cure: births are canonical and never walked, and a
+  move walks only when its target already has a child in the effective
+  skeleton or anchors to itself (the cheap guard, since a fresh dot cannot
+  close a cycle), which brings it to ~1.2 ms / 5.6 ms / 24.6 ms,
+  near-linear and matching this claim; the oracle property pins it sound.
+  The incremental recension (maintained across small deltas, the
+  S182/S183 pattern; the undo-redo suffix mechanics of the tree-move
+  literature live here if ever) fires on a consumer's number against that
+  instrument, deliberately not before.
++
+*Fired (S203, ruling R-30), on the deadlock the instrument's own number
+  exposed:* the named per-keystroke consumer (alma, COLLAB-8's cure)
+  cannot adopt the read to produce an adoption number, because the eager
+  replay at document scale is the blocker itself, so the gate was read
+  the way R-21 read arc 10's (the instrument first). `Recension::collate`
+  is the maintained form: the view retains possession marks of what it
+  has collated and diffs them against the pair (the movement record by
+  presence AND content, free at each equal key, so a replaced testimony
+  collates as a replacement; the text skeleton by presence under the
+  same trait-law-3 trust `causal_merge` extends to shared dots, with a
+  debug-build belt asserting the basis, the gate review's P2 absorbed),
+  folds births through the performed store's
+  incremental insertion, and handles move-record changes by exactly the
+  undo-redo suffix mechanics this requirement named (each applied play
+  logs the locus it displaced; an out-of-rank-order arrival, a retract,
+  a pending activation, or a birth extending a chain some verdict
+  depended on unwinds to the earliest affected key and replays forward
+  through `Rhapsody::re_place`, the region-preserving re-placement the
+  planes' own maintenance paths compose into). The phase order is
+  load-bearing: the earliest key is found without touching the
+  performed store, the unwind runs on exactly the state the plays were
+  earned against, and only then do births fold (the eager replay's own
+  births-first order arrived at incrementally; a birth folded before
+  the unwind could make a historical restore land inside its own
+  reading region, the gate review's P1). Verdict sensitivity to
+  unborn dots is recorded *structurally at locus-fold time* (any locus
+  folded with an unborn anchor records the reference), because the
+  near-linearity guard skips exactly some of the walks a later birth can
+  flip, so walk-time recording is incomplete (the collation property's
+  first counterexample, pinned with its transitive and
+  construction-time twins). Every collation is capped at the eager
+  replay's own cost class (when the suffix work would exceed one whole
+  replay, the collation rebuilds), so no crafted arrival order makes
+  maintaining the view dearer than not having it; a condense round takes
+  the same fallback by construction. The one law is exact agreement with
+  the eager form after every op, pinned per event over generated
+  histories including move-only gossip
+  (`prop_collation_agrees_with_the_eager_replay`).
+
+== Non-goals
+
+* *No subtree-across-containers move.* The `Spot`-grade half (a block
+  leaving one container's sequence for another's, one covered delta
+  across two sequences) is stage C's remaining gate, waiting on the
+  structured surface; its design must answer where cross-sequence
+  testimony lives, and nothing here pre-answers it.
+* *No wire frame.* _Superseded (S272, ruling R-56; trigger observed
+  S271, ruling R-55)_: the canonical `Metatheses` frame ships as the R-8
+  sibling codec this clause reserved
+  (`minerva/src/metis/metathesis/wire/`, `to_bytes` / `from_bytes` /
+  `from_bytes_with_budget` under `METATHESES_WIRE_V1`): rows in strictly
+  ascending testimony-dot order spelling `(testimony dot, target dot,
+  sided anchor, 17-byte kairos rank)`, the field order alma's provisional
+  section already speaks, under minerva's big-endian byte discipline;
+  canonical-form validation (byte identity is value identity; zero-index
+  targets and anchors are representable payload and round-trip), a
+  caller-owned testimony budget beside the input-length default, layered
+  typed refusals, the golden layout fixture, shaped proptests, and the
+  `metatheses_from_bytes` fuzz target. R-56 refines R-55's timing gate:
+  the layout is minerva's own store spelling (verified derivable
+  independently of alma's bytes: the two agree on fields and diverge on
+  endianness), so the mint does not wait, while the R-8 *registry pin* of
+  alma's embedding, the coordinated-bump duty, and their duplicate
+  parser's retirement still wait on their landed commit; if that landing
+  never arrives, the frame retires pre-adoption exactly as rhapsody v1
+  did.
+* *No policy.* Which element to move, when to supersede old testimonies,
+  and what to show for a refused move are the caller's; the kairotic tag
+  stays the designed display seam (axis 8).
+* *No mutation of the sequence store.* `Rhapsody` is untouched: births
+  stay one locus per dot, the wire frame is unchanged, and movement
+  lives entirely in the parallel record plus the read.
+
+== Alternatives considered
+
+* *Multi-locus skeletons inside `Rhapsody`* (moves as extra loci in the
+  sequence store itself): one pair instead of two and no parallel-pair
+  discipline, but it changes the wire frame (an ecosystem event, R-8),
+  breaks the one-locus invariant every existing law leans on, and welds
+  record to decision. The parallel record keeps the shipped store
+  byte-identical and the decision in a read.
+* *A mutable parent pointer with merge policy*: the cycle failure shape;
+  refused by the survivor law's own logic (a merge that picks placements
+  is a merge that chooses).
+* *An operation log with undo-redo replay* (the literature's literal
+  shape): op logs are foreign to the monotone sea and make undo a new
+  operation kind; the state reading keeps merge/restrict/anti-entropy
+  and gets undo as a retract.
+* *Tolerating cycles as unreachability* (the crafted-birth posture):
+  honest concurrent moves create cycles, so unreachability would lose
+  live content under ordinary use; refusal-at-replay keeps everything
+  rendered and is the standing answer for exactly this reason.
+
+== Invariants and their tests
+
+[cols="2,3",options="header"]
+|===
+| Invariant | Test
+
+| the exhibit flips: a concurrent edit follows the moved identity |
+  `test_the_exhibit_flips_a_concurrent_edit_follows_the_move`
+| concurrent moves of one element resolve by rank, nothing refused |
+  `test_concurrent_moves_of_one_element_resolve_by_rank`
+| a genuine cycle refuses exactly one testimony, deterministically,
+  detaching nothing | `test_a_move_cycle_is_refused_deterministically`
+| a self-anchoring move (the degenerate zero-step cycle) is refused, the
+  element left rendered | `test_a_self_move_is_refused`
+| a move ranked below its anchor's birth refuses the move, never a birth,
+  detaching nothing | `test_a_move_ranked_below_its_anchor_birth_refuses_the_move`
+| undo by retract restores the earlier placement |
+  `test_undoing_a_move_by_retract_restores_the_birth_order`
+| tidy re-move supersedes through `moves_of` |
+  `test_a_re_move_supersedes_tidily`
+| caller-selected replay supersession preserves every unselected testimony;
+  an absent or cross-target witness refuses before mutation |
+  `selected_supersession_preserves_unselected_testimony`,
+  `selected_supersession_ships_exact_context_and_converges_in_either_order`,
+  `selected_supersession_can_replace_refused_testimony`,
+  `invalid_selected_supersession_is_inert`,
+  `prop_selected_supersession_removes_exact_subset`
+| marks project at the moved place through `Recension::extent` |
+  `test_marks_follow_moved_content`
+| pending moves surface and resolve; tombstones move with their
+  subtrees | `test_a_pending_move_surfaces_and_resolves`,
+  `test_moving_a_tombstone_carries_its_subtree`
+| convergence and the oracle law over generated
+  insert/delete/move/undo/gossip histories |
+  `prop_recension_converges_and_matches_the_reference`
+| move-free histories refuse nothing |
+  `prop_no_moves_means_no_refusals`
+| the record obeys every axis law by delegation |
+  `prop_metatheses_conforms_to_the_axis`
+| the collation equals the eager replay in every read, after every op,
+  over histories with partial and move-only gossip (S203) |
+  `prop_collation_agrees_with_the_eager_replay`
+| typing under a live collation never replays; an out-of-rank-order
+  arrival unwinds and replays; a retract restores; a pending move
+  activates; a condense round rebuilds |
+  `test_collation_follows_typing_without_replay`,
+  `test_an_out_of_order_move_unwinds_and_replays`,
+  `test_an_undone_move_restores_through_the_collation`,
+  `test_a_pending_move_activates_through_the_collation`,
+  `test_a_condense_round_rebuilds_the_collation`
+| a birth extending a chain a verdict depended on re-earns the verdict,
+  whether the original walk ran, was guard-skipped, sat behind a
+  dangling weave, or predated the view (the five mutation-killed
+  recording sites) |
+  `test_a_late_birth_reverdicts_a_walked_verdict`,
+  `test_a_guard_skipped_verdict_reverdicts_on_the_births_arrival`,
+  `test_a_dangling_weave_behind_the_anchor_reverdicts_on_its_birth`,
+  `test_a_view_built_over_an_unborn_anchor_reverdicts_on_its_birth`,
+  `test_a_view_built_over_a_dangling_weave_reverdicts_on_its_birth`
+| a descending-rank storm stays exact under the eager-parity cap |
+  `test_a_descending_rank_storm_stays_exact`
+| a late birth beneath a twice-moved target unwinds safely: the
+  earlier displaced locus restores only into a state the log actually
+  passed through, and its verdict re-earns as the eager refusal (the
+  gate review's P1, the phase-order pin) |
+  `test_a_late_birth_under_a_twice_moved_target_unwinds_safely`
+| a same-witness different-testimony record collates as a replacement;
+  a same-dot different-locus text is outside the collation's
+  trait-law-3 contract and refused loudly in debug builds (the gate
+  review's finding) |
+  `test_a_replaced_testimony_collates_as_a_replacement`,
+  `test_an_unrelated_text_violates_the_basis_loudly`
+| the region splice agrees with the slot-vector contract form on every
+  read over arbitrary run layouts and move sequences, with seams split
+  and re-coalesced (S204, ruling R-31; the splice's own edge pins live
+  beside it in `thread/arena/tests.rs`) |
+  `prop_splice_range_agrees_with_the_slot_model`,
+  `a_range_splice_moves_fragments_wholesale`,
+  `a_returned_splice_coalesces_back`,
+  `an_extraction_heals_the_junction_it_opens`,
+  `a_whole_document_splice_rebuilds`,
+  `a_splice_seam_at_the_dot_ceiling_refuses_overflow`
+| a suffix-move storm delivered in descending rank order stays exact
+  AND stays under the eager-parity cap at fragment grade (the
+  slot-granular charge trips the cap, the mutation check) |
+  `test_a_suffix_move_storm_stays_fragment_grade`
+| the paged occupancy plane agrees with its carried set after every op
+  and the changed-pages walk extracts exactly the symmetric difference
+  (S205, ruling R-32; the plane also rides `check_order_thread`, so
+  every structural sample asserts it) |
+  `prop_occupancy_agrees_with_the_set_model`,
+  `a_page_is_born_and_retires_with_its_bits`,
+  `the_changed_walk_reads_both_directions`,
+  `a_ceiling_dot_occupies_the_last_page`
+| the collation's mark adopts the pair's plane exactly (canonical form
+  included) and a flip above occupancy page zero collates exactly (the
+  bit-extraction arm the small-document generators cannot see) |
+  `check_collation`'s mark-exactness assert (every collation property),
+  `test_a_high_page_flip_collates_exactly`
+| the batched settles agree with the point form over any flip batches,
+  and a bulk retirement spanning many pages collates exactly and
+  linearly (the gate review's quadratic finding; `collate_bulk_retract`
+  carries the number) |
+  `prop_batched_flips_agree_with_the_point_form`,
+  `test_a_bulk_retirement_collates_exactly`
+|===
+
+== Open questions
+
+* *The incremental recension* (R7): *discharged (S203, ruling R-30)* as
+  `Recension::collate`, above. Of its three named residuals, the
+  *fragment-splice residual is discharged (S204, ruling R-31)*: the
+  placed-to-placed re-placement now moves its region through the order
+  thread as whole fragments (`Rhapsody::splice_region` over
+  `OrderThread::extract_range` / `insert_fragments`, seams split and
+  re-coalesced, the endpoint planes keeping every interior edge because
+  segments are dot-space state), `O(region fragments log document)`
+  (per-fragment index maintenance plus per-touched-leaf descent and
+  refresh work) where the S203 form paid the region's slots; it fired
+  on the
+  field number (alma COLLAB-9's ~83 ms per line move on a 2 KB typed
+  chain), and the `collate_move_suffix` instrument carries the after
+  (ruling R-31 records both). The *possession-scan residual is
+  discharged too (S205, ruling R-32)*: the visible plane's possession
+  diff is one paged occupancy walk (`rhapsody/possession/mod.rs`, a `u64`
+  mask per station and 64-dot page maintained beside every visibility
+  flip; `O(pages)` word compares plus the flipped dots, content-exact
+  for any pair), and the owed per-diff attribution ran first on the new
+  `collate_churn` instrument (the visible scan was 98%-plus of the
+  churned cost, superlinear before the cure: ~57 us to ~2.6 ms per
+  keystroke across 4k/64k, collapsed 37x to 661x to parity with the
+  compact arm; the ruling carries the numbers, and the O(pages) walk
+  term with its two rejected sub-linear escapes is the recorded price).
+  The last predicted residual, the per-collation record scan, was tested
+  and declined in S225 (ruling R-43): alma's clean-head field re-profile
+  measured 46.66 ms per line move with 447 testimonies, and removing the
+  whole-record diff through exact copy-on-write pages, then also removing
+  `moves_of(target)` scans through a target index, left the arm at 47.35
+  ms and 48.04 ms. Neither prototype shipped. The remaining cost is the
+  repeated region replay in alma's root-plus-stragglers movement recipe;
+  its next door was batch movement/replay semantics, not maintained record
+  support. *Discharged in S226 (ruling R-44)* as
+  `Recension::with_movement_batch`: placement decisions stay sequential in a
+  topology-only reading while the positional thread is materialized once before
+  the closure owner returns. The capability couples the recension to the concrete movement
+  composer, accepts only fully placed canonical and effective topologies and
+  strictly forward ranks and a fresh composer dot,
+  and replays tidy supersedes through the same undo-redo suffix rule as
+  `collate`; full order and offset reads are absent while the deferred
+  coordinate is live. A clean alma adoption moved the field arm from
+  50.47 ms sequential to 32.68 ms batched (S225's prior baseline was
+  46.66 ms). The two-testimony chain control is a counterweight, 596 us
+  batched versus 198 us sequential, so batching is explicit consumer policy,
+  never an automatic collation heuristic.
+  The opt-in `timing` capability keeps the structural `instrumentation` surface
+  `no_std` while attributing one accepted batch testimony between causal-record
+  composition and structured topology work: play search, suffix unwind, suffix
+  edit, suffix replay, and their exact cardinalities. `move_to_profiled` is the
+  same generic implementation as `move_to`; ordinary builds contain no clock
+  reads, and optimized builds erase the zero-sized observer's counter values.
+  First-level attribution resolves the residual: across three unchanged Alma
+  release runs, topology application costs 10.30 to 10.43 ms per move, of which
+  suffix replay costs 10.18 to 10.30 ms; search, unwind, and edit together stay
+  below 126 us. The workload replays about 668 plays and walks 210,049 cycle-
+  chain nodes per move on average. Nearly every guard enters (666.7 per move),
+  while only 109.6 refuse. A target index and play-vector rewrite are therefore
+  unlicensed. The next cycle-validation attribution distinguishes exclusive
+  skipped, self-anchor, live-child, and stale-monotone guard arms, records the
+  one walk terminal, and counts fresh visited-set insertion attempts and
+  successes. Three unchanged Alma release runs put 598.3 live entries against
+  only 27.9 stale entries per move; cycle validation costs 10.71 to 10.90 ms,
+  and 210,049 visited nodes produce 209,939 distinct set insertions. Stale-set
+  pruning cannot cure the term. The next licensed control is an allocation-free
+  bounded walk under the effective skeleton's acyclicity invariant; an exact
+  ancestry index and lower-plane rewrite remain gated on that result.
+  *Discharged in S227 (ruling R-45).* The cycle walk now carries only a
+  parent cursor, Brent checkpoint, and nonzero defensive budget. Origin,
+  unborn, target, non-target anchor-cycle, and invariant-exhaustion terminals
+  are exclusive. Checkpoint detection preserves the non-refusing repeated-node
+  verdict required by legal unplaced birth cycles without charging a short
+  cycle against the whole skeleton. The larger `3n + 1` budget remains a
+  fail-closed internal defense. Three stable Alma release runs preserve the
+  210,049-node workload shape with zero non-target anchor cycles or invariant
+  refusals while cycle validation falls to 5.020 to 5.113 ms and the whole move
+  to 11.709 to 11.940 ms. The repeated two-testimony control measures 165.54 us
+  sequential and 575.07 us batched. Cycle validation and Alma's 4.911 to 4.953
+  ms straggler-tail ancestry walk are now co-dominant, licensing design of a
+  shared exact
+  ancestry capability but not an implementation before its update and unwind
+  invariants are fixed.
+  *Adjudicated in S228 (ruling R-46).* The
+  xref:../metis-exact-ancestry.adoc[exact ancestry capability] exists only over
+  a fully placed effective reading and returns `Same`, `Descendant`, or
+  `NotDescendant`; unknown dots, unplaced state, and invariant exhaustion remain
+  typed failures. `Recension` is the sole owner. A batch exclusively borrows or
+  transfers the same derived coordinate, updates it through the same private
+  locus-transition primitive used by reverse unwind and forward replay, and
+  returns it before releasing the batch borrow. Reverse unwind may restore a
+  historically unknown anchor and transition privately from `Ready` to
+  `Unplaced`; bounded fallback plus incremental repair must return it to
+  `Ready` before `move_to` publishes, without coordinate allocation or rebuild.
+  A tentative suffix that cannot return to `Ready` rolls back the exact
+  pre-call topology, ancestry, plays, verdicts, guards, `highest_rank`, and
+  changed flag and returns the distinct typed
+  `MovementBatchError::UnplacedResult` with the target and first unplaced dot
+  before composing a testimony. Only
+  forward non-origin candidates take the fallible ancestry query when the
+  capability is ready and both operands are known and placed; origin links are
+  unconditionally non-cyclic. Unknown targets remain pending, and unknown or
+  unplaced destinations retain the bounded walk's unborn non-refusal plus
+  dangling-arrival re-evaluation. The coordinate is bounded by woven nodes,
+  performs no per-query or in-batch coordinate allocation, and is neither
+  cloned nor rebuilt per batch. Only an indeterminate ready relation maps to
+  the existing fail-closed invariant refusal; a consumer aborts before its
+  first testimony. This capability ruling left the representation to the
+  measured comparison recorded below.
+  Batch admission maps coordinate capacity or validation failure through the
+  new typed `MovementBatchError::AncestryUnavailable` without invoking the
+  callback; `UnplacedReading` remains exclusively the topology-domain gate.
+  *Representation selected in S229 (ruling R-47).* The
+  xref:../metis-exact-ancestry-representation.adoc[measured representation
+  comparison] selects a private rooted link-cut coordinate. The isolated ready
+  spike reduced Alma's stable line move from 11.709 to 11.940 ms to 2.085 to
+  2.133 ms, straggler ancestry to about 48 us, and cycle validation to 145.5 to
+  148.5 us. The tiny sequential and batched controls improved to 25.48 to
+  37.51 us and 422.75 to 430.73 us. The spike does not ship: seven lawful
+  delayed/unplaced collation cases exposed its intentionally absent park and
+  repair state. Production remains gated on the whole R-46 state, rollback,
+  ownership, resource, and property-test charter, with identity-plane address
+  reuse replacing the spike's `BTreeMap` lookup scaffold.
+  *Compact substrate implemented in S230 (ruling R-48).* The private module now
+  carries the 12-byte node, station-paged node addressing, transactional
+  `Ready` / `Unplaced` construction, bounded link-cut core, accounting, and a
+  reference-walk property. At that boundary it remained inactive pending
+  `Recension` ownership, synchronized park/repair, rollback, and batch transfer;
+  no movement behavior or public API changed.
+  *Exact ancestry activated in S231 (ruling R-49).* `Recension` now owns the
+  coordinate, lends borrow-scoped exact queries, and transfers the same value
+  into a movement batch without clone or rebuild. One synchronized transition
+  covers birth, replay, reverse restoration, park, and repair. Ready replay uses
+  the exact relation; lawful unknown or unplaced history retains the bounded
+  walk. A tentative suffix that cannot restore `Ready` rolls back before record
+  composition and returns typed `UnplacedResult`; coordinate admission failure
+  returns before callback entry. Normal and panic finalization return one
+  coherent owner.
+  *Alma consumer adoption completed in S232.* Alma's straggler-tail discovery
+  borrows the recension-owned coordinate across its candidate set and retains
+  no ancestry state. The former parent walk is a debug-only migration oracle;
+  release builds use exact queries alone. Field movement falls to 3.739 to
+  5.071 ms with unchanged workload and verdict counts, and the tiny sequential
+  gate improves to about 12 us. The small batched control remains slower, so
+  automatic batch policy stays closed.
+  *Consumer replay extension completed in S381 (ruling R-101).* Alma's
+  identity-owned movement undo needs to replace only the testimony named by
+  its retained replay receipt. `MovementBatch::move_to_superseding` accepts
+  that exact `DotSet`; every selected witness must still be retained and name
+  the requested target. Validation is inert. The batch suffix removes only
+  selected plays, leaves concurrent testimony in the fixed replay order, and
+  composes the fresh testimony over exactly the selected context. The existing
+  `move_to` and `move_to_profiled` remain the tidy whole-target policy and are
+  unchanged. This is a capability distinction, not movement policy in the
+  mechanism: the consumer supplies the evidence set and owns when it may be
+  exercised. `MovementBatchError` is deliberately non-exhaustive so adding a
+  future typed refusal does not turn an exhaustive downstream match into a
+  compatibility promise.
+  *Guarded compensation needs no further mechanism (S382, ruling R-102).*
+  Alma may transfer its one move-only replay record from an original receipt
+  into a compensating action and map that action's undo and redo to the
+  record's opposite internal edges. Minerva sees only forward
+  selected-supersession calls and ordinary causal deltas. Receipt linkage,
+  source suspension, linear escrow ownership, history order, branch clearing,
+  and retention are consumer invariants. The Minerva door neither carries nor
+  certifies them.
+* *The subtree half*: cross-container movement at `Spot` grade, gated on
+  the structured surface (PRD 0019's signal unchanged).
+* *Retention of testimonies*: a long-lived document accumulates
+  superseded and refused testimonies; the tidy-re-move recipe bounds the
+  common case, and the watermark family owns the general face (the same
+  retention territory as PRD 0015's open question).
+* *Display of refusals*: `refused()` names testimony dots; whether a
+  consumer surfaces them to users (and how) is policy, and the first
+  field adoption should record what it needed.

@@ -1,0 +1,5 @@
+# Exact guard inventory for ExtensionTransport-prefixed Affect leaves.
+ExtensionTransport.lean	26
+ExtensionTransportExamples.lean	59
+ExtensionTransportConjugacy.lean	11
+ExtensionTransportConjugacyExamples.lean	20

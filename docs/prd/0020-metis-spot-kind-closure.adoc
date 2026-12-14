@@ -1,0 +1,225 @@
+= PRD 0020: Mētis Spot, the Kind Closure of the Store Axis
+:toc: macro
+
+*Status: implemented (S190, owner ruling R-20); PRD 0019 stage B, entered on
+the design gate ruling R-17 fired from stage A's recorded evidence. The
+sparse-product `Spot<K, V>` ships with the kind vocabulary (`Kind`, `Kinds`,
+`KindPlurality`, `SpotContent`); the wire frame deliberately does not (the
+recursion-depth duty is recorded below), and stages C and D of PRD 0019 stay
+gated on their own signals.*
+
+The structured document horizon (xref:0019-metis-structured-document-horizon.adoc[PRD
+0019]) chartered stage B as the axis-closure question in the gate-algebra
+mold: is the `DotStore` axis closed under coproduct, and under which law for
+the kind itself? Stage A (S186, the block-document probe) answered the first
+half by exhibit and ruling R-17 decided the second: neither pure candidate
+survives, and the object is the *composite*. This PRD specifies that object:
+the recursive sparse-product spot, the seventh in-tree instance family of the
+axis and its closure under kinds.
+
+toc::[]
+
+== The problem: the parallel-maps recipe cannot re-kind atomically
+
+Stage A built the block document the only way shipped types allowed:
+parallel per-kind maps under separate causal pairs. The probe's recorded
+hurts (PRD 0019 stage A evidence; each pinned by a test there): no canonical
+drop of a superseded kind's subtree, no typed projection against cross-kind
+reads, key spaces that never shrink, emptiness unrepresentable. And the
+fired signal, one place sharper than predicted: *a kind reassignment cannot
+be one covered delta*, because supersession cannot cross pair contexts, so
+the honest cleanup is three deltas on three pairs with an unclosable
+stale-subtree window between them.
+
+Every hurt has one root: the kind tag and the kind-shaped content lived in
+different stores under different contexts. The cure is structural, not
+clever: put every shape and the tag itself under *one* store in *one* causal
+pair, so one context can vouch for a write that spans them.
+
+== The object: the recursive sparse product
+
+`Spot<K, V>` carries four components under one identity:
+
+[cols="1,2,3",options="header"]
+|===
+| Component | Type | Role
+
+| `tag` | `DotFun<Kind>` | The kind register: dot-tagged kind assignments,
+  concurrent assignments as siblings. `Kind` is a *shape*, never a meaning:
+  `Register`, `Map`, or `Sequence`.
+| `register` | `DotFun<V>` | Multi-value payload content.
+| `kids` | `DotMap<K, Spot<K, V>>` | Caller-keyed kids, each itself
+  a spot: the recursion. `DotMap<K, Spot<K, V>>` is a heterogeneous tree.
+| `sequence` | `Rhapsody` | Ordered elements identified by dots.
+|===
+
+The spot implements `DotStore` componentwise: support is the (pairwise
+disjoint) union, bottom is the conjunction, and the merge, the in-place
+fold, restriction, and `novel_to` each delegate under the pair's own two
+contexts. The laws are inherited component by component; the closure
+argument (product closes, coproduct dissolves) is owned by
+xref:../metis-store-algebra.adoc[the store-algebra note], and the
+conformance harness runs the spot beside the other instances
+(`prop_spot_conforms_to_the_axis`).
+
+== The kind law, as ruled (R-17)
+
+*Product-lawed merge.* Every component merges independently; nothing is
+ever discarded. An exclusive-kind merge (candidate shape 1 alone) would
+discard a concurrently edited subtree the winner never saw, the survivor
+law's own counterexample, pinned as a shaped test
+(`test_an_exclusive_kind_merge_discards_a_concurrent_subtree`).
+
+*Surfaced kind plurality.* `kinds_present()` reads the evidenced set: every
+kind a surviving tag write claims, plus every kind whose content component
+carries surviving support. Evidence rides *support*, never recording state:
+a sequence reduced to order tombstones evidences nothing (the residue is
+the retention face's, not the reader's). `sole()` is the checked
+projection: `Ok(None)` on no evidence, the single kind's content on a
+singleton (a bottom component is the honest content of an *empty* spot of
+that kind), and a typed `KindPlurality` refusal carrying the whole set on a
+conflict. Per-kind-slots semantics alone (candidate shape 2) has no such
+read and its cost is silence, a block that is two kinds with no surfaced
+conflict; the refusal's necessity is pinned by
+`test_slots_alone_cannot_say_conflict_but_the_spot_must`.
+
+*Exclusivity as write discipline.* Re-kinding a spot is one covered delta:
+a fresh tag write whose delta context also covers everything `observed()`
+under the spot (the spot-level twin of `DotFun::observed`), driven through
+`Composer::compose_super`. At any peer the block steps from the old kind
+whole to the new kind whole; there is no window
+(`test_a_kind_reassignment_is_one_covered_delta_with_no_window`,
+property-pinned by `prop_rekind_is_atomic_at_any_synced_peer`). An edit
+concurrent with the re-kind survives (product law) and surfaces
+(plurality read); resolution is a later honest write
+(`test_a_concurrent_edit_survives_a_reassignment_and_surfaces`).
+
+== Emptiness is representable
+
+The tag rides the same pair as the content, so *tag present with bottom
+content means empty*. Stage A's recorded limit (canonical form drops bottom
+stores, so a fully delivered empty block classified as undelivered forever)
+closes structurally: a tag-only spot is not bottom, keeps its key in the
+parent map, and reads as the empty content of its kind
+(`test_a_tag_only_spot_is_an_empty_spot_of_its_kind`).
+
+== Requirements
+
+R1:: `Spot<K, V>` implements `DotStore` with every trait law inherited
+componentwise, verified by the shared conformance harness beside the other
+in-tree instances.
+R2:: Support exactness holds across the sparse product: a dot lives under
+exactly one component. Every write method (`write_tag`, `write_register`,
+`insert_kid`, `weave`) refuses a straddling dot as a no-op returning
+`false`, the `DotMap::insert` discipline applied across kinds; the checks
+read causal support, and cross-replica straddling stays excluded by the
+honest basis exactly as for map keys.
+R3:: The merge chooses nothing: no component is dropped, no kind wins, and
+sibling display order (tags included) is the caller's, with the kairotic
+tag the designed discriminator (horizons axis 8, third recurrence).
+R4:: `kinds_present()` and `sole()` read evidence from surviving support
+only; `sole()`'s refusal carries the full `Kinds` set, and its `Ok(None)`
+coincides exactly with "no surviving support of any kind"
+(`prop_kind_reads_match_the_reference`).
+R5:: `observed()` returns the spot's whole support as a `DotSet`, the
+canonical supersede-set of an exclusive write; which dots ride a
+supersession stays the caller's semantics (add-wins versus remove-wins is
+which deltas a caller builds, R-12 unchanged).
+R6:: The spot's canonical form is componentwise: superseded register and
+map content vanishes (a bottom spot has no key in its parent map); a
+superseded sequence keeps its grow-only skeleton as recorded residue, which
+is not kind evidence and awaits the retention face (`condense`).
+R7:: No wire frame ships. A composed store travels as deltas under its
+pair's context frame (the stage A wire finding: a content delta's
+measurable wire cost is the context frame). The recorded duty for the day a
+spot codec is asked for: decode takes a depth budget in the dot-budget mold
+(refuse, do not recurse), and merge plus every read get the iterative
+worklist treatment first, because a frame is what would make nesting depth
+adversarial. Until then depth is caller-built
+(`test_a_deep_caller_built_tree_merges_and_reads`).
+R8:: The in-place fold (`causal_merge_from`) delegates componentwise, so
+each component keeps its own cost seam (the sequence's delta-bounded S182
+override; register and map keep the pure default until a number names
+them, the R-14 posture), and agreement with the pure merge is pinned by the
+conformance harness.
+
+== Non-goals
+
+* No schema, no validation, no typed document model: a kind is a store
+  shape; "paragraph" versus "table" is the caller's vocabulary in its own
+  keys and payloads.
+* No named document type (`JsonDoc`, `BlockDoc`): pages remain compositions
+  (`Dotted<Spot>`, spots under maps), recipes exercised by the suite.
+* No merge-time conflict winner, no undo, no transport, no display order.
+* No `Both<A, B>` standalone product store: R-17 left it unfired (the spot
+  subsumes its one-pair virtue); it enters, if ever, on its own signal.
+
+== Alternatives considered
+
+[horizontal]
+Kinds as an honest sum (`Sum<A, B>`):: Rejected as impossible, not merely
+  undesirable: a sum-shaped merge cannot keep the survivor law (the
+  store-algebra note's dissolution argument, pinned by
+  `test_a_sum_shaped_merge_cannot_keep_the_survivor_law`).
+Exclusive kind, merge picks (shape 1):: Rejected by the survivor law: the
+  losing kind's concurrently edited subtree is silently discarded,
+  unrecoverably. The LWW-kind hazard this PRD exists to kill.
+Per-kind slots only, no surfaced read (shape 2):: Rejected as the whole
+  story: its field behavior is honest merging with silent two-kind states,
+  the "silent policy in a merge" the vision refuses. Its merge semantics
+  survive here (the product law *is* slots-shaped); what is added is the
+  tag, the surfaced plurality, and the checked refusal.
+Parallel per-kind maps as a recipe (the stage A shape):: Superseded for
+  kind-shaped content by this object; it remains a valid composition where
+  kinds never conflict, and the probe stays in the tree as its measurement
+  record.
+
+== Invariants and their tests
+
+[cols="3,2",options="header"]
+|===
+| Invariant | Test
+
+| Every axis law, componentwise (survivor, semilattice, bottom identity,
+  in-place agreement, restriction) | `prop_spot_conforms_to_the_axis`
+| A dot lives under exactly one component; every straddle refused |
+  `test_a_dot_lives_under_exactly_one_component`,
+  `test_component_refusals_pass_through`
+| Convergence under any write/re-kind/retract/gossip tape |
+  `prop_fleet_converges_under_full_exchange`
+| The kind reads match the reference evidence; `sole` is its case split |
+  `prop_kind_reads_match_the_reference`
+| Re-kinding is one covered delta, atomic at any synced peer |
+  `test_a_kind_reassignment_is_one_covered_delta_with_no_window`,
+  `prop_rekind_is_atomic_at_any_synced_peer`
+| Concurrent edits survive a re-kind and surface as plurality |
+  `test_a_concurrent_edit_survives_a_reassignment_and_surfaces`
+| Emptiness representable (tag-only spot is state, not absence) |
+  `test_a_tag_only_spot_is_an_empty_spot_of_its_kind`
+| Ordering residue is not kind evidence |
+  `test_no_evidence_reads_none_and_residue_is_not_evidence`
+| Canonical drop at spot grade | `test_a_bottom_spot_vanishes_from_its_parent_map`
+| The two losing kind laws, refuted in shape |
+  `test_an_exclusive_kind_merge_discards_a_concurrent_subtree`,
+  `test_slots_alone_cannot_say_conflict_but_the_spot_must`
+| The coproduct dissolution | `test_a_sum_shaped_merge_cannot_keep_the_survivor_law`
+| Caller-built depth merges and restricts whole |
+  `test_a_deep_caller_built_tree_merges_and_reads`
+|===
+
+== Open questions
+
+* *The wire frame and its depth budget* (R7): fires with the first consumer
+  shipping spot state rather than deltas, as a sibling codec under ruling
+  R-8's discipline, with the worklist rewrite of the recursive folds landing
+  in the same slice.
+* *The block-probe rebuild*: the studio's parallel-maps page could be
+  re-cut over `Dotted<Spot>` to measure the one-pair shape (delta bytes,
+  render cost) against the stage A numbers. Valuable as the stage C cost
+  instrument; not owed by this slice.
+* *Stage C interaction*: a moved spot's identity is its dot, and the move
+  machine's testimony will name spot dots; whether the move chronicle lives
+  beside the sequence component or beside the pair stays PRD 0019's open
+  question, untouched here.
+* *Sibling display of a plural tag*: the kairotic tag (horizons axis 8)
+  remains the designed discriminator; nothing here starts it.

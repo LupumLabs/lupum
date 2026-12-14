@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "whole-actual-pinned-capture-json-compaction-only",
+  "original": "capture/intuitif.llbc",
+  "originalSha256": "35d4244a2448f75d8b85e9555fea0ed14f8c78a1a84b4f799d5c00ade624706c",
+  "fixtureSha256": "35d4244a2448f75d8b85e9555fea0ed14f8c78a1a84b4f799d5c00ade624706c",
+  "charonCommit": "340b1af4df92608d0911fc2ba26eef3fd3a30ab4",
+  "aeneasCommit": "daa85d7e89400fa978be83fedbc7e475a83f0889",
+  "outputs": {
+    "Types.lean": "862b5a2f181446a1bc4006573ff26ff94acf3023f0176fdb922e5c7fb3f77231",
+    "Funs.lean": "e208868f45132f8df87777e0b64b3230e536360f2f374c1862dd94933b18f9b1",
+    "Shared.lean": "fbf0abbe3b18dd5b7f2ead3bae78b0db6586dd11d43038d4de148014ccd2070c",
+    "RawTypes.txt": "431417e97433840ea4c3979aa9141df819126edde62d0a11b30a673f6f7fe1fe",
+    "RawFuns.txt": "37de1ca8d5d2e8ddd6db0cb1d36d6989b0fd4667ee00bce156f56435098938d8"
+  }
+}

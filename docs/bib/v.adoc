@@ -1,0 +1,39 @@
+= Bibliography: V
+:toc: macro
+:toclevels: 1
+
+Entries are ordered case-insensitively by citation key.
+
+toc::[]
+
+== Sources
+
+[#Vakar17]
+- [Vakar17] Vakár, _In Search of Effectful Dependent Types_, PhD thesis,
+  2017.
+  https://arxiv.org/pdf/1706.07997[thesis PDF].
+
+[#Verus23]
+- [Verus23] Lattuada et al., _Verus: Verifying Rust Programs using Linear
+  Ghost Types_, OOPSLA 2023, DOI 10.1145/3586037.
+  https://www.andrew.cmu.edu/user/bparno/papers/verus-ghost.pdf[author PDF].
+  https://doi.org/10.1145/3586037[version of record].
+
+[#vGHW21]
+- [vGHW21] van Glabbeek, Höfner, and Wang, _Enabling Preserving Bisimulation
+  Equivalence_, CONCUR 2021, LIPIcs 203, article 33,
+  DOI 10.4230/LIPIcs.CONCUR.2021.33.
+  https://arxiv.org/html/2108.00142v1[author manuscript].
+  https://doi.org/10.4230/LIPIcs.CONCUR.2021.33[version of record].
+
+[#VMA19]
+- [VMA19] Vezzosi, Mörtberg, and Abel, _Cubical Agda: A Dependently Typed
+  Programming Language with Univalence and Higher Inductive Types_, ICFP
+  2019, DOI 10.1145/3341691.
+  https://doi.org/10.1145/3341691[version of record].
+
+[#VW21]
+- [VW21] Veltri and van der Weide, _Constructing Higher Inductive Types as
+  Groupoid Quotients_, Logical Methods in Computer Science 17(2:8), 2021,
+  DOI 10.23638/LMCS-17(2:8)2021.
+  https://doi.org/10.23638/LMCS-17(2:8)2021[version of record].

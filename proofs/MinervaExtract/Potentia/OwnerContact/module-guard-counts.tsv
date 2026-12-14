@@ -1,0 +1,5 @@
+# Exact guards for Potentia owner-contact model fragments.
+Artifact.lean	8
+Fragment.lean	36
+NerveFragment.lean	48
+NerveArtifact.lean	4

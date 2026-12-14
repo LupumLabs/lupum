@@ -1,0 +1,19 @@
+= Module: MinervaExtract.verus-bench
+:toc: macro
+:toclevels: 2
+
+Pinned Verus tool-fit probe for a version-vector-shaped join.
+
+toc::[]
+
+== Purview
+
+`join.rs` implements pointwise maximum over equal-length counter rows and proves two
+properties: the output is exactly the pointwise join, and it bounds both inputs at every
+index. The loop invariant carries length agreement, the initialized prefix, and the
+decreasing remainder.
+
+This is a micro-benchmark, not a model of the shipped `VersionVector` representation and
+not an additional source-refinement lane. Its purpose is to keep the quantified
+specification and trigger burden observable under the exact Verus binary checked by
+`../verify.sh`.

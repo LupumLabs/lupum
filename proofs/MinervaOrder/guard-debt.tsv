@@ -1,0 +1,4 @@
+# Unguarded public theorems per MinervaOrder module: pay down, never up.
+# tests/proof_hygiene.rs refuses a module that is not listed here and not fully guarded.
+FairClosure.lean	4
+Repair.lean	53

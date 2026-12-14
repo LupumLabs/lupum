@@ -1,0 +1,150 @@
+= Exact charged prefixes at the generated Rust boundary
+:revdate: 2026-09-11
+:stem: latexmath
+
+== Invariants and construction
+
+This supplies the all-outcome prefix theorem for the existing extracted
+packer after the target proofs in `d6badf83` and `d85c707c`.
+`DependentPayload/PrefixModel.lean` keeps source operands, complete records,
+and invalid names in their existing generated types. Work summaries use
+mathematical naturals; actual source budgets and returned remainders remain
+`Usize` at the generated-call boundary.
+
+A summary contains a complete value and charge, a semantic refusal and charge,
+or the first invalid `Usize` atom and the number of charges preceding it.
+Dispatch includes that atom's own charge before returning `Name`. The clause
+and region folds retain the evaluator's Boolean accumulators, ordered syntax,
+duplicate occurrences, and validation of semantically irrelevant operands.
+The packaging summary retains the actual world, index, payload, and canonical
+seal. No caller-supplied equality to the desired result defines a summary.
+
+The separate structural trace has one event per charge: entry, every clause
+and atom in lower/extension/input order, and packaging. `FirstInvalid` supplies
+an exact decomposition into a valid prefix, the invalid atom, and a suffix.
+The prefix length is the stored preceding count; its name is out of range.
+`blocked_iff` proves that these independent facts characterize a blocked scan.
+`clear_iff` identifies a clear scan with the existing `ValidInputs` and `work`
+definitions. `first_invalid_bound` bounds the paid invalid ordinal by total
+syntactic work. No deduplication or uncharged semantic shortcut is introduced.
+
+== Complete outcome and provenance
+
+`Prefix.pack_normal` equates the reference `packModel` with summary dispatch
+for every natural allowance. `pack_shape` connects the summary to the
+independent structural scan. Together with the existing completion theorem,
+`pack_prefix` gives this closed form, where h includes the invalid atom's charge:
+
+[stem]
+++++
+\operatorname{packModel}(x,b)=
+\begin{cases}
+(\operatorname{WorkBudget},0)&\operatorname{FirstBad}(x)=\operatorname{Bad}(h,j),\ b<h,\\
+(\operatorname{Name}(j),b-h)&\operatorname{FirstBad}(x)=\operatorname{Bad}(h,j),\ h\le b,\\
+(\operatorname{WorkBudget},0)&\operatorname{FirstBad}(x)=\operatorname{NoBad},\ b<q(x),\\
+(\operatorname{select}(x),b-q(x))&\operatorname{FirstBad}(x)=\operatorname{NoBad},\ q(x)\le b.
+\end{cases}
+++++
+
+Selection uses the existing region values and `finish`, preserving the full
+record or `NotAdmitted`. `not_admitted_work` derives valid inputs and exact
+full-work consumption from any semantic refusal, without assuming success.
+Equal world lengths preserve structural prefixes under arbitrary truth
+changes. This does not preserve the selected canonical seal.
+
+`returned_iff` composes the universal normal form with `pack_outcome_iff`.
+It identifies complete actual generated returns, including every refusal and
+the typed remainder. `SemanticBridge/PayloadPrefix.lean` adds
+`checked_normal_iff`: the existing `CallAt` is equivalent to exact input
+encoding and the encoded normal outcome at those same source operands and
+allowance. `accepted_normal_form` and `accepted_not_admitted_work` expose these
+facts to consumers without trusting arbitrary record construction.
+
+The new source theorem and the safe Cubical theorem are independently checked.
+The shared packet corpus consumes both. Universal cross-foundation agreement
+still needs a common interpretation and its proofs; two normal-form theorems
+and matching experiments do not provide that interpretation automatically.
+
+== Verification and review
+
+All thirty-two public source laws and three facade laws have exact axiom
+guards. Their dependencies are subsets of `propext`, `Classical.choice`, and
+`Quot.sound`; none reaches `sorryAx` or a new external axiom. The existing
+proof-hygiene enrollment covers the new source modules. Both package roots
+and verifier snapshots include the new files.
+
+Every shared pack case now consumes the source `accepted_normal_form` as well
+as the target exact and capped laws. Focused source controls use the existing
+sixteen named prefix fixtures. They exercise first-name precedence, surplus
+and exact budgets, hidden names, canonical priority, duplicate charges,
+structural validity, the earliest-invalid decomposition, and generated-call
+binding. Rejection controls alter prefixes, names, remainders, semantic
+refusals, and each retained subject field. They use the existing strict Lean
+diagnostic classification; unrelated compilation failures cannot count as
+expected rejections.
+
+The focused build passes 1,857 jobs, including all thirty-five new axiom guards.
+The positive preamble and twenty-one source rejection controls pass. The
+read-only mathematical audit found no actionable P1/P2 issue and confirmed
+complete outcomes, earliest-invalid facts, and actual-call binding.
+The wiring audit also passed. Ordinary and capped-boundary batches pass both
+kernels; all thirty existing source semantic and malformed-code rejections
+retain the intended diagnostic verdict.
+Pinned Cubical source replay, forty active marcellus tests, and eighteen
+proof-hygiene tests pass; four existing marcellus cases remain ignored.
+The full `verify-lean.sh` wrapper passes dependency boundaries, the axiom
+provider, and all 4,362 Lean jobs. The final aggregate passes all 913 pack calls,
+436 two-call clients, and 841 pack/pack/transform compositions in both kernels
+and Rust at optimization levels zero and three, with their corruption and typed
+boundary controls. The separate source-prefix phase passes all twenty-one
+rejections, positive witnesses, and pinned extraction replay. Reservation and
+diagnostic-provenance controls also pass. All source snapshots remain unchanged.
+Logs use `/tmp/minerva-cubical-source-prefix-`.
+
+Two aggregate attempts reached the 900-second pack-suite limit during final
+optimized Rust compilation, after the kernel and source rejection checks.
+Removing repeated full-call proofs from the control preamble reduced its
+focused run to 59.8 seconds but did not give the combined suite enough margin.
+The aggregate now runs `verify_source_prefix.py` as a separate mandatory phase
+with a 420-second deadline. It retains version checking, a bounded package
+build, pinned extraction replay, and source-snapshot checks around the positive
+and rejection controls. Replay also makes the focused command independent of
+the preceding pack suite. The wiring audit identified and closed that gap
+before aggregate verification resumed.
+The existing 900-second pack deadline and individual process limits remain.
+
+Generated Lean input for all 913 corpus cases in 45 batches and the entire
+source-control function are byte-identical across the phase separation. The
+shared pack corpus still consumes both source and target laws, including all
+sixteen named prefix fixtures. Both verifier snapshots enroll the new runner.
+The failed logs remain at
+`/tmp/minerva-cubical-source-prefix-aggregate-first.log` and
+`/tmp/minerva-cubical-source-prefix-aggregate-second.log`.
+
+[source,sh]
+----
+helen elenchus "feat(proofs): prove exact extracted pack prefix outcomes"
+----
+
+== Next boundary
+
+`SourceCapped.adoc` now implements direct capped-count construction against
+this normal form, with an explicit maximum and typed allowance and remainder
+bounds. Refinement passes through the same actual-return and `CallAt`
+relations. Names remain exact `Usize` values beyond the dispatch maximum.
+Mathematical counter sums may exceed any admitted machine allowance.
+
+`PayloadReuse.adoc` records the native structural/counter comparison, including
+construction, endpoint validation, updates, fallback, and storage. Structural
+reuse is the first extraction candidate; exact counters remain useful for
+repeated expensive truth checks. Extraction and representation refinement
+remain next. Normative allowance remains observable program
+behavior.
+
+Vav reuse across changes needs evidence indexed by actual old and new subjects
+and an admitted transition. The existing complete-return client and transform
+provide concrete consumers; a transform refusal's partial buffers retain
+their separate observation obligations. A dCBPV integration also needs its
+implemented evaluator and state judgment. No Rust API, runtime behavior,
+packet schema, extraction pin, native compiler claim, or general effect rule
+changes in this slice.

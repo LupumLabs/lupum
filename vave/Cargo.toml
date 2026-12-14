@@ -1,0 +1,32 @@
+[package]
+name = "vave"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.98"
+description = "Execution of admitted Vav programs against the Affectio store"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+publish = false
+
+[[example]]
+name = "sequence_family"
+test = true
+
+[[example]]
+name = "receipt_bind"
+test = true
+
+[dependencies]
+affectio = { path = "../affectio", version = "0.2.0", default-features = false }
+hce = { path = "../hce", version = "0.1.0" }
+minerva = { path = "../minerva", version = "0.3.1", default-features = false }
+vav = { path = "../vav", version = "0.2.0" }
+
+[dev-dependencies]
+allocation-counter = "0.8.1"
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"

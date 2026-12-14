@@ -1,0 +1,356 @@
+= PRD 0026: The departure round
+:toc: macro
+
+*Status: implemented.* This specification records the original carried-bound
+departure round. The current recorded profile extends it through
+xref:0029-metis-recorded-eviction.adoc[PRD 0029]. Use
+xref:../metis-membership-departure.adoc[the departure reference] for present
+machine ownership, tracker substitution, and replay obligations.
+
+xref:0011-metis-causal-stability-watermark.adoc[PRD 0011] fixed the roster at
+construction and made the watermark a meet over it, which buys the
+reclamation license and pays for it with availability: a member that stops
+reporting pins the watermark forever. S336 took the first half of the cure
+(`Stability::abandon`, ruling R-84): the *family* a meet ranges over narrows,
+irreversibly, one verb. That ruling also measured, and refused, the second
+half. The epoch rounds of
+xref:0024-metis-epoch-refoundation.adoc[PRD 0024] keep ranging over the whole
+roster, so a member silent on *every* channel still freezes them, and
+narrowing them on a locally computed bound converts a recoverable stall into
+a durable wedge.
+
+This charter specifies what closes that gap, in R-84's own words: an
+abandonment bound that is **carried**, so every survivor's seal record agrees
+at the departed coordinate, and **enforced**, so nothing can arrive above it.
+It is R-35's eviction attestation reached from the other end, and it is a
+second protocol object with its own round.
+
+toc::[]
+
+== The problem, exactly
+
+A `sealed_join` is built from the family's *self*-reports. Each member's
+adoption report is its own-station counter, so an honest member's own traffic
+enters the join because that member is there to report it. Remove a departed
+member's coordinate and the join is short by exactly the traffic it minted
+above the declared cut, which the survivors' shadows still hold, so
+`EpochShadow::consign` refuses `BeyondSeal`, one door *after*
+`Epochs::try_seal` has advanced the lineage, and a seal does not roll back.
+
+What makes the honest case work is not a number but a *fence*: a member that
+has adopted emits no further old-addressed traffic, so its own counter at
+adoption bounds everything of its that can ever be in flight. A departed
+member has no such fence. Every local repair fails for the same reason
+(xref:../metis-membership-departure.adoc#where-departure-stops[the departure
+note] enumerates the three), so the object has to supply both halves at once.
+
+== R1. The object
+
+A *departure round* over one departing station and the family that survives
+it. Each survivor contributes one number and one promise; the round's outcome
+is a `Departed`, an attestation carrying the station and the agreed bound.
+
+A fresh `Departed` is minted by a completed round. `Departed::refounded` is
+the audited carry across a re-foundation and relies on the caller's base,
+family, and image premises. In the original plane, the round is the source of
+its authority: every survivor proposed, which makes the value identical there.
+
+== R2. The round
+
+. *Propose, and fence in the same act.* A survivor proposes the gap-free
+  prefix of the departing station's dots that it holds, and from that moment
+  admits nothing of that station's above it. The promise is not decoration:
+  without it a survivor could absorb more after proposing, and the agreed
+  bound would bound nothing.
+. *Fold by max.* Proposals are idempotent, commutative, and monotone, the
+  `Stability` posture. A proposal is bound to its proposer by `Vouched`,
+  the same grade `Epochs::adopt_report` carries, because the bound the seal
+  record names is built from these.
+. *Seal at the join.* When every survivor has proposed, the bound is their
+  join and the fence rises to it, permanently.
+
+The join and not the meet, for a reason that runs in both directions. The
+bound must be at least every survivor's holding, or a survivor's shadow
+carries a dot above the sealed record (`BeyondSeal`, the wedge). It must be
+at most some survivor's holding, or no survivor can complete the coverage the
+record claims (`Incomplete`, unrecoverable if the dot exists nowhere). The
+join of gap-free prefixes is the unique value satisfying both: everything at
+or below it is held by some survivor and therefore servable through the
+repair lane, and nothing above it is held by any.
+
+== R3. The refusals the doors can check
+
+The crate cannot see a caller's intake, so most of the promise is a duty.
+Four parts of it are visible at a door and are therefore refusals rather than
+prose.
+
+*Ragged*: the proposer holds a dot of the departing station above its own
+gap-free floor. The hole makes the eviction unsafe in both directions at
+once: a bound below it cannot be enforced (this survivor already holds a dot
+above it, and no fence un-holds one), and a bound at or above it may not be
+completable. Redelivery cures it, and the refusal leaves the round, the
+tracker, and the lineage untouched. This is R-35's third pre-registered
+falsifier, the causality-gap evictee, answered at a door.
+
+*FenceBroken*: a second proposal exceeds the first. Traffic was admitted
+above a promise the other survivors have already priced their bound on, and
+no later agreement repairs it.
+
+*Impersonated*: a report carried the station whose own slot this round
+owns. The local station is named at `opened` rather than learned, and its
+slot is filled only by `propose` or `reinstate`, both of which set the fence
+in the same act. That is what makes the seal's implication true: a sealed
+round means *this* replica promised something, so a `Departed` is never held
+by a replica whose intake is unfenced. A local guard, not equivocation
+detection, which needs cross-member evidence this crate structurally cannot
+hold.
+
+*FamilyMismatch*, at the tracker rather than the round, "every survivor
+proposed" is a claim about *which* survivors, so `Departed` carries the
+family it ranged over and `abandon_attested` checks it against the family it
+is about to narrow.
+
+The condition has two halves, and each answers a different failure.
+*Coverage*: every member this tracker still meets over must have promised
+something in that round, since those are exactly the members whose shadows
+will have to consign the record the bound goes into. *The join*: their
+proposals must join to exactly this bound.
+
+Coverage alone is not enough, and the gap is the one failure this object
+exists to make unreachable. A round that ranged *wider* can agree a higher
+bound because a member since departed proposed it, so two honest replicas
+holding different rounds for the same station would retain different bounds
+over the same surviving family, substitute different coordinates into their
+seal records, and diverge. Requiring the bound to be the join over the family
+that *remains* makes the retained value a function of that family and the
+proposals, which every replica has the same view of, since a station
+proposes once per departure, and never of which round happened to be held.
+
+A wider round whose extra members proposed nothing higher still binds, which
+is what lets an attestation outlive a later departure. One whose bound rested
+on a departed member does not, and the cure is to re-run the round over the
+family that is actually there. Applying a *later* departure to a tracker that
+has not taken the earlier one stays refused, which is the only ordering
+constraint that is real.
+
+The three refusals above are ordered roster, latch, family, so each answers
+the question the caller asked rather than the first one that happens to
+fail.
+
+== R4. The substitution
+
+`Stability::abandon_attested` narrows the family exactly as `abandon` does
+and additionally records the agreed bound. The epoch rounds read it: a slot
+whose station has an attested departure is supplied from the attestation
+instead of from a report.
+
+The substitution is **unconditional**. An attested member's own report is
+discarded even when it is present, because whether a replica folded a
+departing member's last words before or after its operator evicted it is a
+per-replica race no round arbitrates. Making the outcome a function of the
+family and the attestation alone is what the departure note's confluence
+constraint demands, and preferring a present report would violate it
+directly.
+
+Nothing else in the epoch machine moves. The candidate set does not narrow
+(candidacy is a function of what was delivered, so a departed member's
+declaration still competes and can still win); no roster changes; no wire
+frame changes; `Epochs` gains no state.
+
+== R5. What the machine still enforces after substituting
+
+The seal's own condition is unchanged: the watermark must cover the round's
+join. With the departed coordinate supplied by the attestation, that
+condition now reads *the survivors must actually hold what they wrote off up
+to*. Until the repair lane has carried it to all of them, the seal does not
+fire.
+
+So the substitution does not weaken the seal; it replaces one member's
+testimony with a claim the survivors can be held to, and then holds them to
+it. A departure licenses only records the survivors can consign.
+
+== R6. The fence has a plane
+
+A bound is a counter in one plane's dot space, so the fence judges one plane.
+Old-addressed traffic is judged against the round's own bound; traffic in the
+plane the epoch founds is *refused wholesale*: so an evicted member that
+adopted before it was told, and keeps writing in the successor plane, has
+none of that traffic admitted. The wholesale refusal is sound because a
+native mint is never a base dot: the evictee's allocator opens past its own
+compacted survivors, so every successor-plane dot it genuinely speaks sits
+above the compacted prefix the next round's record names (the coordinate
+the sealed attestation carries across, amended R8). A survivor that folded
+one would carry, into the next generation's base, dots sitting above that
+coordinate: the same `BeyondSeal` shape one generation later.
+
+`propose` guards the other end of the same rule. A survivor that has
+*already* folded successor-plane traffic from the departing station is
+refused (`SuccessorHeld`), because no bound this round agrees covers it,
+the round is about the old plane, and refounding to bottom underneath a
+held dot is the wedge itself. Recoverable, and the cure is to wait one
+boundary: after the seal that plane is the next generation's old plane, and a
+round opened there proposes a prefix that covers the dot.
+
+The successor fence refuses **from the moment the round opens**, not from
+its seal, and the difference is a real hole rather than a nicety. Wait for
+the seal and a survivor judges a low successor-plane dot against the
+old-plane promise, admits it, and then the attestation crosses the boundary
+at the base's compacted prefix, beneath the dot it just admitted. The phase
+decides only what a refusal *means*: a
+hold while the round is open, since abandoning the eviction and redelivering
+admits it, and a verdict once it has sealed.
+
+== R7. Departures compose, and the tracker holds them to it
+
+An attested bound promises that *some* survivor still holds everything below
+it. A later departure can break that promise by removing the last member
+reporting that high, and then the meet at the departed coordinate can never
+reach the bound a sealed record names, a fleet that never seals again.
+
+So the narrowing both doors share refuses it (`StrandsAttestation`), and the
+condition is about who *remains*: some surviving member must retain enough
+data to serve the bound after the narrowing. Installing a bound is the same promise from
+the other end, the family that agreed it may have narrowed since, so
+that door checks it too.
+
+*Servable* has two arms because they answer at different times. A survivor
+that **proposed** through the bound held the traffic at round time, which is
+evidence no later report can supply; a survivor whose **report** has since
+reached it holds it now, which is how the condition clears once the repair
+lane has carried the traffic to somebody else. `Departed` therefore carries
+the whole proposal map rather than only its join. Reading reports alone would
+be conservative in a way that never clears; reading proposals alone would
+never notice the repair.
+
+Two departures agreed *concurrently* can each be the only server of the
+other's bound. Whichever the tracker takes first refuses the second, which is
+the design working rather than a deadlock: the sealed round stays unapplied
+and retries as reports advance. A caller therefore treats this refusal as
+recoverable and does not consume the round on it.
+
+Idempotence needs no special case, and it is worth seeing why rather than
+guarding it: every condition here is about the family that *remains*, which
+for an already-departed station is the surviving family itself. A repeat
+evaluates each of them over exactly the set the first call left behind.
+
+== R8. Crossing a boundary
+
+_Amended at S343 (ruling R-90): the original clause re-declared at bottom,
+and bottom is wrong whenever the evictee's elements survive compaction._
+
+A bound is a counter in one plane's dot space, and a re-foundation re-mints
+that space. So an attestation carried across a seal is re-declared at the
+departed station's *compacted prefix in the consigned base*
+(`Departed::refounded`), and its fence with it (`Departure::refounded`), or
+the fence would admit in the new plane exactly the dots the new attestation
+writes off, or refuse the base's own dots, whose redelivery is lawful.
+
+The prefix is arithmetic rather than assumption: the re-foundation
+coalesces the evictee's surviving elements to `1..=held` in the plane the
+seal opens, every member holds them through the base it agrees on, and the
+member minted nothing since, so `held` is testimony every survivor can
+give without a round, and it is the coordinate the next seal's substituted
+join must speak. Bottom is the special case where nothing survived. The
+original bottom-only carry understated the coordinate and wedged the
+*second* post-attestation seal at every honest consignment door
+(`BeyondSeal` over a base dot), reachable in the shipped recipe and
+exhibited minimally at
+`fleet::scenarios::arrival::an_evictees_survivors_cross_the_second_boundary`.
+A round still *open* at a boundary is dropped, since its proposals were
+counters in the old plane; re-opening it costs nothing, because every
+survivor's proposal there is the base prefix it already holds.
+
+== R9. The resurgence verdict
+
+A dot of the departed station arriving above the *sealed* bound is refused,
+and that refusal is the crate's only evidence of resurgence: it reached a
+replica that had written it off, on a fleet whose seal record says it does
+not exist.
+
+Read it exactly. It proves the eviction discarded traffic that existed, a
+statement about the *decision*, not about the station's liveness, since an
+old delta can arrive by any route. Its absence proves nothing either. What it
+has, and `Stability::resurgent` does not, is a fence: no honest route
+delivers this dot here.
+
+A refusal *before* the seal is a different thing and the type says so: the
+fence then sits at this replica's own proposal, below the eventual bound, so
+it refuses dots that are lawful and will be admitted once the round seals.
+That is a hold, and holds are recoverable by construction.
+
+== R10. What the caller still owns
+
+* *Whether to evict.* There is no detector, and there cannot be: withholding
+  is not attributable (Alma's B7). Eviction on suspicion stays eviction on
+  suspicion, and the crate must not disguise it as proof.
+* *How proposals travel.* The round has no wire frame here. Its payload is
+  one `u64` per survivor, and a consumer that needs a frame for it should
+  fire the registry the way every other frame was fired.
+* *Enforcing the fence at the intake.* `Departure::admits` is the verdict;
+  applying it to every inbound dot is the caller's, in the same posture as
+  every other read this crate exposes. The fleet recipe
+  (`tests/fleet/replica/receive.rs`) is the executable form.
+* *Durability, in one direction only.* Like `abandon`, the *decision* to
+  depart is caller-declared configuration and a rebuilt tracker starts whole.
+  The *promise* is not. A proposal is a claim about this replica's future
+  intake that peers price their bound on the moment they hear it, so it must
+  be fenced durably before it is emitted and replayed at its recorded value
+  through `Departure::reinstate`, never re-derived from rebuilt state,
+  which is the one way a restart could lower a fence somebody else is relying
+  on. The fleet recipe journals the proposal as a mint and carries the
+  departures it has sealed in its checkpoint, for the same reason.
+
+== R11. The falsifier schedule
+
+R-35's seven pre-registered schedules stay mandatory for the charter. This
+document discharges the ones its mechanism reaches:
+
+. *Latched-winner substitution (the recovering-evictee race).* Discharged by
+  `departure::eviction_testimony_after_a_peer_has_sealed_cannot_move_the_record`.
+  The seal *forces* the bound: sealing requires the watermark to cover the
+  join, so every survivor had delivered the departing member's traffic up to
+  its adoption counter, which puts every gap-free floor there; and an adopted
+  member mints nothing further old-addressed, which keeps every floor from
+  going past it. The join of those floors has exactly one value available.
+. *Flush-failure restart.* Inherited: the open window remains the sole
+  authority, and a departure changes nothing about it. The round's own
+  refusals are all pre-mutation.
+. *Causality-gap evictee.* Discharged at the door as R3's `Ragged`.
+. *Failure of recovery.* Discharged by
+  `departure::the_substitution_discards_the_departed_members_own_testimony`:
+  a delayed old-family report is old-family cleanup and never new-family
+  testimony, because the attestation overrides the slot.
+. *Partition-heal wrong-family*, 6. *join-during-window*: still charter work,
+  and both belong to arrival rather than departure.
+. *Control-plane starvation visibility.* `Departure::proposals` is the read:
+  a stalled eviction names the survivor it waits on, beside
+  `Stability::reports`.
+
+== R12. Costs, honestly
+
+* One `BTreeMap<u32, Option<u64>>` per open round and one `u64` per attested
+  departure in the tracker; the substitution is a map lookup per slot in a
+  fold the rounds already run.
+* One extra round-trip per eviction, over the surviving family. It is a
+  liveness operation on a fleet that is already stalled, so the latency is
+  paid where nothing else is progressing.
+* The eviction can stall: `Ragged` at any survivor, or a second silent
+  member, blocks the round. Both are recoverable and neither retires
+  anything, which is the trade this whole design keeps making.
+* The bound over-states the loss for exactly one caller-facing purpose,
+  `Abandoned` still prices the departure *locally*, and remains the
+  operator's read, never the protocol's.
+
+== Non-goals
+
+* *No detector.* See R10.
+* *No un-departure.* Departure is irreversible because the watermark is
+  monotone; a returning member returns as a new one, which is arrival plus a
+  distinguishable identity and is the charter's third item.
+* *No substitute testimony.* R-35's framing is superseded by R-84's
+  measurement: a round cannot be completed on someone's behalf without either
+  lying about what they delivered or being refused for not lying enough. What
+  the survivors supply is not the member's testimony but their own agreement
+  about it.
+* *No quorum.* The round is N-of-N over the surviving family, the same
+  posture R-83 chose deliberately for the epoch rounds.

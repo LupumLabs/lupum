@@ -1,0 +1,33 @@
+= Refound-map entry-loop lowering probe
+
+The pinned Charon accepts both roots in `entry-loop.rs`. The pinned Aeneas
+fails on `suffix` in InterpAbs.merge_into_first_abstraction: the borrowed
+suffix is carried alongside the mutable map across the loop. `offset` carries
+an owned consumed-byte count and translates successfully. Each increment follows
+an eight-byte checked read, so the next offset stays within the original slice,
+including when the caller supplies an unbacked count.
+
+This is a reduced diagnostic, not proof evidence for the production decoder.
+The actual source change in `refound/wire/mod.rs` preserves byte reads, entry
+positions, returned tails, error precedence/payloads and partial insertion effects.
+Both public decoder selectors now pass the normal EpochBasis regeneration path.
+No opacity, region erasure, type-check suppression, or translator-pin change is used.
+
+From this directory, select either `suffix` or `offset` with the same pinned
+binaries recorded by `extract-epoch-basis.sh`:
+
+[source,sh]
+----
+charon rustc --preset=aeneas --error-on-warnings --abort-on-error \
+  --start-from crate::suffix --dest-file /tmp/refoundSuffix.llbc \
+  -- entry-loop.rs --crate-type lib --edition 2024 --out-dir /tmp
+mkdir -p /tmp/refoundSuffix
+
+aeneas -backend lean -split-files -warnings-as-errors -abort-on-error \
+  -no-progress-bar -dest /tmp/refoundSuffix /tmp/refoundSuffix.llbc
+----
+
+The suffix Aeneas command exits 2. Replacing the root and output paths with
+`offset`/`refoundOffset` exits 0. These observations use the unchanged Aeneas
+`daa85d7e89400fa978be83fedbc7e475a83f0889` and Charon
+`340b1af4df92608d0911fc2ba26eef3fd3a30ab4` pins.

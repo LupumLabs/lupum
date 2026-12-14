@@ -1,0 +1,55 @@
+# Workspace gates include companion crates and tooling. Bare Cargo commands
+# build Minerva; workspace membership introduces no library dependency.
+[workspace]
+resolver = "3"
+members = ["affect", "affectio", "affectus", "belle", "cubical", "engine/loopem", "engine/loup", "engine/lupe", "engine/lupo", "hce", "helly", "horatio", "intuit", "intuitif", "issy", "issy-macros", "minerva", "minerva/bench", "or", "potentia", "rhapsody", "titania", "vav", "vave", "will", "wills"]
+default-members = ["minerva"]
+
+# Profiles are honored only at the workspace root, so the bench crate's
+# codegen-stability settings live here now. Codegen jitter between builds
+# reads as a regression: one codegen unit makes the compiled artifact stable
+# so a diff measures the code, not the compiler's partitioning. `bench`
+# inherits `release`, so both carry the setting. A consumer's own workspace
+# root supplies its own profiles, so nothing downstream is affected.
+[profile.release]
+codegen-units = 1
+lto = "thin"
+debug = false
+
+[profile.bench]
+codegen-units = 1
+lto = "thin"
+debug = false
+
+# Most `cargo test` time is spent in dependency code (hashing, JSON, regex,
+# TOML) and in horatio, so the test profile optimizes them, horatio lightly
+# to bound its compile time. Other workspace members stay at opt-level 0;
+# debug assertions and overflow checks stay on everywhere.
+[profile.test.package."*"]
+opt-level = 2
+
+[profile.test.package.horatio]
+opt-level = 1
+
+# "*" also reaches proc macros and their parsers. Optimized, they compile
+# about ten times slower at the head of the build, so they stay at 0.
+[profile.test.package.proc-macro2]
+opt-level = 0
+
+[profile.test.package.quote]
+opt-level = 0
+
+[profile.test.package.syn]
+opt-level = 0
+
+[profile.test.package.unicode-ident]
+opt-level = 0
+
+[profile.test.package.serde_derive]
+opt-level = 0
+
+[profile.test.package.thiserror-impl]
+opt-level = 0
+
+[profile.test.package.zerocopy-derive]
+opt-level = 0

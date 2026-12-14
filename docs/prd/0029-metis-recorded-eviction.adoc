@@ -1,0 +1,825 @@
+= PRD 0029: recorded eviction: the write-off rides the seal
+:toc: macro
+
+*Status: S815 mechanism complete. Chartered at
+S394 (ruling R-113), on
+alma's MODEL-10 exhibit and its 2026-08-07 letter's three questions. Gate 1
+closed at S406 (ruling R-124): BYZANTIUM-12 was verified at source. Gate 2
+closed and froze at S807 against Alma `4b831aee`: the carrier accepted the
+record siblings, supplied `alma.epoch-window-candidate-content.v1`, and
+returned the seven-field scoped preimage now frozen below. S807 establishes
+the two opaque commitment roles and the content-bound report siblings without
+changing any v1 byte. S808 establishes authenticated retained membership
+ground, permanent-roster versus active-family state, falsifier 9's no-contact
+recovery trace, and checkpoint v3's family plus reserved absent-departure
+roles. S810 lands the nonzero record carrier: one typed
+membership act per declaration and seal, canonical v3 declaration/seal/lineage
+siblings, checkpoint-v3 eviction slots, and retained bootstrap/checkpoint family
+folding. S812 fixes the lifecycle profile at machine construction, adds durable
+machine-held departure custody, exact-match candidate and adoption assent,
+content-bound recorded report doors, declared-bound substitution, and canonical
+checkpoint carriage for the round. Declaration also requires that exact sealed
+pair already active in the caller's stability tracker, refusing a silent
+watermark wedge. S814 connects that profile to the fleet recipe: recipients
+derive declaration commitments locally, confirmation and adoption notes carry
+exact candidate references, and local checkpoints re-enter through the
+profile-specific rehydration door. Machine-held departure proposals replay at
+their fenced value, retained-ground inversion restores pre-horizon departures,
+and re-foundation checks the consigned base's compacted coordinate. Profile-
+mismatched epoch notes drop at ingress, departure retries re-serve the exact
+local journaled proposal even after a higher joined seal. The reinstatement
+capability is journal-replay-only; live own-attributed departure and arrival
+authority is rejected before it can populate a local operator slot. Restore rejects
+missing, extra, or changed candidate-content authority for every retained
+declaration by comparing its recomputed commitment with the independently
+authenticated seal-time reference set. A retained same-address declaration is
+immutable: exact duplicate delivery absorbs, while changed content is rejected
+before machine or carrier mutation. Exact retained recognition precedes
+current-plane departure fencing, so evicting the original minter in a later
+generation cannot turn its lawful delayed duplicate into a resurgence. The
+recorded interpreter alone defers eviction across an open candidate window;
+crash-only tape bytes keep their established meaning. The same membership tape
+bytes now run through distinct crash-only and recorded
+interpreters, including the fuzz entry point. S815 implements the adversarial
+recorded-message boundary: confirmation and adoption content mismatches return
+typed refusals without state or durable effect, and one survivor's equivocated
+departure vouch produces same-address declarations with distinct eviction
+tags. The three-member surviving family splits across those contents; neither
+branch adopts or seals across restart, and only
+external re-bootstrap from the newest consigned checkpoint under corrected
+behavior crosses a successor window. The fleet carrier models that boundary
+with an opaque authorization minted only from a same-address,
+different-content declaration pair and bound to both exact candidate
+references, the retained checkpoint, an opaque corrected-configuration
+identity, and a nonzero position in the carrier's total recovery order.
+Bootstrap requires the configured recovery scope exactly and rejects a
+different authorization already carried by the checkpoint.
+The authorization survives a pre-successor crash and rejects abandoned
+declarations, confirmations, adoption reports, and departure attestations
+before machine entry;
+scheduled replays interleaved with the fresh successor attempt cannot re-open
+the window. After the successor seals, a durable recovery history retains the
+exact abandoned-address fence through the configured recognizer horizon for
+declarations, content-bound reports, and departure attestations. The typed,
+no-mutation result survives restart.
+The recovery boundary is specified at S407 (ruling R-126), on the brief.*
+
+This charter is the eviction half of the recorded-membership program.
+xref:0028-metis-recorded-membership.adoc[PRD 0028] made the admission a
+total function of agreed inputs: the winner carries it, assent rides the
+adoption, the record holds what its winner declared. This charter applies
+the same carrier law to the departure round's outcome, because a consumer
+demonstrated, executably, that the current carriage has a reachable fork
+at Byzantine posture. The demonstration is alma's
+`an_equivocating_evictor_forks_local_seals_and_conviction_is_cross_member`
+(MODEL-10, alma `39266355`); the minerva twin is
+`equivocated_vouches_fork_the_agreed_bound_across_honest_replicas`
+(`src/metis/tests/departure.rs`, S394).
+
+toc::[]
+
+== Gate qualification and first mechanism charter (S807)
+
+The concrete consumer is Alma's recorded-eviction epoch-window carrier. Its
+operation is durable Byzantine candidate confirmation and adoption, followed
+by restart-safe report verification. Address-only v1 reports cannot distinguish
+equal Minerva-local candidate addresses whose configuration, document,
+lineage, active family, predecessor, rank, cut, or membership act differs.
+
+The preserved state and observations are the exact candidate address, opaque
+candidate-content commitment, delivered cut, adoption counter, canonical bytes,
+and typed decode refusal. The crash-only report types and bytes remain
+unchanged. Codec calls are total and state-free: cancellation or retry has no
+partial effect, decoding allocates only through the already bounded cut codec,
+and a refusal returns no partially trusted value. Shutdown and interleaving add
+no behavior at this boundary.
+
+The first source slice changes the predecessor-record digest from bare bytes to
+`PredecessorRecordCommitment`, adds the disjoint
+`CandidateContentCommitment` role and `CandidateReference`, and adds distinct
+content-bound confirmation and adoption report types. It does not add hashing,
+signing, transport negotiation, or lifecycle authority. Acceptance requires
+byte-identical v1 fixtures, exact v2 layouts, round trips over generated values,
+total arbitrary-input decode, strict sibling refusal, and unchanged checkpoint
+bytes after the predecessor-role migration. The typed snapshot source contact
+moves, so pinned extraction must expose the same role in the generated epoch
+model and the existing assembly and vector-decoder claims renew only after their
+proofs re-elaborate. The existing codec properties remain the report assurance
+owner.
+
+== The problem, restated once
+
+R-86 gave the departure round its forcing argument: the bound is the join
+of the survivors' proposals, disagreement is impossible in every schedule
+where two replicas seal, so the epoch rounds may substitute the attested
+coordinate without an agreement step. That argument quantifies over
+*schedules*. Its unstated premise is one voice, one value: a survivor's
+proposal is a single number that reaches every peer, possibly late, never
+differently.
+
+Equivocation breaks exactly that premise and nothing else. A survivor that
+vouches bound 3 to one replica and bound 5 to another gives each replica a
+locally genuine `Vouched` (`Vouched` closes misattribution, never
+equivocation, by its own contract). Each round runs every shipped door to
+a lawful seal. Each sealed `Departed` is join-consistent over the very
+same family, so `binds` accepts both: coverage and arithmetic cannot tell
+the branches apart. Each tracker door accepts the branch it was told. Two
+honest replicas then hold different substitution inputs, and the
+`Reattested` latch, the one shipped tracker defence, needs both branches
+at one replica, which the fork never provides.
+
+What contains the fork is the seal's own watermark invariant, and the
+second S394 pin
+(`the_watermark_contains_the_fork_and_a_chained_departure_escapes_it`)
+drives both branches through the epoch lifecycle to show exactly
+what it buys and what it cannot. A substituted coordinate must be covered
+by the meet of every survivor's report, and honest reports cap the meet,
+so the branch above the true join never latches a winner. What the
+invariant cannot do is *name* anything. The lower branch seals once
+repair carries the family to its bound; the higher branch waits on
+reports the disagreeing survivor's honesty caps; and the wedged replica
+cannot distinguish a poisoned attestation from an honest laggard. Within
+the family that priced the bound, the shipped exposure is an
+undiagnosable liveness wedge, not a record fork --- and, independently,
+membership stays unprovable from the lineage a joiner walks.
+
+The containment is family-scoped, and the second S394 pin escapes it. The
+liar's own proposal is servability evidence (`StrandsAttestation` reads
+proposals), so the wedged replica may lawfully evict the disagreeing
+honest survivor; where the liar's true holding was the higher number,
+repair then honestly completes the narrowed family through it, the meet
+rises, and the high branch seals a generation the low branch already
+sealed differently. Two honest replicas then hold sealed records that
+disagree at the departed coordinate, with no report forgery anywhere:
+the possession proposal and the cut report are both self-reports, and
+their composition converts the wedge into the record fork R-88's price
+list already names for a lying cut report. One Byzantine survivor plus
+one further eviction is the whole schedule.
+
+Closing the wedge needs either cross-member evidence (a detector, which
+the crate structurally cannot hold) or a carrier the machine already
+agrees, and only the carrier also buys provable membership. This charter
+takes the carrier: the silent wedge becomes a loud pre-seal refusal with
+a named claimant, the family becomes a total function of the record, and
+the composed schedule dies at its first step --- under exact-match
+assent no branch seals before conviction, so the cascade never mints
+divergent records among honest members.
+
+== R1. The record carries the eviction
+
+A sealed record may carry an eviction section: the departed station and
+the agreed bound, committed under the same record commitment the admission
+section rides. The section records the *departure*, never a seat change.
+The roster stays monotone and the departed station's seat is permanent,
+which is the R-87 door the incarnation foreclosure rests on: re-admitting
+the departed id is refused as already present, at the same arrival doors
+that refuse it today. What the record narrows is the *family*, the
+surviving members the rounds range over and the meet reads, the exact
+division the twelfth foundations note's title states. The successor
+generation's family is then a total function of the record, bit-identical
+at every honest holder, derived as the roster's seats minus the recorded
+departures; the checkpoint and `bootstrap` doors derive it the same way,
+so a joiner's lineage walk proves departures the same way it proves
+admissions (PRD 0028 R5 extends to both signs, over the family, never the
+seats).
+
+The derivation must survive the retained horizon. The lineage is
+horizon-bounded, so "seats minus recorded departures" is not walkable
+from records alone once an eviction predates retention. The bootstrap
+contract therefore extends PRD 0028 R4's inversion by one field: the
+grounded input anchors the oldest retained generation's *family* beside
+its roster, and the walk derives forward from that anchor, adding each
+record's admissions and removing its recorded departure. Two histories
+that differ only in pre-horizon departures then differ in their grounded
+anchor, authenticated by the same authority that grounds the roster.
+Falsifier 9 pins the shape.
+
+The section carries the pair `(station, bound)` and nothing else. The
+per-survivor proposal map stays local evidence: the record needs the
+agreed value, and the serving question ("who can still complete this
+bound") is answered by live reports and the local `Departed`, which lag
+differently at every member and must not be sealed.
+
+=== disposition: state is the pair; provenance binds the pair (S419, R-130)
+
+ confirms the R1 ground's abstract minimum by a local fold law, not by
+importing a protocol theorem. For already-recorded membership acts,
+`(roster, family)` is closed under the forward transition: admission unions
+its finite joiner set into both components; departure removes one station
+from `family` only. Equal trusted grounds therefore produce equal state and
+typed-refusal traces under the same retained membership suffix. Neither
+component subsumes the other: `family` forgets permanent occupied seats,
+while `roster` forgets pre-horizon departures. No third membership-state
+field is owed.
+
+That law starts only after provenance verification. The same authority must
+bind both fields to the oldest retained generation's boundary and lineage,
+and the retained proof must continue from that boundary. An authentic pair
+spliced onto another lineage, a stale pair combined with a newer suffix, or a
+suffix with the wrong predecessor must be refused before the fold mutates
+state. S808 closes that boundary: `RetainedGroundClaim` binds the roster,
+family, origin or immediate predecessor, and owned retained proof;
+carrier-owned verification consumes the exact object into opaque
+`VerifiedRetainedGround`, the only ground `bootstrap` accepts. Structural
+shape and machine invariants remain Minerva's typed refusals, while signature,
+certificate, and lineage-node authentication remain the carrier's policy.
+
+This is distinct from gate 2. The candidate-content commitment binds a
+window's declaration and predecessor-record commitment; it does not by
+itself prove that a retained checkpoint's `(roster, family)` ground belongs
+to one suffix. S808's splice regressions refuse wrong lineage, stale
+membership, and wrong predecessor ground before bootstrap mutates state. The
+verified source ledger and the exact H3/H4 silences remain recorded in
+`docs/lit-review/membership-provenance-across-truncation.adoc`.
+
+== R2. The eviction rides the winner, and assent rides the adoption
+
+R-89's carrier law, applied without amendment. Content agreed at a seal
+has exactly two lawful carriers: a value the rounds force, or a value
+whose absence blocks. At crash-only posture the bound is rounds-forced
+(R-86), and that carriage stands unchanged in the shipped mechanism. At
+Byzantine posture the forcing premise is gone, the evicted set folds in no
+lattice, and a poisoned join folds in the wrong one, so the pair
+`(station, bound)` has one lawful carrier left: the winning declaration,
+with assent riding the adoption.
+
+The assent rule is exact-match. A member accepts an eviction-tagged
+candidate only where its own durable round state holds the identical
+sealed `Departed`: same station, same bound, `binds` over the record's
+own surviving roster. Local declaration and adoption additionally require
+the round's recorded voice to equal the declaring or adopting station. A
+foreign checkpoint may carry valid round evidence, but it cannot silently
+spend another station's durable fence.
+
+The check's placement is forced by the latch's own data flow, and it is
+earlier than the admission's. An admission tag is checked at the adopt
+door (R-89), because nothing the latch computes depends on the
+admission. An eviction tag is different: the substituted coordinate
+enters the confirmation join, so a divergent local value wedges the
+latch silently before any adopt door runs --- exactly the bare
+`Unconfirmed` stall the second S394 pin drives. So, within an
+eviction-tagged window, the machine checks the tag against its own
+durable round at *candidate entry*, refusing a mismatch with a typed,
+named refusal (the declared pair beside the held pair) before the latch
+consumes anything; and it substitutes the *declared* bound, checked
+equal to its own round at entry, in that window's rounds --- the local
+attestation is fence and assent evidence in the recorded flow, never a
+raw substitution input. The adopt-door assent stays as the
+admission-mirror belt.
+
+The tag binds into a *candidate-content commitment*, so a declaration
+cannot speak two contents at one address --- and this commitment is
+new, deliberately. PRD 0028 R7's record commitment covers the
+*predecessor* record a boundary rides on, so two eviction contents at
+one address would share it; it stays exactly what it is. The charter
+therefore specifies a second, domain-separated commitment over the
+canonical encoding of the whole immutable candidate content --- every
+declaration field that selects the winner or governs adoption: the
+address, the rank, the declared cut, the predecessor commitment, and
+the membership section, admission or eviction --- which
+the declaration carries and which, in the recorded profile,
+confirmation and adoption reports bind beside the address, never the
+bare address alone. A report given to one content is then unusable for
+the other: a declarer that vouches the low tag to the low-round replica
+and the high tag to the high-round replica under one address has minted
+two content commitments, neither of which can complete its rounds over
+the family (each audience refuses the other's content at entry, and no
+report transfers). Both signed declarations are themselves a
+same-address contradiction, a second conviction pair in the carrier's
+own grade. What such a declarer buys is the equivocated-declaration
+stall the machine already prices (R-89), never a seal. The commitment
+is a wire-visible change and enters sequencing gate 2 by name.
+
+The two flows are protocol profiles, never per-message choices. A
+per-declaration tag choice would be a downgrade attack: a Byzantine
+declarer omits the tag, and the local-attestation substitution
+reproduces the whole fork beneath the new check. So the recorded flow
+is a fleet profile --- the carrier's negotiated registry selects it,
+the all-or-none Hello pattern alma already operates (R-88's regime
+split), and a declaration cannot choose its regime --- and within it
+every departure rides a record: a machine holding a sealed departure
+round refuses an untagged candidate with a typed refusal (the departure
+must ride the record), and the exclusion spans the whole open window.
+The lifecycle re-reads the tracker at the latch, at the adoption join,
+and at the seal, so a boundary check at entry alone would leave a late
+attestation able to alter an untagged window's join mid-flight: in the
+recorded profile an attestation arriving at any point while a window is
+open --- before the latch, after the winner is fixed, or after adoption
+--- makes the lifecycle declaration or adoption door refuse and makes latch
+or seal defer until the tracker survivor family and attestations again equal
+the frozen substitution.
+The carrier therefore schedules a new attestation only at a window boundary.
+A window's substitution inputs are thereby
+immutable for its lifetime, which is R-89's arrival-freeze rule applied
+to the other sign. The crash-only profile keeps R-86's carriage
+verbatim, in its proved scope.
+
+A covering rule (declared bound at or above
+the member's own proposal) is refused here by measurement, not taste:
+
+* A declared bound *below* a member's fenced holding writes off dots that
+  member lawfully holds, and its consignment then wedges above the
+  record's coordinate, the `BeyondSeal` shape.
+* A declared bound *above* the true join can never seal: the watermark
+  invariant waits on reports no honest survivor can give (S336's
+  measurement is the same fact spoken at the substitution --- a
+  substitute large enough to pass writes the departed member into the
+  seal record). A covering rule therefore converts a lie into exactly
+  the wedge this charter exists to close; exact-match refuses it up
+  front, at every member whose own round disagrees.
+
+So the bound must be *the* join, and no single replica's evidence can
+prove that it is: a member can refuse a bound below its own fenced
+holding, and it can refuse a bound its own sealed round disagrees with,
+and that is all a local check reaches. Exact-match assent is therefore
+scoped to what it provably prevents: *divergence*, refused loudly and
+pre-seal with the branches named, where the shipped carriage wedges
+silently.
+
+What exact-match does not prevent, the charter prices rather than hides.
+A survivor that vouches the *same* inflated proposal to every peer
+converges: every honest round seals the identical overstated `Departed`,
+and assent passes everywhere. The watermark invariant then contains the
+lie exactly as it contains the fork --- a genuinely unservable bound is
+never covered by honest reports, so no record seals, and if the region
+turns out servable the claim was not a lie about possession. The
+residual is the same unattributed wedge, uniform this time, and what the
+program adds is attribution, never prevention: the accountable signed
+claim (gate 1's payload) plus `Departed::proposal_of` name the liar as
+the wedged region's only claimant, licensing the operator-grade
+response. The proposal channel is thereby classified for what it is at
+Byzantine grade: a possession *self-report*, the second such surface the
+channel map has found (R-83 found the adoption counter), and never a
+mechanism that pretends a lie about possession is locally checkable.
+
+The asymmetry against the admission is real and is recorded rather than
+hidden. An admission tag never stalls an honest fleet, because the tagged
+boundary comes from one machine-held concord, and a complete round *is*
+every member's endorsement (R-89). An eviction tag can stall an honest
+fleet exactly when the survivors' testimonies diverge, because the
+round's inputs are per-member testimony carried caller-side. That stall
+is the design working: under the fork, whichever branch wins, the honest
+members holding the other branch refuse assent, the window wedges
+pre-seal, loudly, before any record exists, and `Departure::proposals`
+plus the divergent vouch pair name the liar. An equivocating evictor buys
+a loud stall and a conviction, never a silent wrong record, and never the
+silent divergence the current carriage permits.
+
+The stall's recovery is specified, and its floor is honest. A divergent
+eviction wedges the window with a fixed winner some honest member will
+never assent: the latch never clears by design, and both branches'
+durable attestations are latched at their own bounds (`Reattested`), so
+no in-window transition can reconcile them --- the admission's recovery
+(`open_arrival` over the same boundary, R-89) has no eviction analog,
+because the refusing member's own round is the evidence it refuses on.
+The charter therefore prices the wedge as terminal for the window:
+recovery is external re-bootstrap from the newest consigned checkpoint
+under a corrected configuration, after the conviction the diagnosis
+licenses --- the S334 wedge class, a cost the N-of-N posture already
+owns, and exactly the cost the shipped carriage pays for the same lie
+minus the diagnosis and minus the fork. The mechanism slice may improve
+on that floor with a cancellation or winner-replacement protocol only as
+its own design gate, the burden on the design to show the replacement
+cannot un-seat an honestly latched winner; falsifier 13 drives the
+persisted machine to the floor either way.
+
+== R3. Durability and the machine half
+
+The round state assent checks against must survive a crash, or a restart
+forgets the promise its peers priced. The departure round joins the
+arrival round as machine-held state riding the checkpoint (PRD 0028 R3's
+pattern; `Departure::reinstate` already carries the stable-before-emit
+duty and its post-seal clause, the agreed bound outranks the local
+record). The tag mints only from a machine-held *complete* round, the
+precondition evaluated on the machine's own state, never a drive-loop
+promise.
+
+== R4. What the departure round's seal record owes the epoch seal
+
+The 2026-08-07 letter's third question, answered as four duties:
+
+. *Precedence.* A declaration may carry only a completed round's outcome.
+  An incomplete round has no agreed pair to declare; a fabricated pair
+  fails every honest member's exact-match assent and wedges pre-seal.
+. *Identity at the address.* Once an eviction-bearing seal exists, the
+  record is the authority on the pair. The local `Departed` is evidence
+  and fence, never authority: consumers compare content at the record's
+  address, in the same grade `consign` compares addresses (PRD 0028's
+  reports-grade lesson).
+. *The substitution input.* In the recorded flow the declared bound is
+  the substitution input from candidate entry on, checked exact against
+  the machine's own round at that door (R2's placement), and after the
+  eviction-bearing seal, *and within the plane that seal closes*, the
+  epoch rounds substitute the record's bound. The local attestation is
+  never a raw substitution input in that flow. Across the next
+  re-foundation the coordinate is re-derived from the consigned base
+  through `refounded`, exactly as the shipped lifecycle installs it
+  today, which is the fourth duty below doing its work: the recorded
+  number stays behind its plane. In the crash-only profile the carriage
+  stands whole (R-86), which is exactly the trust scope it was proved
+  in.
+. *Nothing across a re-foundation but the fact.* A bound is a coordinate
+  in one plane's dot space. The record carries the departure *fact*; the
+  coordinate re-derives from the consigned base's compacted prefix inside
+  `Departed::refounded`, the R-90 cure, unchanged. A recorded number
+  never crosses a plane boundary.
+
+== R5. Conviction evidence: the grade of the divergent pair
+
+The letter's second question. The divergent vouch pair is admissible
+conviction evidence in the same grade as the checkpoint contradiction
+*under the same conditions that give the checkpoint contradiction its
+grade*, and those conditions are the carrier's, not minerva's:
+
+* *Attribution.* Each half is signed by the accused under the carrier's
+  identity domain, domain-separated (the S287 boundary), and verified
+  before `Vouched::trust` mints. A minerva `Vouched` pair is not
+  evidence: `trust` is the audited assertion door, and anyone can spell
+  two of them.
+* *Round identity.* Both halves bind the same round instance: the
+  departing station *and* the plane the round judges, the generation's
+  base address. Two proposals for the same evictee across different
+  planes are lawful (`Departed::refounded` re-declares at the base
+  prefix), so a signing payload that omits the plane manufactures
+  contradictions out of honest re-foundations. This is a requirement on
+  the carrier's signing payload, returned to alma by name.
+* *Facial contradiction.* Same speaker, same round instance, different
+  claims. No inference, no state: alma's own grade rule, a claimed
+  equivocation pair is not a contradiction, holds verbatim.
+
+The pair's two roles are distinct, and the identity law is explicit. In
+the pinned fork the accused is a *survivor* (station 2) while the
+wedged eviction targets a third station, so the pair can never be
+ground for the eviction it poisons. Against that wedged eviction the
+pair is *abort evidence*: it names the poisoned round and licenses the
+recovery above, never a different record. As *ground* it authorizes
+exactly one declaration: the eviction of the accused speaker itself,
+the station both signatures bind, an identity equality the declaring
+caller must check and falsifier 14 pins as a refusal shape.
+
+With that law fixed, the charter adopts alma's stated policy ground as
+its own (their letter's own sentence: the divergent vouch pair is the
+evidence an eviction of the *evictor* consumes): an eviction
+declaration names a durable equivocation report whose accused is its
+evictee, and nothing weaker. Minerva ships no detector and holds no
+signature domain; what it rules is that the pair, at that grade and
+under that identity law, is *sufficient* ground, and that the round
+refusals (`SelfDeparture`, `Impersonated`, `Ragged`, `FenceBroken`)
+remain the mechanism half, refusing what visible evidence can refuse
+regardless of ground.
+
+== Non-goals
+
+* No equivocation detector in minerva, at any grade. Conviction is
+  cross-member evidence; `fleet::byzantine` maps the exposure and the
+  carrier owns the comparison.
+* No per-member eviction tag in the report frames. The refused shape is
+  the same one R-89 refused for admissions: a spoken `none` completes a
+  round, so a tag in a substitutable slot can split.
+* No change to `Departure`, `Stability`, or the epoch rounds ahead of the
+  mechanism slice. The crash-only carriage is correct in its scope.
+* No eviction wire frame this charter. Layouts freeze in the mechanism
+  slice, the R-67 pattern, as version-content siblings beside the
+  admission family.
+* No combined admission-and-eviction declaration. R-89's composition rule
+  stands: a departure attestation landing while an arrival round is open
+  freezes that round, and the eviction tag inherits the same exclusion;
+  one membership act per record.
+
+== Pre-registered falsifiers
+
+. *The fork is reachable and locally invisible* (pinned, S394, both
+  trees): every shipped check passes on each branch; the latch fires only
+  where branches meet.
+. *An equivocated eviction-tagged declaration stalls both contents with
+  no seal*: the commitment-separated outcome, since reports bind
+  address and commitment together (falsifier 18 is its combined form).
+  Only in the crash-only profile, where reports bind the bare address,
+  does it buy the equivocated-declaration fork the machine already
+  prices --- which is the regime difference the profiles exist to buy.
+. *An overstated bound cannot seal against honest assent*: no honest
+  member's round sealed at it, so the window wedges pre-seal; the
+  falsifier drives the poisoned join from the fork exhibit into a tagged
+  declaration and asserts the wedge.
+. *An understated bound wedges at the holder*: the member holding above
+  the declared bound refuses assent before any seal exists, never after.
+. *Racing membership acts*: an eviction tag and an open arrival round in
+  one window compose by exclusion, the arrival re-runs over the next
+  base, convergence never at risk.
+. *Evicting a mid-arrival joiner*: an admitted-but-not-installed station
+  evicts cleanly, the record sequence proving admission then departure.
+. *The seat is permanent*: after a recorded eviction, re-admitting the
+  same station id is refused as already present at both arrival doors
+  (the R-87 foreclosure), pinned against the recorded shape --- the
+  eviction narrows the family and never the roster, so the incarnation
+  foreclosure survives the record verbatim.
+. *A uniform inflation wedges and is named*: the liar vouches the same
+  overstated proposal to every peer; every round seals the identical
+  `Departed` and assent passes, and the watermark invariant then holds
+  every seal, uniformly --- no record ever carries the inflated bound.
+  The falsifier asserts the wedge, its uniformity, and that
+  `proposal_of` names the liar as the wedged region's only claimant.
+. *An eviction predating the retained horizon still derives the family*:
+  a joiner bootstrapping above a truncated eviction record receives the
+  oldest retained generation's family anchor, derives the current family
+  without the truncated record, and never asks the departed member for
+  anything; two histories differing only below the horizon differ in
+  their anchor.
+. *Re-foundation carriage*: an eviction-bearing lineage crosses a
+  re-foundation with the fact recorded and the coordinate re-derived;
+  the S343 falsifier-8 regression (the compacted-prefix cure) replays
+  against the recorded shape.
+. *Crash-replay*: `reinstate` against a post-seal record honors the
+  record's bound in both directions, extending the existing post-seal
+  clause to the recorded value.
+. *The strand refusals survive the carrier move*: `StrandsAttestation`
+  and `LastSurvivor` bind at the record grade, a recorded bound is never
+  strandable by a later recorded departure.
+. *The divergence wedge is terminal for the window, and recovery is the
+  priced path*: a persisted machine holding the wedged window restarts
+  still wedged, no cancellation door exists, and external re-bootstrap
+  from the newest consigned checkpoint under a corrected configuration
+  carries the fleet past it after conviction.
+. *An accused/evictee mismatch refuses*: a declaration evicting a third
+  station grounded on a pair accusing a survivor is refused at the
+  declaring caller's identity check; the pair authorizes only the
+  accused's own eviction.
+. *The tagged mismatch is loud, named, and pre-latch*: the fork's high
+  branch receives an eviction-tagged declaration at the low bound and
+  refuses it at candidate entry with the typed mismatch naming both
+  pairs, before any winner latches; no record seals anywhere until the
+  conviction, and the low branch's stall names the refusing member.
+. *A uniform tag omission refuses*: in the recorded profile, a declarer
+  that omits the eviction tag while a member's machine holds a sealed
+  departure round is refused at candidate entry (the departure must
+  ride the record); the fork cannot be reproduced beneath the check.
+. *The untagged-candidate race defers across the whole window*: an
+  attestation landing after an untagged candidate enters defers to the
+  window boundary whether it arrives before the latch, after the
+  winner is fixed, or after adoption; the window's substitution inputs
+  never move mid-flight, in any interleaving.
+. *Combined vouch and declaration equivocation stalls both contents*:
+  one address, two contents --- a different eviction tag, rank, or
+  declared cut --- each sent to the audience that matches it; reports
+  bind the candidate-content commitment over the whole canonical
+  content, so a report from one content can never complete the other,
+  no branch seals and no divergent adoption, and the two signed
+  declarations are a same-address conviction pair beside the vouch
+  pair.
+. *The abandoned epoch cannot speak in the successor lineage*: after
+  external re-bootstrap from the newest consigned checkpoint under a
+  corrected configuration, a report, declaration, or attestation minted
+  for the abandoned window completes nothing in the successor; the
+  entry doors refuse the foreign plane and lineage with a typed
+  refusal, never a silent absorption. Restart is not the fence; the
+  refusal is.
+
+== Sequencing
+
+. *Gate 1, the carrier's signing payload* (closed S406, alma-side): the vouched
+  proposal's signed form binds speaker, evictee, plane base address, and
+  claim. Exact-match assent without bindable round identity would convert
+  honest re-foundations into convictions; BYZANTIUM-12 supplies that identity.
+. *Gate 2, the record layout and the candidate-content commitment* (closed
+  S807)
+  (minerva-side): the eviction section's byte spelling beside the
+  admission section, version-content siblings, and the domain-separated
+  candidate-content commitment over the frozen carrier scope and canonical
+  declaration, with both report kinds binding it in the recorded profile and
+  the predecessor-record role preserved separately.
+. *The mechanism slice* (complete through S815): S808
+  lands verified retained ground,
+  distinct permanent roster and active family state, no-contact recovery, and
+  the family-only v3 frame. S810 lands the nonzero declaration, seal, lineage,
+  bootstrap, and checkpoint record carrier. S812 lands the machine-held
+  departure round, immutable profile, exact-match assent, and declared
+  substitution. S814 lands substitution re-grounding in the recorded fleet and
+  the tape sibling: `membership_schedule_tape` runs the same bytes through a
+  separate recorded-eviction interpreter without reinterpreting the crash-only
+  alphabet. S815 adds bounded typed refusal observation to the fleet harness,
+  exact confirmation and adoption mismatch pins, and fleet ingress pins for
+  required and mismatched eviction tags. One Byzantine survivor equivocates
+  its departure vouch and matching declaration/report content across a
+  three-survivor family; both same-address branches remain terminal with no
+  adoption or seal across restart. The external checkpoint recovery trace
+  retains typed refusal of abandoned-window traffic through the recognizer
+  horizon. Observation applies once at live ingress; parked retries and
+  journal replay cannot reconstruct it. The recovery authority and its refusal are
+  confined to the full-stack fleet carrier harness; Minerva still mints no
+  conviction and no runtime, wire, or public API surface follows. Both
+  prerequisite gates are closed. Helen's full workspace gate found the
+  pre-existing recorded membership tape corpus `c4993fc...`: historical
+  station-3 context survived its eviction, while the next recorded join omitted
+  the refounded attestation and consignment refused `BeyondSeal`. The exact
+  corpus also failed at the pre-S815 base `9e502491`. The repair keeps
+  `BeyondSeal` exact: retained epoch lineage supplies each historical departure
+  coordinate to later recorded joins. The caller's stability tracker must match
+  the permanent roster and every inactive bound exactly before it can affect a
+  recorded window. Snapshot and bootstrap validation reject off-roster join
+  support and any later seal that changes a carried departure coordinate;
+  candidates and protocol dots remain active-family-only. No frame layout
+  changes. Helen's resulting P1 was valid and fixed at this authority boundary.
+  Helen's next review found two further recovery defects. First, once the
+  eviction-bearing seal aged out, a narrowed recorded checkpoint could be
+  retagged crash-only because retained ground does not authenticate the
+  profile. Crash-only bootstrap and ordinary snapshot decode therefore require
+  active family to equal permanent roster; only recorded recovery and the
+  explicit recorded-v3 migration door may install a narrowed family. This is
+  an intentional recovery-contract break with no external consumers. Second,
+  sparse version vectors lawfully omit a zero coordinate. An authenticated
+  inactive seat absent from the oldest retained join now reconstructs bound
+  zero rather than refusing as missing. A one-entry-horizon regression evicts
+  at zero, ages the eviction seal out, round-trips and bootstraps recorded
+  state, and rejects both crash-only downgrade doors.
+
+== Gate 2: frozen spelling (S406/S807, ruling R-124)
+
+Gate 1 closed at alma's BYZANTIUM-12 (`c91a8ec5`, verified at source at
+S406): the departure claim is a fixed 197-byte version-1 frame under
+`alma.byzantium.departure-vouch.v1`; its signed payload binds speaker,
+configuration, document, lineage, plane base, evictee, and bound; and the
+round identity is the tuple R-113 required, plane base and lineage
+included, so a lawful re-foundation is another round, never a
+contradiction. The spelling below is therefore proposed against settled
+counterpart bytes. Alma `4b831aee` accepts the record and report siblings,
+supplies the candidate-content domain and field order, and retains v1 bytes in
+the old exact profile. S807 accepts the returned scope amendment and freezes
+this contract under the R-67 sibling discipline.
+
+=== The eviction section
+
+Twelve bytes, `[station u32][bound u64]`, big-endian: R1's `(station,
+bound)` pair and nothing else. Version-content siblings beside the
+admission family, with the act in the tag, because one membership act per
+record keeps the tags mutually exclusive and each version keeps its
+canonical bijection:
+
+* `DECLARATION_WIRE_V3 = 0x03`: the v1 layout whole, then the eviction
+  section. Emitted exactly when the declaration carries an eviction.
+* `SEAL_WIRE_V3 = 0x03` is the legacy eviction sibling: the v1 layout whole,
+  then the eviction section. Recorded seals use versions 4, 5, and 6 for no
+  membership act, admission, and eviction respectively. The layout after the
+  tag is unchanged, but the tag prevents a legacy omission from acquiring
+  carried-coordinate semantics. No commitment field enters any sibling: the
+  record commitment is computed over the seal frame and must not become
+  self-referential.
+* `LINEAGE_PROOF_WIRE_V3 = 0x03` remains the legacy highest-membership sibling.
+  Recorded proofs use version 4 and embed only recorded seal siblings. Mixed
+  profile proofs refuse at construction and decode. A caller may upgrade a
+  legacy proof only with authenticated oldest-boundary `RetainedMembership`;
+  migration materializes every pre-horizon historical coordinate before the
+  proof is eligible for recorded bootstrap.
+* The legacy checkpoint (`EPOCH_LEDGER_WIRE_V4 = 0x04`): an explicit one-byte
+  immutable-profile discriminator precedes the v3-shaped body. The machine-held
+  departure round joins the arrival round (R3) with the departing
+  station, the per-survivor proposal slots, the fence, and the sealed
+  pair; the candidate and seal slots gain the eviction sibling; and
+  the typed version selector recognizes departure-bearing state. S808 fixes
+  the explicit-family and absent-slot offsets; the actual departure-round
+  payload and nonzero slot body remain the mechanism slice's. Ordinary decode
+  now refuses this version because it did not authenticate historical bounds
+  once their eviction seal aged out.
+* The current recorded checkpoint (`EPOCH_LEDGER_WIRE_V5 = 0x05`) retains the
+  v4 body and inserts, after the active family, an exact ascending map of
+  `[station u32][bound u64]` rows for `roster \\ family`. The count equals the
+  number of inactive permanent seats. Zero rides as a row value rather than
+  being inferred from sparse `VersionVector` absence.
+
+S808 fixed the family-only subset of that grammar before the departure
+mechanism landed. Version 3 spells an explicit active family and one departure
+tag at each sealed-record, window-candidate, and departure-round role. It is no
+longer accepted as general crash-only recovery: a distinct active family is
+recorded authority, while the v3 frame carries no authenticated profile.
+Version 4 carried the recorded profile explicitly but left aged-out departure
+bounds implicit. Version 5 carries both the profile and exact inactive-seat
+bounds, so an untagged recorded window cannot respell as crash-only state and a
+sparse omission cannot be reinterpreted as authenticated zero. The explicit
+migration doors accept authenticated current membership for legacy v4 and a
+quiescent v3 checkpoint. The v3 door does not require the eviction seal to
+remain in the suffix; the supplied bound map is the authority when it has aged
+out. An open v3 window retains address-only
+report authority and must never be upgraded into the recorded profile's
+content-bound authority.
+
+S812 populates the final round role as
+`[tag 0x01][evictee u32][own u32][proposal_count u64]`, followed by ascending
+`[survivor u32][optional proposal]` rows, an optional fence, and an optional
+sealed eviction pair. Optional scalars and records use a one-byte `0x00`/`0x01`
+tag, with present values following in canonical big-endian spelling. The
+decoder bounds proposal count by the roster budget, reconstructs the round only
+through checked doors, and exact-matches the redundant fence and seal. An
+absent round remains the single `0x00` byte S808 froze, so crash-only family v3
+bytes do not move. Candidate-content commitments remain carrier state: recorded
+rehydration recomputes each open candidate's binding from authenticated carrier
+ground rather than adding an unscoped digest copy to the checkpoint.
+
+* The membership schedule tape gains a third interpreter for
+  recorded-eviction ops rather than a widened opcode modulus: the
+  module's own sibling discipline, because a modulus change re-interprets
+  every existing tape byte.
+
+=== The candidate-content commitment
+
+Thirty-two opaque bytes, caller-minted and minerva-compared: the R7
+posture, no hash function enters the crate. The preimage is specified
+exactly; the digest and the domain string are the carrier's (alma's suite
+is the `tuple_digest` shape gate 1 already uses):
+
+* Domain: `alma.epoch-window-candidate-content.v1` under Alma's frozen
+  length-delimited `tuple_digest` suite.
+* Preimage, in order: certified configuration id (32 bytes), document id
+  (32 bytes), document lineage (32 bytes), canonical window-base address
+  (20 bytes or empty at genesis), exact nonempty active family (strictly
+  ascending nonzero station ids as big-endian `u32` rows), the declaration's
+  exact canonical frame bytes including its version, and the 32-byte
+  predecessor-record commitment (or empty at genesis). An admission-bearing
+  declaration repeats the same predecessor commitment inside its own frame;
+  receivers exact-match the two roles rather than changing the preimage by
+  declaration version.
+* `PredecessorRecordCommitment` and `CandidateContentCommitment` are distinct
+  concrete roles. A content-bound report names a `CandidateReference`, so a
+  bare address or predecessor digest cannot cross the report codec by
+  convention.
+* No declaration field carries the content commitment: recipients
+  re-derive it from the received frame and their own predecessor
+  commitment, so a carried copy could only disagree with its own
+  derivation. What carries it is the reports.
+* `CONFIRMATION_WIRE_V2 = 0x02`:
+  `[0x02][candidate address 20][content commitment 32][delivered-cut
+  embedding]`; the commitment sits before the cut because the cut
+  embedding runs to frame end.
+* `ADOPTION_REPORT_WIRE_V2 = 0x02`:
+  `[0x02][winner address 20][content commitment 32][own_counter u64]`,
+  sixty-one bytes fixed.
+* The v2 report siblings are the recorded profile's frames for every
+  window, tagged or untagged, because falsifier 18 separates contents
+  that differ only in rank or declared cut. The crash-only profile keeps
+  the v1 reports verbatim, which is the regime split the profiles exist
+  to buy.
+
+The carrier confirmation is Alma `4b831aee`. Gate 2 is closed. Minerva remains
+hash-free: Alma constructs the complete scoped preimage and mints the opaque
+candidate-content value.
+
+== The recovery boundary, specified (S407, ruling R-126)
+
+The brief (GPT-5.6 Sol Pro Deep Research, 2026-08-10) walks
+falsifier 13's path through the view-change, abortable-consensus, and
+reconfiguration-by-stopping literatures and returns the charter's own
+pricing: no in-window cancellation, no winner replacement, and the
+external re-bootstrap upgraded from an operator habit to a specified
+stop-and-reconfigure boundary. The results below stand on their own
+deductions and on rulings already in this tree; the brief's
+literature table stays out of the tree until its loci are verified at
+source (the intake note names the debt).
+
+. *The floor is a floor by specification and by deduction.* A
+  replacement winner in the wedged window un-seats the latch by
+  definition: a successor claim `y` beside an honest latch at `x`
+  contradicts R2's burden before any protocol is consulted. An
+  in-window cancellation fares no better: cancellation is a round, not
+  a decision (PRD 0027 R5 --- a locally cancelled fence is the fork
+  all over again), a round at this posture completes over the whole
+  surviving family, and the equivocator is a survivor, so one withheld
+  report stalls the cancellation exactly as it stalled the window.
+  Both deductions are elementary and neither needs an impossibility
+  theorem; the brief also certifies that no primary impossibility with
+  exactly these hypotheses (leaderless, N-of-N, one Byzantine, live
+  replacement) was located. The terminal pricing is therefore a floor
+  by these two deductions, and a choice --- the smallest proof surface
+  --- beyond them.
+. *The abandoned window keeps a name, never a successor winner.* The
+  window's terminal state is the wedge plus its conviction. The
+  successor lineage begins at the newest consigned checkpoint under
+  the corrected configuration and asserts nothing at the wedged
+  address: the honest latch stays a fact of the abandoned execution,
+  recorded in evidence, absent from every lineage. Recovery re-founds;
+  it does not decide.
+. *The authorization binds its evidence, monotonically.* The external
+  transition names the abandoned plane and window, the consigned
+  checkpoint it restarts from, the conviction it acts on, and the
+  corrected configuration, under the carrier's authority and a total
+  order (two conflicting authorizations re-create the agreement
+  problem one level up). A timeout is never ground; the conviction is.
+. *The race with finality is discharged inside the charter.* An unseen
+  seal is not a seal that cannot exist. What licenses the boundary in
+  this wedge class is the charter's own falsifier family (3, 4, 18):
+  under exact-match assent no branch of a divergent eviction seals in
+  any interleaving, so the boundary never supersedes a lawful seal it
+  merely failed to observe. A recovery invoked outside this class owes
+  that same fact first, and a signed refusal from one member never
+  supplies it: a Byzantine signer can refuse and assent both.
+. *The successor fences the abandoned epoch.* Falsifier 19 pins the
+  duty: abandonment is a fence at the successor's entry doors, never
+  an amnesia about the old epoch's frames.
+
+== Where the authority is
+
+The carrier law is R-89's, quoted at S394 in historical ruling R-113. This PRD
+owns the resulting contract. The fork exhibit is alma's MODEL-10 and
+the S394 minerva pin. The forcing argument's scope is
+xref:../metis-membership-departure.adoc[the twelfth foundations note],
+amended at S394. The conviction grade is alma's `Equivocation` contract
+(`src/byzantium/equivocation.rs`, read at source 2026-08-08). The
+substitution site is `Round::join_when_complete`
+(`minerva/src/metis/epoch/state.rs`), read at source.

@@ -1,0 +1,405 @@
+(* #"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 385 0 385 90 *)
+
+let%span spure = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 387 21 387 22
+let%span spure'0 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 388 32 388 47
+let%span spure'1 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 391 8 394 75
+let%span spure'2 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 389 34 389 54
+let%span spure'3 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 397 11 397 22
+let%span spure'4 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 397 11 397 28
+let%span spure'5 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 397 31 397 59
+let%span spure'6 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 403 22 403 40
+let%span spure'7 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 404 39 404 40
+let%span spure'8 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 404 33 404 40
+let%span spure'9 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 404 19 404 41
+let%span spure'10 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 405 46 405 48
+let%span spure'11 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 405 40 405 48
+let%span spure'12 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 405 18 405 49
+let%span spure'13 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 406 37 406 39
+let%span spure'14 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 406 31 406 39
+let%span spure'15 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 406 25 406 40
+let%span spure'16 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 407 49 407 51
+let%span spure'17 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 407 43 407 51
+let%span spure'18 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 407 29 407 52
+let%span spure'19 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 408 47 408 49
+let%span spure'20 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 408 41 408 49
+let%span spure'21 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 408 27 408 50
+let%span spure'22 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 409 39 409 41
+let%span spure'23 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 409 33 409 41
+let%span spure'24 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 409 27 409 42
+let%span spure'25 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 410 43 410 45
+let%span spure'26 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 410 37 410 45
+let%span spure'27 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 410 23 410 46
+let%span spure'28 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 411 42 411 44
+let%span spure'29 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 411 36 411 44
+let%span spure'30 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 411 22 411 45
+let%span spure'31 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 412 43 412 45
+let%span spure'32 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 412 37 412 45
+let%span spure'33 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 412 23 412 46
+let%span spure'34 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 413 47 413 49
+let%span spure'35 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 413 41 413 49
+let%span spure'36 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 413 27 413 50
+let%span spure'37 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 414 15 414 43
+let%span spure'38 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 414 8 414 43
+let%span spure'39 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 416 19 416 20
+let%span spure'40 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 419 17 419 18
+let%span spure'41 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 425 17 425 18
+let%span spure'42 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 425 11 425 18
+let%span spure'43 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 425 21 425 29
+let%span spure'44 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 425 21 425 36
+let%span spure'45 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 428 24 428 41
+let%span spure'46 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 433 25 433 42
+let%span spure'47 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 433 65 433 66
+let%span spure'48 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 433 86 433 87
+let%span spure'49 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 439 27 439 39
+let%span spure'50 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 443 8 456 10
+let%span spure'51 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 457 13 457 14
+let%span spure'52 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 457 8 457 14
+let%span spure'53 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 399 43 399 71
+let%span spure'54 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 399 26 399 72
+let%span spure'55 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 400 23 400 34
+let%span spure'56 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 368 52 368 72
+let%span spure'57 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 370 4 373 77
+let%span spure'58 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 376 4 379 77
+let%span spure'59 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 381 51 384 1
+let%span spure'60 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 49 0 49 45
+let%span spure'61 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 244 52 244 75
+let%span spure'62 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 279 52 279 75
+let%span spure'63 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 256 52 256 75
+let%span spure'64 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 237 52 237 75
+let%span spure'65 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 69 0 69 31
+let%span spure'66 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 65 0 65 31
+let%span spure'67 = "/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 61 0 61 26
+let%span sslice = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/slice.rs" 331 18 331 40
+let%span swell_founded = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/logic/well_founded.rs" 43 8 43 33
+let%span svec = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 18 14 18 41
+let%span svec'0 = "/Users/alp/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.12.0/src/std/vec.rs" 118 18 118 48
+
+use creusot.int.UInt32
+use creusot.prelude.MutBorrow
+use seq.Seq
+use creusot.int.UInt64
+use creusot.int.UInt8
+use creusot.int.UInt16
+use creusot.slice.Slice64
+use creusot.slice.Slice64Ops
+use creusot.prelude.Any
+use int.Int
+
+predicate well_founded_relation_Int [@inline:trivial] (self: int) (other: int) =
+  [%#swell_founded] self >= 0 /\ self > other
+
+meta "rewrite_def" predicate well_founded_relation_Int
+
+type t_Vec_RunRow_Global
+
+type t_PureLocus = {
+  station: UInt32.t;
+  index: UInt64.t;
+  anchor_tag: UInt8.t;
+  anchor_station: UInt32.t;
+  anchor_index: UInt64.t;
+  physical: UInt64.t;
+  logical: UInt16.t;
+  kairotic: UInt16.t;
+  rank_station: UInt32.t }
+
+type t_RunRow = { head: t_PureLocus; len: UInt64.t }
+
+constant const_MAX: UInt64.t = (18446744073709551615: UInt64.t)
+
+function view_Vec_RunRow_Global (self: t_Vec_RunRow_Global) : Seq.seq t_RunRow
+
+axiom view_Vec_RunRow_Global_spec:
+  forall self: t_Vec_RunRow_Global [view_Vec_RunRow_Global self]. [%#svec] Seq.length (view_Vec_RunRow_Global self)
+    <= UInt64.t'int const_MAX
+
+let len_u8 (self_: Slice64.slice UInt8.t) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) -> {[@stop_split] [@expl:len ensures] [%#sslice] Seq.length (Slice64.view self_)
+    = UInt64.t'int result}
+    (! return {result}) ]
+
+constant const_SNAPSHOT_WIRE_RUN_HEADER_LEN: UInt64.t = [%#spure'60] (46: UInt64.t)
+
+let be_u32 (bytes: Slice64.slice UInt8.t) (at': UInt64.t) (return (x: UInt32.t)) =
+{[@stop_split] [@expl:be_u32 requires] [%#spure'61] UInt64.t'int at' + 4 <= Seq.length (Slice64.view bytes)}
+  any [ return (result: UInt32.t) -> (! return {result}) ]
+
+let be_u64 (bytes: Slice64.slice UInt8.t) (at': UInt64.t) (return (x: UInt64.t)) =
+{[@stop_split] [@expl:be_u64 requires] [%#spure'62] UInt64.t'int at' + 8 <= Seq.length (Slice64.view bytes)}
+  any [ return (result: UInt64.t) -> (! return {result}) ]
+
+let be_u32_widened (bytes: Slice64.slice UInt8.t) (at': UInt64.t) (return (x: UInt64.t)) =
+{[@stop_split] [@expl:be_u32_widened requires] [%#spure'63] UInt64.t'int at' + 4 <= Seq.length (Slice64.view bytes)}
+  any [ return (result: UInt64.t) -> (! return {result}) ]
+
+let be_u16 (bytes: Slice64.slice UInt8.t) (at': UInt64.t) (return (x: UInt16.t)) =
+{[@stop_split] [@expl:be_u16 requires] [%#spure'64] UInt64.t'int at' + 2 <= Seq.length (Slice64.view bytes)}
+  any [ return (result: UInt16.t) -> (! return {result}) ]
+
+constant const_MAX'0: UInt64.t = (18446744073709551615: UInt64.t)
+
+constant const_ANCHOR_TAG_BEFORE: UInt8.t = [%#spure'65] (2: UInt8.t)
+
+constant const_ANCHOR_TAG_ORIGIN: UInt8.t = [%#spure'66] (0: UInt8.t)
+
+constant const_RANK_WIRE_V1: UInt8.t = [%#spure'67] (1: UInt8.t)
+
+let push_RunRow (self_: MutBorrow.t t_Vec_RunRow_Global) (v: t_RunRow) (return (x: ())) = any
+  [ return (result: ()) -> {[@stop_split] [@expl:push ensures] [%#svec'0] view_Vec_RunRow_Global self_.final
+    = Seq.snoc (view_Vec_RunRow_Global self_.current) v}
+    (! return {result}) ]
+
+predicate resolve_refmut_Vec_RunRow_Global [@inline:trivial] (_1: MutBorrow.t t_Vec_RunRow_Global) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Vec_RunRow_Global
+
+let expected_at (pos: UInt64.t) (need: UInt64.t) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) -> (! return {result}) ]
+
+type t_PureSnapshotError =
+  | UnknownVersion UInt8.t
+  | UnexpectedLength UInt64.t UInt64.t
+  | ZeroDot UInt32.t
+  | RunTooShort UInt32.t UInt64.t
+  | RunOverflow UInt32.t UInt64.t UInt64.t
+  | BadAnchorTag UInt8.t
+  | NonCanonicalOriginAnchor UInt32.t UInt64.t
+  | BadRankVersion UInt8.t
+  | RankOverflow UInt32.t UInt64.t
+  | NonCanonicalRankStep UInt32.t UInt64.t
+  | NonAscendingLoci UInt32.t UInt64.t UInt32.t UInt64.t
+  | SplitChain UInt32.t UInt64.t
+
+type t_Cursor = Advanced UInt64.t | Refused t_PureSnapshotError
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let decode_rows [#"/Users/alp/minerva/proofs/src/../../minerva/src/metis/rhapsody/wire/snapshot/pure.rs" 385 0 385 90]
+  (bytes: Slice64.slice UInt8.t) (pos: UInt64.t) (run_count: UInt32.t) (rows: MutBorrow.t t_Vec_RunRow_Global)
+  (return (x: t_Cursor)) =
+{[@stop_split] [@expl:decode_rows requires] ([@stop_split] [@expl:decode_rows requires #0] [%#spure'56] UInt64.t'int pos
+    <= Seq.length (Slice64.view bytes))
+  /\ ([@stop_split] [@expl:decode_rows requires #1] [%#spure'57] forall i: int. 0 <= i
+      /\ i < Seq.length (view_Vec_RunRow_Global rows.current)
+    -> UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).len >= 2
+    /\ UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).head.index >= 1
+    /\ UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).head.index
+      + UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).len
+    <= 18446744073709551616)}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = [ &pos'0 <- pos ] s1
+    | s1 = [ &r <- [%#spure] (0: UInt32.t) ] s2
+    | s2 = [ &_old <- rows.final ] s3
+    | s3 = bb1 ]
+  | bb1 = bb1invariant
+    [ bb1 = {[@expl:loop variant] well_founded_relation_Int variant_old_bb1 ([%#spure'0] UInt32.t'int run_count
+      - UInt32.t'int r)}
+      bb1invariant
+    | bb1invariant = {[@expl:inferred invariant: unchanged value] _old = rows.final}
+      {[@expl:loop invariant #0] [%#spure'2] UInt64.t'int pos'0 <= Seq.length (Slice64.view bytes)}
+      {[@expl:loop invariant #1] [%#spure'1] forall i: int. 0 <= i
+          /\ i < Seq.length (view_Vec_RunRow_Global rows.current)
+        -> UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).len >= 2
+        /\ UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).head.index >= 1
+        /\ UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).head.index
+          + UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.current) i).len
+        <= 18446744073709551616}
+      (! [ &variant_old_bb1 <- [%#spure'0] UInt32.t'int run_count - UInt32.t'int r ] s0)
+      [ s0 = [ &_27 <- UInt32.lt r run_count ] s1 | s1 = any [ br0 -> {_27 = false} (! bb39) | br1 -> {_27} (! bb3) ] ]
+      [ bb3 = s0
+        [ s0 = len_u8 [%#spure'3] {bytes} (fun (_x: UInt64.t) -> [ &_33 <- _x ] s1)
+        | s1 = UInt64.sub [%#spure'4] {_33} {pos'0} (fun (_x: UInt64.t) -> [ &_32 <- _x ] s2)
+        | s2 = [ &_31 <- UInt64.lt _32 ([%#spure'5] const_SNAPSHOT_WIRE_RUN_HEADER_LEN) ] s3
+        | s3 = any [ br0 -> {_31 = false} (! bb8) | br1 -> {_31} (! bb5) ] ]
+      | bb8 = s0
+        [ s0 = be_u32 [%#spure'6] {bytes} {pos'0} (fun (_x: UInt32.t) -> [ &station'0 <- _x ] s1)
+        | s1 = UInt64.add [%#spure'8] {pos'0} {[%#spure'7] (4: UInt64.t)} (fun (_x: UInt64.t) -> [ &_47 <- _x ] s2)
+        | s2 = be_u64 [%#spure'9] {bytes} {_47} (fun (_x: UInt64.t) -> [ &base <- _x ] s3)
+        | s3 = UInt64.add [%#spure'11] {pos'0} {[%#spure'10] (12: UInt64.t)} (fun (_x: UInt64.t) -> [ &_51 <- _x ] s4)
+        | s4 = be_u32_widened [%#spure'12] {bytes} {_51} (fun (_x: UInt64.t) -> [ &len'0 <- _x ] s5)
+        | s5 = UInt64.add [%#spure'14] {pos'0} {[%#spure'13] (16: UInt64.t)} (fun (_x: UInt64.t) -> [ &_54 <- _x ] s6)
+        | s6 = [ &_56 <- Slice64Ops.length bytes ] s7
+        | s7 = [ &_57 <- UInt64.lt _54 _56 ] s8
+        | s8 = {[@expl:index in bounds] [%#spure'15] _57} s9
+        | s9 = Slice64Ops.get [%#spure'15] <UInt8.t> {bytes} {_54} (fun (r'0: UInt8.t) -> [ &anchor_tag'0 <- r'0 ] s10)
+        | s10 = UInt64.add [%#spure'17] {pos'0} {[%#spure'16] (17: UInt64.t)} (fun (_x: UInt64.t) -> [ &_60 <- _x ] s11)
+        | s11 = be_u32 [%#spure'18] {bytes} {_60} (fun (_x: UInt32.t) -> [ &anchor_station'0 <- _x ] s12)
+        | s12 = UInt64.add [%#spure'20] {pos'0} {[%#spure'19] (21: UInt64.t)} (fun (_x: UInt64.t) -> [ &_64 <- _x ] s13)
+        | s13 = be_u64 [%#spure'21] {bytes} {_64} (fun (_x: UInt64.t) -> [ &anchor_index'0 <- _x ] s14)
+        | s14 = UInt64.add [%#spure'23] {pos'0} {[%#spure'22] (29: UInt64.t)} (fun (_x: UInt64.t) -> [ &_67 <- _x ] s15)
+        | s15 = [ &_69 <- Slice64Ops.length bytes ] s16
+        | s16 = [ &_70 <- UInt64.lt _67 _69 ] s17
+        | s17 = {[@expl:index in bounds] [%#spure'24] _70} s18
+        | s18 = Slice64Ops.get [%#spure'24] <UInt8.t> {bytes} {_67} (fun (r'0: UInt8.t) -> [ &rank_version <- r'0 ] s19)
+        | s19 = UInt64.add [%#spure'26] {pos'0} {[%#spure'25] (30: UInt64.t)} (fun (_x: UInt64.t) -> [ &_73 <- _x ] s20)
+        | s20 = be_u64 [%#spure'27] {bytes} {_73} (fun (_x: UInt64.t) -> [ &physical'0 <- _x ] s21)
+        | s21 = UInt64.add [%#spure'29] {pos'0} {[%#spure'28] (38: UInt64.t)} (fun (_x: UInt64.t) -> [ &_77 <- _x ] s22)
+        | s22 = be_u16 [%#spure'30] {bytes} {_77} (fun (_x: UInt16.t) -> [ &logical'0 <- _x ] s23)
+        | s23 = UInt64.add [%#spure'32] {pos'0} {[%#spure'31] (40: UInt64.t)} (fun (_x: UInt64.t) -> [ &_81 <- _x ] s24)
+        | s24 = be_u16 [%#spure'33] {bytes} {_81} (fun (_x: UInt16.t) -> [ &kairotic'0 <- _x ] s25)
+        | s25 = UInt64.add [%#spure'35] {pos'0} {[%#spure'34] (42: UInt64.t)} (fun (_x: UInt64.t) -> [ &_85 <- _x ] s26)
+        | s26 = be_u32 [%#spure'36] {bytes} {_85} (fun (_x: UInt32.t) -> [ &rank_station'0 <- _x ] s27)
+        | s27 = UInt64.add [%#spure'38] {pos'0} {[%#spure'37] const_SNAPSHOT_WIRE_RUN_HEADER_LEN}
+            (fun (_x: UInt64.t) -> [ &pos'0 <- _x ] s28)
+        | s28 = [ &_88 <- base = ([%#spure'39] (0: UInt64.t)) ] s29
+        | s29 = any [ br0 -> {_88 = false} (! bb21) | br1 -> {_88} (! bb20) ] ]
+      | bb21 = s0
+        [ s0 = [ &_94 <- UInt64.lt len'0 ([%#spure'40] (2: UInt64.t)) ] s1
+        | s1 = any [ br0 -> {_94 = false} (! bb23) | br1 -> {_94} (! bb22) ] ]
+      | bb23 = s0
+        [ s0 = UInt64.sub [%#spure'42] {len'0} {[%#spure'41] (1: UInt64.t)} (fun (_x: UInt64.t) -> [ &_102 <- _x ] s1)
+        | s1 = UInt64.sub [%#spure'44] {[%#spure'43] const_MAX'0} {base} (fun (_x: UInt64.t) -> [ &_104 <- _x ] s2)
+        | s2 = [ &_101 <- UInt64.gt _102 _104 ] s3
+        | s3 = any [ br0 -> {_101 = false} (! bb25) | br1 -> {_101} (! bb24) ] ]
+      | bb25 = s0
+        [ s0 = [ &_112 <- UInt8.gt anchor_tag'0 ([%#spure'45] const_ANCHOR_TAG_BEFORE) ] s1
+        | s1 = any [ br0 -> {_112 = false} (! bb27) | br1 -> {_112} (! bb26) ] ]
+      | bb27 = s0
+        [ s0 = [ &_118 <- anchor_tag'0 = ([%#spure'46] const_ANCHOR_TAG_ORIGIN) ] s1
+        | s1 = any [ br0 -> {_118 = false} (! bb35) | br1 -> {_118} (! bb28) ] ]
+      | bb28 = s0
+        [ s0 = [ &_120 <- anchor_station'0 <> ([%#spure'47] (0: UInt32.t)) ] s1
+        | s1 = any [ br0 -> {_120 = false} (! bb31) | br1 -> {_120} (! bb30) ] ]
+      | bb31 = s0
+        [ s0 = [ &_122 <- anchor_index'0 <> ([%#spure'48] (0: UInt64.t)) ] s1
+        | s1 = any [ br0 -> {_122 = false} (! bb35) | br1 -> {_122} (! bb32) ] ]
+      | bb35 = s0
+        [ s0 = [ &_129 <- rank_version <> ([%#spure'49] const_RANK_WIRE_V1) ] s1
+        | s1 = any [ br0 -> {_129 = false} (! bb37) | br1 -> {_129} (! bb36) ] ]
+      | bb37 = s0
+        [ s0 = [ &_137 <- { station = station'0;
+                            index = base;
+                            anchor_tag = anchor_tag'0;
+                            anchor_station = anchor_station'0;
+                            anchor_index = anchor_index'0;
+                            physical = physical'0;
+                            logical = logical'0;
+                            kairotic = kairotic'0;
+                            rank_station = rank_station'0 } ] s1
+        | s1 = [ &_136 <- { head = _137; len = len'0 } ] s2
+        | s2 = MutBorrow.borrow_mut <t_Vec_RunRow_Global> {rows.current}
+            (fun (_bor: MutBorrow.t t_Vec_RunRow_Global) ->
+              [ &_135 <- _bor ] [ &rows <- { rows with current = _bor.final } ] s3)
+        | s3 = push_RunRow [%#spure'50] {_135} {_136} (fun (_x: ()) -> [ &_134 <- _x ] s4)
+        | s4 = UInt32.add [%#spure'52] {r} {[%#spure'51] (1: UInt32.t)} (fun (_x: UInt32.t) -> [ &r <- _x ] s5)
+        | s5 = bb1 ] ] ]
+  | bb5 = s0
+    [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1
+    | s1 = expected_at [%#spure'54] {pos'0} {[%#spure'53] const_SNAPSHOT_WIRE_RUN_HEADER_LEN}
+        (fun (_x: UInt64.t) -> [ &_38 <- _x ] s2)
+    | s2 = len_u8 [%#spure'55] {bytes} (fun (_x: UInt64.t) -> [ &_40 <- _x ] s3)
+    | s3 = [ &_37 <- UnexpectedLength _38 _40 ] s4
+    | s4 = [ &_ret <- Refused _37 ] s5
+    | s5 = return {_ret} ]
+  | bb20 = s0
+    [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1
+    | s1 = [ &_91 <- ZeroDot station'0 ] s2
+    | s2 = [ &_ret <- Refused _91 ] s3
+    | s3 = return {_ret} ]
+  | bb22 = s0
+    [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1
+    | s1 = [ &_97 <- RunTooShort station'0 base ] s2
+    | s2 = [ &_ret <- Refused _97 ] s3
+    | s3 = return {_ret} ]
+  | bb24 = s0
+    [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1
+    | s1 = [ &_107 <- RunOverflow station'0 base len'0 ] s2
+    | s2 = [ &_ret <- Refused _107 ] s3
+    | s3 = return {_ret} ]
+  | bb26 = s0
+    [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1
+    | s1 = [ &_115 <- BadAnchorTag anchor_tag'0 ] s2
+    | s2 = [ &_ret <- Refused _115 ] s3
+    | s3 = return {_ret} ]
+  | bb30 = s0 [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1 | s1 = bb33 ]
+  | bb32 = s0 [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1 | s1 = bb33 ]
+  | bb33 = s0
+    [ s0 = [ &_125 <- NonCanonicalOriginAnchor station'0 base ] s1
+    | s1 = [ &_ret <- Refused _125 ] s2
+    | s2 = return {_ret} ]
+  | bb36 = s0
+    [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1
+    | s1 = [ &_132 <- BadRankVersion rank_version ] s2
+    | s2 = [ &_ret <- Refused _132 ] s3
+    | s3 = return {_ret} ]
+  | bb39 = s0
+    [ s0 = -{resolve_refmut_Vec_RunRow_Global rows}- s1 | s1 = [ &_ret <- Advanced pos'0 ] s2 | s2 = return {_ret} ] ]
+  [ & _ret: t_Cursor = Any.any_l ()
+  | & bytes: Slice64.slice UInt8.t = bytes
+  | & pos: UInt64.t = pos
+  | & run_count: UInt32.t = run_count
+  | & rows: MutBorrow.t t_Vec_RunRow_Global = rows
+  | & pos'0: UInt64.t = Any.any_l ()
+  | & r: UInt32.t = Any.any_l ()
+  | & _27: bool = Any.any_l ()
+  | & _31: bool = Any.any_l ()
+  | & _32: UInt64.t = Any.any_l ()
+  | & _33: UInt64.t = Any.any_l ()
+  | & _37: t_PureSnapshotError = Any.any_l ()
+  | & _38: UInt64.t = Any.any_l ()
+  | & _40: UInt64.t = Any.any_l ()
+  | & station'0: UInt32.t = Any.any_l ()
+  | & base: UInt64.t = Any.any_l ()
+  | & _47: UInt64.t = Any.any_l ()
+  | & len'0: UInt64.t = Any.any_l ()
+  | & _51: UInt64.t = Any.any_l ()
+  | & anchor_tag'0: UInt8.t = Any.any_l ()
+  | & _54: UInt64.t = Any.any_l ()
+  | & _56: UInt64.t = Any.any_l ()
+  | & _57: bool = Any.any_l ()
+  | & anchor_station'0: UInt32.t = Any.any_l ()
+  | & _60: UInt64.t = Any.any_l ()
+  | & anchor_index'0: UInt64.t = Any.any_l ()
+  | & _64: UInt64.t = Any.any_l ()
+  | & rank_version: UInt8.t = Any.any_l ()
+  | & _67: UInt64.t = Any.any_l ()
+  | & _69: UInt64.t = Any.any_l ()
+  | & _70: bool = Any.any_l ()
+  | & physical'0: UInt64.t = Any.any_l ()
+  | & _73: UInt64.t = Any.any_l ()
+  | & logical'0: UInt16.t = Any.any_l ()
+  | & _77: UInt64.t = Any.any_l ()
+  | & kairotic'0: UInt16.t = Any.any_l ()
+  | & _81: UInt64.t = Any.any_l ()
+  | & rank_station'0: UInt32.t = Any.any_l ()
+  | & _85: UInt64.t = Any.any_l ()
+  | & _88: bool = Any.any_l ()
+  | & _91: t_PureSnapshotError = Any.any_l ()
+  | & _94: bool = Any.any_l ()
+  | & _97: t_PureSnapshotError = Any.any_l ()
+  | & _101: bool = Any.any_l ()
+  | & _102: UInt64.t = Any.any_l ()
+  | & _104: UInt64.t = Any.any_l ()
+  | & _107: t_PureSnapshotError = Any.any_l ()
+  | & _112: bool = Any.any_l ()
+  | & _115: t_PureSnapshotError = Any.any_l ()
+  | & _118: bool = Any.any_l ()
+  | & _120: bool = Any.any_l ()
+  | & _122: bool = Any.any_l ()
+  | & _125: t_PureSnapshotError = Any.any_l ()
+  | & _129: bool = Any.any_l ()
+  | & _132: t_PureSnapshotError = Any.any_l ()
+  | & _134: () = Any.any_l ()
+  | & _135: MutBorrow.t t_Vec_RunRow_Global = Any.any_l ()
+  | & _136: t_RunRow = Any.any_l ()
+  | & _137: t_PureLocus = Any.any_l ()
+  | & _old: t_Vec_RunRow_Global = Any.any_l ()
+  | & variant_old_bb1: int = Any.any_l () ])
+  [ return (result: t_Cursor) ->
+  {[@stop_split] [@expl:decode_rows ensures] ([@stop_split] [@expl:decode_rows ensures #0] [%#spure'58] forall i: int. 0
+            <= i
+          /\ i < Seq.length (view_Vec_RunRow_Global rows.final)
+        -> UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.final) i).len >= 2
+        /\ UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.final) i).head.index >= 1
+        /\ UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.final) i).head.index
+          + UInt64.t'int (Seq.get (view_Vec_RunRow_Global rows.final) i).len
+        <= 18446744073709551616)
+    /\ ([@stop_split] [@expl:decode_rows ensures #1] [%#spure'59] match result with
+      | Advanced new_pos -> UInt64.t'int new_pos <= Seq.length (Slice64.view bytes)
+      | Refused _ -> true
+      end)}
+    (! return {result}) ]

@@ -1,0 +1,6 @@
+#lang rzk-1
+#define wrong-write-order
+  : forward-observation two finish (0₂ , 1₂)
+    =_{ProtocolObservation}
+  reverse-observation two finish (0₂ , 1₂)
+  := refl

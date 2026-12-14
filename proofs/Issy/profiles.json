@@ -1,0 +1,68 @@
+{
+  "schema": "issy-observation-profiles-v1",
+  "profiles": [
+    {
+      "profile": "boolean-pure-v1",
+      "carrier": "bool",
+      "cells": 0,
+      "cell_scalar": null,
+      "signature": "fn sample(flag: bool) -> bool",
+      "spellings": ["entry_flag", "returned"],
+      "observations": [{"entry": 0}, "returned"]
+    },
+    {
+      "profile": "boolean-result-pure-v1",
+      "carrier": "Result<bool, bool>",
+      "cells": 0,
+      "cell_scalar": null,
+      "signature": "fn sample(flag: bool, other: bool) -> Result<bool, bool>",
+      "spellings": ["entry_flag", "entry_other", "returned"],
+      "observations": [{"entry": 0}, {"entry": 1}, "returned"]
+    },
+    {
+      "profile": "boolean-cell-v1",
+      "carrier": "bool",
+      "cells": 1,
+      "cell_scalar": "bool",
+      "signature": "fn sample(cell: &mut bool, flag: bool) -> bool",
+      "spellings": ["entry_cell", "entry_flag", "returned", "final_cell"],
+      "observations": [{"entry": 0}, {"entry": 1}, "returned", {"final": 0}]
+    },
+    {
+      "profile": "boolean-result-cell-v1",
+      "carrier": "Result<bool, bool>",
+      "cells": 1,
+      "cell_scalar": "bool",
+      "signature": "fn sample(flag: bool, cell: &mut bool) -> Result<bool, bool>",
+      "spellings": ["entry_flag", "entry_cell", "returned", "final_cell"],
+      "observations": [{"entry": 0}, {"entry": 1}, "returned", {"final": 1}]
+    },
+    {
+      "profile": "u32-result-cell-v1",
+      "carrier": "Result<u32, u32>",
+      "cells": 1,
+      "cell_scalar": "u32",
+      "signature": "fn sample(target: &mut u32, requested: u32, allowed: bool) -> Result<u32, u32>",
+      "spellings": ["entry_target", "entry_requested", "entry_allowed", "returned", "final_target"],
+      "observations": [{"entry": 0}, {"entry": 1}, {"entry": 2}, "returned", {"final": 0}]
+    },
+    {
+      "profile": "u32-result-two-cell-v1",
+      "carrier": "Result<u32, u32>",
+      "cells": 2,
+      "cell_scalar": "u32",
+      "signature": "fn sample(left: &mut u32, right: &mut u32, allowed: bool) -> Result<u32, u32>",
+      "spellings": ["entry_left", "entry_right", "entry_allowed", "returned", "final_left", "final_right"],
+      "observations": [{"entry": 0}, {"entry": 1}, {"entry": 2}, "returned", {"final": 0}, {"final": 1}]
+    },
+    {
+      "profile": "lifecycle-outcome-v1",
+      "carrier": "Decision",
+      "cells": 0,
+      "cell_scalar": null,
+      "signature": "fn sample(slot: Slot, notification: u32, owner: Option<u32>) -> Decision",
+      "spellings": ["entry_slot", "entry_notification", "entry_owner", "returned"],
+      "observations": [{"entry": 0}, {"entry": 1}, {"entry": 2}, "returned"]
+    }
+  ]
+}

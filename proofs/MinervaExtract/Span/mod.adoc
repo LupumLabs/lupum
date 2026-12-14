@@ -1,0 +1,46 @@
+= Module: MinervaExtract.Span
+:toc: macro
+:toclevels: 2
+
+Span arithmetic and the generic resource-bounded codec algebra used by later extracted
+proofs.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are the extracted span call graph. `Model.lean`,
+`TypesExternal.lean`, and `FunsExternal.lean` define the reached nonzero, hashing, and
+formatting boundary. `Proofs.lean` gives the interval-set denotation and span laws.
+
+The handwritten layers build upward:
+
+* `Codec.lean` specifies a functional canonical prefix codec and derives prefix
+  monotonicity, exact decoding, injectivity, and prefix-freedom.
+* `Consume.lean` adds a shared allowance, keeps round trip existential, and derives
+  the caller-selected remainder only under left cancellation.
+* `ConsumeCountermodel.lean` proves that existential round trip does not select a
+  caller-provided fit witness when the budget algebra lacks cancellation.
+* `Orchestra.lean` makes minting, filtering, and re-issuance explicit capabilities and
+  proves local accounting and amplification envelopes.
+* `Rows.lean` relates compact canonical runs to their extensional dot sets, mandatory
+  prefix gap, structural ceiling, and exact exceptional cost.
+* `Normalize.lean` groups an ordered exceptional list into maximal bounded runs without
+  enumerating the compact prefix, and proves exact denotation and canonical separation.
+* `Extensionality.lean` proves canonical faithfulness (R-188): separated run chains
+  with one denotation are equal, a canonical row is determined by its dots, and the
+  normalizer's output is the unique canonical row of its denotation. The generic
+  minimal-law equivalence and the retraction countermodel pin why faithfulness is the
+  one hard uniqueness obligation.
+* `Grades.lean` defines realizable row grades, proves that compact floor and exception
+  fields are the exact set-level support observations, and supplies the
+  projection-parametric relational transport core.
+
+== Invariants
+
+Spans denote closed nonempty intervals with checked endpoints. Canonical encodings are
+functional and resource indexed; success determines both value and remainder. Budget
+authority is carried by typed wiring, not reconstructed from an untrusted count.
+
+External models establish facts about the Lean model only. Debug and hash sinks may
+remain opaque because no guarded theorem depends on their result.

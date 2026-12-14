@@ -1,0 +1,398 @@
+= PRD 0009: Mētis Generic `Ideal` (the `Gate` Seam)
+:toc: macro
+:toclevels: 2
+:status: Implemented (S27b); S237 adds the caller-fired `And<A, B>` product with nominal componentwise `AndProgress`. `Ideal` has no default gate. The contribution/requirement split (R5), the `Participation` gate (R6), and the `Producer`/codec generalization (R7) stay deferred.
+
+The historical requirements below record the generic-gate design. The current
+four laws, release-driven product restriction, and external-progress boundary
+are stated in xref:../metis-gate-stale-contract.adoc[the gate contract] and
+xref:../metis-gate-algebra.adoc[gate algebra]. “Monotone advance” in the early
+prose means the required extensive update; it is not an isotonicity theorem.
+
+
+Charters the genericization of the `metis` delivery buffer, `Ideal` (xref:0005-metis-causal-order-buffer.adoc[PRD 0005]), over its *gate*: the rule that decides when a buffered event is stable enough to release. Before S27b, the gate was hard-wired to the `VersionVector`, the causal happens-before rule. This PRD extracted it as a `Gate` seam so the same `Ideal` machine, holdback, `Kairos`-ordered frontier, forgetful once-only release, can run over other stability rules. Vocabulary is in xref:../glossary.adoc[the glossary]; the resolver that acts _above_ the frontier is chartered in xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD 0008]; the stamp is xref:0001-kairos-hybrid-logical-clock.adoc[PRD 0001].
+
+[NOTE]
+====
+*Implemented in S27b.* The `Gate` seam is carved: a three-method stateless trait
+(`deliverable` / `advance` / `stale`) with associated `Dep` and `Progress`, the named
+`Causal` path, the scalar `Fifo` second instance, `Event<T, D = VersionVector>`, and
+`Ideal<T, G: Gate>` with the `CausalIdeal<T>` / `FifoIdeal<T>` aliases. The slice *dropped*
+the proposed `= Causal` default on `Ideal` (a user call): the gate is an unprivileged axis,
+named at every buffer through its alias, so a future `Retrodictive` gate is a peer of
+`Causal` rather than awkward beside a privileged default. The `Event` *data* default
+(`D = VersionVector`) is kept, as it carries no ontology. The abstraction is honest rather
+than one-implementation because the shipped second instance, the per-source `Fifo` watermark,
+is a genuine *machine* gate (holdback + `Kairos`-ordered release + forgetful `pop`) serving a
+real consumer (`plethos`'s already-shipped per-source-`u64` frontier) with a `Dep` that is
+*not* a `VersionVector`. The participation / quorum watermark stays a caller's gate (it is
+consumed as a fold, xref:#open-questions[below]); a test-only `Quorum` gate proves the seam
+carries the non-causal threshold shape without shipping it.
+====
+
+toc::[]
+
+== Original problem: one machine, one hard-wired gate
+
+The `Ideal` (PRD 0005) does two separable things. It runs a *machine*: buffer events that
+arrive out of order, hold each back until it is stable, release the stable frontier in a
+deterministic `Kairos`-minimal order, and forget it (`pop_ready` removes). Before S27b it also
+applied one *gate*: an event was stable iff its dependency `VersionVector` was
+contiguous-and-complete against the delivered vector `D`, with release advancing
+`D := D.merge(&deps)`.
+
+The machine is general; before S27b the gate was one rule. "Release when prerequisites are met, as
+knowledge grows" is the machine; _which_ prerequisites, and _what_ knowledge, is the gate. The
+version vector answers it causally (happens-before). The same machine serves other stability
+rules:
+
+[horizontal]
+scalar watermark:: a per-source `u64` only: FIFO-per-source, no cross-source order. The
+  degenerate gate.
+dotted version vector:: the joint refinement for a transport that reorders _within_ a source.
+matrix clock:: each node tracks what every node has delivered: causal _stability_ (safe to
+  forget once all have seen it).
+participation watermark:: the case that motivates this PRD: a thing is stable once enough
+  distinct, authorized parties have contributed. Non-causal, no happens-before in it. Monotone
+  (a party cannot un-contribute), so it is a legal gate.
+
+Coupling the machine to the version vector makes each such rule reimplement the buffer. The
+fix was to name the gate as a seam.
+
+[#axis]
+== The structural move: the gate is the axis, the linearization is the floor
+
+The `Ideal` sits between two caller-parameterized dimensions, and they are orthogonal:
+
+* *below the frontier, the gate* (this PRD): _when_ is an event stable enough to release. The
+  causal gate is one answer; the participation gate is another.
+* *above the frontier, the resolver* (xref:0008-metis-deinotes-concurrency-resolution.adoc[PRD
+  0008], the _deinotēs_): _what_ the genuinely concurrent frontier becomes (keep siblings,
+  pick a winner, fold a join).
+
+Between them, the `Kairos`-minimal linearization is the *default floor* both preserve (PRD
+0005 R4). Genericizing the gate leaves the `Kairos` order and the frontier machinery
+untouched: the seam is _exactly_ the gate. A non-causal stability caller can want its own gate
+while preserving `Kairos` linearization, which is the proof that gate and linearization are
+independent knobs and that this is a localized change, not a rewrite.
+
+[#contract]
+== The contract decision
+
+*Extract a `Gate` trait that abstracts the stability rule. Make `Ideal<T, G: Gate>` generic over
+the gate and `Event<T, D = VersionVector>` generic over its carried dependency. Preserve the causal
+PRD 0005 behavior through the named `CausalIdeal<T>` alias, not through a silent `Ideal<T>` default
+gate.* The `Kairos` linearization, the frontier reader (`frontier`), the totality, and the
+forgetful once-only release are fixed in the machine, not the gate.
+
+[source,rust]
+----
+// Illustrative; S27b's exact shipped signature is below.
+pub trait Gate {
+    /// Per-event dependency descriptor, carried in `Event`.
+    /// Causal: a `VersionVector`. Fifo: a per-source sequence number.
+    type Dep;
+    /// Monotone progress state, starting at bottom.
+    /// Causal and Fifo both use the delivered `VersionVector` `D`.
+    type Progress: Default;
+
+    /// Is an event with `dep` stable against `progress`?
+    fn deliverable(progress: &Self::Progress, dep: &Self::Dep) -> bool;
+    /// The delivery step: move progress monotonically up after a release.
+    fn advance(progress: &mut Self::Progress, dep: &Self::Dep);
+    /// Drop an inserted event that can never become deliverable (a duplicate, or a stale
+    /// replay already behind `progress`). Terminal and disjoint from `deliverable`;
+    /// `deliverable || stale` is up-closed.
+    fn stale(progress: &Self::Progress, dep: &Self::Dep) -> bool;
+}
+
+// `Event<T>` keeps the causal dependency default. `Ideal` names its gate:
+// causal call sites use the `CausalIdeal<T>` alias, not a hidden default.
+pub struct Event<T, D = VersionVector> { pub stamp: Kairos, pub deps: D, pub payload: T }
+pub struct Ideal<T, G: Gate> { /* progress: G::Progress, pending: Vec<Event<T, G::Dep>> */ }
+----
+
+The decision is a contract boundary because it fixes new public API (a trait, a new type
+parameter on `Ideal` and `Event`, a generalized `Event`); S27b implemented it, with the three
+departures recorded below.
+
+[#as-implemented]
+=== As implemented (S27b)
+
+[source,rust]
+----
+pub trait Gate {
+    type Dep;                  // Causal: VersionVector. Fifo: u64.
+    type Progress: Default;    // bottom = Default; both shipped gates use VersionVector.
+    // sender = event.stamp.station_id(), passed by the machine, never folded into Dep.
+    fn deliverable(progress: &Self::Progress, sender: u32, dep: &Self::Dep) -> bool;
+    fn advance(progress: &mut Self::Progress, sender: u32, dep: &Self::Dep);
+    fn stale(progress: &Self::Progress, sender: u32, dep: &Self::Dep) -> bool;
+}
+
+pub struct Event<T, D = VersionVector> { pub stamp: Kairos, pub deps: D, pub payload: T }
+pub struct Ideal<T, G: Gate> { /* progress: G::Progress, pending: Vec<Event<T, G::Dep>> */ }
+
+pub struct Causal;  // impl Gate { Dep = Progress = VersionVector; contiguity + completeness }
+pub struct Fifo;    // impl Gate { Dep = u64; Progress = VersionVector; contiguity only }
+
+pub type CausalIdeal<T> = Ideal<T, Causal>;  // the PRD 0005 contract, named
+pub type FifoIdeal<T>   = Ideal<T, Fifo>;
+----
+
+Three decisions departed from the illustrative sketch above:
+
+* *No `= Causal` default on `Ideal`.* The gate is named at the buffer through an alias, not
+  silently defaulted, so no gate is canonical and a future non-causal gate (a `Retrodictive`
+  reading of the same `VersionVector` data, say) is a peer rather than awkward beside a
+  privileged default. The `Event` data default `D = VersionVector` is kept (a representation
+  default carries no ontology). `Ideal<T>` is therefore *not* preserved verbatim; existing
+  causal sites read `CausalIdeal<T>` (a deliberate breaking rename, no behavior change, no
+  external consumers yet). R3 is honored in *behavior*: the causal path is byte-for-byte (every
+  PRD 0005 property passes unchanged).
+* *The sender is a machine argument, not part of `Dep`.* The causal gate needs the sender to
+  test contiguity, but a bare `VersionVector` does not name "self"; folding it into `Dep` would
+  duplicate `stamp.station_id()` and admit a desync. The machine extracts it once and hands it
+  to every gate method; the gate never sees the stamp or the linearization (R2).
+* *Fuse, do not split, contribution and requirement.* One `Dep` both advances and gates, for
+  both shipped gates. The split (a separate advancing `Contribution` and gating `Requirement`)
+  is the right shape *only* when the gating Scott-open is not the principal up-set of a
+  contribution (participation `|S| >= k`), which neither shipped gate is, so it is deferred to
+  whenever a caller draws it.
+
+=== Causal behavior preserved by alias
+
+`Causal` is the `Gate` impl that wraps today's rule: `Dep = Progress = VersionVector`,
+`deliverable` is contiguity-and-completeness, `advance` is `merge`, `stale` is
+`deps.get(sender) <= D.get(sender)`. Existing causal use moves through the named
+`CausalIdeal<T>` alias, and the `Producer` loop plus every PRD 0005 property behaves exactly as
+before (R4). The breaking surface is explicit and intentional: callers name the gate instead of
+inheriting one.
+
+[#instances]
+== The shipped instances
+
+[cols="1,1,2,2",options="header"]
+|===
+| Gate | `Dep` / `Progress` | `deliverable` | Monotone?
+
+| `Causal` (causal path) | `VersionVector` / `VersionVector`
+| contiguity (`deps[s] == D[s]+1`) and completeness (`deps[k] <= D[k]`)
+| yes (`merge` is the join)
+
+| `Fifo` | `u64` / `VersionVector`
+| per-sender contiguity only (`seq == D[s]+1`)
+| yes (`observe(sender, seq)` raises the sender watermark)
+
+| `And<A, B>` (`A, B: ReleaseDrivenGate`) | `(A::Dep, B::Dep)` / `AndProgress<A::Progress, B::Progress>`
+| both components deliver; either component stale makes the product stale
+| yes (both advances rise in the nominal componentwise product order)
+|===
+
+The participation watermark that motivated the seam stays caller-side, consumed as a fold. A
+test-only `Quorum` gate proves the threshold shape without shipping caller semantics.
+
+The product shipped only after stokes built the same combinator for its heterogeneous effect-commit
+guard. Its `AndProgress` wrapper is load-bearing API: a tuple's lexicographic `PartialOrd` is not
+the product information order, so crossed component states compare incomparable rather than
+inherit a plausible but false order.
+
+`ReleaseDrivenGate` is the product's authority bound: all legal component progress changes must
+come from releases. `EpochGate` does not implement it because `adopt_epoch` is an independent
+checked transition. This prevents constructing a product buffer that has no way to exercise the
+authority needed to open one component.
+
+[#ledger]
+== The ledger boundary, and the resolver above
+
+Two boundaries keep this honest.
+
+* *The durable ledger is the caller's.* The immutable, append-only record of contributions
+  (and their retractions) is _persistence_, a crate non-goal
+  (xref:../target_arch/non-goals.adoc#_non_goals[non-goals]). `Ideal` is the *forgetful projection* over
+  whatever that ledger yields: it gates, orders, delivers, and removes (`pop_ready`). The
+  _memory_ lives in the caller's ledger; the judgements that need history read the ledger, not
+  the `Ideal`. Immutability lives in the ledger; *revocability lives in the fold*: a retraction
+  is a new appended entry, and a derived agreement view reflects it, so an immutable ledger and
+  a revocable opinion are the two halves of event sourcing, not opponents. Monotonicity belongs
+  in the substrate (the append-only ledger), which is what lets each projection be monotone (the
+  gate) or not (an agreement statistic) as its own semantics demand.
+* *The resolver sits above the frontier.* The gate decides stability; the resolver (PRD 0008)
+  decides what the stable, concurrent frontier becomes. They compose at the frontier and never
+  merge: a non-monotone, revisable resolution (a CRDT fold, a dialectical agreement) reads the
+  frontier the monotone gate exposes. Putting agreement in the resolver, not the gate, is what
+  lets the gate stay monotone while the conclusion stays revisable.
+
+== Requirements
+
+The fixed requirements are the invariants any `Gate` and the genericization must preserve;
+the rest is deferred to sign-off-with-the-build.
+
+[cols="1,5,1",options="header"]
+|===
+| ID | Requirement | Status
+
+| R1 | *Monotone gate.* `Progress` is ordered by information from a bottom (`Default`); `advance`
+       moves it only *up* (monotone), and that rise is the load-bearing part. The shipped gates make
+       `Progress` a `VersionVector` join-semilattice and `advance` its join, but the machine never
+       joins two arbitrary progresses, so the lattice shape is those gates', not the contract
+       (xref:../metis-production-recording-decision.adoc[the production-recording-decision note],
+       finding 6). `stale` is *terminal* (up-closed in `Progress`, and disjoint from `deliverable`),
+       so the gate carves `Progress` into three monotone regions (waiting / deliverable / dead).
+       Stable up-closure, `deliverable \|\| stale` is an up-set, once stable always stable, is
+       a *third independent law* and not a consequence of the first two (amended S337; see the
+       order-theoretic reading below). This is what makes a gate
+       a gate, and what `prune_stale` (S30) relies on; see the
+       xref:../metis-gate-stale-contract.adoc[gate-stale-contract note]. |
+       Done (S27b); terminality / disjointness pinned (S31); advance-monotonicity scoped (S32d)
+| R2 | *Linearization preserved.* The `Kairos`-minimal frontier order and the `frontier` reader
+       are fixed in the machine, independent of the gate (PRD 0005 R4). | Done (S27b)
+| R3 | *Behavior-preserving.* The causal path is byte-for-byte the PRD 0005 contract (every property
+       passes unchanged). The proposed `= Causal` default on `Ideal` was *dropped* (S27b): `Ideal<T>`
+       is renamed `CausalIdeal<T>`, a deliberate breaking rename with no behavior change; `Event<T>`
+       keeps its data default. | Done (S27b)
+| R4 | *Total and `no_std`.* `insert` / `pop_ready` stay infallible and panic-free; a `Gate`
+       adds no ambient authority and no allocation beyond the pending set and progress state. |
+       Done (S27b)
+| R5 | The exact `Gate` signature (associated types, and whether the advancing _contribution_ is
+       split from the gating _requirement_, see open questions). | Done: fused single `Dep`, sender
+       a machine argument, split deferred (S27b)
+| R6 | Whether the `Participation` gate ships in `metis` or stays a caller `Gate` impl; and the
+       weighting / tiering of contributors (the multiplicity reading and its exact Scott-continuity
+       side condition are in xref:0010-metis-spectrum-algebraic-geometry-horizon.adoc#weighting[PRD
+       0010]: unweighted `\|S\| >= k` stays Scott-continuous even over an infinite universe, and only
+       weights with infimum `0` or a limit threshold break it, not tiering). | `Participation` stays
+       a caller's gate; a test-only `Quorum` proves the shape; weighting deferred (S27b)
+| R7 | The `Producer` and the PRD 0007 wire encoding under a generic `Dep` (both are
+       `VersionVector`-specific today). | Deferred: both stay causal-specific, using the
+       `Event<T, D = VersionVector>` data default (S27b)
+|===
+
+[NOTE]
+====
+*The order-theoretic reading of R1* (xref:../cut-lattice-and-frontier.adoc[the cut-lattice
+note], specialized to the `stale` predicate in
+xref:../metis-gate-stale-contract.adoc[the gate-stale-contract note]). There are *three*
+primitive laws: terminality, disjointness, and stable up-closure, that
+`{ progress : deliverable(progress, dep) || stale(progress, dep) }` is an *up-set*.
+
+[NOTE]
+====
+*Amended S337.* This clause read that stable up-closure was the *derived*
+consequence of the other two. It is not: take `deliverable(p) = (p == 0)` with
+`stale` always false. Terminality holds vacuously over an empty stale set and
+disjointness holds, yet the event returns to *waiting* as soon as another release
+advances progress past zero, and is stranded. `check_gate_laws` has always
+checked it as a separate condition (`StableNotUpwardClosed`), so the
+implementation was right and this reading was wrong. Terminal `stale` closes the
+overshoot only for gates whose `stale` actually fires there, which the shipped
+gates do, so no shipped behaviour changes.
+====
+
+Four things the seam must respect:
+
+* *`stale` is terminal, and that is what `prune_stale` (S30) relies on.* `{ progress : stale }`
+  is itself an up-set: once stale, stale for every greater progress, so `insert` and the bounded
+  `try_insert` may drop a stale event on the strength of the *current* progress alone. The weaker
+  "union is an up-set" does not entail this; a gate honoring only the union, with a `stale` true
+  *below* its `deliverable` point, makes the machine silently lose a deliverable event (the
+  conforming counterexample is in the note). A revisable / retrodictive gate, whose natural
+  `stale` is not terminal, must report `stale == false` instead, which is safe only where its
+  `deliverable` is independently up-closed, since the third clause below then rests on
+  `deliverable` alone. A gate meeting neither needs its own machine.
+* *`stale` is disjoint from `deliverable`.* No progress reports an event both stale and
+  deliverable; the release path consults only `deliverable`, so disjointness is what keeps the
+  stale-first drop from discarding a releasable event. With terminality this gives the clean
+  three-region partition (waiting / deliverable / dead).
+* *Stable up-closure is its own clause.* Once stable, always stable: an event the gate has
+  reported deliverable-or-stale never returns to *waiting* as progress rises. A gate that
+  violates it strands events even while honouring the two clauses above.
+* *`stale` is load-bearing for that union, not an optimization.* The causal gate's contiguity
+  clause `deps[s] == D[s] + 1` is an *equality*: false when `D[s]` is too small _and_ false again
+  once `D[s]` overshoots, so `deliverable` alone is not monotone in `D[s]`. For the shipped gates
+  the union is up-closed precisely because the overshoot region is `stale` and absorbed there. A
+  `Gate` whose `deliverable` uses an equality must pair it with a `stale` that closes the
+  overshoot, or discharge stable up-closure some other way.
+* *Scott-continuity is a stronger opt-in, not implied by R1.* A gate is Scott-continuous when it
+  fires at a finite (compact) stage of progress, never only in the directed-sup limit, ruling out
+  a liveness bug pure monotonicity permits. Both intended gates have it (the causal `VersionVector`
+  is finite; participation `|S| >= k` is generated by compact `k`-subsets), but monotone equals
+  Scott-continuous only when `Progress` is algebraic or finite, which R1 does not itself impose.
+  Treat it as an optional property to require of a specific gate, not a blanket constraint.
+====
+
+[#non-goals]
+== Non-goals
+
+* *No durable ledger.* Persistence is a crate non-goal; the append-only record is the caller's,
+  and `Ideal` reads but never stores it (xref:#ledger[above]).
+* *No resolver carved here.* What the frontier _becomes_ is PRD 0008; this PRD only generalizes
+  _when_ it is released.
+* *No caller semantics.* The participation gate is the abstract "distinct contributors to a
+  threshold." Authentication, identity, endorsement meaning, and any Aristotelian reading
+  (endoxa, the σπουδαῖος, the seal-as-choice) are the caller's, not `metis`'s.
+* *No DVV / matrix clock in this slice.* They are further `Gate` impls, each landing when a
+  transport or a stability need forces it.
+* *No silent default gate.* The causal behavior is unchanged through `CausalIdeal<T>`, but the gate
+  is named at the type boundary.
+
+[#alternatives]
+== Alternatives considered
+
+[horizontal]
+A `Gate` trait with named causal behavior (recommended):: One seam, `CausalIdeal<T>` for the causal
+  PRD 0005 behavior, and `FifoIdeal<T>` as the second shipped machine gate. Smallest surface that
+  proves the abstraction with two real instances while keeping the gate an explicit type-level
+  choice. xref:#contract[The contract above].
+Keep `Ideal` concrete, ship a standalone `Quorum` primitive:: Add participation as a separate
+  type beside `VersionVector`, not a `Gate`. Simpler if the caller only needs a _query_
+  ("which subjects have k contributors"), but it abandons the shared `Ideal` machine
+  (holdback, `Kairos` order, forgetful release) the caller wants, and leaves two buffers to
+  maintain if a second gate ever needs the machine. Reasonable fallback if R5/R6 stall.
+A closed `enum Gate` of built-in rules:: Maximally type-safe, but it forecloses caller-supplied
+  gates and bloats `metis` with rules no caller has asked for, the catalog anti-pattern PRD
+  0008 also rejects.
+
+Recommendation: *the `Gate` trait with named causal behavior*. S27b built the seam and proved it
+with the causal and FIFO machine gates; future gate semantics stay caller-gated.
+
+[#open-questions]
+== Open questions
+
+[NOTE]
+====
+*Resolved in S27b.* The central question, contribution vs requirement, is settled as *fuse*:
+one `Dep` both advances `progress` and names the gating open, for both shipped gates; the split
+is deferred to a caller whose gating open is not a contribution's principal up-set (participation).
+"Gate or fold" is settled for the shipped scope: the `Fifo` watermark needs the *machine* (ordered
+once-only release) and ships as a gate, while the participation watermark is a *fold* over the
+caller's ledger and is not shipped (a test-only `Quorum` proves the seam carries the threshold
+shape). `Event` generalization landed (`Event<T, D = VersionVector>`); the codec and the `Producer`
+(R7) stay causal-specific, compiling through the default `D`. The bullets below are the original
+charter questions, kept for the record.
+====
+
+* *Contribution vs requirement (the central one).* The causal gate has the property that the
+  same `Dep` both _advances_ progress (`advance`) and _gates_ a pending event (`deliverable`).
+  The participation gate breaks this: _endorsements_ advance the progress, but the _proposal_
+  being ratified gates on a threshold, a different thing from the contribution. The seam may
+  need to split `Contribution` (advances) from `Requirement` (gates), with the causal gate
+  setting both to `VersionVector`. This is the boundary the participation instance stresses, and
+  the question sign-off must settle. Order-theoretically the split is *the moving point versus the
+  open set it must enter*: `advance` moves a point up the `Progress` dcpo, `deliverable` tests
+  membership in a fixed Scott-open keyed by the `Dep`. The causal gate fuses them because the
+  gating open is the principal up-set of the dependency itself (one `VersionVector` both advances
+  `D` and names the open it must enter); the participation gate splits them because the gating
+  open `|S| >= k` is decoupled from any single contribution. So the split is forced exactly when
+  the gating open is not the principal up-set of a contribution
+  (xref:../cut-lattice-and-frontier.adoc[the cut-lattice note]).
+* *Gate or fold?* If a caller only needs to _query_ ratification ("which subjects reached k"),
+  that is a projection over the ledger, not an `Ideal` delivery. The `Ideal` earns its keep only
+  when the caller needs _ordered, once-only release on stabilization_ (holdback + linearize +
+  forget). Whether the participation caller needs the machine or only the fold decides R6.
+* *`Event` generalization and the codec.* `Event<T, D = VersionVector>` keeps causal callers
+  unchanged, but the PRD 0007 wire encoding is `VersionVector`-specific; a generic `Dep` either
+  stays un-encoded (caller frames it) or grows a `Dep`-parameterized codec. Deferred to R7.
+* *`Producer` under a generic gate.* The `Producer` mints causal events; a participation caller
+  has a different "produce" (submit a contribution). Whether `Producer` generalizes or the
+  participation caller brings its own minting is an R7 question.

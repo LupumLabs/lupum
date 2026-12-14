@@ -1,0 +1,406 @@
+= The bench rig: wall-time measurement under a noise discipline
+:toc: macro
+:toclevels: 2
+
+The Criterion rig measures CRDT wall time. The studio measures shapes, such as
+bytes per locus and visits per keystroke; this rig measures time. Performance
+changes require reproducible measurements, as recorded in the local CRDT roadmap
+(`docs/miscellany/crdt-vision.adoc`, local, untracked).
+
+It is a member of the root Cargo workspace. Root workspace tests and
+Clippy include its tools; bare root commands select only Minerva. Criterion is
+a benchmark dependency, not a dependency of the published Minerva library.
+
+Wall-time on a shared, thermally throttled laptop is a noisy estimator, and
+criterion's defaults are tuned for quieter machines: a 1% noise threshold
+under a several-percent ambient floor manufactures false "improved" and
+"regressed" verdicts. Everything below exists to keep the numbers honest.
+
+toc::[]
+
+== Running
+
+[source,shell]
+----
+cd minerva/bench
+cargo bench                        # the full suite (minutes, see below)
+cargo bench -- 'rhapsody'          # one group
+cargo bench -- --test              # every bench once, no timing (the CI shape)
+cargo run --release --bin longevity     # deterministic one-year checkpoint table
+cargo run --release --bin longevity_epochs  # the epoch closing measurement (two arms)
+cargo run --release --bin longevity_epochs -- 1000000 20000 retention  # one arm
+cargo run --release --bin paste_import  # deterministic paste size table
+cargo run --bin mutant_replay -- --check # validate the mutation ledger without replay
+----
+
+Run these commands from `minerva/bench/`. From the workspace root use
+`cargo bench -p minerva-bench` to select the bench crate explicitly.
+
+The `longevity_epochs` source keeps its crate root in
+`src/bin/longevity_epochs.rs`, the deterministic fleet model in
+`src/bin/longevity_epochs/model/mod.rs`, the fixed-delay schedule in
+`src/bin/longevity_epochs/driver/mod.rs`, and its CLI and AsciiDoc renderer
+in `src/bin/longevity_epochs/driver/report.rs`. Measurement state never
+depends on presentation state.
+
+The mutation replay runner is assurance machinery, not a benchmark. With no
+arguments it replays every entry in `../assurance/mutant-catalog.toml` inside
+its exact named test scope. Positional arguments select stable mutant ids;
+`--list` prints the inventory. Each rewrite runs in a detached scratch
+worktree. Every unique killer scope must first pass on pristine code; a fixed
+property-test seed and disabled failure persistence keep replay independent of
+catalog order. The whole scratch tree is reset, cleaned, and verified pristine
+after every scope. Staged and unstaged tracked changes are overlaid as one
+binary snapshot, so replay tests the current tree rather than `HEAD` alone;
+untracked files below the workspace's `minerva/src/` are refused because they
+cannot enter that exact snapshot. Set
+`MINERVA_MUTANT_TMP` when the system temporary volume lacks room for that
+worktree.
+
+== The noise posture, and why each knob is set
+
+The shared configuration in `benches/crdt.rs` (`fn config()`):
+
+[horizontal]
+`noise_threshold(0.03)`:: Change detection ignores deltas under 3%. The
+  default 1% sits below a laptop's run-to-run floor, so it flags ambient
+  variance as change: the rig's own commissioning A/A run (S130, idle Apple
+  Silicon, `caffeinate`) measured a floor of roughly +/-2 to 2.8% at the
+  interval edges, and one identical-code bench came back statistically
+  significant (p = 0.00, a ~1.4% thermal drift) that only the 3% threshold
+  correctly suppressed. Re-calibrate against your own A/A run (below): if
+  your measured floor is higher than 3%, raise the threshold before trusting
+  any verdict.
+`significance_level(0.01)`:: A "changed" verdict needs p < 0.01, not the 0.05
+  default. Fewer false positives at the cost of needing a genuinely larger
+  effect; correct for a gate that people act on.
+`confidence_level(0.99)`:: The reported interval matches the stricter test.
+`warm_up_time(2s)`, `measurement_time(8s)`:: Long enough to amortize cache
+  and frequency ramp; short enough that the full suite stays runnable. Cheap
+  insurance against the largest single noise source, the first hundred
+  milliseconds.
+`SamplingMode::Flat`:: On the session-shaped benches (typing, merge), where
+  one iteration is expensive and criterion's linear scaling would otherwise
+  choose very few, very unequal samples.
+`iter_batched(.., BatchSize::LargeInput)` / `iter_with_large_drop`:: Wherever
+  the routine mutates state, the clone happens in `iter_batched`'s setup,
+  outside the timing loop; wherever the routine produces an owned value (an
+  `order()` vec, a frame, a decoded store, a fold result), the bench uses
+  `iter_with_large_drop` and returns the product, because plain `iter` times
+  the closure's drops and destructor work would masquerade as the operation.
+  Either way the numbers measure the operation, not the scaffolding, and
+  returned values pass through `black_box` so the optimizer cannot delete
+  the work.
+
+Two structural choices matter as much as the knobs:
+
+* *Deterministic workloads.* Every bench measures byte-identical work on
+  every run: builders are plain loops (a const-seeded xorshift where variety
+  is needed), ranks come from the crate's own `TickCounter` clocks, and no
+  randomness enters anywhere. Run-to-run variance is therefore machine noise
+  by construction, never workload noise.
+* *A stable harness.* The root `Cargo.lock` pins Criterion with the other
+  workspace dependencies. The root release and bench profiles set
+  `codegen-units = 1` and `lto = "thin"` to stabilize compiler partitioning,
+  whose jitter otherwise reads as regression.
+
+The bench crate enables minerva's `instrumentation` feature. That capability
+exposes `RhapsodyProfile`, a read-only count snapshot for first-party reports;
+it exposes neither internal containers nor mutation and is absent from ordinary
+library builds.
+
+== The discipline: how to draw a conclusion that survives
+
+. *Measure your floor first (the A/A test).* Bench the same commit twice:
+  `cargo bench -- --save-baseline aa1`, then again with `--save-baseline
+  aa2`, and compare. Whatever spread you see between two runs of identical
+  code is your machine's noise floor; no cross-commit delta smaller than
+  that floor means anything, whatever criterion's verdict says.
+. *Compare within one sitting.* Save a baseline on the base commit
+  (`--save-baseline main`), check out the candidate, run against it
+  (`--baseline main`). Never compare numbers across days, reboots,
+  toolchains, or power states; baselines are session-scoped evidence.
+. *Quiesce the machine.* Plugged in, lid open, builds and browsers idle,
+  `caffeinate -i cargo bench` so the OS does not nap mid-run. Apple Silicon
+  offers no turbo pinning; length and idleness are the substitutes.
+. *Read the outlier line.* Criterion reports the outlier fraction per bench;
+  a double-digit percentage means the run was disturbed, so rerun it rather
+  than interpret it.
+. *Act on rates, not verdicts.* The throughput numbers (elements/s, bytes/s)
+  across *sizes* are the design signal; a single bench's changed/unchanged
+  verdict is only the trigger to look.
+
+For CI or a genuinely noise-free A/B, instruction-count benchmarking
+(iai-callgrind) is the right tool; it is Valgrind-based and Linux-only, so it
+is a future CI leg, not a local one (this machine is Apple Silicon macOS).
+
+== What is measured, and which arc named it
+
+[cols="2,3",options="header"]
+|===
+| Bench | The pressure it watches
+
+| `longevity` binary | Fixed-live retained-state growth across 10k, 30k,
+  100k, 300k, and 1M deterministic editing events. Three delayed replicas,
+  balanced weave/delete churn, moves, marks, and checkpoint collation expose
+  the skeleton, factoring, derived-plane, retirement, and quiescent-condense
+  slopes. The 2026-07-10 run confirms linear historical growth at fixed live
+  size: 13,239,562 snapshot bytes over 65 live characters at 1M events, with
+  494,039 of 700,000 retired dots (70.58%) removable by `condense` after
+  quiescence, removal application, and exclusion of 47,318 live-record pins.
+  Full table and fixture stamp:
+  xref:reports/2026-07-10-instrument-session.adoc[instrument session].
+| `longevity_epochs` binary | The epoch program's closing measurement
+  (PRD 0024, horizons axis 13, S268): the same fixed-live churn mix run as
+  two arms over one seed, an epochless control and a declaration-cadence arm
+  driving the full declare/confirm/adopt/seal cycle from shipped parts, so
+  the curves differ only in whether the boundary runs. The 2026-07-17 run
+  confirms the charter's steady state `O(live + one window's churn + one
+  shadow)`: a 14,280-dot current-plane skeleton and 286,398-byte snapshot
+  pinned from 100k events onward against the control's 700,000 dots and
+  13.66 MB at 1M; per-boundary rows separately account for the frozen plane,
+  opening base, generation log, real shadow, maintained decision surface,
+  native view and log, causal contexts, translation map, projection, and
+  bounded lineage (57,760 total text-skeleton entries at seal one, cycling
+  no higher than 58,952 thereafter), plus every maintained-decision log,
+  guard, mark, and ancestry count/capacity,
+  with the seal fold history-flat (2.59 to 3.50 ms) and the adoption-side
+  stratum rebuild the linear term (0.71 to 2.70 s per
+  20k-event window on that
+  machine). Since S270 the binary splits the adoption timer by phase
+  (rebuild residual, staged background fold, stratum, replay, dry-run),
+  accepts any event limit for diagnostic runs, and its retention arm
+  carries the declaration-scheduled stratum assembly beside the fused
+  shipped path, re-pricing the boundary stall at about 39 ms (the
+  report's S270 addendum). Full tables and verdict:
+  xref:reports/2026-07-17-longevity-epochs-closing.adoc[the closing report].
+| `paste_import` binary | The deterministic size half of the paste/import
+  instrument. A `TickCounter` paste store is one snapshot run and about 6.001
+  bytes per character at 100k; the identity plane retains one explicit locus
+  per 64-dot page. The complete exchange also reports its causal context: the
+  churned fixture adds a fixed 524,293-byte removal frame that the witnessed
+  recording claim cannot trim.
+| `rhapsody/paste_local`, `rhapsody/paste_absorb` | The time half of the
+  paste/import instrument at 1k/10k/100k. On the 2026-07-10 machine window,
+  local 100k paste cost ~122-125 ms per-key; fresh witnessed-batch absorb
+  ~37.9 ms and churned absorb ~45.4 ms, including the churned arm's ~2.16 ms
+  zero-paste removal-context baseline: every 100k arm beyond the 16 ms frame
+  budget, firing R-19's run-grade ingest slice. Since S211 (ruling R-33)
+  the absorb arm folds the same fixture through the run-grade fold:
+  ~25.1 us / ~229 us / ~2.82 ms fresh and ~2.20 / ~2.43 / ~5.43 ms churned
+  on the A/B window (minus 87 to 93 percent at 10k/100k; the churned floor
+  is the unchanged removal-context baseline). The A/B tables live in
+  xref:reports/2026-07-11-run-grade-ingest.adoc[the run-grade ingest report].
+| `rhapsody/paste_local_run` | The run door itself (S211): one `now_run`
+  reservation, one `weave_run`, one composed delta, same seams and
+  backgrounds as `paste_local`. ~41.7 us / ~383 us / ~4.10 ms fresh and
+  ~3.08 / ~3.70 / ~12.5 ms churned at 1k/10k/100k on the A/B window
+  (roughly 0.04 us per character fresh, ~28x under the per-key path at
+  100k, inside the frame budget everywhere).
+| `rank_steps` binary | The rank-step economics instrument (kairos avenue
+  1, deterministic): coalescing across time-source gaps from 1 ns to 17
+  minutes per keystroke, against the gap-immune pasted-run contrast arm.
+  Wire coalescing is gap-independent to the 48-bit chain bound; in-memory
+  inline steps degrade to explicit entries only past ~2.1 s gaps (the
+  31-bit slot payload). Grounds the rank-mint sub-contract in
+  `src/kairos/mod.adoc`.
+
+| `rhapsody/typing_session` | The per-keystroke write path (seam anchor, rank
+  mint, compose, one `order()` read): arc 1 / C8, the studio's dominating
+  cost before the S116 maintained index.
+| `rhapsody/prepend_session` | The S127 insert-before path: the Fugue
+  placement descent, exercised at the document start where it is deepest.
+| `rhapsody/typing_at_size` | Per-keystroke write cost AT document size
+  (4k/16k/64k, S181): a typist adopts a prebuilt document and types at the
+  tail through the facade, so the swept rate exposes the composed write
+  path's growth law (arc 8's firing number). After S200's dynamic region
+  endpoints: ~1.60/~1.76/~2.42 us per keystroke at 4k/16k/64k. After
+  S201's coalesced child plane, priced by a same-session stash A/B:
+  25/31/31 percent faster (~1.24/~1.33/~1.87 us per keystroke), the
+  per-keystroke sorted-bucket insert into a document-sized map deleted by
+  the implicit spelling. After S202's segmented endpoint plane:
+  ~1.05/~1.07/~1.13 us per keystroke, nearly flat (the region append is
+  set arithmetic on `O(segments)` sets, no allocation and no forest op).
+| `rhapsody/absorb_delta` | Per-remote-keystroke receive cost at document
+  size (4k/16k/64k, S181): one keystroke delta merged into an `n`-element
+  state through the PURE fold, the shape `Composer::absorb` ran until S182;
+  kept as arc 8's before number.
+| `rhapsody/absorb_delta_in_place` | The same receive fold through
+  `merge_from` (S182), the shape the facade runs now; the arc-8 after number
+  after S200's endpoint forests: ~4.60/~12.24/~49.37 us at 4k/16k/64k.
+  It is no longer flat on the cloned-fixture measurement, but remains far
+  below the pure fold and a whole-order walk. The S201 stash A/B prices
+  the coalesced child plane at 8/15/15 percent faster
+  (~4.8/~12.6/~45.5 us). After S202: ~1.0/~1.4/~2.8 us, 4.7x/8.7x/16.5x
+  down again and nearly flat; the per-dot forest registration was most of
+  the receive fold's remaining cost.
+| `rhapsody/order_cold` | The full in-order walk at size (4k/16k/64k since
+  S181), the whole-document read; arc 9's firing number (linear, ~6.3 ms at
+  64k on the S183 re-run; ~4.5 ms after phase two). After S201's coalesced
+  child plane the walk's two bucket probes per element stopped descending a
+  document-sized map: ~62/~244/~971 us at 4k/16k/64k (~4.6x at scale),
+  still linear, as a whole-document read is.
+| `rhapsody/order_window` | The windowed order read (S183, arc 9): resume
+  after the mid-document element, take a 100-element viewport. Flat where
+  `order_cold` grows (~6.2 us at 4k, ~11.5 us at 64k on the S183 run, a
+  ~550x win at scale); the per-frame read a viewport consumer calls. After
+  S201: ~1.86 us at every size, genuinely flat (the resume's probes no
+  longer scale with the document); ~1.72-1.75 us after S202.
+| `rhapsody/order_window_tail_drain` | The forward walk's recorded drain
+  behavior (S183): draining past the document end climbs the resume point's
+  ancestor chain, linear at roughly twice an `order_cold` pass (~12.7 ms at
+  64k). Since S200 the residual is dissolved by arithmetic rather than
+  cured in the walk: `order_len` is `O(1)`, so a caller never polls past
+  the end, and the terminal window is the reverse walk; the point stays as
+  the forward walk's honest number.
+| `rhapsody/order_at`, `offset_of`, `reverse_window` | The positional
+  reads (S200, arc 11 phase three, ruling R-27): the element at the
+  mid-document offset, its offset back, and a 100-element scroll-up window
+  off the document end, each an `O(log)` descent of the order thread. The
+  before number is `order_cold` (every one of these cost a whole pass);
+  after: ~9 ns, ~29 ns, and ~2.4 us at 64k, flat across sizes.
+| `rhapsody/deep_seam_merge`, `deep_seam_merge_split`,
+  `deep_seam_merge_scattered` | The S200 gate reviews' amplification
+  shapes: 64 low-rank siblings at one document-deep seam, folded once and
+  as one-dot deltas, plus 32 one-dot deltas crossing distinct deep seams.
+  Region endpoints come from the rooted link-cut forests, never an anchor
+  walk or whole-document rebuild. Quick re-measure after round five:
+  same-seam batched/split ~72/90 us at 4k, ~168/186 us at 16k, and
+  ~527/555 us at 64k; scattered ~37/59/121 us across 4k/16k/64k. The
+  scattered point is the direct guard against `O(delta x document)`
+  returning through independent gaps. S201 re-measure: same-seam holds
+  within noise (~69/89, ~166/183, ~545/560 us); scattered falls to
+  ~32/~45/~89 us (the seam probes ride the coalesced child plane). After
+  S202's segmented endpoint plane the guards collapse and go flat:
+  same-seam batched/split ~34/51, ~36/54, ~39/58 us and scattered
+  ~29/~35/~38 us across 4k/16k/64k; the per-dot forest registration in
+  the merge loop, not the seam descent, was the dominant term.
+| `rhapsody/repair_merge` | 64 chain-continuation elements delivered as
+  swapped one-dot pairs, the maximally repair-heavy honest order. Repaired
+  regions and their endpoint edges maintain incrementally in
+  ~56/~67/~108 us total across 4k/16k/64k (S201 re-measure:
+  ~42/~52/~94 us; after S202: ~36/~38/~44 us, nearly flat).
+| `rhapsody/owed_one_behind`, `owed_caught_up` | The owed-delta read at
+  document size (4k/16k/64k, S191): `delta_for` against a peer one keystroke
+  behind and against a fully caught-up peer. Arc 10's firing numbers, kept
+  as the before pair: linear per probe (794 us to 17.1 ms one-behind; the
+  caught-up case pays the same ~16.6 ms at 64k for nothing owed).
+| `rhapsody/owed_one_behind_witnessed`, `owed_caught_up_witnessed` | The
+  witnessed owed read (S191, ruling R-21), the arc-10 after pair: the same
+  peers stating their recording possession. Flat across sizes (~440 ns
+  one-behind, ~76 ns caught-up), roughly 42,000x and 218,000x at 64k.
+| `rhapsody/recension` | The movement replay at document size (PRD 0022,
+  S196), the stage-C cost model: an `n`-char document resolved under a
+  record of `n / 64` front-moves. One eager replay (testimony sort, cycle
+  walks under the `anchored` guard, one `from_parts` rebuild), near-linear
+  at ~1.2 ms / 5.6 ms / 24.6 ms across 4k/16k/64k. Its first sweep earned
+  its keep: it caught a *quadratic* birth cycle-walk (0.41 s / 7.4 s /
+  ~167 s, the forward-typed chain walked to its root once per birth), cured
+  in-slice (births are canonical and never walked; only moves are refutable,
+  the guard shrinking their walks). The number the incremental-recension arc
+  (PRD 0022 R7) watches; since S200 the replay's `from_parts` rebuild also
+  builds the effective sequence's order thread, moving the 64k point to
+  ~30.8 ms (the R-27 whole-document-construction price, which the
+  incremental arc would erase along with the rest). After S202's bulk
+  region build (`rebuild_regions`): ~1.56/~6.32/~28.2 ms, past the
+  pre-slice level; the S202 sweep itself caught the first cut's
+  insert-then-merge rebuild at +33-53% and forced the bulk path. The
+  incremental arc fired as the collation (S203, ruling R-30, the four
+  `collate_*` rows below); this eager point stays the contract-form
+  baseline (re-measured ~1.33/~6.04/~26.8 ms that session).
+| `rhapsody/collate_typing` | The maintained recension across typing
+  (S203, ruling R-30, PRD 0022 R7 fired): 64 keystrokes into the
+  recension fixture, each followed by one `Recension::collate`.
+  ~1.35/~2.07/~4.90 us per keystroke: constant in the DOCUMENT, and the
+  sweep's growth is the record scan (linear in the fixture's 64/256/1024
+  testimonies, ~3.7 us at 1,024 over the ~1.1 us bare keystroke). The
+  eager baseline paid ~1.33/~6.04/~26.8 ms per event.
+| `rhapsody/collate_move` | One fresh top-rank move collated: the honest
+  line-move shape (the fixture's record has broken the chain into
+  64-element blocks, so the re-placed reading region is block-sized).
+  ~8.2/~10.7/~17.0 us across sizes (~1,600x under the eager replay at
+  64k).
+| `rhapsody/collate_move_suffix` | The virgin-chain worst case: an empty
+  record's first move drags the whole trailing quarter as its reading
+  region (every follower anchors through the target). Fragment-grade
+  since the region splice (S204, ruling R-31): ~3.5/~14.4/~46.8 us,
+  against the slot-granular form's ~642 us / ~3.45 ms / ~14.4 ms
+  measured the same session by stash A/B (183x/239x/307x; the S203
+  record read ~0.63/~3.2/~14.0 ms on that session's machine state). A
+  chain-shaped region costs its runs, never its characters; the parity
+  cap still bounds every collation.
+| `rhapsody/collate_move_recipe` | The S226 batch-policy control: one
+  chain-block root move followed by its boundary-straggler seam closure,
+  comparing ordinary per-testimony collation with
+  `Recension::with_movement_batch`. The batch preserves intermediate placement
+  reads but materializes the positional thread once. At only two testimonies
+  the setup is the counterexample, not a win: 575.07 us batched versus 165.54
+  us sequential on the repeated S227 control. Alma's churned multi-testimony
+  field recipe is the adoption signal and moves in the opposite direction, so
+  the capability remains explicit consumer policy.
+| `rhapsody/collate_idle` | The caught-up collation: nothing changed,
+  the steady-state per-event floor. ~0.27/~0.91/~3.44 us at S203: the
+  mark diffs plus the record scan, ~3 ns per surviving testimony.
+  Since S205 the visible mark diff is the paged occupancy walk, whose
+  `O(pages)` word-compare term is this instrument's cleanest read
+  (~+1.7 us at 64k in the S205 A/B window); testimony retention bounds
+  the record share.
+| `rhapsody/collate_churn` | The churned-document keystroke (S205, the
+  alma COLLAB-9 shape): every other element deleted, the visible plane
+  nearly all have-set exceptions, an empty record isolating the scan
+  term; the `compact` arm types into an undeleted document of the same
+  woven size, so the arms' difference is the visible scan share (the
+  R-30 attribution, measured at 98%-plus of the churned cost).
+  Slot-probe form: ~57/~421/~2,556 us per churned keystroke at
+  4k/16k/64k, superlinear. Paged form (ruling R-32): ~2.5/~2.8/~4.9 us,
+  37x/203x/661x by same-window stash A/B, parity with the compact arm.
+  The `foreign` arm (a station-2 typist into a station-9 document, the
+  review's cross-station shape) measures at the compact arm: station
+  partitioning keeps one station's page births out of every other
+  station's fiber.
+| `rhapsody/absorb_page_boundary_run` | 192 consecutive singleton remote
+  deltas folded in place, crossing three occupancy page births (S205's
+  gate review demanded it): ~135/~139/~147 us per 192 at 4k/16k/64k,
+  ~0.7 us per absorb, flat in the document. The plane's tail-birth push
+  keeps each boundary `O(1)`; the whole-fiber rebuild it replaced made
+  this shape cumulatively quadratic.
+| `rhapsody/collate_bulk_retract` | The bulk retirement (S205's gate
+  review demanded it): one retract supersedes the document's middle
+  half, so whole occupancy pages die in a single collation.
+  ~163 us / ~946 us / ~4.13 ms at 4k/16k/64k (~100 ns per flipped dot,
+  linear); the per-row removal the batched settle replaced was
+  quadratic in the retired pages.
+| `rhapsody/siblings_at_one_anchor` | The contested-bucket insert (S192,
+  arc 11's shaped bench): 64 front-inserts into a single anchor's bucket
+  already holding 4k/16k/64k siblings, the maintained index's `O(b)` worst
+  case (~1.7 us to ~19 us per insert, linear in the bucket). Honest
+  traffic coalesces at ~64 elements per run (the scale probe's coalescing
+  count), so this fires a cure only on a measured pathological consumer.
+| `rhapsody/merge_divergent` | The concurrent-fold cost of two divergent
+  replicas converging.
+| `rhapsody/wire_encode`, `wire_decode` | The v2 frame codec at size
+  (2k/64k since S181, bytes/s): ruling R-8 territory, the trust-boundary
+  parser; at 64k the decode is the late-joiner's ~12.7 ms parse of a
+  ~2.75 MB snapshot (arc 5's recorded wire number; ~25.7 ms after the
+  S200 thread build entered the path, S202's bulk region build having
+  bought back ~9% against S201).
+| `rhapsody/snapshot_encode`, `snapshot_decode` | The run-compressed
+  sibling codec (PRD 0023, S197) over the same documents, bytes/s of the
+  compressed frame: the late-joiner bootstrap at its shipped size (a
+  single-author 64k document is one chain run, ~393 KB against v2's
+  ~2.75 MB; the honest two-author 6.3x closed form is pinned
+  deterministically in the scale probe). Decode runs the proven pure core
+  plus the successor-rule rank expansion.
+| `rhapsody/condense` | Tombstone excision of a dead chain under a `Retired`
+  claim: the GC arc.
+| `lattice/dotset_merge`, `dotset_intersect` | The have-set folds the
+  survivor law leans on (the S104 two-pointer walk's numbers).
+| `lattice/vv_difference` | The co-Heyting residual (PRD 0014), the
+  anti-entropy owed-set read.
+| `lattice/delta_for` vs `delta_for_since` | The arc-2 pair: the floored
+  delta framing against the empty-seeded one.
+|===
+
+Add a bench when an arc or slice names a pressure, and give it one line here;
+prune a bench when the surface it watched is gone. The studio stays the
+oracle for *what* to measure; this rig only answers *how fast*.

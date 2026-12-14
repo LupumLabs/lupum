@@ -1,0 +1,43 @@
+"""Exact RLVR optimizer primitives from Lupo."""
+
+from ._native.lupo import (
+    CohortObservation as CohortObservation,
+    CutPlan as CutPlan,
+    EpisodeRecord as EpisodeRecord,
+    GroupAdvantageReport as GroupAdvantageReport,
+    OptimizerConfig as OptimizerConfig,
+    PolicyOptimizer as PolicyOptimizer,
+    PolicyUpdateProposal as PolicyUpdateProposal,
+    RolloutAdvantage as RolloutAdvantage,
+    RolloutReward as RolloutReward,
+    RouteArmStats as RouteArmStats,
+    RouteTarget as RouteTarget,
+    RouteWeightDelta as RouteWeightDelta,
+    RoutingPolicy as RoutingPolicy,
+    StageBounds as StageBounds,
+    VerifierSignal as VerifierSignal,
+    compute_group_advantages as compute_group_advantages,
+    find_multiaxis_rollout_cuts as find_multiaxis_rollout_cuts,
+    plan_rollout_cuts as plan_rollout_cuts,
+)
+
+__all__ = [
+    "CohortObservation",
+    "CutPlan",
+    "EpisodeRecord",
+    "GroupAdvantageReport",
+    "OptimizerConfig",
+    "PolicyOptimizer",
+    "PolicyUpdateProposal",
+    "RolloutAdvantage",
+    "RolloutReward",
+    "RouteArmStats",
+    "RouteTarget",
+    "RouteWeightDelta",
+    "RoutingPolicy",
+    "StageBounds",
+    "VerifierSignal",
+    "compute_group_advantages",
+    "find_multiaxis_rollout_cuts",
+    "plan_rollout_cuts",
+]

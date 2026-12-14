@@ -1,0 +1,56 @@
+# Declarative verification suites for Lupum.
+#
+# Run via the external trusted `merci` verifier binary (https://github.com/LupumLabs/merci):
+#   merci verify list --repo-root <checkout>
+#   merci verify run hygiene --repo-root <checkout>
+#   merci verify run rust --repo-root <checkout>
+#   merci verify run default --repo-root <checkout>
+
+[hygiene]
+forbid_unsafe = true
+forbid_build_scripts = true
+forbid_manifest_redirections = true
+scan_doctests = true
+forbid_path_attrs = true
+forbid_scripts = true
+forbid_rq_refs = true
+allowed_script_prefixes = ["engine/py", "vav/py", "wills/py"]
+
+[suite.hygiene]
+hygiene = true
+lean_boundary = { workspace = "proofs", policy = "proofs/boundary-policy.toml" }
+
+[suite.rust]
+hygiene = true
+lean_boundary = { workspace = "proofs", policy = "proofs/boundary-policy.toml" }
+cargo_fmt = true
+cargo_clippy = true
+cargo_doc = true
+cargo_test = true
+
+[suite.default]
+hygiene = true
+lean_boundary = { workspace = "proofs", policy = "proofs/boundary-policy.toml" }
+cargo_fmt = true
+cargo_clippy = true
+cargo_doc = true
+cargo_test = true
+
+[suite.default.lean]
+dir = "proofs"
+
+[suite.lupum.lean]
+dir = "proofs"
+targets = ["Lupum"]
+
+[suite.minerva.lean]
+dir = "proofs"
+targets = ["Minerva"]
+
+[suite.issy.lean]
+dir = "proofs"
+targets = ["Issy"]
+
+[suite.vav.lean]
+dir = "proofs"
+targets = ["Vav"]

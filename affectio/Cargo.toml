@@ -1,0 +1,24 @@
+[package]
+name = "affectio"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "An affine execution boundary over duplicable contexts"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+readme = "README.md"
+keywords = ["effects", "affine", "category-theory", "no-std"]
+categories = ["mathematics", "no-std"]
+# The Agda pilot and its replay are repository material.
+exclude = ["/ASSURANCE.md", "/verify.py", "/agda", "/tests/agda"]
+
+[dependencies]
+affectus = { path = "../affectus", version = "0.2.0" }
+
+[dev-dependencies]
+allocation-counter = "0.8.1"
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"

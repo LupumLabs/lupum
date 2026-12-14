@@ -1,0 +1,15 @@
+{
+  "artifacts": {
+    "Issy/Emitted.lean": "91feefb12c896c93a7990c98895d05afee0c953da5b80c098ed392e081c4071a",
+    "Issy/Emitted/Artifact.lean": "2794d7c4d9462f46a8d5dce553399c04e74533603ad334e00f2c377c5abc6b2b",
+    "Issy/Emitted/Funs.lean": "baadc96bce4bab04b476897335c14a756155ee9836f400a05d52f13c8cbbe769",
+    "Issy/Emitted/Types.lean": "747593c16fafe6e952d8619e7b07bf5f6194456d9f1f26a68def2bb24a4bf79c",
+    "arity.txt": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+    "root.rs": "d53b79a5113cb552e6c509eb2e815084de46c3785dc1d282092ecb75ae39ed7b",
+    "subject.agda": "15690ae8d7c1f8fe72d21907f2abcda66fbc15e7db9d5af3b6fb29c0a65595b8",
+    "subject.rs": "5e624de11d8580655b5303fc949a61555f34f685e05f4193733836ca1a78f95e"
+  },
+  "consumer_lock_sha256": "3524fea64ad1c25dff33d20965ddc07ea5cab6ed0437a27fb9d1004c091425c5",
+  "inputs_sha256": "cb55801357572204c3a9516c1f7341657e39007c5db4e692bea96fc877cead07",
+  "scope": "exact emitted definition and actual scoped macro caller correspondence"
+}

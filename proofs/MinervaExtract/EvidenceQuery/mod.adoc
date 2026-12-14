@@ -1,0 +1,240 @@
+= Module: EvidenceQuery
+:toc:
+
+== Boundary
+
+This lane contains the proof-local merging experiment and a separate
+ resumable factory. The original merging kernel has the following boundary. Two semantic seeds have
+separate origins and transport to one current witness. Each origin contributes
+a distinct result to the dependent continuation. The immutable admitted index
+covers both seeds, checks each origin binding, and retains duplicate rows.
+It is not a general instruction language or a production evaluator.
+
+The Rust query retains the admitted index and exclusively borrows caller-owned
+output storage. Its private phase distinguishes producer traversal,
+continuation traversal, and completion. Fuel exhaustion suspends; output
+capacity refuses before consuming or writing the blocked continuation. Both
+returned branches preserve the current cursor and previous writes. Complete
+views require exhaustion of both phases. Partial and complete views exclusively
+borrow the query, matching the pinned translator's supported borrowing boundary.
+
+== Checked claims
+
+`Validation.lean` proves termination and exact acceptance of generated admission.
+Acceptance is equivalent to the row budget, correct origin bindings, and coverage
+of both semantic seeds. It constructs a `FinitePresentation` over the admitted
+occurrences. Coverage is over the full semantic seed type, not the supplied list.
+
+`Execution.lean` proves total generated execution from a well-formed state,
+fixed buffer length, the exact ordered output prefix, stopping classification,
+and exact occurrence charges bounded by each invocation's budget. Every returned
+branch preserves the untouched suffix and a monotone used count. Completion
+and positive-fuel capacity retries preserve all storage at zero charge. Sufficient
+capacity and remaining fuel imply completion. The complete returned prefix
+supplies a `FinitePresentation` of all evidence, indexed by its actual occurrence
+list. `admittedCompletedPresentation` connects successful generated admission
+to that construction without a separately supplied coverage premise.
+
+`Session.lean` relates the extracted two-resume Rust caller to its two actual
+kernel returns and completion observation. The theorem closes every generated
+backward borrow function and retains both Rust result branches and outer
+failure/divergence. With sufficient capacity, any two fuel slices whose natural
+sum covers twice the raw row count complete with exact ordered output, unchanged
+spare storage, and exact total charges. Budget addition is a specification over
+natural numbers; the Rust caller does not perform an overflowing combined-budget addition.
+
+`Resume.lean` composes the actual generated kernel over arbitrary finite budget
+lists. It proves totality from a well-formed state, exact returned-state and
+storage composition, per-call charge bounds, and exact accumulated charges.
+Regrouping preserves the whole computation, including outer failure and
+divergence. Sufficient nonempty schedules return the same completed state and
+entire buffer. Per-call reports may differ. Empty schedules make no invocation;
+zero-only schedules at pending cursors remain suspended. Arbitrary-length Rust
+borrow-return client extraction is connected to these compositions below.
+
+`Schedule.lean` proves the actual Rust `controls::resume_many` caller equal to
+`runMany` followed by its last-report and completion observations. The loop
+equality retains the entire accumulated backward function, including outer
+failure and divergence. Totality, ordered output, unchanged spare storage,
+per-call bounds, and exact total charges transfer to the actual returned buffer.
+Every nonempty sufficient schedule ends with a completion report. The complete
+ghost report history is retained in the theorem, with no runtime history
+allocation. An earlier capacity refusal can be followed by a final suspension;
+the last report alone does not describe every invocation.
+
+`scheduledCompletedPresentation` takes successful generated admission and an
+actual caller completion return. Its codes are occurrences of that returned
+buffer's observed complete prefix. It requires no separately supplied execution
+state and cannot be reused for another buffer by changing the result type.
+
+`Examples.lean` checks merged and duplicated admission, missing-seed,
+wrong-origin and budget rejection, first-origin loss, every two-call fuel split,
+and duplicate-sensitive charges. Further controls cover arbitrary sufficient
+schedules, interleaved zero budgets, zero-only suspension, and repeated capacity
+refusal retaining an earlier write. Source-caller controls cover arbitrary
+duplicate-sensitive schedules and zero-only suspension. Compilation controls
+reject exchanging the returned occurrence domain, including the scheduled
+completion certificate. Seventy-nine exact axiom guards cover those six
+handwritten modules: twelve validation, twenty-three execution, nine session,
+eight resume, twelve schedule, and fifteen example declarations.
+
+`Composition.lean` adds `ScheduledAnswer`, indexed by the original rows, buffer,
+and budget slice. Its equality retains the actual completed source return.
+Successful admission gives a positional presentation whose decoded trace is
+exactly the returned prefix and whose length is the returned used count.
+`bind` constructs child presentations indexed by those actual witnesses and
+positions. Sufficient schedules produce this answer capability. This is semantic
+composition; no child factory executes through this adapter yet.
+
+`CompositionExamples.lean` distinguishes repeated codes with different child
+orders, nonconstant dependent fibres, and exhaustive empty children. Shared
+`ResultModel.Poll` proves full-state/status/label-trace split resumption over the
+pinned outer Result, per-call totality under a local step contract, and successful
+exhaustion under a separate well-founded relation and no-refusal premise.
+Controls distinguish endless bounded polling, metered preparation, and stable
+zero-fuel refusal. Six composition and seven control guards bring this lane to
+ninety-two; the polling module has thirteen separate guards. The original kernel
+retains its fuel-before-capacity status convention and is not claimed to refine
+the new stable-classification protocol.
+
+== Closed factory refinement
+
+`factory.rs` adds a separate request occurrence list over the same admitted
+support index. Merged requests select both origins, left requests select only
+left rows, and empty requests yield no evidence. The evidence enum encodes this
+finite variation. Private tokens retain the originating request position and
+witness through preparation, child traversal, pending insertion, and retirement.
+Requests and support remain borrowed by the query; completion views cannot be
+constructed by callers. Preparation is a metered delay in this closed probe.
+The source has no recursive support requests or runtime proof registry.
+
+Each accepted transition performs constant-size work in this finite model.
+Starting and building a child, decrementing preparation, scanning a row,
+inserting one occurrence, recognizing child exhaustion, retiring its token, and
+recognizing producer exhaustion each cost one unit. Rejected rows consume a
+scan. Complete and capacity-refusing states are classified before fuel, so
+zero-fuel retries preserve the state and report classification at zero charge.
+This protocol and its charge unit leave the original kernel unchanged.
+
+`FactoryPoll.lean` equates the entire generated loop return with `Poll.run`
+followed by checked ghost-trace erasure. The transition is the actual generated
+`factory.advance`, retaining its returned state and buffer. The equality covers
+outer failure and divergence, not just successful projections. Returned charges
+are exactly trace lengths and never exceed invocation fuel. The split equation
+preserves the complete state, buffer, status, and concatenated transition trace;
+its single-call machine budget must represent the natural sum.
+
+`FactoryInvariant.lean` proves each running generated transition returns and
+preserves storage and cursor bounds, request position/witness binding, remaining
+preparation bounds, and any pending row selection. It discharges the polling
+model's local totality premise. Thus every invocation returns either a typed
+report or capacity refusal, with fixed buffer length and bounded charging.
+Suspension consumes the whole invocation budget.
+
+`FactorySchedule.lean` closes the owned-query reborrow and full accumulated
+backward function of the actual `factory::controls::resume_many` Rust caller.
+Every finite schedule returns with the invariant and one bounded charge per
+call. The caller returns only the last report and completion length; the theorem
+retains the ghost report list. No combined machine-budget addition is needed,
+so totality includes schedules whose natural sum exceeds `usize`.
+
+`FactoryOutput.lean` relates every private phase to the ordered request/row
+trace. Each generated transition preserves that exact written prefix and the
+unused suffix; finite schedules compose the frame without replacing returned
+storage. Pending insertion is excluded from the written prefix until the actual
+source write succeeds. Duplicate requests retain their original positions and
+duplicate rows remain repeated occurrences.
+
+`FactoryPresentation.lean` constructs a `FinitePresentation` from successful
+admission and the complete generated caller return. Its semantic target is
+`(position : Fin requests.length) × Payload requests[position].witness`:
+merged requests have an `Origin` fibre, left requests a `Unit` fibre, and empty
+requests an `Empty` fibre. The code list is exactly the actual returned prefix,
+including repetitions. Encoding is injective on dependent answers, but output
+occurrences need not be unique. Re-encoding the decoded presentation recovers
+the complete source trace in order. The decoder computes the position and
+dependent payload from the occurrence itself. Its representation proof supplies
+only the bound and excludes mismatched evidence. Encoding and decoding are
+inverses, and the decoder's axiom closure excludes `Classical.choice`.
+The completed presentation also computes from its actual buffer with opaque
+admission and execution proofs; its coverage proof retains the existing axioms.
+
+`FactoryCertified.lean` returns a `CheckedSchedule` indexed by the rows,
+admission budget, requests, initial storage, and schedule. It stores the actual
+returned tuple with its admission and execution equations. The `resume` wrapper
+preserves the whole generated computation under erasure, including last reports,
+inner refusals, completion markers, returned storage, outer failure, and
+divergence. The caller does not return its internal factory state. Its presentation
+method requires the stored marker to equal `some used` and computes the canonical
+presentation from that buffer. An empty schedule retains its input buffer and
+cannot supply a completed presentation. No new last-report classification or
+source-level failure correspondence is assumed.
+
+`FactoryWork.lean` ranks remaining requests, phase, and local preparation/child
+work lexicographically. `advance_total` intentionally strengthens its Lean result
+with strict decrease; every consumer uses the strengthened contract. The rank
+covers preparation, rejected scans, pending insertion, exhaustion, and retirement.
+`FactoryProgress.lean` excludes capacity refusal when the full semantic output
+fits, then instantiates the shared successful-exhaustion theorem. There is a
+finite chain of actual generated invocations reaching completion. Any actual
+Rust schedule with enough natural total fuel returns the same completed buffer,
+including the original spare suffix. Equal-total finite partitions also agree on
+the entire checkpoint and buffer before completion. Report histories remain
+per-invocation values.
+
+The existential fuel threshold is ghost data, not a machine-word cost
+certificate. The finite unit-budget witness is a Lean list of actual kernel
+calls; no theorem claims that every such list fits one Rust schedule slice.
+Physical costs, admission, schedule dispatch, and return packaging remain outside
+the transition count. The closed probe has no recursive support-request case.
+
+Eighty-three output, presentation, certification, progress, and control guards
+bring the factory boundary to 114 and this lane to 206. Controls cover request-position
+gaps from empty children, repeated dependent answers, nonconstant fibres,
+schedule partitions containing zeros, exact completed storage, and a refusing
+pending insertion after an earlier write. Definitional reduction recovers every
+answer from a completed buffer, including duplicate rows and distinct request
+positions. Wrong payloads, empty requests, and out-of-range producer positions
+cannot have a representation proof. Certification preserves refusing returns
+with their actual buffer. Negative elaboration controls reject a wrong fibre,
+substituted input or output storage, a substituted completion length, and a
+presentation from an incomplete return.
+
+The next coherent source slice is a lower-ranked resumable support request,
+including a same-rank negative control. Concrete credits and storage certificates
+follow that qualitative composition boundary.
+
+== Reproduction and limits
+
+`extract-evidence-query.sh` runs fourteen Rust tests, one runnable documentation
+example, and seven rejected ownership/construction examples. It checks the
+existing translator source commits, clean tool checkouts, binary hashes, and
+Rust toolchain before regeneration. Generated files are unpatched and drift
+checks are byte-exact. The normal full and independent source-built extraction
+routes include this lane; source-built reproduction itself is not claimed here.
+
+Initial extraction rejected a borrowed presentation returned from the admission
+loop and a completion view borrowed through shared access to a query containing
+a mutable slice. Separating admission validation from construction and using
+exclusive query-view borrows solved both with unchanged pins. The owned
+execution state remains separate from the borrowing session shell. The real
+caller control verifies the resulting backward-function composition.
+
+The direct repeated `Query::resume` loop reached a pinned Aeneas loop-context
+collapse failure. The private `resume_owned` helper consumes and returns the
+same query, closing each nested reborrow before the next iteration. This shape
+extracts with unchanged translator pins. `controls::resume_many` is an additive
+public proof-local control, not a production API change. It executes every
+scheduled invocation, including calls after refusal or completion, and retains
+only the last report and final completion length. Its loop uses constant extra
+storage and does not sum machine budgets.
+
+The original kernel charges producer and continuation visits; the factory
+charges the transitions listed above. Admission, primitive indexing,
+arithmetic, physical instruction counts, bytes, and wall-clock bounds are not
+included. Schedule-loop and borrow-shell overhead are also outside the visit
+charge. No hidden callbacks, tasks, allocation, or effect replay are added.
+General finite-choice/source adequacy, executed dependent presentation
+composition, retained-memory bounds, and a production lowering remain later
+obligations. Rust source refinement is conditional on the existing Charon/Aeneas
+translation boundary.
