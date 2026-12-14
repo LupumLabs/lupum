@@ -1,19 +1,17 @@
-# Helly
+# helly
 
-`helly` begins with bounded agreement certificates for immutable partial
-assignments. It is `no_std`, allocation-free, and has no runtime dependencies.
+Bounded agreement certificates for immutable partial assignments. `helly` is `#![no_std]`, allocation-free, forbids `unsafe`, and has zero runtime dependencies.
 
-A binding constrains a key to one value. A family agrees when equal keys always
-have equal values. Its union then supplies a joint partial assignment. Equivalently,
-the sets of assignments extending these constraints have the **2-Helly property**:
-pairwise intersections suffice for a common extension. This is a proved property
-of this constraint family, not an assumption about arbitrary sets or graphs.
+## Overview
+
+A `Binding` constrains a key to a single value. A family of bindings agrees when every pair with equal keys also has equal values—in which case their union extends to a joint partial assignment. Equivalently, the sets of total assignments extending these constraints satisfy the **2-Helly property**: pairwise consistency suffices for a common extension.
 
 ```rust
 use helly::{Binding, Outcome, check};
 
 let bindings = [Binding::new(7u64, 20u64), Binding::new(7, 20)];
 let report = check(&bindings, 1);
+
 match report.outcome {
     Outcome::Agreement(evidence) => assert_eq!(evidence.bindings().len(), 2),
     Outcome::Conflict(conflict) => panic!("conflict at {:?}", conflict.positions()),
@@ -22,47 +20,23 @@ match report.outcome {
 assert_eq!(report.remaining, 0);
 ```
 
-The checker visits unordered position pairs in lexicographic order. One allowance
-unit is spent before each pair, including a conflicting pair. Exhaustion is
-inconclusive. Empty and singleton inputs succeed at zero cost. The scan requires
-at most `n(n-1)/2` inspections and constant auxiliary space. Equality itself must
-terminate; its cost is outside the inspection budget. No quadratic product is
-computed in machine arithmetic.
+## Semantics and Resource Accounting
 
-Certificates borrow their exact subject and cannot be constructed directly.
-They rely on lawful, stable `Eq`, including consistency of `eq` and `ne`.
-Interior mutation or stateful equality must not change the certified relation.
-Conflict positions are returned without formatting keys or values.
-
-## First consumer boundary
-
-Alma's pending collaboration deltas reserve immutable document, cursor, and glyph
-bindings. Overlapping identities must have identical meanings. This gives a
-concrete candidate adapter: validate document/generation/basis/lineage scope,
-retain distinct key domains, flatten the binding inventories, and check agreement
-before reserving the batch. Preserve existing typed conflict errors at that
-boundary. Hash equality retains the consumer's existing commitment assumptions;
-it is not automatically equality of original payloads.
-
-This crate does not yet change Alma. Agreement does not establish causal
-admissibility, movement validity, authorization, inbox capacity, or successful
-sequential absorption. Those conditions remain separate. No scheduling,
-confluence, or deadlock theorem follows from this certificate.
+- **Order and budget:** `check` scans unordered position pairs in lexicographic order and spends one budget unit before each inspected pair, including a conflicting pair.
+- **Outcomes:**
+  - `Outcome::Agreement(evidence)` certifies that every overlapping pair in the borrowed slice agrees.
+  - `Outcome::Conflict(conflict)` reports the first conflicting pair `(left, right)` without requiring `Debug` or formatting keys/values.
+  - `Outcome::Exhausted` is an inconclusive resource refusal when the inspection allowance runs out before a decision is reached.
+- **Complexity:** Empty and singleton slices succeed at zero cost. A slice of length `n` needs at most `n(n - 1) / 2` pair inspections and constant auxiliary space; the implementation never computes `n(n - 1) / 2` in machine arithmetic.
+- **Equality contract:** Certificates borrow the checked slice and cannot be forged directly. They rely on lawful, stable `Eq` implementations (consistent `eq` and `ne`, with no interior mutation changing equality during the borrow). The budget bounds pair inspections, not the cost or termination of arbitrary `Eq` implementations.
 
 ## Verification
 
-The mathematical module `Minerva.Order.PartialAssignment` proves joint
-extension and the 2-Helly law for indexed partial assignments. It has no dependency
-on generated Rust code. `Minerva.Verification.Helly.Checker` checks the actual
-Charon/Aeneas translation separately; its `Array` and `Dot` modules discharge
-specific equality obligations. The generated checker theorem is generic under
-explicit total equality laws, and its scalar specialization discharges those
-laws. A conflict also excludes a joint extension of the entire subject.
-The generated modules live under `proofs/MinervaExtract/Helly` and are checked
-against the pinned Charon/Aeneas toolchain via `merci verify`.
+In the [Lupum](https://github.com/LupumLabs/lupum) repository:
 
-Graph theory can extend this boundary by interpreting compatibility edges and
-cliques, provided the constraint family's Helly property is proved. Matroid
-structure requires separate hereditary and exchange proofs. Storage layout,
-resource independence, directedness, and algebraic-geometric invariants are
-subsequent decisions; none is encoded as an unexplained flag here.
+- `Minerva.Order.PartialAssignment` proves joint extension and the 2-Helly theorem for indexed partial assignments independently of generated Rust code.
+- `Minerva.Verification.Helly.Checker` (together with `Array` and `Dot`) verifies the Charon/Aeneas Lean 4 translation of `helly/src/assignment.rs`, proving that agreement yields a joint extension, conflict excludes one, and exhaustion returns zero remaining budget.
+
+## License
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
