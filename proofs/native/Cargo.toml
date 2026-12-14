@@ -12,7 +12,7 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 horatio = { path = "../../horatio" }
 minerva = { path = "../../minerva" }
-titania = { path = "../../../merci/titania" }
+titania = { path = "../../titania" }
 
 [dev-dependencies]
 merci = { path = "../../../merci" }
