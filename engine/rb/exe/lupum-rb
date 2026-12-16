@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require_relative "../lib/lupum"
+
+USAGE = <<~TXT
+  lupum-rb #{Lupum::VERSION} - Ruby CLI for Lupum (https://lupum.io/)
+
+  USAGE:
+    lupum-rb scan <file>      Mask secrets and scan for prompt injection / exploits (Wolfgang)
+    lupum-rb sbom <manifest>  Generate CycloneDX 1.5 JSON SBOM (Gemfile.lock, Cargo.toml, package.json)
+    lupum-rb health [url]     Check health of a Lupum gateway (default: https://lupum.io/api)
+    lupum-rb --version        Print version
+    lupum-rb --help           Show this help
+TXT
+
+cmd = ARGV[0]
+case cmd
+when nil, "-h", "--help", "help"
+  print USAGE
+when "-V", "--version", "version"
+  puts "lupum-rb #{Lupum::VERSION} (https://lupum.io/)"
+when "scan"
+  path = ARGV[1] or abort("usage: lupum-rb scan <file>")
+  puts JSON.pretty_generate(Lupum::Wolfgang.inspect_text(File.read(path)))
+when "sbom"
+  path = ARGV[1] or abort("usage: lupum-rb sbom <Gemfile.lock|Cargo.toml|package.json>")
+  puts JSON.pretty_generate(Lupum::Attest.generate_sbom(filename: File.basename(path), content: File.read(path)))
+when "health"
+  url = ARGV[1] || ENV.fetch("LUPUM_URL", Lupum::Client::DEFAULT_BASE_URL)
+  puts JSON.pretty_generate(Lupum::Client.new(base_url: url).healthz)
+else
+  abort("unknown command `#{cmd}` (run `lupum-rb --help`)")
+end

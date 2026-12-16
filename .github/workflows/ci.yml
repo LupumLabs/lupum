@@ -9,8 +9,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
-    name: Format, Clippy, Docs, and Tests
+  rust:
+    name: Rust (Format, Clippy, Docs, Tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,3 +34,83 @@ jobs:
 
       - name: Workspace tests
         run: cargo test --workspace
+
+  ruby:
+    name: Ruby Gem (Minitest & Gemspec Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine/rb
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Run Minitest suite
+        run: ruby -Ilib -Itest test/test_lupum.rb
+
+      - name: Build gem package
+        run: gem build lupum.gemspec
+
+  python:
+    name: Python Extension (Maturin & Pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine/py
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine/py
+
+      - name: Install build and test tools
+        run: python -m pip install --upgrade pip "maturin==1.16.0" pytest
+
+      - name: Build native extension
+        run: maturin develop
+
+      - name: Run pytest
+        run: pytest -q
+
+  node:
+    name: Node.js / TypeScript (N-API, Typecheck, Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine/ts
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: engine/ts/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine/ts
+
+      - name: Install devDependencies
+        run: npm ci
+
+      - name: Build debug N-API addon
+        run: npm run build:debug
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run Node tests
+        run: npm test
