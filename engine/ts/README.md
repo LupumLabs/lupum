@@ -4,15 +4,23 @@ Native Node-API bindings for `lupum`, a deterministic model-routing gateway with
 metered execution, verification, and replayable logs.
 
 Includes full TypeScript declarations (`index.d.ts`), non-blocking native `Promise`
-APIs backed by Tokio, and an embeddable HTTP/SSE `GatewayServer` with graceful shutdown.
+APIs backed by Tokio, an embeddable HTTP/SSE `GatewayServer` (with Plethos S3/R2
+caching, Polis governance, Marcellus/Helena/Ethos/Mary RLVR, and OpenAPI 3.1),
+and synchronous native helpers (`analyzeDocumentJson`, `analyzeMediaBytesJson`
+for MP4/PNG/JPEG/WebP/PDF/DOCX, `inspectSecurityJson`, `reviewPatchJson`,
+`auditDecisionTextJson`).
 
 ## Install
 
-Once published to npm, install with:
+Install from npm:
 
 ```sh
 npm install lupum
 ```
+
+Release archives, Rust/Python packages, and the hosted online gateway console
+are available at [lupum.io/downloads](https://lupum.io/downloads/) and
+[lupum.io/console](https://lupum.io/console/).
 
 ## Usage
 

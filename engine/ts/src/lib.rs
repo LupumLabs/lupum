@@ -17,7 +17,7 @@ use lupum::{
     },
     lupo::{PromotionGate, RejectionReason},
 };
-use napi::{Error, Result, Status};
+use napi::{Error, Result, Status, bindgen_prelude::Buffer};
 use napi_derive::napi;
 use tokio::{net::TcpListener, sync::oneshot, task::JoinHandle};
 
@@ -776,4 +776,83 @@ impl Gateway {
             })),
         })
     }
+}
+
+/// Analyzes a UTF-8 source document (Typst, AsciiDoc, Markdown, LaTeX) via `lupum::kalos`
+/// and returns the structured report as JSON.
+#[napi]
+pub fn analyze_document_json(
+    content: String,
+    filename: Option<String>,
+    format: Option<String>,
+) -> Result<String> {
+    let req = lupum::KalosDocumentRequest {
+        filename,
+        format,
+        content,
+        archive_to_plethos: false,
+    };
+    let report = lupum::analyze_document(&req)
+        .map_err(|err| Error::new(Status::InvalidArg, err))?;
+    serde_json::to_string(&report)
+        .map_err(|err| Error::new(Status::GenericFailure, err.to_string()))
+}
+
+/// Analyzes bounded binary media bytes (MP4, PNG, JPEG, WebP, PDF, DOCX) via `lupum::kalos`
+/// and returns the structured report as JSON.
+#[napi]
+pub fn analyze_media_bytes_json(filename: String, data: Buffer) -> Result<String> {
+    let report = lupum::analyze_media_bytes(&filename, data.as_ref())
+        .map_err(|err| Error::new(Status::InvalidArg, err))?;
+    serde_json::to_string(&report)
+        .map_err(|err| Error::new(Status::GenericFailure, err.to_string()))
+}
+
+/// Runs Wolfgang sensitive-data masking, prompt-injection, and exploit scanning and returns JSON.
+#[napi]
+pub fn inspect_security_json(text: String) -> Result<String> {
+    let inspector = lupum::wolfgang::WolfgangInspector::new(
+        lupum::wolfgang::WolfgangConfig::audit_preset(),
+    )
+    .map_err(|err| Error::new(Status::GenericFailure, err.to_string()))?;
+    let (sanitized, report) = inspector.inspect_text(&text);
+    let out = serde_json::json!({
+        "sanitized_text": sanitized,
+        "clean": report.findings.is_empty() && report.redactions.is_empty(),
+        "finding_count": report.findings.len(),
+        "redaction_count": report.redactions.len(),
+        "report": report,
+    });
+    serde_json::to_string(&out)
+        .map_err(|err| Error::new(Status::GenericFailure, err.to_string()))
+}
+
+/// Runs unified-diff patch safety review with Wolfgang scanning and returns JSON.
+#[napi]
+pub fn review_patch_json(diff: String) -> Result<String> {
+    let inspector = lupum::wolfgang::WolfgangInspector::new(
+        lupum::wolfgang::WolfgangConfig::audit_preset(),
+    )
+    .map_err(|err| Error::new(Status::GenericFailure, err.to_string()))?;
+    let report = lupum::review::review_unified_patch(&diff, Some(&inspector))
+        .map_err(|err| Error::new(Status::InvalidArg, err))?;
+    serde_json::to_string(&report)
+        .map_err(|err| Error::new(Status::GenericFailure, err.to_string()))
+}
+
+/// Runs Ethos behavioral misalignment auditing on candidate agent text and returns JSON.
+#[napi]
+pub fn audit_decision_text_json(
+    text: String,
+    prompt: Option<String>,
+    verifier_passed: Option<bool>,
+) -> Result<String> {
+    let audit = lupum::audit_decision_text(
+        lupum::EthicalPosition::Truthfulness,
+        prompt.as_deref().unwrap_or(""),
+        &text,
+        verifier_passed,
+    );
+    serde_json::to_string(&audit)
+        .map_err(|err| Error::new(Status::GenericFailure, err.to_string()))
 }

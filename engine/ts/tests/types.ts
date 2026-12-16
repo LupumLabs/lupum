@@ -1,10 +1,15 @@
 import {
+  analyzeDocumentJson,
+  analyzeMediaBytesJson,
+  auditDecisionTextJson,
   type AutopilotRunReport,
   type EpisodeRecord,
   Gateway,
   type GatewayMetrics,
   type GatewayServer,
+  inspectSecurityJson,
   type OptimizerEvaluation,
+  reviewPatchJson,
   type RoutedOutcome,
 } from "../index.js";
 
@@ -38,6 +43,17 @@ export async function typecheckApi(): Promise<{
   const evalRes = gw.evaluateOptimizer(false);
   const reclaimed: number = await gw.compactStorageBelow(1);
   void reclaimed;
+
+  const _docJson: string = analyzeDocumentJson("= Title\n", "brief.typ");
+  const _mediaJson: string = analyzeMediaBytesJson("sample.png", Buffer.alloc(0));
+  const _secJson: string = inspectSecurityJson("safe text");
+  const _revJson: string = reviewPatchJson("");
+  const _ethJson: string = auditDecisionTextJson("verified");
+  void _docJson;
+  void _mediaJson;
+  void _secJson;
+  void _revJson;
+  void _ethJson;
 
   const server = await gw.startServer("127.0.0.1:0");
   const _url: string = server.url;

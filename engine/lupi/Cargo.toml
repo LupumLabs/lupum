@@ -1,9 +1,10 @@
 [package]
 name = "lupi"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.98"
 description = "Terminal monitor and control client for lupum"
+homepage = "https://lupum.io"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["tui", "monitor", "dashboard", "rlvr", "gateway"]
@@ -20,7 +21,7 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-threa
 
 [dev-dependencies]
 axum = "0.8"
-lupum = { path = "../host", version = "0.1.0" }
+lupum = { path = "../host", version = "0.1.1" }
 
 [lints.rust]
 unsafe_code = "forbid"

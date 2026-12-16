@@ -45,6 +45,21 @@ export declare class GatewayServer {
   shutdown(): Promise<void>
 }
 
+/**
+ * Analyzes a UTF-8 source document (Typst, AsciiDoc, Markdown, LaTeX) via `lupum::kalos`
+ * and returns the structured report as JSON.
+ */
+export declare function analyzeDocumentJson(content: string, filename?: string | undefined | null, format?: string | undefined | null): string
+
+/**
+ * Analyzes bounded binary media bytes (MP4, PNG, JPEG, WebP, PDF, DOCX) via `lupum::kalos`
+ * and returns the structured report as JSON.
+ */
+export declare function analyzeMediaBytesJson(filename: string, data: Buffer): string
+
+/** Runs Ethos behavioral misalignment auditing on candidate agent text and returns JSON. */
+export declare function auditDecisionTextJson(text: string, prompt?: string | undefined | null, verifierPassed?: boolean | undefined | null): string
+
 /** Input options for `Gateway.runAutopilot`. */
 export interface AutopilotRunInput {
   /** Originating session bound to the monotonic-tick lease. */
@@ -187,6 +202,9 @@ export interface GatewayMetrics {
   routes: Array<RouteInfo>
 }
 
+/** Runs Wolfgang sensitive-data masking, prompt-injection, and exploit scanning and returns JSON. */
+export declare function inspectSecurityJson(text: string): string
+
 /** Evaluation summary returned by `Gateway.evaluateOptimizer`. */
 export interface OptimizerEvaluation {
   /** Number of task groups evaluated. */
@@ -210,6 +228,9 @@ export interface OptimizerEvaluation {
   /** Active policy version after evaluation. */
   activePolicyVersion: number
 }
+
+/** Runs unified-diff patch safety review with Wolfgang scanning and returns JSON. */
+export declare function reviewPatchJson(diff: string): string
 
 /** Result of executing one routed message through `Gateway.executeMessage`. */
 export interface RoutedOutcome {

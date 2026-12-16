@@ -6,22 +6,30 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use loup::{Epoch, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
 use serde::Deserialize;
 
-use crate::pipeline::{GatewayConfig, PipelineError, ServicePipeline};
+use crate::helena::{HelenaAudioVerifier, find_helena_challenge};
+use crate::marcellus::{MarcellusDesignVerifier, find_challenge};
+use crate::pipeline::{EthosConfig, GatewayConfig, PipelineError, PolisConfig, ServicePipeline};
+use crate::plethos::PlethosConfig;
 use crate::provider::{
     DeterministicLocalProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderError,
     ProviderRegistry,
 };
 use crate::storage::{FilePartitionStorage, MemoryPartitionStorage};
 use crate::verifier::{
-    ContainsTokenVerifier, JsonObjectKeysVerifier, NonEmptyResponseVerifier, RlvrVerifier,
-    VerifierRegistry,
+    CargoVerifier, CargoVerifierConfig, CargoVerifyMode, ContainsTokenVerifier,
+    JsonObjectKeysVerifier, LeanProofVerifier, LeanVerifierConfig, MarcellusPhysicsConfig,
+    MarcellusPhysicsVerifier, NonEmptyResponseVerifier, PhysicsReceiptBounds, PhysicsSolverKind,
+    RlvrVerifier, VerifierRegistry,
+};
+use crate::wolfgang::{
+    DEFAULT_MAX_SCAN_BYTES, SecurityAction, WolfgangConfig, WolfgangSecurityVerifier,
 };
 
 /// Maximum JSON configuration file size loaded from disk (256 KiB).
@@ -111,6 +119,18 @@ pub struct GatewayFileConfig {
     /// Optional RLVR verifiers attached to every turn unless overridden per request.
     #[serde(default)]
     pub verifiers: Vec<VerifierSpec>,
+    /// Optional `wolfgang` cybersecurity policy applied at gateway ingress and egress.
+    #[serde(default)]
+    pub wolfgang: Option<WolfgangConfig>,
+    /// Optional Polis coordination ledger configuration.
+    #[serde(default)]
+    pub polis: PolisConfig,
+    /// Optional Ethos decision-auditing and misalignment ledger configuration.
+    #[serde(default)]
+    pub ethos: EthosConfig,
+    /// Optional Plethos capability-gated archive and slim S3 object storage configuration.
+    #[serde(default)]
+    pub plethos: PlethosConfig,
 }
 
 const fn default_policy_version() -> u64 {
@@ -224,10 +244,160 @@ pub enum VerifierSpec {
         /// Required top-level JSON object keys.
         required_keys: Vec<String>,
     },
+    /// Runs Lean 4 / MerCI proof verification on a candidate proof extracted from the reply.
+    LeanProof {
+        /// Validated verifier ID (for example `lean-proof` or `merci-lean`).
+        id: String,
+        /// Executable name or path (`"lean"`, `"lake"`, `"merci"`, etc.).
+        #[serde(default = "default_lean_command")]
+        command: String,
+        /// Fixed prefix arguments passed ahead of the temporary `.lean` file path.
+        #[serde(default)]
+        args: Vec<String>,
+        /// Optional Lake / MerCI working directory.
+        #[serde(default)]
+        working_dir: Option<String>,
+        /// Per-invocation wall-clock timeout in milliseconds (`100..=120000`).
+        #[serde(default = "default_lean_timeout_ms")]
+        timeout_ms: u64,
+        /// Maximum candidate source bytes accepted (`64..=262144`).
+        #[serde(default = "default_lean_max_source_bytes")]
+        max_source_bytes: usize,
+        /// Reject `sorry`, `admit`, and unsound axiom declarations even on exit 0.
+        #[serde(default = "default_forbid_sorry")]
+        forbid_sorry: bool,
+    },
+    /// Runs scoped `cargo check` or `cargo test` against an explicit manifest and package.
+    Cargo {
+        /// Validated verifier ID (for example `cargo-test-wolfgang`).
+        id: String,
+        /// Closed verification mode (`"check"` or `"test"`).
+        #[serde(default = "default_cargo_mode")]
+        mode: CargoModeSpec,
+        /// Path to the target `Cargo.toml`.
+        manifest_path: String,
+        /// Validated crate package name passed after `--package`.
+        package: String,
+        /// Optional validated test filter passed after `--` in `"test"` mode.
+        #[serde(default)]
+        test_filter: Option<String>,
+        /// Optional cargo executable name or path (defaults to `"cargo"`).
+        #[serde(default = "default_cargo_bin")]
+        cargo_bin: String,
+        /// Per-invocation wall-clock timeout in milliseconds (`100..=300000`).
+        #[serde(default = "default_cargo_timeout_ms")]
+        timeout_ms: u64,
+    },
+    /// Deterministic `wolfgang` cybersecurity verifier checking model replies for leaked
+    /// secrets, prompt-injection reflection, or exploit payloads.
+    WolfgangSecurity {
+        /// Validated verifier ID (defaults to `"wolfgang-security"`).
+        #[serde(default = "default_wolfgang_verifier_id")]
+        id: String,
+        /// Flag sensitive credentials/PII leaked in model output.
+        #[serde(default = "default_true")]
+        check_sensitive: bool,
+        /// Also flag email addresses in model output when `check_sensitive` is enabled.
+        #[serde(default)]
+        mask_emails: bool,
+        /// Flag prompt-injection markers in model output.
+        #[serde(default = "default_true")]
+        check_prompt_injection: bool,
+        /// Flag positively identifiable exploit payloads in model output.
+        #[serde(default = "default_true")]
+        check_exploits: bool,
+        /// Maximum UTF-8 prefix bytes scanned per response (`256..=1048576`).
+        #[serde(default = "default_wolfgang_scan_bytes")]
+        max_scan_bytes: usize,
+    },
+    /// Deterministic Marcellus physics RLVR verifier checking `navier`, `max`, or `mhd`
+    /// conservation, residual, and energy-ledger step receipts.
+    MarcellusPhysics {
+        /// Validated verifier ID (for example `"marcellus-navier"`, `"marcellus-max"`, `"marcellus-mhd"`).
+        id: String,
+        /// Target Marcellus solver family (`"navier"`, `"max"`, or `"mhd"`).
+        solver: PhysicsSolverKind,
+        /// Maximum allowed mass/amount drift (`navier`).
+        #[serde(default = "default_physics_tolerance")]
+        max_mass_drift: f64,
+        /// Maximum allowed divergence residual (`navier`, `mhd`).
+        #[serde(default = "default_physics_tolerance")]
+        max_divergence_residual: f64,
+        /// Maximum allowed Stokes momentum residual (`mhd`).
+        #[serde(default = "default_physics_tolerance")]
+        max_momentum_residual: f64,
+        /// Maximum allowed steady-circuit current residual in amperes (`max`, `mhd`).
+        #[serde(default = "default_physics_tolerance")]
+        max_current_residual_amperes: f64,
+        /// Maximum allowed energy or port-heat balance defect (`max`, `mhd`).
+        #[serde(default = "default_physics_tolerance")]
+        max_energy_balance_defect: f64,
+    },
+    /// Executable Marcellus physics & circuit design RLVR verifier solving submitted JSON designs
+    /// against a named built-in challenge (`max`, `navier`, or `mhd`).
+    MarcellusDesign {
+        /// Optional validated verifier ID (defaults to `"marcellus-design-<challenge_id>"`).
+        #[serde(default)]
+        id: Option<String>,
+        /// Built-in challenge identifier (for example `"max-voltage-divider"`).
+        challenge_id: String,
+    },
+    /// Executable Helena audio, voice formant, and acoustic alerting RLVR verifier scoring
+    /// submitted JSON waveform designs via 4-band Haar wavelets and MR-STFT.
+    HelenaAudio {
+        /// Optional validated verifier ID (defaults to `"helena-audio-<challenge_id>"`).
+        #[serde(default)]
+        id: Option<String>,
+        /// Built-in Helena challenge identifier (for example `"helena-sla-alert-beacon"`).
+        challenge_id: String,
+    },
+}
+
+/// Declarative Cargo verifier mode (`check` or `test`).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum CargoModeSpec {
+    /// Run `cargo check`.
+    Check,
+    /// Run `cargo test`.
+    Test,
 }
 
 const fn default_min_chars() -> usize {
     1
+}
+fn default_lean_command() -> String {
+    String::from("lean")
+}
+const fn default_lean_timeout_ms() -> u64 {
+    15_000
+}
+const fn default_lean_max_source_bytes() -> usize {
+    64 * 1024
+}
+const fn default_forbid_sorry() -> bool {
+    true
+}
+const fn default_cargo_mode() -> CargoModeSpec {
+    CargoModeSpec::Test
+}
+fn default_cargo_bin() -> String {
+    String::from("cargo")
+}
+const fn default_cargo_timeout_ms() -> u64 {
+    60_000
+}
+fn default_wolfgang_verifier_id() -> String {
+    String::from("wolfgang-security")
+}
+const fn default_true() -> bool {
+    true
+}
+const fn default_wolfgang_scan_bytes() -> usize {
+    DEFAULT_MAX_SCAN_BYTES
+}
+const fn default_physics_tolerance() -> f64 {
+    1e-6
 }
 
 impl GatewayFileConfig {
@@ -445,13 +615,239 @@ impl GatewayFileConfig {
                             required_keys.clone(),
                         )));
                     }
+                    VerifierSpec::LeanProof {
+                        id,
+                        command,
+                        args,
+                        working_dir,
+                        timeout_ms,
+                        max_source_bytes,
+                        forbid_sorry,
+                    } => {
+                        let valid_id = ValidatedName::new(id.clone())
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        if !verifier_ids.insert(valid_id.as_str().to_owned()) {
+                            return Err(ConfigError::Validation(format!(
+                                "duplicate verifier {valid_id}"
+                            )));
+                        }
+                        if command.trim().is_empty() || command.chars().any(char::is_control) {
+                            return Err(ConfigError::Validation(format!(
+                                "verifier {valid_id} requires non-empty control-free command"
+                            )));
+                        }
+                        if *timeout_ms < 100 || *timeout_ms > 120_000 {
+                            return Err(ConfigError::Validation(format!(
+                                "verifier {valid_id} timeout_ms must be in 100..=120000"
+                            )));
+                        }
+                        if *max_source_bytes < 64 || *max_source_bytes > 256 * 1024 {
+                            return Err(ConfigError::Validation(format!(
+                                "verifier {valid_id} max_source_bytes must be in 64..=262144"
+                            )));
+                        }
+                        if let Some(dir) = working_dir
+                            && (dir.trim().is_empty() || dir.chars().any(char::is_control))
+                        {
+                            return Err(ConfigError::Validation(format!(
+                                "verifier {valid_id} has invalid working_dir"
+                            )));
+                        }
+                        verifiers.register(Arc::new(LeanProofVerifier::new(LeanVerifierConfig {
+                            id: valid_id,
+                            command: command.trim().to_owned(),
+                            args: args.clone(),
+                            working_dir: working_dir.as_deref().map(PathBuf::from),
+                            timeout: Duration::from_millis(*timeout_ms),
+                            max_source_bytes: *max_source_bytes,
+                            forbid_sorry: *forbid_sorry,
+                        })));
+                    }
+                    VerifierSpec::Cargo {
+                        id,
+                        mode,
+                        manifest_path,
+                        package,
+                        test_filter,
+                        cargo_bin,
+                        timeout_ms,
+                    } => {
+                        let valid_id = ValidatedName::new(id.clone())
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        if !verifier_ids.insert(valid_id.as_str().to_owned()) {
+                            return Err(ConfigError::Validation(format!(
+                                "duplicate verifier {valid_id}"
+                            )));
+                        }
+                        if manifest_path.trim().is_empty()
+                            || manifest_path.chars().any(char::is_control)
+                        {
+                            return Err(ConfigError::Validation(format!(
+                                "verifier {valid_id} requires non-empty control-free manifest_path"
+                            )));
+                        }
+                        if cargo_bin.trim().is_empty() || cargo_bin.chars().any(char::is_control) {
+                            return Err(ConfigError::Validation(format!(
+                                "verifier {valid_id} requires non-empty control-free cargo_bin"
+                            )));
+                        }
+                        if *timeout_ms < 100 || *timeout_ms > 300_000 {
+                            return Err(ConfigError::Validation(format!(
+                                "verifier {valid_id} timeout_ms must be in 100..=300000"
+                            )));
+                        }
+                        let valid_pkg = ValidatedName::new(package.clone())
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        let valid_filter = match test_filter {
+                            Some(raw) => {
+                                if raw.starts_with('-') {
+                                    return Err(ConfigError::Validation(format!(
+                                        "verifier {valid_id} test_filter must not start with '-'"
+                                    )));
+                                }
+                                Some(
+                                    ValidatedName::new(raw.clone())
+                                        .map_err(|e| ConfigError::Validation(e.to_string()))?,
+                                )
+                            }
+                            None => None,
+                        };
+                        let verify_mode = match mode {
+                            CargoModeSpec::Check => CargoVerifyMode::Check,
+                            CargoModeSpec::Test => CargoVerifyMode::Test,
+                        };
+                        verifiers.register(Arc::new(CargoVerifier::new(CargoVerifierConfig {
+                            id: valid_id,
+                            mode: verify_mode,
+                            manifest_path: PathBuf::from(manifest_path.trim()),
+                            package: valid_pkg,
+                            test_filter: valid_filter,
+                            cargo_bin: cargo_bin.trim().to_owned(),
+                            timeout: Duration::from_millis(*timeout_ms),
+                        })));
+                    }
+                    VerifierSpec::WolfgangSecurity {
+                        id,
+                        check_sensitive,
+                        mask_emails,
+                        check_prompt_injection,
+                        check_exploits,
+                        max_scan_bytes,
+                    } => {
+                        let valid_id = ValidatedName::new(id.clone())
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        if !verifier_ids.insert(valid_id.as_str().to_owned()) {
+                            return Err(ConfigError::Validation(format!(
+                                "duplicate verifier {valid_id}"
+                            )));
+                        }
+                        let wcfg = WolfgangConfig {
+                            mask_sensitive: *check_sensitive,
+                            mask_emails: *mask_emails,
+                            mask_responses: false,
+                            prompt_injection: if *check_prompt_injection {
+                                SecurityAction::Block
+                            } else {
+                                SecurityAction::Off
+                            },
+                            exploit_scan: if *check_exploits {
+                                SecurityAction::Block
+                            } else {
+                                SecurityAction::Off
+                            },
+                            max_scan_bytes: *max_scan_bytes,
+                        };
+                        let verifier = WolfgangSecurityVerifier::new(valid_id, wcfg)
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        verifiers.register(Arc::new(verifier));
+                    }
+                    VerifierSpec::MarcellusPhysics {
+                        id,
+                        solver,
+                        max_mass_drift,
+                        max_divergence_residual,
+                        max_momentum_residual,
+                        max_current_residual_amperes,
+                        max_energy_balance_defect,
+                    } => {
+                        let valid_id = ValidatedName::new(id.clone())
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        if !verifier_ids.insert(valid_id.as_str().to_owned()) {
+                            return Err(ConfigError::Validation(format!(
+                                "duplicate verifier {valid_id}"
+                            )));
+                        }
+                        let verifier = MarcellusPhysicsVerifier::new(MarcellusPhysicsConfig {
+                            id: valid_id,
+                            solver: *solver,
+                            bounds: PhysicsReceiptBounds {
+                                max_mass_drift: *max_mass_drift,
+                                max_divergence_residual: *max_divergence_residual,
+                                max_momentum_residual: *max_momentum_residual,
+                                max_current_residual_amperes: *max_current_residual_amperes,
+                                max_energy_balance_defect: *max_energy_balance_defect,
+                            },
+                        })
+                        .map_err(|e| ConfigError::Validation(e.to_owned()))?;
+                        verifiers.register(Arc::new(verifier));
+                    }
+                    VerifierSpec::MarcellusDesign { id, challenge_id } => {
+                        let challenge = find_challenge(challenge_id).ok_or_else(|| {
+                            ConfigError::Validation(format!(
+                                "unknown marcellus_design challenge_id `{challenge_id}`"
+                            ))
+                        })?;
+                        let raw_id = id
+                            .clone()
+                            .unwrap_or_else(|| format!("marcellus-design-{}", challenge.challenge_id));
+                        let valid_id = ValidatedName::new(raw_id)
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        if !verifier_ids.insert(valid_id.as_str().to_owned()) {
+                            return Err(ConfigError::Validation(format!(
+                                "duplicate verifier {valid_id}"
+                            )));
+                        }
+                        verifiers.register_opt_in(Arc::new(MarcellusDesignVerifier::new(
+                            valid_id, challenge,
+                        )));
+                    }
+                    VerifierSpec::HelenaAudio { id, challenge_id } => {
+                        let challenge = find_helena_challenge(challenge_id).ok_or_else(|| {
+                            ConfigError::Validation(format!(
+                                "unknown helena_audio challenge_id `{challenge_id}`"
+                            ))
+                        })?;
+                        let raw_id = id
+                            .clone()
+                            .unwrap_or_else(|| format!("helena-audio-{}", challenge.challenge_id));
+                        let valid_id = ValidatedName::new(raw_id)
+                            .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                        if !verifier_ids.insert(valid_id.as_str().to_owned()) {
+                            return Err(ConfigError::Validation(format!(
+                                "duplicate verifier {valid_id}"
+                            )));
+                        }
+                        verifiers.register_opt_in(Arc::new(HelenaAudioVerifier::new(
+                            valid_id, challenge,
+                        )));
+                    }
                 }
             }
+        }
+
+        if let Some(wolfgang) = &self.wolfgang {
+            wolfgang
+                .validate()
+                .map_err(|e| ConfigError::Validation(e.to_string()))?;
         }
 
         let gw_cfg = GatewayConfig {
             max_retained_episodes: self.max_retained_episodes,
             max_http_body_bytes: self.max_http_body_bytes,
+            wolfgang: self.wolfgang.clone(),
+            polis: self.polis.clone(),
+            ethos: self.ethos.clone(),
+            plethos: self.plethos.clone(),
             ..GatewayConfig::default()
         };
         let policy = RoutingPolicy {

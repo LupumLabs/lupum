@@ -1,0 +1,85 @@
+{
+  "policy_version": 1,
+  "max_retained_episodes": 4096,
+  "max_http_body_bytes": 524288,
+  "providers": [
+    {
+      "kind": "local",
+      "name": "local",
+      "prefix": "lupum-physics"
+    }
+  ],
+  "routes": [
+    {
+      "route_id": "physics-fast",
+      "provider": "local",
+      "model": "physics-fast-v1",
+      "max_context_tokens": 32768,
+      "cost_in_micro_usd_per_1k": 50,
+      "cost_out_micro_usd_per_1k": 150,
+      "weight": 20,
+      "enabled": true
+    },
+    {
+      "route_id": "physics-reasoner",
+      "provider": "local",
+      "model": "physics-reasoner-v1",
+      "max_context_tokens": 131072,
+      "cost_in_micro_usd_per_1k": 200,
+      "cost_out_micro_usd_per_1k": 600,
+      "weight": 10,
+      "enabled": true
+    }
+  ],
+  "verifiers": [
+    {
+      "kind": "non_empty",
+      "min_chars": 1
+    },
+    {
+      "kind": "wolfgang_security"
+    },
+    {
+      "kind": "marcellus_physics",
+      "id": "marcellus-navier",
+      "solver": "navier",
+      "max_mass_drift": 1e-6,
+      "max_divergence_residual": 1e-6
+    },
+    {
+      "kind": "marcellus_physics",
+      "id": "marcellus-max",
+      "solver": "max",
+      "max_current_residual_amperes": 1e-6,
+      "max_energy_balance_defect": 1e-6
+    },
+    {
+      "kind": "marcellus_physics",
+      "id": "marcellus-mhd",
+      "solver": "mhd",
+      "max_momentum_residual": 1e-6,
+      "max_divergence_residual": 1e-6,
+      "max_current_residual_amperes": 1e-6,
+      "max_energy_balance_defect": 1e-6
+    },
+    {
+      "kind": "marcellus_design",
+      "challenge_id": "max-voltage-divider"
+    },
+    {
+      "kind": "marcellus_design",
+      "challenge_id": "max-wheatstone-bridge"
+    },
+    {
+      "kind": "marcellus_design",
+      "challenge_id": "max-faraday-mhd-generator"
+    }
+  ],
+  "wolfgang": {
+    "mask_sensitive": true,
+    "mask_emails": false,
+    "mask_responses": true,
+    "prompt_injection": "block",
+    "exploit_scan": "block"
+  }
+}

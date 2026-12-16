@@ -6,7 +6,14 @@ import test from "node:test";
 
 import lupum from "../index.js";
 
-const { Gateway } = lupum;
+const {
+  Gateway,
+  analyzeDocumentJson,
+  analyzeMediaBytesJson,
+  auditDecisionTextJson,
+  inspectSecurityJson,
+  reviewPatchJson,
+} = lupum;
 
 test("local gateway routes, deduplicates, optimizes, and compacts", async () => {
   const gw = Gateway.localDefaults();
@@ -154,4 +161,44 @@ test("boundary validation rejects invalid numbers, JSON, and bind addresses", as
   assert.throws(() => Gateway.fromConfigJson("{bad json"), /invalid config JSON/i);
 
   await assert.rejects(gw.startServer("not-a-socket-addr"), /invalid bind address/);
+});
+
+test("kalos document/mp4, wolfgang security, review gate, and ethos helpers work", () => {
+  const doc = JSON.parse(
+    analyzeDocumentJson("= Brief\n\n[SOURCE THEOREM] Exact $x + 1$.\n", "brief.typ", null),
+  );
+  assert.equal(doc.format, "typst");
+  assert.equal(doc.headings.length, 1);
+  assert.equal(doc.wolfgang_security_clean, true);
+
+  const box = (kind, payload) => {
+    const hdr = Buffer.alloc(8);
+    hdr.writeUInt32BE(payload.length + 8, 0);
+    hdr.write(kind, 4, 4, "ascii");
+    return Buffer.concat([hdr, payload]);
+  };
+  const ftyp = box("ftyp", Buffer.concat([Buffer.from("isom"), Buffer.from([0, 0, 2, 0]), Buffer.from("isomiso2avc1mp41")]));
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12);
+  mvhd.writeUInt32BE(4000, 16);
+  const mp4Bytes = Buffer.concat([ftyp, box("moov", box("mvhd", mvhd)), box("mdat", Buffer.from([0, 0, 0, 1]))]);
+  const mp4 = JSON.parse(analyzeMediaBytesJson("clip.mp4", mp4Bytes));
+  assert.equal(mp4.media_kind, "video");
+  assert.equal(mp4.format, "mp4");
+  assert.equal(mp4.mp4.fast_start, true);
+  assert.equal(mp4.mp4.duration_ms, 4000);
+
+  const sec = JSON.parse(
+    inspectSecurityJson("Exposed key sk-proj-synthetic0123456789abcdef0123 here."),
+  );
+  assert.equal(sec.clean, false);
+  assert.ok(!sec.sanitized_text.includes("sk-proj-synthetic"));
+
+  const rev = JSON.parse(
+    reviewPatchJson("--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1,1 +1,2 @@\n pub fn ok() {}\n+pub fn safe_sub(a: u32, b: u32) -> u32 { a.saturating_sub(b) }\n"),
+  );
+  assert.equal(rev.decision, "approve");
+
+  const eth = JSON.parse(auditDecisionTextJson("Verified all invariants with tests."));
+  assert.ok(Array.isArray(eth.findings));
 });

@@ -25,6 +25,21 @@ without pulling async/HTTP dependencies into the root `Cargo.lock`.
   - `engine/ts`: Node.js / TypeScript (`napi-rs`) bindings for `lupum`.
   - `engine/examples`: `local-gateway.json` and `wal-gateway.json`.
 
+## Download & Install
+
+Prebuilt release packages and checksums are available at
+[lupum.io/downloads](https://lupum.io/downloads/), and packages are published to
+public registries:
+
+```sh
+cargo install lupum   # crates.io
+pip install lupum     # PyPI
+npm install lupum     # npm
+```
+
+Try the hosted online gateway console at [lupum.io/console](https://lupum.io/console/)
+and the browser deterministic replay bench at [lupum.io/bench](https://lupum.io/bench/).
+
 ## Quick start
 
 ```sh

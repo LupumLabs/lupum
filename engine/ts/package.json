@@ -1,7 +1,8 @@
 {
   "name": "lupum",
-  "version": "0.1.0",
-  "description": "Deterministic model-routing gateway with metered execution, verification, and replayable logs",
+  "version": "0.1.1",
+  "description": "Native Node-API bindings for Lupum: deterministic AI routing gateway, RLVR verification, cybersecurity/governance, S3/R2 cache, and document/MP4 analysis",
+  "homepage": "https://lupum.io",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
@@ -54,6 +55,6 @@
     "typescript": "^5.9.0"
   },
   "optionalDependencies": {
-    "lupum-darwin-arm64": "0.1.0"
+    "lupum-darwin-arm64": "0.1.1"
   }
 }

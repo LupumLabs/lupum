@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "lupum"
 dynamic = ["version"]
-description = "Deterministic model-routing gateway with metered execution, verification, and replayable logs, plus its kernels and live monitor"
+description = "Deterministic AI model-routing gateway, RLVR kernels, cybersecurity/governance, S3/R2 cache, and document/MP4 analysis"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
@@ -24,6 +24,10 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://lupum.io"
+Documentation = "https://lupum.io/docs/"
+Downloads = "https://lupum.io/downloads/"
+Console = "https://lupum.io/console/"
 Repository = "https://github.com/LupumLabs/lupum"
 
 [tool.maturin]

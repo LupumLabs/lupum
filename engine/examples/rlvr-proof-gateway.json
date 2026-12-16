@@ -1,0 +1,57 @@
+{
+  "policy_version": 1,
+  "max_retained_episodes": 4096,
+  "max_http_body_bytes": 524288,
+  "providers": [
+    {
+      "kind": "local",
+      "name": "local",
+      "prefix": "lupum-rlvr"
+    }
+  ],
+  "routes": [
+    {
+      "route_id": "marcellus-fast",
+      "provider": "local",
+      "model": "marcellus-fast",
+      "max_context_tokens": 32768,
+      "cost_in_micro_usd_per_1k": 50,
+      "cost_out_micro_usd_per_1k": 150,
+      "weight": 20,
+      "enabled": true
+    },
+    {
+      "route_id": "marcellus-reasoner",
+      "provider": "local",
+      "model": "marcellus-reasoner",
+      "max_context_tokens": 131072,
+      "cost_in_micro_usd_per_1k": 200,
+      "cost_out_micro_usd_per_1k": 600,
+      "weight": 10,
+      "enabled": true
+    }
+  ],
+  "verifiers": [
+    {
+      "kind": "non_empty",
+      "min_chars": 1
+    },
+    {
+      "kind": "lean_proof",
+      "id": "merci-lean",
+      "command": "lake",
+      "args": ["env", "lean"],
+      "timeout_ms": 20000,
+      "max_source_bytes": 65536,
+      "forbid_sorry": true
+    },
+    {
+      "kind": "cargo",
+      "id": "cargo-test-wolfgang",
+      "mode": "test",
+      "manifest_path": "crates/marcellus/Cargo.toml",
+      "package": "wolfgang",
+      "timeout_ms": 60000
+    }
+  ]
+}
