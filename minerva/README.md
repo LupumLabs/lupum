@@ -100,7 +100,7 @@ their mathematical definitions, for example the `DotFun` merges in
 The package includes the runtime tests and their fixtures; in the unpacked
 crate, `cargo test --all-features` and `cargo test --no-default-features` run
 them. The
-[assurance notes](https://github.com/LupumLabs/lupum/blob/minerva-v0.3.14/minerva/ASSURANCE.md)
+[assurance notes](https://github.com/almanaculum/wills/blob/minerva-v0.3.14/minerva/ASSURANCE.md)
 in the repository describe the repository checks, what each kind of evidence
 covers and its limits.
 

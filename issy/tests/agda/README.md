@@ -21,7 +21,7 @@ The attribute attaches a Cubical Agda contract to a Rust function, and the
 tool emits an obligation over its translated body. This first experiment
 admits a closed, total Boolean fragment.
 
-The intended language consumer is [Vav](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md), whose semantic
+The intended language consumer is [Vav](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md), whose semantic
 core is the dCBPV+ development in the Issy workspace. Vav's Rust language implementation
 will depend on Cubical for Cartesian cube geometry and on Affectus for
 simplicial geometry. Cubical also writes

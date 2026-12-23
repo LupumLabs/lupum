@@ -63,9 +63,13 @@ impl CiArtifactKind {
         }
         if content.contains("[package]") && content.contains("[dependencies]") {
             Self::CargoToml
-        } else if content.contains("theorem ") || content.contains("lemma ") || content.contains("import Mathlib") {
+        } else if content.contains("theorem ")
+            || content.contains("lemma ")
+            || content.contains("import Mathlib")
+        {
             Self::LeanSource
-        } else if content.contains("fn ") && (content.contains("pub ") || content.contains("let ")) {
+        } else if content.contains("fn ") && (content.contains("pub ") || content.contains("let "))
+        {
             Self::RustSource
         } else if content.trim_start().starts_with('{') && content.contains("\"dependencies\"") {
             Self::PackageJson
@@ -273,7 +277,8 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                             rule_id: "lean.sorry_hole".into(),
                             severity: CiFindingSeverity::Blocker,
                             line: Some(ln),
-                            message: "incomplete proof obligation (`sorry` or `admit`) detected".into(),
+                            message: "incomplete proof obligation (`sorry` or `admit`) detected"
+                                .into(),
                         });
                     }
                     if trimmed.starts_with("axiom ") {
@@ -281,7 +286,8 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                             rule_id: "lean.unreviewed_axiom".into(),
                             severity: CiFindingSeverity::Blocker,
                             line: Some(ln),
-                            message: "unreviewed `axiom` declaration introduces unsoundness risk".into(),
+                            message: "unreviewed `axiom` declaration introduces unsoundness risk"
+                                .into(),
                         });
                     }
                 }
@@ -290,7 +296,8 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                         rule_id: "lean.native_decide".into(),
                         severity: CiFindingSeverity::Warn,
                         line: Some(ln),
-                        message: "`native_decide` trusts the compiled evaluator outside the kernel".into(),
+                        message: "`native_decide` trusts the compiled evaluator outside the kernel"
+                            .into(),
                     });
                 }
             }
@@ -332,7 +339,9 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                         rule_id: "license.copyleft_detected".into(),
                         severity: CiFindingSeverity::Blocker,
                         line: Some(ln),
-                        message: "copyleft (GPL/AGPL) license violates permissive_licenses_only policy".into(),
+                        message:
+                            "copyleft (GPL/AGPL) license violates permissive_licenses_only policy"
+                                .into(),
                     });
                 }
                 if req.policy.warn_wildcard_versions
@@ -342,7 +351,8 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                         rule_id: "supply_chain.wildcard_version".into(),
                         severity: CiFindingSeverity::Warn,
                         line: Some(ln),
-                        message: "wildcard `*` dependency version breaks reproducible builds".into(),
+                        message: "wildcard `*` dependency version breaks reproducible builds"
+                            .into(),
                     });
                 }
                 if kind == CiArtifactKind::CargoToml && trimmed.contains(" = ") {
@@ -424,7 +434,8 @@ mod tests {
         let clean = run_ci_audit(&CiAuditRequest {
             filename: Some("Conservation.lean".into()),
             kind: None,
-            content: "theorem conservation (a b : Nat) : a + b = b + a := Nat.add_comm a b\n".into(),
+            content: "theorem conservation (a b : Nat) : a + b = b + a := Nat.add_comm a b\n"
+                .into(),
             policy: CiAuditPolicy::default(),
         })
         .expect("clean lean audit");

@@ -69,7 +69,7 @@ that, for every dimension, they agree with the geometric definitions of
 evaluation, composition and identity, assuming the translation is faithful to
 the compiled Rust.
 `SimplexMap` and `CubeSimplex` are covered by exhaustive Rust tests over small
-sizes only. The [assurance notes](https://github.com/LupumLabs/lupum/blob/affectus-v0.2.0/affectus/ASSURANCE.md)
+sizes only. The [assurance notes](https://github.com/almanaculum/wills/blob/affectus-v0.2.0/affectus/ASSURANCE.md)
 in the repository list the tests, the proof lane and how to rerun them.
 
 ## Rust version and license

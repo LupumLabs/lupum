@@ -31,11 +31,11 @@ def test_native_submodules_are_importable_by_qualified_name() -> None:
 def test_gateway_values_feed_lupo_optimizer() -> None:
     gw = lupum.Gateway.local_defaults()
     for i in range(4):
-        gw.execute_message(
+        gw.chat(
+            messages=[("user", f"step {i}")],
             session_id=3,
             request_id=i,
-            messages=[("user", f"step {i}")],
-            route_hint="local-fast" if i < 2 else "local-deep",
+            model="local-fast" if i < 2 else "local-deep",
             task_group="shared",
         )
     metrics = gw.metrics()
@@ -64,12 +64,12 @@ def test_gateway_episode_settles_loopem_turn() -> None:
     assert cmd.request_id is not None and cmd.messages is not None
     selection = kernel.reserve_turn_route(policy)
 
-    outcome = gw.execute_message(
+    outcome = gw.chat(
+        messages=cmd.messages,
         session_id=21,
         request_id=cmd.request_id,
-        messages=cmd.messages,
-        route_hint=selection.route_id,
-        max_output_tokens=selection.max_output_tokens,
+        model=selection.route_id,
+        max_tokens=selection.max_output_tokens,
     )
     kernel.observe_episode(outcome.episode)
     assert kernel.episode_ids == [outcome.episode.episode_id]

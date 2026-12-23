@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.98"
 description = "Execution of admitted Vav programs against the Affectio store"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/LupumLabs/lupum"
+repository = "https://github.com/almanaculum/wills"
 readme = "README.md"
 publish = false
 

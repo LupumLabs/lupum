@@ -59,7 +59,7 @@ This crate contains no logic of its own. The geometry laws are tested in
 `affectus`, and for `CubeMap` they are stated and proved in Lean in
 `Minerva.Verification.Cube`; the execution laws and the Agda constant-state
 model live in `affectio`. The
-[assurance notes](https://github.com/LupumLabs/lupum/blob/affect-v0.2.0/affect/ASSURANCE.md)
+[assurance notes](https://github.com/almanaculum/wills/blob/affect-v0.2.0/affect/ASSURANCE.md)
 in the repository list the commands that check the three crates together and
 the open questions for the next language boundary.
 

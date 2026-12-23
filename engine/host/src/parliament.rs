@@ -331,8 +331,8 @@ impl ParliamentChamber {
         proposal.participating_weight = participating;
         proposal.approve_weight = approve;
         proposal.reject_weight = reject;
-        proposal.quorum_met =
-            u64::from(participating) * 10_000 >= u64::from(total_weight) * u64::from(proposal.quorum_bps);
+        proposal.quorum_met = u64::from(participating) * 10_000
+            >= u64::from(total_weight) * u64::from(proposal.quorum_bps);
 
         if vetoed {
             proposal.status = ProposalStatus::Vetoed;
@@ -419,14 +419,15 @@ mod tests {
                 approval_threshold_bps: 6_667,
             })
             .expect("proposal 2");
-        assert!(ch
-            .cast_vote(&CastVoteRequest {
+        assert!(
+            ch.cast_vote(&CastVoteRequest {
                 proposal_id: prop2.proposal_id,
                 member_id: "rlvr-optimizer".into(),
                 choice: VoteChoice::Veto,
                 rationale: None,
             })
-            .is_err());
+            .is_err()
+        );
         let vetoed = ch
             .cast_vote(&CastVoteRequest {
                 proposal_id: prop2.proposal_id,

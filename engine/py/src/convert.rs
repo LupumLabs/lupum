@@ -20,7 +20,7 @@ use pyo3::{
     prelude::*,
     pyclass::boolean_struct::True,
     sync::PyOnceLock,
-    types::{PyBool, PyBoolMethods, PySequence, PyString},
+    types::{PyBool, PyBoolMethods, PyDict, PyFloat, PyInt, PyList, PySequence, PyString},
 };
 use tokio::runtime::Runtime;
 
@@ -256,6 +256,124 @@ pub(crate) fn rejection_reason_str(reason: RejectionReason) -> String {
 /// Maps any displayable kernel or pipeline error to `ValueError`.
 pub(crate) fn value_err(err: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(err.to_string())
+}
+
+/// Extracts a finite `f64`, rejecting `bool`.
+pub(crate) fn extract_f64(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<f64> {
+    if obj.is_instance_of::<PyBool>() {
+        return Err(PyTypeError::new_err(format!(
+            "{name} must be a float, not bool"
+        )));
+    }
+    let val: f64 = obj.extract()?;
+    if !val.is_finite() {
+        return Err(PyValueError::new_err(format!("{name} must be finite")));
+    }
+    Ok(val)
+}
+
+/// Converts a [`serde_json::Value`] directly into native Python objects (`dict`, `list`, `int`,
+/// `float`, `str`, `bool`, `None`) with zero JSON re-parsing overhead.
+pub(crate) fn json_to_py(py: Python<'_>, val: &serde_json::Value) -> PyResult<Py<PyAny>> {
+    match val {
+        serde_json::Value::Null => Ok(py.None()),
+        serde_json::Value::Bool(b) => Ok(PyBool::new(py, *b).to_owned().into_any().unbind()),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Ok(i.into_pyobject(py)?.into_any().unbind())
+            } else if let Some(u) = n.as_u64() {
+                Ok(u.into_pyobject(py)?.into_any().unbind())
+            } else if let Some(f) = n.as_f64() {
+                Ok(f.into_pyobject(py)?.into_any().unbind())
+            } else {
+                Ok(py.None())
+            }
+        }
+        serde_json::Value::String(s) => Ok(PyString::new(py, s).into_any().unbind()),
+        serde_json::Value::Array(arr) => {
+            let list = PyList::empty(py);
+            for item in arr {
+                list.append(json_to_py(py, item)?)?;
+            }
+            Ok(list.into_any().unbind())
+        }
+        serde_json::Value::Object(map) => {
+            let dict = PyDict::new(py);
+            for (k, v) in map {
+                dict.set_item(k, json_to_py(py, v)?)?;
+            }
+            Ok(dict.into_any().unbind())
+        }
+    }
+}
+
+/// Converts a native Python object (`dict`, `list`, `tuple`, `str`, `int`, `float`, `bool`, `None`)
+/// into a [`serde_json::Value`] (bounded to nesting depth 16).
+pub(crate) fn py_to_json(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<serde_json::Value> {
+    py_to_json_depth(obj, name, 0)
+}
+
+fn py_to_json_depth(
+    obj: &Bound<'_, PyAny>,
+    name: &str,
+    depth: usize,
+) -> PyResult<serde_json::Value> {
+    if depth > 16 {
+        return Err(PyValueError::new_err(format!(
+            "{name} exceeds maximum nesting depth (16)"
+        )));
+    }
+    if obj.is_none() {
+        return Ok(serde_json::Value::Null);
+    }
+    if obj.is_instance_of::<PyBool>() {
+        return Ok(serde_json::Value::Bool(obj.extract::<bool>()?));
+    }
+    if obj.is_instance_of::<PyInt>() {
+        if let Ok(i) = obj.extract::<i64>() {
+            return Ok(serde_json::Value::Number(i.into()));
+        }
+        if let Ok(u) = obj.extract::<u64>() {
+            return Ok(serde_json::Value::Number(u.into()));
+        }
+        return Err(PyValueError::new_err(format!(
+            "{name} contains an integer outside 64-bit JSON range"
+        )));
+    }
+    if obj.is_instance_of::<PyFloat>() {
+        let f = obj.extract::<f64>()?;
+        let Some(num) = serde_json::Number::from_f64(f) else {
+            return Err(PyValueError::new_err(format!(
+                "{name} contains non-finite float"
+            )));
+        };
+        return Ok(serde_json::Value::Number(num));
+    }
+    if obj.is_instance_of::<PyString>() {
+        return Ok(serde_json::Value::String(obj.extract::<String>()?));
+    }
+    if let Ok(dict) = obj.cast::<PyDict>() {
+        let mut map = serde_json::Map::with_capacity(dict.len());
+        for (k, v) in dict.iter() {
+            let key: String = k
+                .extract()
+                .map_err(|_| PyTypeError::new_err(format!("{name} dict keys must be str")))?;
+            map.insert(key, py_to_json_depth(&v, name, depth + 1)?);
+        }
+        return Ok(serde_json::Value::Object(map));
+    }
+    if let Ok(seq) = obj.cast::<PySequence>() {
+        let len = seq.len()?;
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let item = seq.get_item(i)?;
+            out.push(py_to_json_depth(&item, name, depth + 1)?);
+        }
+        return Ok(serde_json::Value::Array(out));
+    }
+    Err(PyTypeError::new_err(format!(
+        "{name} contains unsupported Python object type"
+    )))
 }
 
 /// Starts the Tokio runtime owned by one `Gateway` or `LuposClient`.

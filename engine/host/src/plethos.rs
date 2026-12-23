@@ -410,7 +410,9 @@ pub fn validate_object_key(key: &str) -> Result<String, String> {
         return Err("object key must be 1..=256 characters".into());
     }
     if trimmed.contains("..") || trimmed.contains('\\') || trimmed.chars().any(char::is_control) {
-        return Err("object key contains forbidden traversal (`..`, `\\`) or control characters".into());
+        return Err(
+            "object key contains forbidden traversal (`..`, `\\`) or control characters".into(),
+        );
     }
     if trimmed.split('/').any(str::is_empty) {
         return Err("object key must not contain empty path segments (`//`)".into());
@@ -516,7 +518,7 @@ struct CachedObjectEntry {
 }
 
 /// Bounded capability-gated Pinax archive, tiered LRU cache, and S3-compatible object store.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct PlethosObjectStore {
     station_id: String,
     archive_key: [u8; 32],
@@ -544,6 +546,25 @@ pub struct PlethosObjectStore {
     r2_configured: bool,
     r2_bucket: Option<String>,
     r2_endpoint_host: Option<String>,
+}
+
+impl std::fmt::Debug for PlethosObjectStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PlethosObjectStore")
+            .field("station_id", &self.station_id)
+            .field("archive_key", &"<redacted>")
+            .field("max_objects", &self.max_objects)
+            .field("max_object_bytes", &self.max_object_bytes)
+            .field("storage_dir", &self.storage_dir)
+            .field("bucket_count", &self.buckets.len())
+            .field("object_count", &self.objects.len())
+            .field("event_count", &self.events.len())
+            .field("next_seq", &self.next_seq)
+            .field("r2_configured", &self.r2_configured)
+            .field("r2_bucket", &self.r2_bucket)
+            .field("r2_endpoint_host", &self.r2_endpoint_host)
+            .finish()
+    }
 }
 
 impl PlethosObjectStore {
@@ -596,8 +617,12 @@ impl PlethosObjectStore {
         };
 
         if let Some(ref dir) = config.storage_dir {
-            std::fs::create_dir_all(dir.join("blobs"))
-                .map_err(|e| format!("failed to create plethos storage dir {}: {e}", dir.display()))?;
+            std::fs::create_dir_all(dir.join("blobs")).map_err(|e| {
+                format!(
+                    "failed to create plethos storage dir {}: {e}",
+                    dir.display()
+                )
+            })?;
             store.replay_dir(dir)?;
             store.storage_dir = Some(dir.clone());
         }
@@ -633,14 +658,22 @@ impl PlethosObjectStore {
         let reader = BufReader::new(file);
         for (idx, line_res) in reader.lines().enumerate() {
             let line = line_res.map_err(|e| {
-                format!("failed to read {} line {}: {e}", log_path.display(), idx + 1)
+                format!(
+                    "failed to read {} line {}: {e}",
+                    log_path.display(),
+                    idx + 1
+                )
             })?;
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;
             }
             let ev: PlethosArchiveEvent = serde_json::from_str(trimmed).map_err(|e| {
-                format!("corrupt plethos event {} line {}: {e}", log_path.display(), idx + 1)
+                format!(
+                    "corrupt plethos event {} line {}: {e}",
+                    log_path.display(),
+                    idx + 1
+                )
             })?;
             let expected_ev_sha = compute_event_sha256(
                 &ev.station_id,
@@ -678,8 +711,10 @@ impl PlethosObjectStore {
                         ));
                     }
                     let meta = meta_from_event(&ev);
-                    self.objects
-                        .insert((ev.bucket.clone(), ev.key.clone()), PlethosObject { meta, bytes });
+                    self.objects.insert(
+                        (ev.bucket.clone(), ev.key.clone()),
+                        PlethosObject { meta, bytes },
+                    );
                 }
                 PlethosEventKind::DeleteObject => {
                     self.objects.remove(&(ev.bucket.clone(), ev.key.clone()));
@@ -706,12 +741,15 @@ impl PlethosObjectStore {
         if let Some(payload) = bytes {
             let blob_path = dir.join("blobs").join(&ev.content_sha256);
             if !blob_path.exists() {
-                let mut f = File::create(&blob_path)
-                    .map_err(|e| format!("failed to write plethos blob {}: {e}", blob_path.display()))?;
-                f.write_all(payload)
-                    .map_err(|e| format!("failed to write plethos blob {}: {e}", blob_path.display()))?;
-                f.sync_data()
-                    .map_err(|e| format!("failed to fsync plethos blob {}: {e}", blob_path.display()))?;
+                let mut f = File::create(&blob_path).map_err(|e| {
+                    format!("failed to write plethos blob {}: {e}", blob_path.display())
+                })?;
+                f.write_all(payload).map_err(|e| {
+                    format!("failed to write plethos blob {}: {e}", blob_path.display())
+                })?;
+                f.sync_data().map_err(|e| {
+                    format!("failed to fsync plethos blob {}: {e}", blob_path.display())
+                })?;
             }
         }
         let log_path = dir.join("pinax-events.jsonl");
@@ -846,7 +884,12 @@ impl PlethosObjectStore {
     }
 
     /// Marks the active R2 backend metadata (redacted host + bucket) on this store.
-    pub fn set_r2_status(&mut self, configured: bool, bucket: Option<String>, endpoint_host: Option<String>) {
+    pub fn set_r2_status(
+        &mut self,
+        configured: bool,
+        bucket: Option<String>,
+        endpoint_host: Option<String>,
+    ) {
         self.r2_configured = configured;
         self.r2_bucket = bucket;
         self.r2_endpoint_host = endpoint_host;
@@ -912,7 +955,11 @@ impl PlethosObjectStore {
 
     /// Reads an object through the hot LRU+TTL cache first, falling back to the durable local
     /// Pinax store and promoting on miss.
-    pub fn get_object_cached(&mut self, bucket: &str, key: &str) -> Option<(PlethosObject, CacheOutcome, String)> {
+    pub fn get_object_cached(
+        &mut self,
+        bucket: &str,
+        key: &str,
+    ) -> Option<(PlethosObject, CacheOutcome, String)> {
         let normalized = validate_object_key(key).ok()?;
         let map_key = (bucket.to_owned(), normalized);
         let now = Instant::now();
@@ -1136,12 +1183,8 @@ impl PlethosObjectStore {
         let Some(ev) = self.events.iter().find(|e| e.seq == seq) else {
             return false;
         };
-        let expected = compute_capability_token(
-            &self.archive_key,
-            &ev.station_id,
-            ev.seq,
-            &ev.event_sha256,
-        );
+        let expected =
+            compute_capability_token(&self.archive_key, &ev.station_id, ev.seq, &ev.event_sha256);
         constant_time_eq(expected.as_bytes(), presented_token.as_bytes())
     }
 }
@@ -1320,9 +1363,8 @@ pub fn sign_aws_sigv4(
 ) -> SigV4Headers {
     let (date_stamp, amz_date) = format_sigv4_timestamps(unix_secs);
     let payload_sha256 = sha256_bytes_hex(payload);
-    let canonical_headers = format!(
-        "host:{host}\nx-amz-content-sha256:{payload_sha256}\nx-amz-date:{amz_date}\n"
-    );
+    let canonical_headers =
+        format!("host:{host}\nx-amz-content-sha256:{payload_sha256}\nx-amz-date:{amz_date}\n");
     let signed_headers = "host;x-amz-content-sha256;x-amz-date";
     let canonical_request = format!(
         "{method}\n{canonical_uri}\n{canonical_query}\n{canonical_headers}\n{signed_headers}\n{payload_sha256}"
@@ -1365,7 +1407,7 @@ fn uri_encode_path(path: &str) -> String {
 }
 
 /// Async Cloudflare R2 / S3-compatible remote client authenticated with AWS SigV4.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct R2Client {
     http: reqwest::Client,
     endpoint: String,
@@ -1377,6 +1419,22 @@ pub struct R2Client {
     secret_access_key: String,
     write_through: bool,
     read_through: bool,
+}
+
+impl std::fmt::Debug for R2Client {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("R2Client")
+            .field("endpoint", &self.endpoint)
+            .field("host", &self.host)
+            .field("bucket", &self.bucket)
+            .field("region", &self.region)
+            .field("key_prefix", &self.key_prefix)
+            .field("access_key_id", &"<redacted>")
+            .field("secret_access_key", &"<redacted>")
+            .field("write_through", &self.write_through)
+            .field("read_through", &self.read_through)
+            .finish()
+    }
 }
 
 impl R2Client {
@@ -1422,10 +1480,13 @@ impl R2Client {
     ) -> Result<Self, String> {
         validate_bucket_name(&bucket)?;
         let ep = endpoint.trim().trim_end_matches('/').to_owned();
-        let parsed = reqwest::Url::parse(&ep)
-            .map_err(|e| format!("invalid R2 endpoint `{ep}`: {e}"))?;
+        let parsed =
+            reqwest::Url::parse(&ep).map_err(|e| format!("invalid R2 endpoint `{ep}`: {e}"))?;
         if parsed.scheme() != "https" && parsed.scheme() != "http" {
-            return Err(format!("R2 endpoint must use https or http, got `{}`", parsed.scheme()));
+            return Err(format!(
+                "R2 endpoint must use https or http, got `{}`",
+                parsed.scheme()
+            ));
         }
         let host = match (parsed.host_str(), parsed.port()) {
             (Some(h), Some(p)) => format!("{h}:{p}"),
@@ -1434,6 +1495,8 @@ impl R2Client {
         };
         let http = reqwest::Client::builder()
             .timeout(Duration::from_millis(timeout_ms.clamp(500, 30_000)))
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
             .build()
             .map_err(|e| format!("failed to build R2 HTTP client: {e}"))?;
         Ok(Self {
@@ -1555,7 +1618,7 @@ impl R2Client {
             Self::now_unix_secs(),
         );
         let url = format!("{}{}", self.endpoint, canonical_uri);
-        let resp = self
+        let mut resp = self
             .http
             .get(&url)
             .header("host", &self.host)
@@ -1571,23 +1634,33 @@ impl R2Client {
         if !resp.status().is_success() {
             return Err(format!("R2 GET failed with HTTP {}", resp.status()));
         }
+        if let Some(content_len) = resp.content_length()
+            && content_len > max_bytes as u64
+        {
+            return Err(format!(
+                "R2 object content-length {content_len} exceeds max_object_bytes {max_bytes}"
+            ));
+        }
         let ct = resp
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("application/octet-stream")
             .to_owned();
-        let bytes = resp
-            .bytes()
+        let mut bytes = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
             .await
-            .map_err(|e| format!("R2 GET body read error: {e}"))?;
-        if bytes.len() > max_bytes {
-            return Err(format!(
-                "R2 object size {} exceeds max_object_bytes {max_bytes}",
-                bytes.len()
-            ));
+            .map_err(|e| format!("R2 GET body read error: {e}"))?
+        {
+            if bytes.len().saturating_add(chunk.len()) > max_bytes {
+                return Err(format!(
+                    "R2 object size exceeds max_object_bytes {max_bytes}"
+                ));
+            }
+            bytes.extend_from_slice(&chunk);
         }
-        Ok(Some((ct, bytes.to_vec())))
+        Ok(Some((ct, bytes)))
     }
 
     /// Deletes an object from Cloudflare R2 via signed `DELETE`.
@@ -1659,7 +1732,9 @@ mod tests {
             token = meta.capability_token;
             expected_syn = syn;
 
-            let list = store.list_objects("lupum-artifacts", "circuits/", 10).unwrap();
+            let list = store
+                .list_objects("lupum-artifacts", "circuits/", 10)
+                .unwrap();
             assert_eq!(list.contents.len(), 1);
             let xml = render_list_objects_v2_xml(&list);
             assert!(xml.contains("<ListBucketResult"));
@@ -1714,9 +1789,11 @@ mod tests {
             "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
             1_369_353_600,
         );
-        assert!(sig
-            .authorization
-            .starts_with("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/20130524/auto/s3/aws4_request"));
+        assert!(
+            sig.authorization.starts_with(
+                "AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/20130524/auto/s3/aws4_request"
+            )
+        );
         assert_eq!(
             sig.payload_sha256,
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

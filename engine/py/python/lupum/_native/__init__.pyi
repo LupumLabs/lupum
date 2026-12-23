@@ -1,10 +1,31 @@
 from types import TracebackType
-from typing import Literal, Sequence
+from typing import Any, Iterable, Literal, Sequence, TypedDict
 
 from . import loopem as loopem, loup as loup, lupe as lupe, lupi as lupi, lupo as lupo
 from .loup import EpisodeRecord as EpisodeRecord, RouteTarget, VerifierSignal
 
 RoleName = Literal["system", "user", "assistant", "tool"]
+SpoorConfidentialityName = Literal["public", "internal", "confidential", "restricted"]
+SpoorIntegrityName = Literal["trusted", "untrusted"]
+
+class _SpoorFloorRequired(TypedDict):
+    confidentiality: SpoorConfidentialityName
+    integrity: SpoorIntegrityName
+
+class SpoorFloor(_SpoorFloorRequired, total=False):
+    sources: Sequence[int]
+
+class SpoorTrail(TypedDict):
+    confidentiality: SpoorConfidentialityName
+    integrity: SpoorIntegrityName
+    sources: list[int]
+
+class SpoorFlowDeniedError(ValueError):
+    error_code: Literal["spoor_flow_denied"]
+    spoor_confidentiality: SpoorConfidentialityName
+    spoor_integrity: SpoorIntegrityName
+    spoor_sources: list[int]
+    spoor_trail: SpoorTrail
 AutopilotStateName = Literal[
     "ready",
     "awaiting_turn",
@@ -12,6 +33,8 @@ AutopilotStateName = Literal[
     "awaiting_billing_settlement",
     "completed",
     "halted",
+    "billed_dispatch_failed",
+    "other",
 ]
 
 # Gateway-facing names bound to the same classes as `lupum.loup`.
@@ -23,6 +46,14 @@ class RoutedOutcome:
     def deduplicated(self) -> bool: ...
     @property
     def episode(self) -> EpisodeRecord: ...
+    @property
+    def spoor_confidentiality(self) -> SpoorConfidentialityName: ...
+    @property
+    def spoor_integrity(self) -> SpoorIntegrityName: ...
+    @property
+    def spoor_sources(self) -> list[int]: ...
+    @property
+    def spoor_rises(self) -> int: ...
 
 class AutopilotRunReport:
     @property
@@ -36,13 +67,111 @@ class AutopilotRunReport:
     @property
     def total_tokens(self) -> int: ...
     @property
+    def measured_tokens(self) -> int: ...
+    @property
     def total_cost_micro_usd(self) -> int: ...
     @property
+    def measured_cost_micro_usd(self) -> int: ...
+    @property
+    def billing_settled(self) -> bool: ...
+    @property
     def unresolved_spend_request(self) -> int | None: ...
+    @property
+    def pending_billing_request_ids(self) -> list[int]: ...
+    @property
+    def pending_billing_attempt_ids(self) -> dict[int, str]: ...
     @property
     def episode_ids(self) -> list[int]: ...
     @property
     def final_reply(self) -> str | None: ...
+    @property
+    def spoor_confidentiality(self) -> SpoorConfidentialityName: ...
+    @property
+    def spoor_integrity(self) -> SpoorIntegrityName: ...
+    @property
+    def spoor_sources(self) -> list[int]: ...
+    @property
+    def spoor_rises(self) -> int: ...
+    @property
+    def spoor_flow_denied(self) -> bool: ...
+
+class PendingBillingSession:
+    @property
+    def session_id(self) -> int: ...
+    @property
+    def state(self) -> AutopilotStateName: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def resumable(self) -> bool: ...
+    @property
+    def pending_billing_request_ids(self) -> list[int]: ...
+    @property
+    def pending_billing_attempt_ids(self) -> dict[int, str]: ...
+    @property
+    def turns_executed(self) -> int: ...
+    @property
+    def total_tokens(self) -> int: ...
+    @property
+    def total_tokens_str(self) -> str: ...
+    @property
+    def total_cost_micro_usd(self) -> int: ...
+    @property
+    def total_cost_micro_usd_str(self) -> str: ...
+    @property
+    def spoor_confidentiality(self) -> SpoorConfidentialityName: ...
+    @property
+    def spoor_integrity(self) -> SpoorIntegrityName: ...
+    @property
+    def spoor_sources(self) -> list[int]: ...
+    @property
+    def spoor_rises(self) -> int: ...
+
+class AutopilotReconcileReport:
+    @property
+    def session_id(self) -> int: ...
+    @property
+    def request_id(self) -> int: ...
+    @property
+    def state(self) -> AutopilotStateName: ...
+    @property
+    def billing_settled(self) -> bool: ...
+    @property
+    def session_released(self) -> bool: ...
+    @property
+    def resumable(self) -> bool: ...
+    @property
+    def total_tokens(self) -> int: ...
+    @property
+    def total_tokens_str(self) -> str: ...
+    @property
+    def total_cost_micro_usd(self) -> int: ...
+    @property
+    def total_cost_micro_usd_str(self) -> str: ...
+    @property
+    def reconciled_billing_settled(self) -> bool: ...
+    @property
+    def reconciled_total_tokens(self) -> int: ...
+    @property
+    def reconciled_total_cost_micro_usd(self) -> int: ...
+    @property
+    def pending_billing_request_ids(self) -> list[int]: ...
+    @property
+    def pending_billing_attempt_ids(self) -> dict[int, str]: ...
+    @property
+    def unresolved_request_id(self) -> int | None: ...
+    @property
+    def unresolved_attempt_id(self) -> str | None: ...
+    @property
+    def billed_request_id(self) -> int | None: ...
+    @property
+    def billed_tokens(self) -> int | None: ...
+    @property
+    def billed_cost_micro_usd(self) -> int | None: ...
+    @property
+    def resumed_run(self) -> AutopilotRunReport | None: ...
+    @property
+    def resume_error(self) -> str | None: ...
 
 class GatewayMetrics:
     @property
@@ -64,9 +193,31 @@ class GatewayMetrics:
     @property
     def total_verified_passes(self) -> int: ...
     @property
+    def total_spoor_flow_denials(self) -> int: ...
+    @property
     def subscribers(self) -> int: ...
     @property
     def routes(self) -> list[RouteTarget]: ...
+
+class RolloutCohortReport:
+    @property
+    def task_group(self) -> str: ...
+    @property
+    def session_id(self) -> int: ...
+    @property
+    def best_episode(self) -> EpisodeRecord: ...
+    @property
+    def episodes(self) -> list[EpisodeRecord]: ...
+    @property
+    def optimizer_evaluation(self) -> OptimizerEvaluation | None: ...
+    @property
+    def spoor_confidentiality(self) -> SpoorConfidentialityName: ...
+    @property
+    def spoor_integrity(self) -> SpoorIntegrityName: ...
+    @property
+    def spoor_sources(self) -> list[int]: ...
+    @property
+    def spoor_rises(self) -> int: ...
 
 class OptimizerEvaluation:
     @property
@@ -113,50 +264,173 @@ class Gateway:
     def from_config_json(config_json: str) -> Gateway: ...
     @staticmethod
     def from_config_file(path: str) -> Gateway: ...
-    def execute_message(
+    def chat(
+        self,
+        prompt: str | None = None,
+        *,
+        messages: Sequence[tuple[RoleName, str]] | None = None,
+        system: str | None = None,
+        model: str | None = None,
+        session_id: int | None = None,
+        request_id: int | None = None,
+        task_group: str | None = None,
+        verify: Sequence[str | dict[str, Any]] | None = None,
+        max_tokens: int | None = None,
+        max_cost_usd: float | None = None,
+        max_cost_micro_usd: int | None = None,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        routing_seed: int | None = None,
+        spoor_floor: SpoorFloor | None = None,
+    ) -> RoutedOutcome: ...
+    def rollouts(
+        self,
+        prompt: str | None = None,
+        *,
+        messages: Sequence[tuple[RoleName, str]] | None = None,
+        system: str | None = None,
+        samples: int | None = None,
+        routes: Sequence[str] | None = None,
+        task_group: str | None = None,
+        verify: Sequence[str | dict[str, Any]] | None = None,
+        max_tokens: int | None = None,
+        max_cost_usd: float | None = None,
+        max_cost_micro_usd: int | None = None,
+        concurrency: int | None = None,
+        auto_promote: bool | None = None,
+        expected_policy_version: int | None = None,
+        spoor_floor: SpoorFloor | None = None,
+    ) -> RolloutCohortReport: ...
+    def autopilot(
+        self,
+        goal: str,
+        *,
+        session_id: int | None = None,
+        first_request_id: int | None = None,
+        max_turns: int | None = None,
+        max_total_tokens: int | None = None,
+        max_cost_usd: float | None = None,
+        max_total_cost_micro_usd: int | None = None,
+        max_consecutive_failures: int | None = None,
+        max_output_tokens_per_turn: int | None = None,
+        model: str | None = None,
+        task_group: str | None = None,
+        verifiers: Sequence[str] | None = None,
+        spoor_floor: SpoorFloor | None = None,
+    ) -> AutopilotRunReport: ...
+    def list_pending_billing_sessions(self) -> list[PendingBillingSession]: ...
+    def reconcile_autopilot_spend(
         self,
         session_id: int,
         request_id: int,
-        messages: Sequence[tuple[RoleName, str]],
+        attempt_id: str,
+        measured_tokens: int,
+        measured_cost_micro_usd: int,
         *,
-        max_output_tokens: int = 512,
-        route_hint: str | None = None,
-        max_cost_micro_usd: int | None = None,
-        routing_seed: int = 0,
-        task_group: str | None = None,
-        verifiers: Sequence[str] | None = None,
-    ) -> RoutedOutcome: ...
-    def run_autopilot(
+        resume: bool | None = None,
+    ) -> AutopilotReconcileReport: ...
+    def resume_autopilot(self, session_id: int) -> AutopilotRunReport: ...
+    def evaluate_optimizer(
         self,
-        session_id: int,
-        first_request_id: int,
+        apply: bool | None = None,
+        *,
+        expected_policy_version: int | None = None,
+    ) -> OptimizerEvaluation: ...
+    def update_route(
+        self,
+        route_id: str,
+        *,
+        weight: int | None = None,
+        enabled: bool | None = None,
+        max_context_tokens: int | None = None,
+        cost_in_micro_usd_per_1k: int | None = None,
+        cost_out_micro_usd_per_1k: int | None = None,
+        reason: str | None = None,
+        expected_policy_version: int | None = None,
+    ) -> int: ...
+    def rollback_policy(
+        self,
+        target_version: int,
+        *,
+        expected_policy_version: int | None = None,
+    ) -> int: ...
+    def policy_history(self) -> list[dict[str, Any]]: ...
+    def routes(self) -> list[dict[str, Any]]: ...
+    def cancel_autopilot(self, session_id: int) -> bool: ...
+    def list_verifiers(self) -> list[tuple[str, bool]]: ...
+    def tools(self) -> list[dict[str, Any]]: ...
+    def plugins(self) -> dict[str, Any]: ...
+    def register_plugin(
+        self,
+        manifest: dict[str, Any],
+        handler: Any,
+    ) -> None: ...
+    def unregister_plugin(self, plugin_id: str) -> bool: ...
+    def clear_plugins(self) -> int: ...
+    def close(self) -> int: ...
+    def __enter__(self) -> Gateway: ...
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool: ...
+    def invoke_plugin(
+        self,
+        plugin_id: str,
+        operation: str,
+        payload_json: str = ...,
+        *,
+        classification: Literal["public", "internal", "confidential", "restricted"] = ...,
+        is_external_egress: bool = ...,
+        prior_calls: int | None = ...,
+    ) -> dict[str, Any]: ...
+    def analytics(
+        self,
+        *,
+        task_group: str | None = None,
+        session_id: int | None = None,
+    ) -> dict[str, Any]: ...
+    def reset_route_circuit(self, route_id: str) -> dict[str, Any]: ...
+    def agent(
+        self,
         goal: str,
         *,
-        max_turns: int = 8,
-        max_total_tokens: int = 64000,
-        max_total_cost_micro_usd: int = 500000,
-        max_consecutive_failures: int = 3,
-        max_output_tokens_per_turn: int = 1024,
-        route_hint: str | None = None,
+        system: str | None = None,
+        model: str | None = None,
         task_group: str | None = None,
-        verifiers: Sequence[str] | None = None,
-    ) -> AutopilotRunReport: ...
-    def evaluate_optimizer(self, apply: bool = False) -> OptimizerEvaluation: ...
-    def list_episodes(self, limit: int = 100) -> list[EpisodeRecord]: ...
+        verify: Sequence[str | dict[str, Any]] | None = None,
+        allowed_tools: Sequence[str] | None = None,
+        max_steps: int | None = None,
+        max_tool_calls: int | None = None,
+        max_tokens: int | None = None,
+        max_cost_usd: float | None = None,
+        max_cost_micro_usd: int | None = None,
+        spoor_floor: SpoorFloor | None = None,
+    ) -> dict[str, Any]: ...
+    def eval(
+        self,
+        suite_name: str,
+        cases: Iterable[dict[str, Any]],
+        *,
+        routes: Sequence[str] | None = None,
+        verify: Sequence[str | dict[str, Any]] | None = None,
+        max_tokens: int | None = None,
+        max_cost_usd: float | None = None,
+        concurrency: int | None = None,
+        auto_promote: bool | None = None,
+        expected_policy_version: int | None = None,
+        spoor_floor: SpoorFloor | None = None,
+    ) -> dict[str, Any]: ...
+    def mcp(
+        self,
+        method: str,
+        *,
+        params: dict[str, Any] | None = None,
+        id: Any = None,
+    ) -> dict[str, Any]: ...
+    def get_episode(self, episode_id: int) -> EpisodeRecord | None: ...
+    def list_episodes(self, limit: int | None = None) -> list[EpisodeRecord]: ...
     def compact_storage_below(self, up_to_offset: int) -> int: ...
     def metrics(self) -> GatewayMetrics: ...
     def start_server(self, bind: str = "127.0.0.1:0") -> GatewayServer: ...
-
-def analyze_document_json(
-    content: str,
-    filename: str | None = None,
-    format: str | None = None,
-) -> str: ...
-def analyze_media_bytes_json(filename: str, data: bytes) -> str: ...
-def inspect_security_json(text: str) -> str: ...
-def review_patch_json(diff: str) -> str: ...
-def audit_decision_text_json(
-    text: str,
-    prompt: str = "",
-    verifier_passed: bool | None = None,
-) -> str: ...

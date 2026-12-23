@@ -87,11 +87,11 @@ Outside this tree, and not reproducible from it:
 
 | Source | Where | SHA-256 |
 | --- | --- | --- |
-| intake (source of the hand probes) | `$REPO_ROOT/docs/lit-review/2026-12-07-how-should-a-native-header-reader-be-shown-equal-to-two-reference-lexers-intake.typ` (gitignored) | `4593b211c9e952946f0346d54d61e5cef7f10bacb7bbcfb84aefd0faaa4bc693` |
-| bundle generator (rules of the `bundle` family) | `$REPO_ROOT/docs/lit-review/2026-12-06-how-should-a-native-header-reader-be-shown-equal-to-two-reference-lexers/_cases.py` (gitignored) | `1bbd2bf48008f0548888e4007de697ebe0acbaf9349c6d0150595be982668249` |
-| bundle adapter (source of `tokenTable`) | `$REPO_ROOT/docs/lit-review/2026-12-06-how-should-a-native-header-reader-be-shown-equal-to-two-reference-lexers/HeaderOracle.lean` (gitignored) | `0423e31c9314c8beeb84aac8cb374d438ff331cad0536b9b8365d102b4718ef6` |
-| Rust draft, `name.rs` | `$SCRATCH_ROOT/worktrees/issy-merci-lean-next/issy/merci/src/lean/name.rs` | `83c16b670c5b293dc7ecb1e312ef7d06d0267f1fc1a8e071d30b79f6a106a578` |
-| Rust draft, `oracle.rs` | `$SCRATCH_ROOT/worktrees/issy-merci-lean-next/issy/merci/trace/tests/oracle.rs` | `d441272394d33a46f057fafe56749632a171b787677fd227cfc05f6eb4d58f23` |
+| intake (source of the hand probes) | `/Users/alp/issy/docs/lit-review/2026-12-07-how-should-a-native-header-reader-be-shown-equal-to-two-reference-lexers-intake.typ` (gitignored) | `4593b211c9e952946f0346d54d61e5cef7f10bacb7bbcfb84aefd0faaa4bc693` |
+| bundle generator (rules of the `bundle` family) | `/Users/alp/issy/docs/lit-review/2026-12-06-how-should-a-native-header-reader-be-shown-equal-to-two-reference-lexers/_cases.py` (gitignored) | `1bbd2bf48008f0548888e4007de697ebe0acbaf9349c6d0150595be982668249` |
+| bundle adapter (source of `tokenTable`) | `/Users/alp/issy/docs/lit-review/2026-12-06-how-should-a-native-header-reader-be-shown-equal-to-two-reference-lexers/HeaderOracle.lean` (gitignored) | `0423e31c9314c8beeb84aac8cb374d438ff331cad0536b9b8365d102b4718ef6` |
+| Rust draft, `name.rs` | `/Volumes/helio/worktrees/issy-merci-lean-next/issy/merci/src/lean/name.rs` | `83c16b670c5b293dc7ecb1e312ef7d06d0267f1fc1a8e071d30b79f6a106a578` |
+| Rust draft, `oracle.rs` | `/Volumes/helio/worktrees/issy-merci-lean-next/issy/merci/trace/tests/oracle.rs` | `d441272394d33a46f057fafe56749632a171b787677fd227cfc05f6eb4d58f23` |
 
 The two Rust files are untracked drafts in that worktree, on no commit of dev; they were
 read on 7 December 2026 and are being changed by another executor. `rustLetterLike`,

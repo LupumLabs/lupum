@@ -146,7 +146,7 @@ stamp."
 == Invariants and their tests
 
 The encoding tests landed in S11, extending the proptest harness established in
-https://github.com/LupumLabs/lupum/blob/dfbc533fccd03b9fd5f8bf28c1fa1c4dda561d76/todos.adoc[S7]
+https://github.com/almanaculum/wills/blob/dfbc533fccd03b9fd5f8bf28c1fa1c4dda561d76/todos.adoc[S7]
 (repository only): the byte-level round-trip and order properties are the
 direct analogues of the value-level `prop_kairos_fields_round_trip` and
 `prop_kairos_order_matches_field_priority`, because round-trip and order

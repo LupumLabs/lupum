@@ -897,7 +897,7 @@ the local source links and diff hygiene; the documentation slice uses
 
 ## Scoped-term extraction candidate, 2026-09-14
 
-The standalone [scope probe](https://github.com/LupumLabs/lupum/blob/b5a221096cbb69e3d3a991fa732098f407a806ee/proofs/Issy/probes/scoped.rs) tests a concrete
+The standalone [scope probe](https://github.com/almanaculum/wills/blob/b5a221096cbb69e3d3a991fa732098f407a806ee/proofs/Issy/probes/scoped.rs) tests a concrete
 first-order representation before selecting the public construction API.
 Private trees retain formula types and explicit de Bruijn positions. Checked
 variables, introduction, application, and leading-binder substitution preserve

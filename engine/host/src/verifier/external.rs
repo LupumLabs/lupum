@@ -1,0 +1,762 @@
+//! External process RLVR verifiers (Lean 4 / MerCI proof checker and Cargo compiler/test runner).
+
+use std::io::Read;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use loup::{ChatRequest, ChatResponse, ValidatedName, VerifierSignal};
+
+use super::{RlvrVerifier, VerifierFuture};
+
+/// Hard ceiling on captured stdout/stderr bytes per external verifier invocation.
+const MAX_VERIFIER_OUTPUT_BYTES: usize = 16 * 1024;
+
+/// Maximum redacted diagnostic summary bytes recorded inside `VerifierSignal::detail`.
+const MAX_VERIFIER_DETAIL_BYTES: usize = 240;
+
+/// Monotonic counter for collision-free temporary `.lean` filenames.
+static NEXT_TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Configuration for [`LeanProofVerifier`] (Lean 4 / MerCI proof checking).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeanVerifierConfig {
+    /// Validated verifier ID exposed in episode records and API selection.
+    pub id: ValidatedName,
+    /// Executable name or path (for example `"lean"`, `"lake"`, or `"merci"`).
+    pub command: String,
+    /// Fixed arguments passed ahead of the temporary `.lean` file path
+    /// (for example `["env", "lean"]` when `command == "lake"`).
+    pub args: Vec<String>,
+    /// Optional working directory (for example a Lake project root).
+    pub working_dir: Option<PathBuf>,
+    /// Hard wall-clock timeout per verification invocation.
+    pub timeout: Duration,
+    /// Maximum Lean source bytes accepted from one model response.
+    pub max_source_bytes: usize,
+    /// When true, proofs containing `sorry`, `admit`, or unsound axiom escape
+    /// hatches are refuted even if Lean exits with status 0.
+    pub forbid_sorry: bool,
+}
+
+impl LeanVerifierConfig {
+    /// Builds a default Lean 4 CLI verifier config (`lean <file>`).
+    pub fn new(id: ValidatedName) -> Self {
+        Self {
+            id,
+            command: String::from("lean"),
+            args: Vec::new(),
+            working_dir: None,
+            timeout: Duration::from_secs(15),
+            max_source_bytes: 64 * 1024,
+            forbid_sorry: true,
+        }
+    }
+}
+
+/// Proof-grounded RLVR verifier invoking Lean 4 / MerCI over a candidate proof
+/// extracted from `response.content`.
+#[derive(Clone, Debug)]
+pub struct LeanProofVerifier {
+    config: LeanVerifierConfig,
+}
+
+impl LeanProofVerifier {
+    /// Creates a new [`LeanProofVerifier`] after normalizing timeout and size bounds.
+    pub fn new(mut config: LeanVerifierConfig) -> Self {
+        config.timeout = config
+            .timeout
+            .clamp(Duration::from_millis(100), Duration::from_secs(120));
+        config.max_source_bytes = config.max_source_bytes.clamp(64, 256 * 1024);
+        Self { config }
+    }
+}
+
+impl RlvrVerifier for LeanProofVerifier {
+    fn id(&self) -> &ValidatedName {
+        &self.config.id
+    }
+
+    fn verify<'a>(
+        &'a self,
+        _request: &'a ChatRequest,
+        response: &'a ChatResponse,
+    ) -> VerifierFuture<'a> {
+        let cfg = self.config.clone();
+        let content = response.content.clone();
+        Box::pin(async move {
+            let source = extract_lean_source(&content);
+            if source.is_empty() {
+                return VerifierSignal::new(
+                    cfg.id,
+                    false,
+                    -10_000,
+                    1,
+                    "invalid input: empty Lean candidate",
+                );
+            }
+            if source.len() > cfg.max_source_bytes {
+                return VerifierSignal::new(
+                    cfg.id,
+                    false,
+                    -10_000,
+                    1,
+                    format!(
+                        "invalid input: Lean candidate {} bytes exceeds {} byte limit",
+                        source.len(),
+                        cfg.max_source_bytes
+                    ),
+                );
+            }
+            if source
+                .chars()
+                .any(|ch| ch.is_control() && ch != '\n' && ch != '\r' && ch != '\t')
+            {
+                return VerifierSignal::new(
+                    cfg.id,
+                    false,
+                    -10_000,
+                    1,
+                    "invalid input: Lean candidate contains disallowed control characters",
+                );
+            }
+            let source_owned = source.to_owned();
+            let id_for_join = cfg.id.clone();
+            match tokio::task::spawn_blocking(move || verify_lean_blocking(&cfg, &source_owned))
+                .await
+            {
+                Ok(signal) => signal,
+                Err(err) => VerifierSignal::new(
+                    id_for_join,
+                    false,
+                    -10_000,
+                    1,
+                    format!("refused: lean verifier task failed: {err}"),
+                ),
+            }
+        })
+    }
+}
+
+/// Closed Cargo verification mode for [`CargoVerifier`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CargoVerifyMode {
+    /// Run `cargo check --manifest-path <path> --package <pkg>`.
+    Check,
+    /// Run `cargo test --manifest-path <path> --package <pkg> [-- <filter>]`.
+    Test,
+}
+
+/// Configuration for [`CargoVerifier`] (scoped `cargo check` / `cargo test`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CargoVerifierConfig {
+    /// Validated verifier ID exposed in episode records and API selection.
+    pub id: ValidatedName,
+    /// Closed verification subcommand (`Check` or `Test`).
+    pub mode: CargoVerifyMode,
+    /// Path to the workspace or crate `Cargo.toml`.
+    pub manifest_path: PathBuf,
+    /// Validated crate package name passed strictly after `--package`.
+    pub package: ValidatedName,
+    /// Optional validated test name filter (used only in [`CargoVerifyMode::Test`]).
+    pub test_filter: Option<ValidatedName>,
+    /// Cargo executable name or path (defaults to `"cargo"`).
+    pub cargo_bin: String,
+    /// Hard wall-clock timeout per invocation.
+    pub timeout: Duration,
+}
+
+impl CargoVerifierConfig {
+    /// Builds a scoped Cargo verifier config with a 60-second default timeout.
+    pub fn new(
+        id: ValidatedName,
+        mode: CargoVerifyMode,
+        manifest_path: impl Into<PathBuf>,
+        package: ValidatedName,
+    ) -> Self {
+        Self {
+            id,
+            mode,
+            manifest_path: manifest_path.into(),
+            package,
+            test_filter: None,
+            cargo_bin: String::from("cargo"),
+            timeout: Duration::from_secs(60),
+        }
+    }
+}
+
+/// Test- and compiler-grounded RLVR verifier running scoped `cargo check` or
+/// `cargo test` against an explicit manifest and package.
+#[derive(Clone, Debug)]
+pub struct CargoVerifier {
+    config: CargoVerifierConfig,
+}
+
+impl CargoVerifier {
+    /// Creates a new [`CargoVerifier`] with bounded timeout clamping.
+    pub fn new(mut config: CargoVerifierConfig) -> Self {
+        config.timeout = config
+            .timeout
+            .clamp(Duration::from_millis(100), Duration::from_secs(300));
+        Self { config }
+    }
+}
+
+impl RlvrVerifier for CargoVerifier {
+    fn id(&self) -> &ValidatedName {
+        &self.config.id
+    }
+
+    fn verify<'a>(
+        &'a self,
+        _request: &'a ChatRequest,
+        response: &'a ChatResponse,
+    ) -> VerifierFuture<'a> {
+        let cfg = self.config.clone();
+        let non_empty = !response.content.trim().is_empty();
+        Box::pin(async move {
+            if !non_empty {
+                return VerifierSignal::new(
+                    cfg.id,
+                    false,
+                    -10_000,
+                    1,
+                    "empty response refused before cargo verification",
+                );
+            }
+            let id_for_join = cfg.id.clone();
+            match tokio::task::spawn_blocking(move || verify_cargo_blocking(&cfg)).await {
+                Ok(signal) => signal,
+                Err(err) => VerifierSignal::new(
+                    id_for_join,
+                    false,
+                    -10_000,
+                    1,
+                    format!("refused: cargo verifier task failed: {err}"),
+                ),
+            }
+        })
+    }
+}
+
+/// RAII temporary `.lean` file removed deterministically on drop.
+struct TempLeanFile {
+    path: PathBuf,
+}
+
+impl TempLeanFile {
+    fn create(source: &str) -> Result<Self, std::io::Error> {
+        let pid = std::process::id();
+        let seq = NEXT_TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("lupum-lean-{pid}-{seq}.lean"));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        use std::io::Write;
+        file.write_all(source.as_bytes())?;
+        file.flush()?;
+        Ok(Self { path })
+    }
+}
+
+impl Drop for TempLeanFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// Runs Lean / MerCI in a blocking task against an isolated temporary file.
+fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSignal {
+    if let Some(construct) = find_forbidden_lean_command(source) {
+        return VerifierSignal::new(
+            cfg.id.clone(),
+            false,
+            -10_000,
+            1,
+            format!("refused: disallowed Lean execution/IO construct '{construct}'"),
+        );
+    }
+    if cfg.forbid_sorry
+        && let Some(token) = find_forbidden_lean_token(source)
+    {
+        return VerifierSignal::new(
+            cfg.id.clone(),
+            false,
+            -2_500,
+            1,
+            format!("incomplete proof: forbidden token '{token}'"),
+        );
+    }
+
+    let temp = match TempLeanFile::create(source) {
+        Ok(file) => file,
+        Err(err) => {
+            return VerifierSignal::new(
+                cfg.id.clone(),
+                false,
+                -10_000,
+                1,
+                format!("refused: could not stage temp lean file: {err}"),
+            );
+        }
+    };
+    let mut cmd = Command::new(&cfg.command);
+    cmd.args(&cfg.args).arg(&temp.path);
+    if let Some(dir) = &cfg.working_dir {
+        cmd.current_dir(dir);
+    }
+
+    let started = Instant::now();
+    let outcome = match run_bounded_command(cmd, cfg.timeout) {
+        Ok(out) => out,
+        Err(err) => {
+            return VerifierSignal::new(
+                cfg.id.clone(),
+                false,
+                -10_000,
+                1,
+                format!("refused: {err}"),
+            );
+        }
+    };
+    let cost_work = elapsed_work_units(started.elapsed());
+    let combined = format!("{}\n{}", outcome.stderr, outcome.stdout);
+
+    if outcome.timed_out {
+        return VerifierSignal::new(
+            cfg.id.clone(),
+            false,
+            -10_000,
+            cost_work,
+            format!(
+                "refused: lean verifier timed out after {}ms",
+                cfg.timeout.as_millis()
+            ),
+        );
+    }
+
+    if outcome.exit_code == Some(0) {
+        if cfg.forbid_sorry {
+            if let Some(token) = find_forbidden_lean_token(source) {
+                return VerifierSignal::new(
+                    cfg.id.clone(),
+                    false,
+                    -2_500,
+                    cost_work,
+                    format!("incomplete proof: forbidden token '{token}'"),
+                );
+            }
+            if combined.contains("declaration uses 'sorry'") {
+                return VerifierSignal::new(
+                    cfg.id.clone(),
+                    false,
+                    -2_500,
+                    cost_work,
+                    "incomplete proof: lean reported declaration uses 'sorry'",
+                );
+            }
+        }
+        return VerifierSignal::new(
+            cfg.id.clone(),
+            true,
+            10_000,
+            cost_work,
+            "lean proof verified",
+        );
+    }
+
+    let summary = first_diagnostic_line(&combined)
+        .unwrap_or_else(|| format!("lean exited with status {:?}", outcome.exit_code));
+    VerifierSignal::new(cfg.id.clone(), false, -10_000, cost_work, summary)
+}
+
+/// Runs scoped `cargo check` or `cargo test` in a blocking task.
+fn verify_cargo_blocking(cfg: &CargoVerifierConfig) -> VerifierSignal {
+    let mut cmd = Command::new(&cfg.cargo_bin);
+    match cfg.mode {
+        CargoVerifyMode::Check => {
+            cmd.arg("check");
+        }
+        CargoVerifyMode::Test => {
+            cmd.arg("test");
+        }
+    }
+    cmd.arg("--manifest-path")
+        .arg(&cfg.manifest_path)
+        .arg("--package")
+        .arg(cfg.package.as_str());
+    if cfg.mode == CargoVerifyMode::Test
+        && let Some(filter) = &cfg.test_filter
+    {
+        cmd.arg("--").arg(filter.as_str());
+    }
+
+    let started = Instant::now();
+    let outcome = match run_bounded_command(cmd, cfg.timeout) {
+        Ok(out) => out,
+        Err(err) => {
+            return VerifierSignal::new(
+                cfg.id.clone(),
+                false,
+                -10_000,
+                1,
+                format!("refused: {err}"),
+            );
+        }
+    };
+    let cost_work = elapsed_work_units(started.elapsed());
+    let combined = format!("{}\n{}", outcome.stdout, outcome.stderr);
+
+    if outcome.timed_out {
+        return VerifierSignal::new(
+            cfg.id.clone(),
+            false,
+            -10_000,
+            cost_work,
+            format!(
+                "refused: cargo timed out after {}ms",
+                cfg.timeout.as_millis()
+            ),
+        );
+    }
+
+    if outcome.exit_code == Some(0) {
+        let detail = match cfg.mode {
+            CargoVerifyMode::Check => format!("cargo check passed for {}", cfg.package),
+            CargoVerifyMode::Test => match parse_libtest_counts(&combined) {
+                Some((passed, _)) => {
+                    format!("cargo test passed ({passed} passed) for {}", cfg.package)
+                }
+                None => format!("cargo test passed for {}", cfg.package),
+            },
+        };
+        return VerifierSignal::new(cfg.id.clone(), true, 10_000, cost_work, detail);
+    }
+
+    if cfg.mode == CargoVerifyMode::Test
+        && let Some((passed, failed)) = parse_libtest_counts(&combined)
+        && passed + failed > 0
+    {
+        let total = (passed + failed) as i64;
+        // Partial credit in -9_000..=5_000 bps so GRPO/RLOO prefers routes that pass more tests.
+        let ratio_bps = ((passed as i64) * 14_000) / total;
+        let score_bps = (ratio_bps - 9_000).clamp(-9_000, 5_000) as i32;
+        return VerifierSignal::new(
+            cfg.id.clone(),
+            false,
+            score_bps,
+            cost_work,
+            format!(
+                "cargo test failed for {} ({passed} passed, {failed} failed)",
+                cfg.package
+            ),
+        );
+    }
+
+    let summary = first_diagnostic_line(&combined)
+        .unwrap_or_else(|| format!("cargo exited with status {:?}", outcome.exit_code));
+    VerifierSignal::new(cfg.id.clone(), false, -10_000, cost_work, summary)
+}
+
+/// Bounded result of one external verifier command invocation.
+struct CommandOutcome {
+    exit_code: Option<i32>,
+    timed_out: bool,
+    stdout: String,
+    stderr: String,
+}
+
+/// Spawns `cmd` with bounded pipe readers, isolated process group on Unix,
+/// and hard wall-clock timeout kill.
+fn run_bounded_command(mut cmd: Command, timeout: Duration) -> Result<CommandOutcome, String> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        cmd.process_group(0);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|err| format!("failed to spawn verifier process: {err}"))?;
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+
+    let stdout_thread = thread::spawn(move || read_pipe_bounded(stdout_pipe));
+    let stderr_thread = thread::spawn(move || read_pipe_bounded(stderr_pipe));
+
+    let deadline = Instant::now() + timeout;
+    let mut timed_out = false;
+    let exit_code = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    timed_out = true;
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("wait failed: {err}"));
+            }
+        }
+    };
+
+    let stdout = stdout_thread.join().unwrap_or_default();
+    let stderr = stderr_thread.join().unwrap_or_default();
+    Ok(CommandOutcome {
+        exit_code,
+        timed_out,
+        stdout,
+        stderr,
+    })
+}
+
+/// Drains a child pipe completely (preventing write deadlock) while retaining
+/// at most [`MAX_VERIFIER_OUTPUT_BYTES`].
+fn read_pipe_bounded<R: Read>(pipe: Option<R>) -> String {
+    let Some(mut reader) = pipe else {
+        return String::new();
+    };
+    let mut kept = Vec::new();
+    let mut chunk = [0u8; 1024];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if kept.len() < MAX_VERIFIER_OUTPUT_BYTES {
+                    let take = (MAX_VERIFIER_OUTPUT_BYTES - kept.len()).min(n);
+                    kept.extend_from_slice(&chunk[..take]);
+                }
+            }
+        }
+    }
+    String::from_utf8_lossy(&kept).into_owned()
+}
+
+/// Extracts Lean source from the first ```` ```lean ```` or ```` ```lean4 ````
+/// fenced block if present; otherwise returns `content.trim()`.
+pub fn extract_lean_source(content: &str) -> &str {
+    for tag in ["```lean4", "```lean"] {
+        if let Some(start) = content.find(tag) {
+            let after_tag = &content[start + tag.len()..];
+            if let Some(nl) = after_tag.find('\n') {
+                let body = &after_tag[nl + 1..];
+                if let Some(end) = body.find("```") {
+                    return body[..end].trim();
+                }
+            }
+        }
+    }
+    content.trim()
+}
+
+/// Scans Lean source outside `--` line comments and nested `/- ... -/` block
+/// comments for forbidden proof-bypassing tokens (`sorry`, `admit`, `axiom`,
+/// `implemented_by`).
+pub fn find_forbidden_lean_token(source: &str) -> Option<&'static str> {
+    let stripped = strip_lean_comments(source);
+    for token in stripped.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
+        match token {
+            "sorry" => return Some("sorry"),
+            "admit" => return Some("admit"),
+            "axiom" => return Some("axiom"),
+            "implemented_by" => return Some("implemented_by"),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Scans Lean source outside comments for disallowed metaprogramming, IO, or FFI
+/// execution constructs (`#eval`, `run_cmd`, `IO.Process`, `IO.FS`, `extern_lib`,
+/// `@[extern ...]`, `unsafe`) before spawning an external `lean` process.
+pub fn find_forbidden_lean_command(source: &str) -> Option<&'static str> {
+    let stripped = strip_lean_comments(source);
+
+    // Check `#eval` (allowing optional spaces between `#` and `eval`).
+    let mut rest = stripped.as_str();
+    while let Some(hash_idx) = rest.find('#') {
+        let after_hash = rest[hash_idx + 1..].trim_start_matches([' ', '\t']);
+        if let Some(after_kw) = after_hash.strip_prefix("eval") {
+            let next_is_ident = after_kw
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !next_is_ident {
+                return Some("#eval");
+            }
+        }
+        rest = &rest[hash_idx + 1..];
+    }
+
+    // Check dotted IO / FFI module prefixes at identifier boundaries.
+    for needle in ["IO.Process", "IO.FS"] {
+        if contains_bounded_dotted_ident(&stripped, needle) {
+            return Some(needle);
+        }
+    }
+
+    // Check `@[extern ...]` attribute declarations.
+    let mut attr_rest = stripped.as_str();
+    while let Some(attr_idx) = attr_rest.find("@[") {
+        let inside = &attr_rest[attr_idx + 2..];
+        let body = inside.find(']').map_or(inside, |close| &inside[..close]);
+        if body
+            .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|tok| tok == "extern")
+        {
+            return Some("@[extern]");
+        }
+        attr_rest = inside;
+    }
+
+    // Check standalone dangerous keywords.
+    for token in stripped.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
+        match token {
+            "run_cmd" => return Some("run_cmd"),
+            "extern_lib" => return Some("extern_lib"),
+            "unsafe" => return Some("unsafe"),
+            _ => {}
+        }
+    }
+
+    None
+}
+
+fn contains_bounded_dotted_ident(haystack: &str, needle: &str) -> bool {
+    let mut from = 0;
+    while let Some(rel) = haystack[from..].find(needle) {
+        let start = from + rel;
+        let end = start + needle.len();
+        let prev_ok = haystack[..start]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'));
+        let next_ok = haystack[end..]
+            .chars()
+            .next()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
+        if prev_ok && next_ok {
+            return true;
+        }
+        from = start + 1;
+    }
+    false
+}
+
+/// Strips Lean `--` line comments and nested `/- ... -/` block comments.
+fn strip_lean_comments(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    let mut block_depth = 0usize;
+    let mut in_line_comment = false;
+
+    while i < bytes.len() {
+        if in_line_comment {
+            if bytes[i] == b'\n' {
+                in_line_comment = false;
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if block_depth > 0 {
+            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
+                block_depth += 1;
+                i += 2;
+            } else if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' {
+                block_depth -= 1;
+                i += 2;
+                out.push(' ');
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
+            in_line_comment = true;
+            i += 2;
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
+            block_depth = 1;
+            i += 2;
+            continue;
+        }
+        let ch = source[i..].chars().next().expect("valid UTF-8 char");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// Parses aggregate `(passed, failed)` counts from `cargo test` libtest output.
+pub fn parse_libtest_counts(output: &str) -> Option<(u64, u64)> {
+    let mut total_passed = 0u64;
+    let mut total_failed = 0u64;
+    let mut found = false;
+    for line in output.lines() {
+        let Some(rest) = line.trim().strip_prefix("test result:") else {
+            continue;
+        };
+        let Some((_, after_dot)) = rest.split_once('.') else {
+            continue;
+        };
+        let mut passed = None;
+        let mut failed = None;
+        for part in after_dot.split(';') {
+            let mut words = part.split_whitespace();
+            if let (Some(num_str), Some(label)) = (words.next(), words.next())
+                && let Ok(num) = num_str.parse::<u64>()
+            {
+                if label == "passed" {
+                    passed = Some(num);
+                } else if label == "failed" {
+                    failed = Some(num);
+                }
+            }
+        }
+        if let (Some(p), Some(f)) = (passed, failed) {
+            total_passed = total_passed.saturating_add(p);
+            total_failed = total_failed.saturating_add(f);
+            found = true;
+        }
+    }
+    found.then_some((total_passed, total_failed))
+}
+
+/// Maps wall-clock execution duration to bounded positive `cost_work` units.
+fn elapsed_work_units(elapsed: Duration) -> u64 {
+    let ms = elapsed.as_millis();
+    (ms.min(u128::from(u64::MAX)) as u64 / 10).max(1)
+}
+
+/// Extracts the first non-empty single-line diagnostic capped to [`MAX_VERIFIER_DETAIL_BYTES`].
+fn first_diagnostic_line(output: &str) -> Option<String> {
+    let line = output
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    let mut out = String::with_capacity(line.len().min(MAX_VERIFIER_DETAIL_BYTES));
+    for ch in line.chars() {
+        let clean = if ch.is_control() { ' ' } else { ch };
+        if out.len() + clean.len_utf8() > MAX_VERIFIER_DETAIL_BYTES {
+            break;
+        }
+        out.push(clean);
+    }
+    let trimmed = out.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}

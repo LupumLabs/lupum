@@ -97,14 +97,14 @@ pub fn solve_stokes_mode(req: &StokesModeRequest) -> Result<StokesModeSolution, 
             .iter()
             .any(|c| !c.re.is_finite() || !c.im.is_finite())
     {
-        return Err("all Stokes wavevector, force, and mean_velocity entries must be finite".into());
+        return Err(
+            "all Stokes wavevector, force, and mean_velocity entries must be finite".into(),
+        );
     }
 
     if req.k.iter().all(|&c| c == 0.0) {
         if req.force.iter().any(|c| c.re != 0.0 || c.im != 0.0) {
-            return Err(
-                "steady periodic Stokes requires zero mean force at k = [0, 0, 0]".into(),
-            );
+            return Err("steady periodic Stokes requires zero mean force at k = [0, 0, 0]".into());
         }
         return Ok(StokesModeSolution {
             velocity: [
@@ -127,12 +127,10 @@ pub fn solve_stokes_mode(req: &StokesModeRequest) -> Result<StokesModeSolution, 
     }
 
     // k . f (complex dot product with real k)
-    let k_dot_f_re = req.k[0] * req.force[0].re
-        + req.k[1] * req.force[1].re
-        + req.k[2] * req.force[2].re;
-    let k_dot_f_im = req.k[0] * req.force[0].im
-        + req.k[1] * req.force[1].im
-        + req.k[2] * req.force[2].im;
+    let k_dot_f_re =
+        req.k[0] * req.force[0].re + req.k[1] * req.force[1].re + req.k[2] * req.force[2].re;
+    let k_dot_f_im =
+        req.k[0] * req.force[0].im + req.k[1] * req.force[1].im + req.k[2] * req.force[2].im;
 
     // From -i k p + f projected onto k: -i |k|^2 p + (k . f) = 0 => p = -i (k . f) / |k|^2
     // Since -i * (a + i b) = b - i a:
@@ -140,10 +138,10 @@ pub fn solve_stokes_mode(req: &StokesModeRequest) -> Result<StokesModeSolution, 
 
     // Leray-projected velocity: u = (f - ((k . f) / |k|^2) k) / (eta |k|^2)
     let mut velocity = [ComplexPair::new(0.0, 0.0); 3];
-    for i in 0..3 {
-        let proj_re = req.force[i].re - (k_dot_f_re / k_norm_sq) * req.k[i];
-        let proj_im = req.force[i].im - (k_dot_f_im / k_norm_sq) * req.k[i];
-        velocity[i] = ComplexPair::new(proj_re / denom, proj_im / denom);
+    for ((vel, &f_i), &k_i) in velocity.iter_mut().zip(&req.force).zip(&req.k) {
+        let proj_re = f_i.re - (k_dot_f_re / k_norm_sq) * k_i;
+        let proj_im = f_i.im - (k_dot_f_im / k_norm_sq) * k_i;
+        *vel = ComplexPair::new(proj_re / denom, proj_im / denom);
     }
 
     // Verify exact residuals: |k . u| and |-i k p - eta |k|^2 u + f|.
@@ -152,12 +150,12 @@ pub fn solve_stokes_mode(req: &StokesModeRequest) -> Result<StokesModeSolution, 
     let divergence_residual = ComplexPair::new(div_re, div_im).abs();
 
     let mut mom_sq = 0.0;
-    for i in 0..3 {
+    for ((&vel, &f_i), &k_i) in velocity.iter().zip(&req.force).zip(&req.k) {
         // -i * k_i * (p_re + i p_im) = k_i * p_im - i * k_i * p_re
-        let grad_p_re = req.k[i] * pressure.im;
-        let grad_p_im = -req.k[i] * pressure.re;
-        let res_re = grad_p_re - denom * velocity[i].re + req.force[i].re;
-        let res_im = grad_p_im - denom * velocity[i].im + req.force[i].im;
+        let grad_p_re = k_i * pressure.im;
+        let grad_p_im = -k_i * pressure.re;
+        let res_re = grad_p_re - denom * vel.re + f_i.re;
+        let res_im = grad_p_im - denom * vel.im + f_i.im;
         mom_sq += res_re * res_re + res_im * res_im;
     }
     let momentum_residual = mom_sq.sqrt();
@@ -397,7 +395,10 @@ impl AtlanticCoordinator {
     /// # Errors
     /// Refuses zero/unknown station IDs, empty effect IDs, duplicate/in-doubt retries,
     /// or stations with exhausted cartridge inventories.
-    pub fn actuate(&mut self, req: &StationActuateRequest) -> Result<StationActuateOutcome, String> {
+    pub fn actuate(
+        &mut self,
+        req: &StationActuateRequest,
+    ) -> Result<StationActuateOutcome, String> {
         if req.station_id == 0 {
             return Err("station_id must be nonzero".into());
         }
@@ -678,8 +679,7 @@ pub fn run_buoy_replay(req: &BuoyReplayRequest) -> Result<BuoyReplayReport, Stri
         let dlat = lat - req.start_lat;
         let dlon = lon - req.start_lon;
         let u_east = scale
-            * (0.55 * (omega_m2 * t_sec).cos()
-                + 0.45 * (dlat * 2.2).cos()
+            * (0.55 * (omega_m2 * t_sec).cos() + 0.45 * (dlat * 2.2).cos()
                 - 0.25 * (dlon * 1.8).sin()
                 + perturb);
         let v_north = scale
@@ -826,17 +826,19 @@ mod tests {
         assert_eq!(zero.pressure, ComplexPair::new(0.0, 0.0));
         assert_eq!(zero.velocity[0].re, 0.25);
 
-        assert!(solve_stokes_mode(&StokesModeRequest {
-            k: [0.0, 0.0, 0.0],
-            force: [
-                ComplexPair::new(1.0, 0.0),
-                ComplexPair::new(0.0, 0.0),
-                ComplexPair::new(0.0, 0.0),
-            ],
-            viscosity: 1.0e-3,
-            mean_velocity: [0.0, 0.0, 0.0],
-        })
-        .is_err());
+        assert!(
+            solve_stokes_mode(&StokesModeRequest {
+                k: [0.0, 0.0, 0.0],
+                force: [
+                    ComplexPair::new(1.0, 0.0),
+                    ComplexPair::new(0.0, 0.0),
+                    ComplexPair::new(0.0, 0.0),
+                ],
+                viscosity: 1.0e-3,
+                mean_velocity: [0.0, 0.0, 0.0],
+            })
+            .is_err()
+        );
     }
 
     #[test]
@@ -854,14 +856,16 @@ mod tests {
         assert_eq!(out.station.cartridges_remaining, 4);
 
         // Duplicate actuation on station 7 is refused.
-        assert!(coord
-            .actuate(&StationActuateRequest {
-                station_id: 7,
-                effect_id: "sample-7-001".into(),
-                note: None,
-                simulate_in_doubt: false,
-            })
-            .is_err());
+        assert!(
+            coord
+                .actuate(&StationActuateRequest {
+                    station_id: 7,
+                    effect_id: "sample-7-001".into(),
+                    note: None,
+                    simulate_in_doubt: false,
+                })
+                .is_err()
+        );
 
         // Reconciling onto station 9 converges knowledge without consuming station 9's hardware.
         let r1 = coord
@@ -895,14 +899,16 @@ mod tests {
             .expect("in-doubt reserves cartridge");
         assert!(indoubt.requires_reconciliation);
         assert_eq!(indoubt.station.cartridges_consumed, 2);
-        assert!(coord
-            .actuate(&StationActuateRequest {
-                station_id: 7,
-                effect_id: "sample-7-003".into(),
-                note: None,
-                simulate_in_doubt: false,
-            })
-            .is_err());
+        assert!(
+            coord
+                .actuate(&StationActuateRequest {
+                    station_id: 7,
+                    effect_id: "sample-7-003".into(),
+                    note: None,
+                    simulate_in_doubt: false,
+                })
+                .is_err()
+        );
 
         let resolved = coord
             .resolve_in_doubt(&ResolveInDoubtRequest {

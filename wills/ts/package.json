@@ -5,7 +5,7 @@
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LupumLabs/lupum.git",
+    "url": "git+https://github.com/almanaculum/wills.git",
     "directory": "wills/ts"
   },
   "keywords": [

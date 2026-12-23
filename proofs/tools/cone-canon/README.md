@@ -3,7 +3,7 @@
 Whether horatio's cone digest is a canonical form whose equality implies behavioural
 equivalence. Subject: the staged `claude/cone-digest` work (worktree
 `issy-cone-digest.KMvAjV`), read from the splitting executor's saved state
-`$SCRATCH_ROOT/tmp/issy-cone-digest/split/combined/horatio/src/cone{.rs,/walk.rs,/schema.rs}`
+`/Volumes/helio/tmp/issy-cone-digest/split/combined/horatio/src/cone{.rs,/walk.rs,/schema.rs}`
 (SHA-256 of the copies used: `cone.rs` 05729e80..., `walk.rs` f1b57648...,
 `schema.rs` ab020725...). The worktree itself held only the first split commit
 (no `walk.rs`) and was not touched. Pinned Charon 0.1.232 (binary SHA-256
@@ -188,7 +188,7 @@ no network):
     lean --run ConeCanon.lean 3 2 2          # search, interpreted
     leanc -O3 -o .lake/search .lake/build/ir/ConeCanon.c && .lake/search 4 1 2
 
-Rust and pairs (scratch, not in the tree): `$SCRATCH_ROOT/tmp/cone-canon-lab/` holds the private cone copy
+Rust and pairs (scratch, not in the tree): `/Volumes/helio/tmp/cone-canon-lab/` holds the private cone copy
 and harness (`digest/`, binaries `cone-digest FILE ROOT` and `canon-search N D`),
 the pair driver and case files (`driver/`), every pair's sources, LLBC and targets
 (`pairs/`, `results.json`), the H9 audit (`h9/`).

@@ -43,7 +43,7 @@ calls to the cursor-entry constructor, and early refusal. The external templates
 still contain the native BTreeMap operations. Templates are not installed as
 axioms, and emission alone is not a Lean type-check or correctness proof.
 
-Local evidence is under `$SCRATCH_ROOT/build/dot-map-reads-d5200d3e/`:
+Local evidence is under `/Volumes/helio/build/dot-map-reads-d5200d3e/`:
 `baseline/`, `alma-cursor/`, `alma-concrete-iterators/` (the failed `?` trial), and
 `alma-match-iterator/`. The complete extraction command is recorded in
 `alma-concrete-iterators/command.json`; only its destination changes for the

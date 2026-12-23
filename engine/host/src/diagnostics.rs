@@ -306,7 +306,10 @@ pub fn build_network_diagnostics_with_governance(
         checks.push(DiagnosticCheck {
             check_id: "route.inactive_targets",
             status: CheckStatus::Warn,
-            detail: format!("disabled or zero-weight routes: {}", inactive_routes.join(", ")),
+            detail: format!(
+                "disabled or zero-weight routes: {}",
+                inactive_routes.join(", ")
+            ),
         });
     }
 
@@ -556,7 +559,8 @@ pub fn run_route_probe_with_ledger(
     let mut governed_targets = Vec::new();
 
     for target in &policy.targets {
-        let estimated_cost = target.estimate_cost_micro_usd(prompt_bound, u64::from(req.max_output_tokens));
+        let estimated_cost =
+            target.estimate_cost_micro_usd(prompt_bound, u64::from(req.max_output_tokens));
         let (eligibility, reason) = if !target.enabled {
             (RouteEligibility::Disabled, "route is disabled".into())
         } else if target.weight == 0 {
@@ -635,9 +639,8 @@ pub fn run_route_probe_with_ledger(
         }
     };
 
-    let admitted = !selected_route_order.is_empty()
-        && !wolfgang_report.blocked
-        && polis_governance.compliant;
+    let admitted =
+        !selected_route_order.is_empty() && !wolfgang_report.blocked && polis_governance.compliant;
 
     let preview_end = sanitized
         .char_indices()
@@ -741,7 +744,10 @@ mod tests {
         assert_eq!(report.selected_route_order, vec!["local-agent"]);
         assert!(report.polis_governance.compliant);
         assert!(report.polis_governance.concurrent_disagreement_preserved);
-        assert_eq!(report.polis_governance.computed_prompt_digest_sha256, digest);
+        assert_eq!(
+            report.polis_governance.computed_prompt_digest_sha256,
+            digest
+        );
         let cloud = report
             .candidates
             .iter()
@@ -782,18 +788,17 @@ mod tests {
         assert!(!report.admitted);
         assert!(!report.polis_governance.compliant);
         assert!(
-            report
-                .polis_governance
-                .checks
-                .iter()
-                .any(|c| c.check_id == "gov.claim_is_not_authority" && c.status == CheckStatus::Fail)
+            report.polis_governance.checks.iter().any(|c| c.check_id
+                == "gov.claim_is_not_authority"
+                && c.status == CheckStatus::Fail)
         );
         assert!(
             report
                 .polis_governance
                 .checks
                 .iter()
-                .any(|c| c.check_id == "gov.prompt_digest_integrity" && c.status == CheckStatus::Fail)
+                .any(|c| c.check_id == "gov.prompt_digest_integrity"
+                    && c.status == CheckStatus::Fail)
         );
     }
 

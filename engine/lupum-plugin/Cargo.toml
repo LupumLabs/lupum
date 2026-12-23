@@ -1,0 +1,32 @@
+[package]
+name = "lupum-plugin"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.98"
+description = "LUPUM MIT/Apache-2.0 capability-gated plugin boundary, manifest schema, RAII settlement, and fail-closed registry"
+readme = "README.md"
+homepage = "https://lupum.io"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+keywords = ["plugins", "capabilities", "security", "no-std", "settlement"]
+categories = ["no-std", "algorithms", "authentication"]
+
+[features]
+default = ["alloc"]
+alloc = ["beowulf/alloc", "wolves/alloc"]
+serde = ["alloc", "beowulf/serde", "wolves/serde", "dep:serde"]
+
+[dependencies]
+beowulf = { path = "../beowulf", version = "0.1.2", default-features = false, features = ["alloc"] }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
+wolves = { path = "../wolves", version = "0.1.2", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"

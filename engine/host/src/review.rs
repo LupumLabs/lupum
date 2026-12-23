@@ -120,7 +120,9 @@ pub fn review_unified_patch(
                     severity: ReviewSeverity::P0,
                     rule_id: "review.path_traversal",
                     file: normalized.clone(),
-                    detail: format!("target path `{normalized}` contains absolute root or `..` traversal"),
+                    detail: format!(
+                        "target path `{normalized}` contains absolute root or `..` traversal"
+                    ),
                 });
             }
             if normalized != "/dev/null" && !files_touched.contains(&normalized) {
@@ -167,7 +169,10 @@ pub fn review_unified_patch(
             }
 
             let lower = added.to_ascii_lowercase();
-            if added.contains("unsafe {") || added.contains("unsafe fn ") || added.contains("unsafe impl ") {
+            if added.contains("unsafe {")
+                || added.contains("unsafe fn ")
+                || added.contains("unsafe impl ")
+            {
                 findings.push(PatchReviewFinding {
                     severity: ReviewSeverity::P1,
                     rule_id: "review.unsafe_rust",
@@ -180,7 +185,8 @@ pub fn review_unified_patch(
                     severity: ReviewSeverity::P1,
                     rule_id: "review.unfinished_panic_macro",
                     file: current_file.clone(),
-                    detail: "added line introduces `todo!()` or `unimplemented!()` panic macro".into(),
+                    detail: "added line introduces `todo!()` or `unimplemented!()` panic macro"
+                        .into(),
                 });
             }
             if lower.contains("allow(clippy::all)") || lower.contains("allow(warnings)") {
@@ -188,7 +194,9 @@ pub fn review_unified_patch(
                     severity: ReviewSeverity::P1,
                     rule_id: "review.lint_suppression",
                     file: current_file.clone(),
-                    detail: "broad lint suppression weakens automated safety checks; requires review".into(),
+                    detail:
+                        "broad lint suppression weakens automated safety checks; requires review"
+                            .into(),
                 });
             }
             if lower.contains("danger_accept_invalid_certs") || lower.contains("verify=false") {
@@ -359,7 +367,11 @@ mod tests {
 ";
         let risk = review_unified_patch(risky, None).unwrap();
         assert_eq!(risk.decision, PatchGateDecision::RequireRiskAcceptance);
-        assert!(risk.findings.iter().any(|f| f.rule_id == "review.unsafe_rust"));
+        assert!(
+            risk.findings
+                .iter()
+                .any(|f| f.rule_id == "review.unsafe_rust")
+        );
 
         let leaked = "\
 --- a/src/auth.rs
@@ -369,9 +381,11 @@ mod tests {
 ";
         let blocked = review_unified_patch(leaked, None).unwrap();
         assert_eq!(blocked.decision, PatchGateDecision::Block);
-        assert!(blocked
-            .findings
-            .iter()
-            .any(|f| f.rule_id == "review.wolfgang_secret_leak"));
+        assert!(
+            blocked
+                .findings
+                .iter()
+                .any(|f| f.rule_id == "review.wolfgang_secret_leak")
+        );
     }
 }

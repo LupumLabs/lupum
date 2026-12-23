@@ -228,5 +228,5 @@ against a standing ruling (the R-6 discretion test, then the vision's
 four-sentence standard). The layer's next growth is expected through the
 same gate. Live pressures are never recorded in this file; the tracker's last
 posture paragraph is in the archived
-https://github.com/LupumLabs/lupum/blob/dfbc533fccd03b9fd5f8bf28c1fa1c4dda561d76/todos.adoc[`todos.adoc`]
+https://github.com/almanaculum/wills/blob/dfbc533fccd03b9fd5f8bf28c1fa1c4dda561d76/todos.adoc[`todos.adoc`]
 snapshot of September 2026 (repository only).

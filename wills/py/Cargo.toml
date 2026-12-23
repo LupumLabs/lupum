@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.98"
 description = "CPython bindings for the Wills verification orchestrator"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/LupumLabs/lupum"
+repository = "https://github.com/almanaculum/wills"
 publish = false
 exclude = ["/dist", "/.venv", "/target", "**/__pycache__", "*.so", "*.pyd"]
 

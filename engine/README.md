@@ -1,8 +1,9 @@
 # engine
 
-`engine/` groups the deterministic `#![no_std]` kernels, the async I/O host (`lupum`),
-the terminal monitor (`lupi`), and the Python and Node.js bindings under one directory
-without pulling async/HTTP dependencies into the root `Cargo.lock`.
+`engine/` groups the LUPUM deterministic `#![no_std]` kernels, the `wolfgang-mcp` stdio
+firewall, the async I/O host (`lupum`), the terminal monitor (`lupi`), and the Python,
+TypeScript/Node.js, and Ruby SDKs under one directory without pulling async/HTTP dependencies
+into the root `Cargo.lock`.
 
 ## Layout
 
@@ -14,16 +15,32 @@ without pulling async/HTTP dependencies into the root `Cargo.lock`.
     and safety-gated routing updates.
   - `engine/loopem` (`loopem`): deterministic closed-loop controller with lease fencing,
     spend ceilings, circuit breaking, and oscillation detection.
-- Standalone async host & monitor workspaces (isolated `Cargo.lock`s):
+  - `engine/wolves` (`wolves`): fail-closed policy kernel (capability grants, data
+    classification egress, tool rules, budgets) and `spoor` information-flow labels.
+  - `engine/beowulf` (`beowulf`): policy enforcement, credential masking, and prompt-injection
+    and exploit inspection over `wolves`.
+  - `engine/lupum-plugin` (`lupum-plugin`): `MIT OR Apache-2.0` capability-gated plugin
+    boundary, manifest schema, RAII settlement, and two-phase registry over `wolves` and `beowulf`.
+- `engine/wolfgang-mcp` (`wolfgang-mcp`): std-only stdio firewall for MCP servers that labels
+  server content with spoor, checks every egress, seals results, pins tool definitions, and
+  shares labels across wrappers through a session ledger (root workspace member; no async
+  dependencies).
+- Standalone async host, monitor & HTTP firewall workspaces (isolated `Cargo.lock`s):
   - `engine/host` (`lupum`): deterministic model-routing gateway with metered execution,
-    verification, crash-safe `FilePartitionStorage` WAL (`(S1)-(S5)`), and HTTP/SSE endpoints.
-  - `engine/lupi` (`lupi`): terminal monitor and control client for `lupum`.
+    verification, `wolves::spoor` flow provenance and live denial streaming, crash-safe
+    `FilePartitionStorage` WAL (`(S1)-(S5)`), and HTTP/SSE endpoints.
+  - `engine/lupi` (`lupi`): terminal monitor and control client for `lupum` with live spoor
+    trail columns and flow-denial alerts.
+  - `engine/wolfgang-mcp-http` (`wolfgang-mcp-http`): Streamable HTTP/SSE transport proxy and
+    tool-pinning runner for `wolfgang-mcp` with redirect-free HTTPS and write-before-reveal
+    ledger commits.
 - Language bindings & examples:
   - `engine/py`: Python (`maturin`) package `lupum`: the gateway at top level plus the
     `lupum.loup`, `lupum.lupe`, `lupum.lupo`, `lupum.loopem`, and `lupum.lupi` submodules,
     all from one native extension with shared domain classes.
   - `engine/ts`: Node.js / TypeScript (`napi-rs`) bindings for `lupum`.
-  - `engine/examples`: `local-gateway.json` and `wal-gateway.json`.
+  - `engine/rb`: zero-dependency Ruby SDK (`lupum` gem) and offline engineering toolkit.
+  - `engine/examples`: `local-gateway.json`, `wal-gateway.json`, and `rlvr-proof-gateway.json`.
 
 ## Download & Install
 
@@ -35,10 +52,21 @@ public registries:
 cargo install lupum   # crates.io
 pip install lupum     # PyPI
 npm install lupum     # npm
+gem install lupum     # RubyGems
 ```
 
-Try the hosted online gateway console at [lupum.io/console](https://lupum.io/console/)
-and the browser deterministic replay bench at [lupum.io/bench](https://lupum.io/bench/).
+Try the hosted online gateway console at [lupum.io/console](https://lupum.io/console/),
+read the full documentation at [lupum.io/docs](https://lupum.io/docs/), and review
+release highlights in [CHANGELOG.md](CHANGELOG.md).
+
+## LUPUM Ecosystem Repositories
+
+| Repository | License | Scope |
+| --- | --- | --- |
+| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels, `wolfgang-mcp` & `wolfgang-mcp-http` firewalls, `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
+| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
+| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
+| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
 
 ## Quick start
 

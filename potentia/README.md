@@ -100,7 +100,7 @@ reindexing is total, and that mapping a nerve commutes with reindexing for the
 returns it covers. These results assume the translation is faithful to the
 compiled Rust. Rust tests enumerate all short paths on small quivers for the
 unit, associativity and naturality laws. The
-[assurance notes](https://github.com/LupumLabs/lupum/blob/potentia-v0.2.0/potentia/ASSURANCE.md)
+[assurance notes](https://github.com/almanaculum/wills/blob/potentia-v0.2.0/potentia/ASSURANCE.md)
 in the repository list the theorems, the remaining obligations and how to rerun
 the checks.
 

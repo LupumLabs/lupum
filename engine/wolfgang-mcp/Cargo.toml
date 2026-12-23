@@ -1,0 +1,34 @@
+[package]
+name = "wolfgang-mcp"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.98"
+description = "LUPUM information-flow firewall for Model Context Protocol servers: spoor labels, pinned tool definitions, sealed results, and fail-closed policy on wolves and beowulf"
+readme = "README.md"
+homepage = "https://lupum.io"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+keywords = ["mcp", "security", "information-flow", "agents", "firewall"]
+categories = ["command-line-utilities", "network-programming"]
+
+[dependencies]
+beowulf = { path = "../beowulf", version = "0.1.2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+# Always on, so every build keeps each number's exact spelling: forwarding stays transparent
+# and canonical digests are exact, whatever other workspace members enable.
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+sha2 = "0.10"
+wolves = { path = "../wolves", version = "0.1.2", features = ["serde"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", default-features = false, features = ["event", "fs", "net", "std"] }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"

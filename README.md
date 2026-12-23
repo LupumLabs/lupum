@@ -19,33 +19,40 @@ Download prebuilt packages and source archives directly at
 registries:
 
 ```sh
-# Rust gateway binary and library (crates.io)
-cargo install lupum
+# Rust gateway, monitor, and MCP security firewalls (crates.io)
+cargo install lupum lupi wolfgang-mcp wolfgang-mcp-http
 
 # Python bindings: gateway, kernels, and monitor (PyPI)
 pip install lupum
 
 # Node.js / TypeScript native bindings (npm)
 npm install lupum
+
+# Ruby client and offline toolkit (RubyGems)
+gem install lupum
 ```
 
-Core `#![no_std]` Rust crates (`loup`, `lupe`, `lupo`, `loopem`, `minerva`) are
-published on [crates.io](https://crates.io/users/LupumLabs). See
-[engine/README.md](engine/README.md) and
-[engine/host/README.md](engine/host/README.md) for gateway CLI and SDK usage.
+Core `#![no_std]` Rust crates (`wolves`, `beowulf`, `lupum-plugin`, `loup`, `lupe`,
+`lupo`, `loopem`, `hce`, `minerva`) and MCP firewalls (`wolfgang-mcp`,
+`wolfgang-mcp-http`) are published on [crates.io](https://crates.io/users/LupumLabs).
+See [engine/README.md](engine/README.md), [engine/CHANGELOG.md](engine/CHANGELOG.md),
+and [engine/host/README.md](engine/host/README.md) for gateway CLI and SDK usage.
 
 ## Hosted Service & Online Workbench
 
 Lupum also operates hosted online non-downloadable services at
 [lupum.io](https://lupum.io):
 
-- **Hosted Gateway Console & API ([lupum.io/console](https://lupum.io/console/)):**
-  Online non-downloadable model routing, metered autopilot execution, RLVR
-  verifier evaluation, replayable episode logs, and policy optimization over
-  HTTPS (`/api/v1/*`).
+- **Hosted Gateway Console & Docs ([lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/)):**
+  Prerendered Leptos 0.8 console and live 111-path / 116-operation OpenAPI 3.1
+  directory with `wolves::spoor` trust-boundary controls, model routing, metered
+  autopilot execution, RLVR verifier evaluation, and replayable episode logs.
 - **Deterministic Replay Bench ([lupum.io/bench](https://lupum.io/bench/)):**
   Interactive browser verification workbench running the Lupum kernels
   (`loup`, `lupe`, `lupo`, `hce`) directly in WebAssembly.
+- **MerCI Receipt Ledger ([lupum.io/merci](https://lupum.io/merci/)):**
+  Static WebCrypto-verifiable RFC 9162 CI receipt ledger and cross-host quorum
+  explorer.
 
 For commercial hosting, support, or dual-licensing inquiries, contact
 [hello@lupum.io](mailto:hello@lupum.io).
@@ -57,12 +64,14 @@ checkers and environments with mathematically grounded guarantees rather than
 guesswork. This repository holds the foundational libraries, verification
 infrastructure, and runtime building blocks:
 
-- **Deterministic gateway, cybersecurity & RLVR engine (`engine/`):**
-  Zero-`unsafe` `#![no_std]` Rust kernels (`loup`, `lupe`, `lupo`, `loopem`),
-  the `lupum` Axum HTTP/SSE routing and verification gateway with built-in
-  `lupum::wolfgang` network security inspection (sensitive-data masking,
-  prompt-injection heuristics, and exploit signature scanning), the `lupi`
-  terminal monitor, and native Python and Node.js/TypeScript bindings.
+- **Deterministic gateway, information-flow security & RLVR engine (`engine/`):**
+  Zero-`unsafe` `#![no_std]` Rust kernels (`wolves` policy kernel + `spoor`
+  information-flow lattice, `beowulf` masking and injection/exploit scanner,
+  `lupum-plugin` capability-gated plugin boundary, `loup`, `lupe`, `lupo`,
+  `loopem`), stdio and Streamable HTTP MCP firewalls (`wolfgang-mcp`,
+  `wolfgang-mcp-http`), the `lupum` Axum HTTP/SSE routing and verification
+  gateway (111 paths / 116 operations, `lupum proxy`, `lupum eval`), the `lupi`
+  terminal monitor, and native Python, Node.js/TypeScript, and Ruby SDKs.
 - **Marcellus circuit & physics RLVR integration (`lupum::marcellus`: `max`, `navier`, `mhd` -> `lupo`):**
   Executable, shaped-reward RLVR design environments (`MarcellusDesignVerifier`,
   `/v1/marcellus/challenges`, `/v1/marcellus/design/evaluate`, `/v1/marcellus/rlvr/run`)
@@ -105,10 +114,10 @@ infrastructure, and runtime building blocks:
 
 Companion repositories:
 - [**`LupumLabs/marcellus`**](https://github.com/LupumLabs/marcellus):
-  Verified physics, simulation, and CAD environments (`AGPL-3.0-only` /
-  commercial dual-license).
+  Verified physics, fundamental finance, simulation, and RLVR environments
+  (`navier`, `max`, `mhd`, `chiaroscuro`; `AGPL-3.0-only` / commercial dual-license).
 - [**`LupumLabs/merci`**](https://github.com/LupumLabs/merci): Standalone
-  proof-oriented CI, workspace hygiene, and evidence tooling (`MerCI`).
+  proof-oriented CI, RFC 9162 receipt ledgers, and evidence tooling (`MerCI`).
 
 ## Building & Testing
 

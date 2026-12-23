@@ -268,7 +268,7 @@ to standard output. The exit status is 0 on success, 2 when the arguments
 match no command, and 1 for any refusal or failure. Output can be partial
 after a failure, so check the status before using it. A passing check does not
 mean the proof holds. The file commands need Unix and refuse elsewhere. The
-[corpus notes](https://github.com/LupumLabs/lupum/blob/issy-v0.2.0/issy/tests/agda/README.md)
+[corpus notes](https://github.com/almanaculum/wills/blob/issy-v0.2.0/issy/tests/agda/README.md)
 give each command's bounds and formats.
 
 ## Related crates
@@ -314,7 +314,7 @@ the hashes of its inputs and generated Lean in
 `proofs/Issy/emitted/emission.json`, which lags its sources; it is renewed only
 by a pinned Aeneas run, and that run has not been made on the current tree. The
 [assurance
-notes](https://github.com/LupumLabs/lupum/blob/issy-v0.2.0/issy/ASSURANCE.md)
+notes](https://github.com/almanaculum/wills/blob/issy-v0.2.0/issy/ASSURANCE.md)
 in the repository describe how to run the verifier and check a settled
 contract from a checkout, and list their assumptions.
 

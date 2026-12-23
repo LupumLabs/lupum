@@ -2402,26 +2402,26 @@ provides sequencing context. Interchange here follows the explicit independent
 product transition semantics and its checked complete-return theorem.
 
 ```sh
-CARGO_HOME=$SCRATCH_ROOT/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
-CARGO_TARGET_DIR=$SCRATCH_ROOT/rs-tgt/issy-bounds \
-TMPDIR=$SCRATCH_ROOT/quiv-articulation/tmp \
+CARGO_HOME=/Volumes/helio/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
+CARGO_TARGET_DIR=/Volumes/helio/rs-tgt/issy-bounds \
+TMPDIR=/Volumes/helio/quiv-articulation/tmp \
   cargo +1.98.0 test -p horatio --locked --offline --lib --bin issy-bounds
-CARGO_HOME=$SCRATCH_ROOT/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
-CARGO_TARGET_DIR=$SCRATCH_ROOT/rs-tgt/issy-bounds \
-TMPDIR=$SCRATCH_ROOT/quiv-articulation/tmp \
+CARGO_HOME=/Volumes/helio/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
+CARGO_TARGET_DIR=/Volumes/helio/rs-tgt/issy-bounds \
+TMPDIR=/Volumes/helio/quiv-articulation/tmp \
   cargo +1.98.0 test --locked --offline --test bounds_observation
-CARGO_HOME=$SCRATCH_ROOT/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
-CARGO_TARGET_DIR=$SCRATCH_ROOT/rs-tgt/issy-bounds \
-TMPDIR=$SCRATCH_ROOT/quiv-articulation/tmp \
+CARGO_HOME=/Volumes/helio/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
+CARGO_TARGET_DIR=/Volumes/helio/rs-tgt/issy-bounds \
+TMPDIR=/Volumes/helio/quiv-articulation/tmp \
   cargo +1.98.0 run -p horatio --bin issy-bounds --release --locked --offline -- \
-    --root . native --output $SCRATCH_ROOT/review/new-native-bounds
+    --root . native --output /Volumes/helio/review/new-native-bounds
 AENEAS_ROOT=/path/to/reviewed/lifecycle/aeneas \
 MINERVA_LEAN_PACKAGES=/path/to/pinned/external/lean/packages \
-CARGO_HOME=$SCRATCH_ROOT/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
-CARGO_TARGET_DIR=$SCRATCH_ROOT/rs-tgt/issy-bounds \
-TMPDIR=$SCRATCH_ROOT/quiv-articulation/tmp \
+CARGO_HOME=/Volumes/helio/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
+CARGO_TARGET_DIR=/Volumes/helio/rs-tgt/issy-bounds \
+TMPDIR=/Volumes/helio/quiv-articulation/tmp \
   cargo +1.98.0 run -p horatio --bin issy-bounds --release --locked --offline -- \
-    --root . integration --output $SCRATCH_ROOT/review/new-bounds-observation --source-built
+    --root . integration --output /Volumes/helio/review/new-bounds-observation --source-built
 cd proofs && ./verify-lean.sh \
   +Minerva.Verification.Issy.BoundsObservation \
   +Minerva.Verification.Issy.BoundsObservationExamples \
@@ -2442,7 +2442,7 @@ cd proofs && ./verify-lean.sh \
   +Minerva.Verification.Issy.BoundsScopeAdmissionExamples
 ```
 
-Output destinations are resolved onto `$SCRATCH_ROOT`; unit controls honor the
+Output destinations are resolved onto `/Volumes/helio`; unit controls honor the
 configured temporary directory and inject their storage roots. Package revisions and tracked-clean state must match
 the Lean manifest pins. Loaded package and standard-library trees are streamed into
 before/after hash censuses, with file counts, bytes and elapsed costs recorded. This
@@ -2698,12 +2698,12 @@ contracts. Neither test success nor structural admission proves native identity.
 ```sh
 AENEAS_ROOT=/path/to/reviewed/lifecycle/aeneas \
 MINERVA_LEAN_PACKAGES=/path/to/pinned/external/lean/packages \
-CARGO_HOME=$SCRATCH_ROOT/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
-CARGO_TARGET_DIR=$SCRATCH_ROOT/rs-tgt/issy-bounds \
-TMPDIR=$SCRATCH_ROOT/quiv-articulation/tmp \
+CARGO_HOME=/Volumes/helio/quiv-articulation/review-state/issy-dependent-bounds-20261008/integration/cargo-home \
+CARGO_TARGET_DIR=/Volumes/helio/rs-tgt/issy-bounds \
+TMPDIR=/Volumes/helio/quiv-articulation/tmp \
   cargo +1.98.0 run -p horatio --bin issy-bounds --release --locked --offline -- \
     --root . --shared-policy integration \
-    --output $SCRATCH_ROOT/review/new-shared-bounds --source-built
+    --output /Volumes/helio/review/new-shared-bounds --source-built
 ```
 
 The generated value model proves neither native owner identity nor compiler

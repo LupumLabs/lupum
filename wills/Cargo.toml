@@ -40,10 +40,10 @@ serde_json = "1"
 # Cancellation: a signal sets a flag the checker runner polls.
 signal-hook = { version = "0.3.18", default-features = false }
 thiserror = "2"
-will = { path = "../will", version = "0.1.0" }
+will = "0.1.0"
 
 [dev-dependencies]
-will = { path = "../will", version = "0.1.0", features = ["fixture"] }
+will = { version = "0.1.0", features = ["fixture"] }
 
 [lints.rust]
 unsafe_code = "forbid"

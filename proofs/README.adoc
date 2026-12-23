@@ -181,7 +181,7 @@ The stack is local (nothing here runs in the normal gate):
 # (the binary lands in minerva's external target dir).
 cargo +nightly-2026-04-21 build --manifest-path ~/creusot/Cargo.toml -p creusot-rustc
 
-export CREUSOT_RUSTC=$SCRATCH_ROOT/rs-tgt/minerva/debug/creusot-rustc
+export CREUSOT_RUSTC=/Volumes/helio/rs-tgt/minerva/debug/creusot-rustc
 export PATH="$HOME/Library/Application Support/creusot.creusot/bin:$PATH"  # why3 + solvers
 
 cd proofs

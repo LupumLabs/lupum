@@ -39,9 +39,14 @@ def test_lupi_gateway_server_with_lupi_client_and_dashboard() -> None:
         assert metrics.epoch == 1
         assert metrics.total_episodes_recorded == 2
         assert metrics.pass_rate_pct == 100
+        assert metrics.total_spoor_flow_denials == 0
 
         episodes = client.fetch_episodes(limit=10)
         assert len(episodes) == 2
+        assert episodes[0].spoor_confidentiality == "public"
+        assert episodes[0].spoor_integrity == "trusted"
+        assert episodes[0].spoor_sources == []
+        assert episodes[0].spoor_rises == 0
 
         log = client.fetch_log_range(from_offset=0, limit=10)
         assert log["count"] == 2
@@ -68,10 +73,32 @@ def test_lupi_gateway_server_with_lupi_client_and_dashboard() -> None:
             ),
         )
         dash.apply_stream_event(sse_line.event, sse_line.summary)
+        denied_line = lupi.summarize_sse_payload(
+            "spoor_flow_denied",
+            json.dumps(
+                {
+                    "kind": "spoor_flow_denied",
+                    "surface": "messages",
+                    "session_id": 7,
+                    "spoor_trail": {
+                        "confidentiality": "restricted",
+                        "integrity": "trusted",
+                        "sources": [5],
+                    },
+                    "detail": "blocked egress",
+                }
+            ),
+        )
+        assert "SPOOR_DENIED surface=messages sess=7 trail=restricted/trusted src=[5]" in denied_line.summary
+        dash.apply_stream_event(denied_line.event, denied_line.summary)
         frame = dash.render(width=100, color=False)
         assert "LUPI // Lupum OS Live Monitor" in frame
         assert "local-fast" in frame
         assert "py-group" in frame
+        assert "SPOOR" in frame
+        assert "pub/T" in frame
+        assert "spoor_denials=0" in frame
+        assert "SPOOR_DENIED" in frame
 
         assert dash.active_tab == "overview"
         assert dash.next_tab() == "routes"
@@ -80,8 +107,10 @@ def test_lupi_gateway_server_with_lupi_client_and_dashboard() -> None:
 
 
 def test_lupi_client_and_dashboard_validation() -> None:
+    https_client = lupi.LuposClient("https://lupum.io/api")
+    assert https_client is not None
     with pytest.raises(ValueError):
-        lupi.LuposClient("https://127.0.0.1:8080")
+        lupi.LuposClient("ftp://127.0.0.1:8080")
     with pytest.raises(ValueError):
         lupi.LuposClient("http://127.0.0.1:8080", timeout_ms=0)
     with pytest.raises(TypeError):

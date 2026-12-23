@@ -911,7 +911,7 @@ Elan executable. Network access is needed to acquire the pinned Lean release,
 Git dependencies, and optional Mathlib cache. From a new checkout:
 
 ```sh
-git clone https://github.com/LupumLabs/lupum.git minerva-proofs
+git clone https://github.com/almanaculum/wills.git minerva-proofs
 cd minerva-proofs/proofs
 elan toolchain install "$(cat lean-toolchain)"
 elan run "$(cat lean-toolchain)" lake env true
@@ -1052,13 +1052,13 @@ The script does not prove compiler adequacy or renew a native execution claim.
 
 The writer uses the existing provider toolchain and a separate reviewed lifecycle
 compiler. Set both roots explicitly. Replace the placeholder paths below;
-`TMPDIR` must be an existing writable directory on `$SCRATCH_ROOT` outside the
+`TMPDIR` must be an existing writable directory on `/Volumes/helio` outside the
 checkout:
 
 ```sh
 AENEAS_ROOT=/absolute/path/to/provider/aeneas \
 WRITER_AENEAS_ROOT=/absolute/path/to/reviewed-lifecycle/aeneas \
-TMPDIR=$SCRATCH_ROOT/path/to/existing-scratch \
+TMPDIR=/Volumes/helio/path/to/existing-scratch \
   ./proofs/MinervaExtract/extract-dependent-writer.sh
 ```
 
@@ -1123,7 +1123,7 @@ replay above:
 ```sh
 AENEAS_ROOT=/absolute/path/to/provider/aeneas \
 WRITER_AENEAS_ROOT=/absolute/path/to/reviewed-lifecycle/aeneas \
-TMPDIR=$SCRATCH_ROOT/path/to/existing-scratch \
+TMPDIR=/Volumes/helio/path/to/existing-scratch \
   ./proofs/MinervaExtract/extract-public-writer.sh
 ./proofs/MinervaExtract/native-replay.sh test
 (cd proofs && lake build DependentPayload.PublicWriter.Funs)
@@ -1135,7 +1135,7 @@ qualified lifecycle Aeneas performs translation, with qualification before and
 after. `--write` adopts intentional output; `--source-built` compares independently
 built provider output without changing pins. Set
 `MINERVA_REPLAY_EVIDENCE_DIRECTORY` to a fresh existing resolved directory on
-`$SCRATCH_ROOT` outside the checkout to retain the seven provider/consumer LLBC
+`/Volumes/helio` outside the checkout to retain the seven provider/consumer LLBC
 stages, writer route and qualification evidence without overwriting prior files.
 
 Native replay checks all 27 consumer bodies and 32 required call contacts. It

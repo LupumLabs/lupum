@@ -14,7 +14,7 @@ scan_doctests = true
 forbid_path_attrs = true
 forbid_scripts = true
 forbid_rq_refs = true
-allowed_script_prefixes = ["engine/py", "vav/py", "wills/py"]
+allowed_script_prefixes = ["engine/py", "engine/rb", "vav/py", "wills/py"]
 
 [suite.hygiene]
 hygiene = true

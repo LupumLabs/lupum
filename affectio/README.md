@@ -101,7 +101,7 @@ Allocation, native preparation and the identity counter lie outside those
 proofs. Rust tests check the monad laws through ordered effect traces, inject
 each reservation failure and measure zero heap activity during commit, and
 compile-fail doctests reject cloning, reuse and foreign substitutions. The
-[assurance notes](https://github.com/LupumLabs/lupum/blob/affectio-v0.2.0/affectio/ASSURANCE.md)
+[assurance notes](https://github.com/almanaculum/wills/blob/affectio-v0.2.0/affectio/ASSURANCE.md)
 in the repository give the details and the commands that rerun the checks.
 
 ## Rust version and license

@@ -51,7 +51,7 @@ Rust separately rejects it with `EmptyEvent`. Provider checks, costs, admission
 and first-error observations remain outside this adapter. Neither its layout
 witness nor its row family is an alternative source executor.
 `assembly-event-loop` selects that actual production loop separately. Its first
-checked replay is retained in `$SCRATCH_ROOT/verifications/petri-event-loop-20260922`:
+checked replay is retained in `/Volumes/helio/verifications/petri-event-loop-20260922`:
 Charon extracts it, but both pinned and runtime-regions Aeneas stop at the indexed
 option match (`assembly.rs:458`, `InterpExpansion.ml:293`). No Lean model is
 admitted for this root.
@@ -142,7 +142,7 @@ and passes invariant-checked translation and fresh Lean compilation with both
 the pin and runtime-regions compiler `81ef3220`.
 
 The initial diagnostic bundle
-`$SCRATCH_ROOT/verifications/petri-parent-admission-20260922` includes
+`/Volumes/helio/verifications/petri-parent-admission-20260922` includes
 `ParentAdmission.lean` and `check-parent.py`. These equations now live in
 `Minerva.Verification.PetriParentAdmission`, and the production helper is selected
 by the canonical Kripke extraction recipe. Its source equations characterize

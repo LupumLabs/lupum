@@ -1,7 +1,7 @@
 {
   "name": "lupum",
-  "version": "0.1.1",
-  "description": "Native Node-API bindings for Lupum: deterministic AI routing gateway, RLVR verification, cybersecurity/governance, S3/R2 cache, and document/MP4 analysis",
+  "version": "0.1.2",
+  "description": "LUPUM native Node-API SDK for deterministic model routing, capability-gated plugins, RLVR verification, and autopilot orchestration",
   "homepage": "https://lupum.io",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -55,6 +55,6 @@
     "typescript": "^5.9.0"
   },
   "optionalDependencies": {
-    "lupum-darwin-arm64": "0.1.1"
+    "lupum-darwin-arm64": "0.1.2"
   }
 }

@@ -4,6 +4,15 @@
 //! carries one [`EPISODE_FRAME_FORMAT`] JSON document so the bounded in-memory episode cache and
 //! `lupo` cohort evidence (`eligible_routes`, `routing_seed`) can be rebuilt after restart.
 //!
+//! Schema lifecycle:
+//! - While Lupum is pre-1.0 with no external WAL consumers, [`EPISODE_FRAME_FORMAT`]
+//!   (`"lupum.episode.v1"`) is the sole active format tag and optional metadata fields (such as
+//!   `spoor`) evolve in-place via `#[serde(default, skip_serializing_if = "Option::is_none")]`.
+//! - Earlier `lupum.episode.v1` frames that omit `spoor` remain readable and fail closed
+//!   conservatively on deduplicated replay.
+//! - Unknown format tags (including future tags like `"lupum.episode.v2"`) fail closed as
+//!   [`FrameDecodeError::UnknownFormat`].
+//!
 //! Invariants:
 //! - identity (partition, offset, session, request ID) lives only in the durable record header;
 //!   the frame never restates it except inside the legacy request summary, which must agree;
@@ -30,6 +39,18 @@ pub(crate) fn episode_id_for_offset(offset: Offset) -> Option<EpisodeId> {
     offset.get().checked_add(1).map(EpisodeId)
 }
 
+/// Pre-masking `wolves::spoor` provenance captured at episode commit time so deduplicated
+/// WAL replays retain the original sensitivity, integrity, and sources even after Wolfgang
+/// masks secrets out of the committed response or verifier diagnostics.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EpisodeSpoorProvenance {
+    /// Committed `wolves::spoor` trail snapshot captured prior to response masking.
+    pub trail: crate::tools::AgentSpoorSnapshot,
+    /// Number of strict upward transitions recorded on the trail prior to commit.
+    pub rises: u32,
+}
+
 /// Episode content fixed before durable commit, plus the routing inputs `lupo` replays.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PendingEpisode {
@@ -43,6 +64,7 @@ pub(crate) struct PendingEpisode {
     pub(crate) stages: Vec<StageTrace>,
     pub(crate) eligible_routes: BTreeSet<ValidatedName>,
     pub(crate) routing_seed: u64,
+    pub(crate) spoor: Option<EpisodeSpoorProvenance>,
 }
 
 /// Episode rebuilt from (or about to be cached alongside) one committed frame.
@@ -51,6 +73,7 @@ pub(crate) struct CommittedEpisode {
     pub(crate) record: EpisodeRecord,
     pub(crate) eligible_routes: BTreeSet<ValidatedName>,
     pub(crate) routing_seed: u64,
+    pub(crate) spoor: Option<EpisodeSpoorProvenance>,
 }
 
 impl PendingEpisode {
@@ -79,6 +102,7 @@ impl PendingEpisode {
             },
             eligible_routes: self.eligible_routes,
             routing_seed: self.routing_seed,
+            spoor: self.spoor,
         })
     }
 }
@@ -143,6 +167,7 @@ impl std::error::Error for FrameDecodeError {}
 /// Ingress request summary, the whole payload of pre-[`EPISODE_FRAME_FORMAT`] frames; kept
 /// verbatim inside every frame for log consumers.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct RequestSummary {
     session: u64,
     request_id: u64,
@@ -165,12 +190,30 @@ impl RequestSummary {
     }
 }
 
+fn deserialize_present_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FrameDto {
     format: String,
     request: RequestSummary,
-    episode: Option<EpisodeBodyDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified_pass: Option<bool>,
+    /// Outer `Option` distinguishes an omitted `"episode"` key (`None`, rejected in
+    /// `decode_raw_frame`) from an explicit `"episode": null` elided frame (`Some(None)`).
+    #[serde(default, deserialize_with = "deserialize_present_nullable")]
+    episode: Option<Option<EpisodeBodyDto>>,
+}
+
+#[derive(Deserialize)]
+struct FormatProbe {
+    format: serde_json::Value,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -185,6 +228,8 @@ struct EpisodeBodyDto {
     stages: Vec<StageDto>,
     eligible_routes: Vec<String>,
     routing_seed: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spoor: Option<EpisodeSpoorProvenance>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -301,6 +346,7 @@ impl EpisodeBodyDto {
                 .map(|n| n.as_str().to_owned())
                 .collect(),
             routing_seed: ep.routing_seed,
+            spoor: ep.spoor.clone(),
         }
     }
 
@@ -329,6 +375,11 @@ impl EpisodeBodyDto {
             .into_iter()
             .map(|raw| name(raw, "eligible_routes"))
             .collect::<Result<BTreeSet<_>, _>>()?;
+        if let Some(ref prov) = self.spoor
+            && prov.trail.to_spoor().is_none()
+        {
+            return Err(FrameDecodeError::InvalidField("spoor.trail.sources"));
+        }
         Ok(PendingEpisode {
             task_group: self
                 .task_group
@@ -361,12 +412,36 @@ impl EpisodeBodyDto {
                 .collect(),
             eligible_routes,
             routing_seed: self.routing_seed,
+            spoor: self.spoor,
         })
     }
 }
 
+/// Canonical verification pass predicate matching `loup::EpisodeRecord::all_verifiers_passed`.
+///
+/// An episode with zero verifiers is unverified and MUST NOT count as passing.
+#[inline]
+pub(crate) fn verifiers_all_passed(verifiers: &[VerifierSignal]) -> bool {
+    !verifiers.is_empty() && verifiers.iter().all(|v| v.passed)
+}
+
+/// Outcome of inspecting a durable log record for verified-pass metric accounting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DecodedVerifiedPass {
+    /// Non-episode record or episode whose verification pass bit is definitively known.
+    Known(bool),
+    /// Recognized historical episode frame (legacy pre-`lupum.episode.v1` request summary or
+    /// pre-v0.1.2 body-elided `lupum.episode.v1` frame lacking the `verified_pass` header).
+    /// Verification outcome is unavailable; callers advance past the record conservatively
+    /// without counting a pass.
+    HistoricalUnknown,
+}
+
 /// Encodes the frame for `request`, embedding `episode` only if the whole frame fits within
 /// `max_record_bytes`. Returns the payload and whether the episode body was embedded.
+///
+/// Full frames emit `lupum.episode.v1` with optional `spoor` provenance when present (omitting
+/// `verified_pass`). Only body-elided frames persist the explicit `verified_pass` summary bit.
 pub(crate) fn encode_frame(
     request: RequestSummary,
     episode: &PendingEpisode,
@@ -374,21 +449,105 @@ pub(crate) fn encode_frame(
 ) -> (Vec<u8>, bool) {
     let full = FrameDto {
         format: EPISODE_FRAME_FORMAT.to_owned(),
-        request,
-        episode: Some(EpisodeBodyDto::of(episode)),
+        request: request.clone(),
+        verified_pass: None,
+        episode: Some(Some(EpisodeBodyDto::of(episode))),
     };
-    let bytes = serde_json::to_vec(&full).expect("episode frame serializes");
-    if bytes.len() <= max_record_bytes {
-        return (bytes, true);
+    let full_bytes = serde_json::to_vec(&full).expect("episode frame serializes");
+    if full_bytes.len() <= max_record_bytes {
+        return (full_bytes, true);
     }
-    let elided = FrameDto {
-        episode: None,
-        ..full
+    let elided_with_pass = FrameDto {
+        format: EPISODE_FRAME_FORMAT.to_owned(),
+        request,
+        verified_pass: Some(verifiers_all_passed(&episode.verifiers)),
+        episode: Some(None),
+    };
+    let elided_bytes = serde_json::to_vec(&elided_with_pass).expect("episode frame serializes");
+    if elided_bytes.len() <= max_record_bytes {
+        return (elided_bytes, false);
+    }
+    // Tight `max_record_bytes` boundary that fits the historical body-elided header without
+    // `verified_pass`: fall back cleanly so oversized episodes still commit and deduplicate.
+    let legacy_elided = FrameDto {
+        verified_pass: None,
+        ..elided_with_pass
     };
     (
-        serde_json::to_vec(&elided).expect("episode frame serializes"),
+        serde_json::to_vec(&legacy_elided).expect("episode frame serializes"),
         false,
     )
+}
+
+enum RawDecodedFrame {
+    V1(Box<FrameDto>),
+    Legacy,
+}
+
+fn decode_raw_frame(record: &DurableLogRecord) -> Result<RawDecodedFrame, FrameDecodeError> {
+    match serde_json::from_slice::<FrameDto>(&record.payload) {
+        Ok(frame) if frame.format == EPISODE_FRAME_FORMAT => {
+            if frame.request.session != record.session.get()
+                || frame.request.request_id != record.request_id.get()
+            {
+                return Err(FrameDecodeError::IdentityMismatch);
+            }
+            if frame.episode.is_none() {
+                return Err(FrameDecodeError::Malformed(
+                    "missing field `episode`".to_owned(),
+                ));
+            }
+            Ok(RawDecodedFrame::V1(Box::new(frame)))
+        }
+        Ok(frame) => Err(FrameDecodeError::UnknownFormat(frame.format)),
+        Err(err) => {
+            if let Ok(summary) = serde_json::from_slice::<RequestSummary>(&record.payload) {
+                if summary.session != record.session.get()
+                    || summary.request_id != record.request_id.get()
+                {
+                    return Err(FrameDecodeError::IdentityMismatch);
+                }
+                return Ok(RawDecodedFrame::Legacy);
+            }
+            if let Ok(probe) = serde_json::from_slice::<FormatProbe>(&record.payload) {
+                match probe.format {
+                    serde_json::Value::String(ref fmt) if fmt == EPISODE_FRAME_FORMAT => {}
+                    other => return Err(FrameDecodeError::UnknownFormat(other.to_string())),
+                }
+            }
+            Err(FrameDecodeError::Malformed(err.to_string()))
+        }
+    }
+}
+
+/// Decodes only the verified-pass outcome for a committed record, distinguishing:
+/// - known outcomes (full frames, modern body-elided frames, and non-episode records),
+/// - recognized historical frames lacking verification evidence ([`DecodedVerifiedPass::HistoricalUnknown`]),
+/// - corrupt, duplicate-keyed, missing-episode, identity-mismatched, or unsupported-format frames (explicit `Err`).
+pub(crate) fn decode_verified_pass(
+    record: &DurableLogRecord,
+) -> Result<DecodedVerifiedPass, FrameDecodeError> {
+    if record.kind != RecordKind::EpisodeRecord {
+        return Ok(DecodedVerifiedPass::Known(false));
+    }
+    match decode_raw_frame(record)? {
+        RawDecodedFrame::Legacy => Ok(DecodedVerifiedPass::HistoricalUnknown),
+        RawDecodedFrame::V1(frame) => {
+            let episode = frame
+                .episode
+                .ok_or_else(|| FrameDecodeError::Malformed("missing field `episode`".to_owned()))?;
+            if let Some(body) = episode {
+                let pending = body.into_pending()?;
+                return Ok(DecodedVerifiedPass::Known(verifiers_all_passed(
+                    &pending.verifiers,
+                )));
+            }
+            match frame.verified_pass {
+                Some(passed) => Ok(DecodedVerifiedPass::Known(passed)),
+                None => Ok(DecodedVerifiedPass::HistoricalUnknown),
+            }
+        }
+    }
 }
 
 /// Decodes a committed record into the episode it recorded.
@@ -398,24 +557,18 @@ pub(crate) fn decode_frame(
     if record.kind != RecordKind::EpisodeRecord {
         return Err(FrameDecodeError::NotEpisodeRecord);
     }
-    let value: serde_json::Value = serde_json::from_slice(&record.payload)
-        .map_err(|err| FrameDecodeError::Malformed(err.to_string()))?;
-    match value.get("format") {
-        None => return Err(FrameDecodeError::Legacy),
-        Some(serde_json::Value::String(format)) if format == EPISODE_FRAME_FORMAT => {}
-        Some(other) => return Err(FrameDecodeError::UnknownFormat(other.to_string())),
+    match decode_raw_frame(record)? {
+        RawDecodedFrame::Legacy => Err(FrameDecodeError::Legacy),
+        RawDecodedFrame::V1(frame) => {
+            let body = frame
+                .episode
+                .ok_or_else(|| FrameDecodeError::Malformed("missing field `episode`".to_owned()))?
+                .ok_or(FrameDecodeError::BodyElided)?;
+            body.into_pending()?
+                .commit(&FrameHeader::from(record), [])
+                .ok_or(FrameDecodeError::InvalidField("offset"))
+        }
     }
-    let frame: FrameDto = serde_json::from_value(value)
-        .map_err(|err| FrameDecodeError::Malformed(err.to_string()))?;
-    if frame.request.session != record.session.get()
-        || frame.request.request_id != record.request_id.get()
-    {
-        return Err(FrameDecodeError::IdentityMismatch);
-    }
-    let body = frame.episode.ok_or(FrameDecodeError::BodyElided)?;
-    body.into_pending()?
-        .commit(&FrameHeader::from(record), [])
-        .ok_or(FrameDecodeError::InvalidField("offset"))
 }
 
 #[cfg(test)]
@@ -478,6 +631,7 @@ mod tests {
             }],
             eligible_routes: [name("deep"), name("fast")].into_iter().collect(),
             routing_seed: seed,
+            spoor: None,
         }
     }
 
@@ -570,5 +724,258 @@ mod tests {
             let expected = ep.commit(&FrameHeader::from(&rec), []).unwrap();
             prop_assert_eq!(decode_frame(&rec), Ok(expected));
         }
+    }
+
+    #[test]
+    fn elided_frame_preserves_verified_pass_bit_and_rejects_corrupt_payload() {
+        let req = request(7, 11);
+        let pass_ep = pending("X".repeat(2048), &[(true, 10_000)], 1);
+        let (pass_payload, embedded) = encode_frame(RequestSummary::of(&req), &pass_ep, 512);
+        assert!(!embedded);
+        let pass_rec = record(0, &req, pass_payload);
+        assert_eq!(decode_frame(&pass_rec), Err(FrameDecodeError::BodyElided));
+        assert_eq!(
+            decode_verified_pass(&pass_rec),
+            Ok(DecodedVerifiedPass::Known(true))
+        );
+
+        let fail_ep = pending("Y".repeat(2048), &[(false, 0)], 2);
+        let (fail_payload, embedded) = encode_frame(RequestSummary::of(&req), &fail_ep, 512);
+        assert!(!embedded);
+        let fail_rec = record(1, &req, fail_payload);
+        assert_eq!(
+            decode_verified_pass(&fail_rec),
+            Ok(DecodedVerifiedPass::Known(false))
+        );
+
+        // Zero verifiers MUST NOT count as passing in either full or body-elided frames.
+        let unverified_full_ep = pending("ok".into(), &[], 3);
+        let (full_unverified_payload, full_embedded) =
+            encode_frame(RequestSummary::of(&req), &unverified_full_ep, usize::MAX);
+        assert!(full_embedded);
+        assert_eq!(
+            decode_verified_pass(&record(2, &req, full_unverified_payload)),
+            Ok(DecodedVerifiedPass::Known(false))
+        );
+        let unverified_elided_ep = pending("Z".repeat(2048), &[], 4);
+        let (elided_unverified_payload, elided_embedded) =
+            encode_frame(RequestSummary::of(&req), &unverified_elided_ep, 512);
+        assert!(!elided_embedded);
+        assert_eq!(
+            decode_verified_pass(&record(3, &req, elided_unverified_payload)),
+            Ok(DecodedVerifiedPass::Known(false))
+        );
+
+        // Recognized pre-v0.1.2 body-elided v1 frame (no `verified_pass` key) and legacy
+        // RequestSummary frame classify as HistoricalUnknown rather than corrupt.
+        let pre_change_elided = serde_json::to_vec(&serde_json::json!({
+            "format": EPISODE_FRAME_FORMAT,
+            "request": RequestSummary::of(&req),
+            "episode": null
+        }))
+        .unwrap();
+        assert_eq!(
+            decode_verified_pass(&record(4, &req, pre_change_elided)),
+            Ok(DecodedVerifiedPass::HistoricalUnknown)
+        );
+        let legacy_summary = serde_json::to_vec(&RequestSummary::of(&req)).unwrap();
+        assert_eq!(
+            decode_verified_pass(&record(5, &req, legacy_summary)),
+            Ok(DecodedVerifiedPass::HistoricalUnknown)
+        );
+
+        // Corrupt JSON, arbitrary objects without format, unknown formats, and identity
+        // mismatches fail closed.
+        let corrupt_rec = record(6, &req, b"{not-valid-json".to_vec());
+        assert!(decode_verified_pass(&corrupt_rec).is_err());
+        let bogus_obj = record(7, &req, br#"{"unexpected":true}"#.to_vec());
+        assert!(decode_verified_pass(&bogus_obj).is_err());
+        let other = request(7, 999);
+        let mismatched_legacy = serde_json::to_vec(&RequestSummary::of(&other)).unwrap();
+        assert_eq!(
+            decode_verified_pass(&record(8, &req, mismatched_legacy)),
+            Err(FrameDecodeError::IdentityMismatch)
+        );
+    }
+
+    #[test]
+    fn full_frame_omits_verified_pass_and_enforces_exact_size_boundaries() {
+        let req = request(12, 34);
+        let ep = pending("exact-boundary-content".into(), &[(true, 10_000)], 7);
+        let (full_bytes, embedded) = encode_frame(RequestSummary::of(&req), &ep, usize::MAX);
+        assert!(embedded);
+
+        // Full frames omit the redundant `verified_pass` header (derived from `episode.verifiers`).
+        let parsed_val: serde_json::Value = serde_json::from_slice(&full_bytes).unwrap();
+        assert_eq!(parsed_val["format"], EPISODE_FRAME_FORMAT);
+        assert!(
+            parsed_val.get("verified_pass").is_none(),
+            "full frame must omit redundant verified_pass field: {parsed_val}"
+        );
+        let decoded = decode_frame(&record(0, &req, full_bytes.clone())).unwrap();
+        assert_eq!(decoded.record.session, SessionId(12));
+
+        // Exact size boundary: `max_record_bytes == full_bytes.len()` keeps the full body,
+        // while `full_bytes.len() - 1` elides the body and emits `verified_pass: true`.
+        let (exact_fit, exact_embedded) =
+            encode_frame(RequestSummary::of(&req), &ep, full_bytes.len());
+        assert!(exact_embedded);
+        assert_eq!(exact_fit, full_bytes);
+        assert_eq!(
+            decode_verified_pass(&record(0, &req, exact_fit)),
+            Ok(DecodedVerifiedPass::Known(true))
+        );
+
+        let (elided_bytes, elided_embedded) =
+            encode_frame(RequestSummary::of(&req), &ep, full_bytes.len() - 1);
+        assert!(!elided_embedded);
+        let elided_val: serde_json::Value = serde_json::from_slice(&elided_bytes).unwrap();
+        assert_eq!(elided_val["verified_pass"], serde_json::json!(true));
+        assert!(elided_val["episode"].is_null());
+        assert_eq!(
+            decode_verified_pass(&record(1, &req, elided_bytes.clone())),
+            Ok(DecodedVerifiedPass::Known(true))
+        );
+
+        // Exact elided-with-verified_pass size boundary vs tighter historical elided boundary:
+        // when `max_record_bytes == elided_bytes.len()`, `verified_pass` is preserved;
+        // when `max_record_bytes == elided_bytes.len() - 1`, encode_frame falls back to the
+        // smaller historical elided header (omitting `verified_pass`) so oversized episodes still
+        // commit and deduplicate cleanly.
+        let (exact_elided, exact_elided_embedded) =
+            encode_frame(RequestSummary::of(&req), &ep, elided_bytes.len());
+        assert!(!exact_elided_embedded);
+        assert_eq!(exact_elided, elided_bytes);
+
+        let (tight_elided, tight_elided_embedded) =
+            encode_frame(RequestSummary::of(&req), &ep, elided_bytes.len() - 1);
+        assert!(!tight_elided_embedded);
+        assert!(
+            tight_elided.len() < elided_bytes.len(),
+            "tight fallback elided frame ({} B) must fit inside tighter bound ({} B)",
+            tight_elided.len(),
+            elided_bytes.len() - 1
+        );
+        let tight_val: serde_json::Value = serde_json::from_slice(&tight_elided).unwrap();
+        assert!(tight_val.get("verified_pass").is_none());
+        assert!(tight_val["episode"].is_null());
+        assert_eq!(
+            decode_verified_pass(&record(2, &req, tight_elided)),
+            Ok(DecodedVerifiedPass::HistoricalUnknown)
+        );
+    }
+
+    #[test]
+    fn decode_verified_pass_rejects_duplicate_keys_and_missing_episode_field() {
+        let req = request(19, 77);
+        let req_json = serde_json::to_string(&RequestSummary::of(&req)).unwrap();
+
+        // Duplicate `verified_pass` keys on an elided v1 frame must fail closed rather than
+        // letting serde_json::Value silently pick the last key.
+        let dup_verified_pass = format!(
+            r#"{{"format":"lupum.episode.v1","request":{req_json},"episode":null,"verified_pass":false,"verified_pass":true}}"#
+        );
+        assert!(
+            matches!(
+                decode_verified_pass(&record(10, &req, dup_verified_pass.into_bytes())),
+                Err(FrameDecodeError::Malformed(_))
+            ),
+            "duplicate verified_pass key must fail closed"
+        );
+
+        // Missing `episode` key on a v1 frame must fail closed instead of treating it as elided.
+        let missing_episode =
+            format!(r#"{{"format":"lupum.episode.v1","request":{req_json},"verified_pass":true}}"#);
+        assert!(
+            matches!(
+                decode_verified_pass(&record(11, &req, missing_episode.into_bytes())),
+                Err(FrameDecodeError::Malformed(_))
+            ),
+            "v1 frame omitting episode key must fail closed"
+        );
+
+        // Duplicate `format` key must also fail closed.
+        let dup_format = format!(
+            r#"{{"format":"other","format":"lupum.episode.v1","request":{req_json},"episode":null,"verified_pass":true}}"#
+        );
+        assert!(
+            matches!(
+                decode_verified_pass(&record(12, &req, dup_format.into_bytes())),
+                Err(FrameDecodeError::Malformed(_))
+            ),
+            "duplicate format key must fail closed"
+        );
+    }
+
+    #[test]
+    fn spoor_provenance_round_trips_in_v1_and_rejects_invalid_sources_or_unknown_fields() {
+        let req = request(23, 91);
+        let base_ep = pending("plain output".into(), &[(true, 10_000)], 5);
+        let (plain_bytes, plain_embedded) =
+            encode_frame(RequestSummary::of(&req), &base_ep, usize::MAX);
+        assert!(plain_embedded);
+        let plain_val: serde_json::Value = serde_json::from_slice(&plain_bytes).unwrap();
+        assert_eq!(plain_val["format"], EPISODE_FRAME_FORMAT);
+        assert!(plain_val["episode"].get("spoor").is_none());
+        let plain_decoded = decode_frame(&record(0, &req, plain_bytes)).unwrap();
+        assert!(plain_decoded.spoor.is_none());
+
+        let mut ep = base_ep;
+        ep.spoor = Some(EpisodeSpoorProvenance {
+            trail: crate::tools::AgentSpoorSnapshot {
+                confidentiality: wolves::DataClassification::Restricted,
+                integrity: wolves::Integrity::Untrusted,
+                sources: vec![1, 42],
+            },
+            rises: 2,
+        });
+        let (bytes, embedded) = encode_frame(RequestSummary::of(&req), &ep, usize::MAX);
+        assert!(embedded);
+        let parsed: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(parsed["format"], EPISODE_FRAME_FORMAT);
+        let decoded = decode_frame(&record(0, &req, bytes.clone())).unwrap();
+        assert_eq!(decoded.spoor, ep.spoor);
+        assert_eq!(
+            decode_verified_pass(&record(0, &req, bytes)),
+            Ok(DecodedVerifiedPass::Known(true))
+        );
+
+        // Unknown fields inside `spoor` or nested `spoor.trail` must fail closed.
+        let mut extra_spoor = parsed.clone();
+        extra_spoor["episode"]["spoor"]["unexpected"] = serde_json::json!(true);
+        assert!(matches!(
+            decode_frame(&record(1, &req, serde_json::to_vec(&extra_spoor).unwrap())),
+            Err(FrameDecodeError::Malformed(_))
+        ));
+
+        let mut extra_trail = parsed.clone();
+        extra_trail["episode"]["spoor"]["trail"]["unexpected"] = serde_json::json!(true);
+        assert!(matches!(
+            decode_frame(&record(2, &req, serde_json::to_vec(&extra_trail).unwrap())),
+            Err(FrameDecodeError::Malformed(_))
+        ));
+
+        // Retagging a complete provenance-bearing frame as `lupum.episode.v2` must be rejected
+        // as UnknownFormat by both full and verified-pass decoders.
+        let mut retagged_v2 = parsed.clone();
+        retagged_v2["format"] = serde_json::json!("lupum.episode.v2");
+        let retagged_bytes = serde_json::to_vec(&retagged_v2).unwrap();
+        assert!(matches!(
+            decode_frame(&record(3, &req, retagged_bytes.clone())),
+            Err(FrameDecodeError::UnknownFormat(_))
+        ));
+        assert!(matches!(
+            decode_verified_pass(&record(3, &req, retagged_bytes)),
+            Err(FrameDecodeError::UnknownFormat(_))
+        ));
+
+        // Out-of-range source index (>= 128) must fail closed on decode.
+        let mut bad_src = parsed;
+        bad_src["episode"]["spoor"]["trail"]["sources"] = serde_json::json!([128]);
+        let bad_bytes = serde_json::to_vec(&bad_src).unwrap();
+        assert_eq!(
+            decode_frame(&record(4, &req, bad_bytes)),
+            Err(FrameDecodeError::InvalidField("spoor.trail.sources"))
+        );
     }
 }

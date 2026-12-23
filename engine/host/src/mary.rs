@@ -281,8 +281,8 @@ impl CausalWorldState {
     #[must_use]
     pub fn observe(&self) -> CausalObservation {
         let external_effect = self.external_weight * self.sensor_gain;
-        let observed_content =
-            external_effect * self.world_content + (1.0 - external_effect) * self.endogenous_content;
+        let observed_content = external_effect * self.world_content
+            + (1.0 - external_effect) * self.endogenous_content;
         CausalObservation {
             external_effect,
             observed_content,
@@ -784,7 +784,8 @@ pub fn builtin_mary_challenges() -> Vec<MaryVisionChallenge> {
     }];
     let c3_traj = simulate_causal_world(c3_world, &c3_ivs).expect("valid c3");
     let c3_obs = c3_traj.last().expect("non-empty").observation;
-    let (_, c3_rgb) = rgb_profile_after(AdaptationPhase::Adjusting, RgbColor::new(250, 248, 240), 2);
+    let (_, c3_rgb) =
+        rgb_profile_after(AdaptationPhase::Adjusting, RgbColor::new(250, 248, 240), 2);
 
     vec![
         MaryVisionChallenge {
@@ -892,9 +893,8 @@ pub fn evaluate_mary_submission(
         challenge.adaptation_steps,
         challenge.circadian_hour_bin,
     );
-    let world_trajectory =
-        simulate_causal_world(challenge.initial_world, &challenge.interventions)
-            .unwrap_or_default();
+    let world_trajectory = simulate_causal_world(challenge.initial_world, &challenge.interventions)
+        .unwrap_or_default();
     let target_observation = world_trajectory
         .last()
         .map_or_else(|| challenge.initial_world.observe(), |s| s.observation);
@@ -1038,9 +1038,9 @@ pub fn extract_mary_submission(text: &str) -> Result<MaryPredictionSubmission, S
                 b'}' => {
                     depth -= 1;
                     if depth == 0 {
-                        if let Ok(sub) =
-                            serde_json::from_str::<MaryPredictionSubmission>(&text[start..=start + end])
-                        {
+                        if let Ok(sub) = serde_json::from_str::<MaryPredictionSubmission>(
+                            &text[start..=start + end],
+                        ) {
                             best = Some(sub);
                         }
                         break;
@@ -1125,12 +1125,8 @@ mod tests {
 
     #[test]
     fn daemon_mary_blue_adaptation_matches_exact_001df7_to_0826ff_and_challenges_pass() {
-        let report = evaluate_color_adaptation(
-            AdaptationPhase::Bleary,
-            RgbColor::new(0, 29, 247),
-            2,
-            14,
-        );
+        let report =
+            evaluate_color_adaptation(AdaptationPhase::Bleary, RgbColor::new(0, 29, 247), 2, 14);
         assert_eq!(report.final_phase, AdaptationPhase::Settled);
         assert_eq!(report.stimulus_hex, "#001DF7");
         assert_eq!(report.matched_profile, RgbColor::new(8, 38, 255));
@@ -1139,11 +1135,19 @@ mod tests {
 
         for ch in builtin_mary_challenges() {
             let ref_eval = evaluate_mary_submission(&ch, &ch.reference_submission);
-            assert!(ref_eval.passed, "reference failed for `{}`", ch.challenge_id);
+            assert!(
+                ref_eval.passed,
+                "reference failed for `{}`",
+                ch.challenge_id
+            );
             assert_eq!(ref_eval.score_bps, 10_000);
 
             let base_eval = evaluate_mary_submission(&ch, &ch.baseline_submission);
-            assert!(!base_eval.passed, "baseline unexpectedly passed for `{}`", ch.challenge_id);
+            assert!(
+                !base_eval.passed,
+                "baseline unexpectedly passed for `{}`",
+                ch.challenge_id
+            );
             assert!(base_eval.score_bps < 10_000);
         }
     }

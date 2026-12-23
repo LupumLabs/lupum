@@ -171,6 +171,11 @@ impl MetricsView {
     }
 
     #[getter]
+    fn total_spoor_flow_denials(&self) -> u64 {
+        self.inner.total_spoor_flow_denials
+    }
+
+    #[getter]
     fn subscribers(&self) -> usize {
         self.inner.subscribers
     }
@@ -259,6 +264,35 @@ impl EpisodeRow {
     #[getter]
     fn task_group(&self) -> Option<&str> {
         self.inner.task_group.as_deref()
+    }
+
+    #[getter]
+    fn spoor_confidentiality(&self) -> Option<&'static str> {
+        self.inner
+            .spoor_trail
+            .as_ref()
+            .map(|t| t.confidentiality.as_str())
+    }
+
+    #[getter]
+    fn spoor_integrity(&self) -> Option<&'static str> {
+        self.inner
+            .spoor_trail
+            .as_ref()
+            .map(|t| t.integrity.as_str())
+    }
+
+    #[getter]
+    fn spoor_sources(&self) -> Option<Vec<u32>> {
+        self.inner
+            .spoor_trail
+            .as_ref()
+            .map(|t| t.sources.iter().map(|&s| u32::from(s)).collect())
+    }
+
+    #[getter]
+    fn spoor_rises(&self) -> Option<u32> {
+        self.inner.spoor_rises
     }
 
     fn __repr__(&self) -> String {

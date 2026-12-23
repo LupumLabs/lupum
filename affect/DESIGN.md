@@ -3,7 +3,7 @@
 The architectural target is the existing dependent CBPV language. Vav is the
 Rust language implementation being developed from the Lean semantic
 exploration, with Charon/Aeneas extraction and correspondence proofs;
-[its design](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md) connects this work to rzk, Cubical Agda, and Rust.
+[its design](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md) connects this work to rzk, Cubical Agda, and Rust.
 `affect` mediates the pure and resource-sensitive judgments. Three crates carry
 the current geometry and execution prototype. `affectus` owns the finite
 indexing geometry: the simplex category,

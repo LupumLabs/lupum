@@ -148,7 +148,7 @@ and [Ahman's fibred effects](https://arxiv.org/abs/1710.02594). Ownership adds
 an independent constraint: monad laws alone do not make execution Cartesian
 or authorize duplication of capabilities.
 
-The repository's [dependent-effect boundary](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/metis-dependent-effect-boundary.adoc)
+The repository's [dependent-effect boundary](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/metis-dependent-effect-boundary.adoc)
 continues to apply. Reindexing laws do not establish quotient descent,
 idempotent evidence compression, commutativity of effects, or dependent
 extension through arbitrary nondeterminism.

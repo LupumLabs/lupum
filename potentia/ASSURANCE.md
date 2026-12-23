@@ -300,7 +300,7 @@ also consumes this carrier. It binds generators to actual model successor
 slots, validates complete outgoing rows under an explicit inspection limit,
 and retains exact generator and action words. Its lock and join controls use
 the existing models; no path quotient follows from equal endpoints. The
-[execution presentation contract](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/metis-quiver-execution.adoc)
+[execution presentation contract](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/metis-quiver-execution.adoc)
 separates this Rust admission from mathematical completeness and the future
 extracted adapter correspondence. This adds no reverse dependency to Potentia.
 

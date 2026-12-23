@@ -102,7 +102,7 @@ the retained phase. These results assume the translation is faithful to the
 compiled Rust and do not cover Rust ownership. Property tests compare evaluation against an
 independent recursive forcing evaluator on generated preorders, valuations and
 formulas. The
-[assurance notes](https://github.com/LupumLabs/lupum/blob/intuit-v0.2.0/intuit/ASSURANCE.md)
+[assurance notes](https://github.com/almanaculum/wills/blob/intuit-v0.2.0/intuit/ASSURANCE.md)
 in the repository describe each operation's contract and costs and list the
 theorems behind them.
 

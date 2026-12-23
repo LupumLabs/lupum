@@ -111,7 +111,7 @@ admissible completion in which the formula's negation is not forced. These resul
 Rust. The packaged examples, run with `cargo run --example <name>` from the
 crate directory, exercise refusal and retry, observation owners and finite row
 inspection. The
-[assurance notes](https://github.com/LupumLabs/lupum/blob/intuitif-v0.2.0/intuitif/ASSURANCE.md)
+[assurance notes](https://github.com/almanaculum/wills/blob/intuitif-v0.2.0/intuitif/ASSURANCE.md)
 in the repository walk through each example and its proof boundary.
 
 ## Rust version and license

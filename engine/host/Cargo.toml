@@ -1,9 +1,9 @@
 [package]
 name = "lupum"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.98"
-description = "Deterministic AI routing gateway, RLVR verifier, cybersecurity/governance engine, S3/R2 cache, and document/MP4 analyzer"
+description = "LUPUM deterministic AI routing gateway, RLVR verification runtime, capability-gated plugin host, and cybersecurity/governance engine"
 readme = "README.md"
 homepage = "https://lupum.io"
 license = "MIT OR Apache-2.0"
@@ -13,17 +13,20 @@ categories = ["network-programming", "web-programming::http-server"]
 
 [dependencies]
 axum = "0.8"
+beowulf = { path = "../beowulf", version = "0.1.2", features = ["serde"] }
 hce = { path = "../../hce", version = "0.1.1" }
 http = "1"
 http-body-util = "0.1"
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
-loopem = { path = "../loopem", version = "0.1.1" }
-lupe = { path = "../lupe", version = "0.1.1" }
-lupo = { path = "../lupo", version = "0.1.1" }
-loup = { path = "../loup", version = "0.1.1" }
+loopem = { path = "../loopem", version = "0.1.2" }
+lupe = { path = "../lupe", version = "0.1.2" }
+lupo = { path = "../lupo", version = "0.1.2" }
+lupum-plugin = { path = "../lupum-plugin", version = "0.1.2", features = ["serde"] }
+loup = { path = "../loup", version = "0.1.2" }
+wolves = { path = "../wolves", version = "0.1.2", features = ["serde"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }

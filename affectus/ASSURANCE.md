@@ -92,7 +92,7 @@ described in [`proofs/MinervaExtract/Affectus/mod.adoc`](../proofs/MinervaExtrac
 
 ## Planned boundary
 
-The intended [Vav boundary](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md) assigns simplicial geometry to
+The intended [Vav boundary](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md) assigns simplicial geometry to
 Affectus and Cartesian cubes to Cubical. `CubeMap` and the cube/simplex
 comparison still live here in the current implementation. Their migration
 must preserve the comparison's variance and commuting actions, Affectio's

@@ -10,16 +10,20 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use hce::WorkBudget;
 use loup::{Epoch, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
-use serde::Deserialize;
+use lupo::OptimizerConfig;
+use serde::{Deserialize, Serialize};
 
 use crate::helena::{HelenaAudioVerifier, find_helena_challenge};
 use crate::marcellus::{MarcellusDesignVerifier, find_challenge};
-use crate::pipeline::{EthosConfig, GatewayConfig, PipelineError, PolisConfig, ServicePipeline};
+use crate::pipeline::{
+    CircuitBreakerConfig, EthosConfig, GatewayConfig, PipelineError, PolisConfig, ServicePipeline,
+};
 use crate::plethos::PlethosConfig;
 use crate::provider::{
-    DeterministicLocalProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderError,
-    ProviderRegistry,
+    AnthropicConfig, AnthropicProvider, DeterministicLocalProvider, GeminiConfig, GeminiProvider,
+    OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderError, ProviderRegistry,
 };
 use crate::storage::{FilePartitionStorage, MemoryPartitionStorage};
 use crate::verifier::{
@@ -83,7 +87,7 @@ impl From<ProviderError> for ConfigError {
 }
 
 /// Declarative storage backend specification.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum StorageSpec {
     /// Ephemeral in-memory partitioned log.
@@ -96,8 +100,151 @@ pub enum StorageSpec {
     },
 }
 
+/// Declarative `lupo` RLVR policy optimizer hyperparameters.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OptimizerSpec {
+    /// Minimum total episodes required before promoting any policy change.
+    #[serde(default = "default_opt_min_total_samples")]
+    pub min_total_samples: u64,
+    /// Minimum episodes on an individual arm before adjusting its weight.
+    #[serde(default = "default_opt_min_samples_per_arm")]
+    pub min_samples_per_arm: u64,
+    /// Minimum overall verified pass rate (bps, `0..=10000`) required to promote an update.
+    #[serde(default = "default_opt_min_pass_rate_bps")]
+    pub min_overall_pass_rate_bps: u32,
+    /// Minimum exploration weight preserved on enabled arms (`>= 1`).
+    #[serde(default = "default_opt_min_weight")]
+    pub min_weight: u32,
+    /// Maximum weight cap on any single arm (`>= min_weight`).
+    #[serde(default = "default_opt_max_weight")]
+    pub max_weight: u32,
+    /// Maximum absolute weight delta permitted per promotion step.
+    #[serde(default = "default_opt_max_step_delta")]
+    pub max_step_delta: u32,
+    /// Integer Lagrangian multiplier penalizing average micro-USD cost per episode (`>= 0`).
+    #[serde(default = "default_opt_cost_penalty")]
+    pub cost_penalty_per_micro_usd: i64,
+}
+
+const fn default_opt_min_total_samples() -> u64 {
+    4
+}
+const fn default_opt_min_samples_per_arm() -> u64 {
+    2
+}
+const fn default_opt_min_pass_rate_bps() -> u32 {
+    5_000
+}
+const fn default_opt_min_weight() -> u32 {
+    1
+}
+const fn default_opt_max_weight() -> u32 {
+    100
+}
+const fn default_opt_max_step_delta() -> u32 {
+    10
+}
+const fn default_opt_cost_penalty() -> i64 {
+    1
+}
+
+impl Default for OptimizerSpec {
+    fn default() -> Self {
+        let d = OptimizerConfig::default();
+        Self {
+            min_total_samples: d.min_total_samples,
+            min_samples_per_arm: d.min_samples_per_arm,
+            min_overall_pass_rate_bps: d.min_overall_pass_rate_bps,
+            min_weight: d.min_weight,
+            max_weight: d.max_weight,
+            max_step_delta: d.max_step_delta,
+            cost_penalty_per_micro_usd: d.cost_penalty_per_micro_usd,
+        }
+    }
+}
+
+impl OptimizerSpec {
+    /// Validates and converts this declarative spec into a [`lupo::OptimizerConfig`].
+    pub fn to_optimizer_config(&self) -> Result<OptimizerConfig, ConfigError> {
+        if self.min_weight == 0 || self.min_weight > self.max_weight {
+            return Err(ConfigError::Validation(format!(
+                "optimizer requires 1 <= min_weight ({}) <= max_weight ({})",
+                self.min_weight, self.max_weight
+            )));
+        }
+        if self.min_overall_pass_rate_bps > 10_000 {
+            return Err(ConfigError::Validation(format!(
+                "optimizer min_overall_pass_rate_bps ({}) must be <= 10000",
+                self.min_overall_pass_rate_bps
+            )));
+        }
+        if self.cost_penalty_per_micro_usd < 0 {
+            return Err(ConfigError::Validation(
+                "optimizer cost_penalty_per_micro_usd must be >= 0".into(),
+            ));
+        }
+        Ok(OptimizerConfig {
+            min_total_samples: self.min_total_samples,
+            min_samples_per_arm: self.min_samples_per_arm,
+            min_overall_pass_rate_bps: self.min_overall_pass_rate_bps,
+            min_weight: self.min_weight,
+            max_weight: self.max_weight,
+            max_step_delta: self.max_step_delta,
+            cost_penalty_per_micro_usd: self.cost_penalty_per_micro_usd,
+        })
+    }
+}
+
+/// Declarative per-request `lupe` pre-commit [`WorkBudget`] specification.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkBudgetSpec {
+    /// Maximum estimated read words permitted per routed turn.
+    #[serde(default = "default_budget_read_words")]
+    pub read_words: u64,
+    /// Maximum execution rounds permitted per routed turn.
+    #[serde(default = "default_budget_rounds")]
+    pub rounds: u64,
+    /// Maximum metered actions permitted per routed turn.
+    #[serde(default = "default_budget_actions")]
+    pub actions: u64,
+}
+
+const fn default_budget_read_words() -> u64 {
+    65_536
+}
+const fn default_budget_rounds() -> u64 {
+    16
+}
+const fn default_budget_actions() -> u64 {
+    16
+}
+
+impl Default for WorkBudgetSpec {
+    fn default() -> Self {
+        Self {
+            read_words: default_budget_read_words(),
+            rounds: default_budget_rounds(),
+            actions: default_budget_actions(),
+        }
+    }
+}
+
+impl WorkBudgetSpec {
+    /// Validates and converts this spec into an [`hce::WorkBudget`].
+    pub fn to_work_budget(&self) -> Result<WorkBudget, ConfigError> {
+        if self.read_words == 0 || self.rounds == 0 || self.actions == 0 {
+            return Err(ConfigError::Validation(
+                "per_request_work_budget requires read_words, rounds, and actions >= 1".into(),
+            ));
+        }
+        Ok(WorkBudget::new(self.read_words, self.rounds, self.actions))
+    }
+}
+
 /// Top-level JSON configuration file for `lupum`.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct GatewayFileConfig {
     /// Initial monotonic policy version (`>= 1`).
@@ -112,6 +259,12 @@ pub struct GatewayFileConfig {
     /// Storage backend (`memory` by default, or `file_wal` for durable crash-safe restarts).
     #[serde(default)]
     pub storage: StorageSpec,
+    /// Declarative `lupo` RLVR optimizer safety bounds and Lagrangian penalty.
+    #[serde(default)]
+    pub optimizer: OptimizerSpec,
+    /// Declarative `lupe` pre-commit work budget enforced per routed turn.
+    #[serde(default)]
+    pub per_request_work_budget: WorkBudgetSpec,
     /// Registered model providers.
     pub providers: Vec<ProviderSpec>,
     /// Ordered candidate routes.
@@ -131,6 +284,15 @@ pub struct GatewayFileConfig {
     /// Optional Plethos capability-gated archive and slim S3 object storage configuration.
     #[serde(default)]
     pub plethos: PlethosConfig,
+    /// Optional environment variable name supplying the HTTP bearer token required on `/v1/*`.
+    #[serde(default)]
+    pub api_bearer_token_env: Option<String>,
+    /// Optional environment variable name supplying the HMAC-SHA256 attestation signing key.
+    #[serde(default)]
+    pub attest_signing_key_env: Option<String>,
+    /// Optional adaptive per-route circuit breaker and rolling latency window configuration.
+    #[serde(default)]
+    pub circuit_breaker: CircuitBreakerConfig,
 }
 
 const fn default_policy_version() -> u64 {
@@ -144,7 +306,7 @@ const fn default_max_http_body_bytes() -> usize {
 }
 
 /// Declarative provider specification.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ProviderSpec {
     /// Zero-network deterministic local provider.
@@ -155,11 +317,11 @@ pub enum ProviderSpec {
         #[serde(default = "default_local_prefix")]
         prefix: String,
     },
-    /// OpenAI-compatible HTTP/1.1 `/v1/chat/completions` provider.
+    /// OpenAI-compatible HTTP/HTTPS `/v1/chat/completions` provider.
     OpenAiHttp {
         /// Provider identifier.
         name: String,
-        /// Plain HTTP endpoint URI (`http://<host>:<port>/v1/chat/completions`).
+        /// Endpoint URI (`http://...` or `https://api.openai.com/v1/chat/completions`).
         endpoint_uri: String,
         /// Optional environment variable name holding a bearer token (never inline secrets).
         #[serde(default)]
@@ -171,6 +333,51 @@ pub enum ProviderSpec {
         #[serde(default = "default_max_response_bytes")]
         max_response_bytes: usize,
     },
+    /// Native Anthropic Messages API (`/v1/messages`) provider.
+    Anthropic {
+        /// Provider identifier.
+        name: String,
+        /// Endpoint URI (defaults to `https://api.anthropic.com/v1/messages`).
+        #[serde(default = "default_anthropic_endpoint")]
+        endpoint_uri: String,
+        /// Environment variable name holding the `x-api-key` secret.
+        api_key_env: String,
+        /// `anthropic-version` header value (defaults to `"2023-06-01"`).
+        #[serde(default = "default_anthropic_version")]
+        anthropic_version: String,
+        /// Per-request timeout in milliseconds.
+        #[serde(default = "default_timeout_ms")]
+        timeout_ms: u64,
+        /// Maximum response body bytes read from upstream.
+        #[serde(default = "default_max_response_bytes")]
+        max_response_bytes: usize,
+    },
+    /// Native Google Gemini (`models/{model}:generateContent`) provider.
+    Gemini {
+        /// Provider identifier.
+        name: String,
+        /// Base URI (defaults to `https://generativelanguage.googleapis.com/v1beta`).
+        #[serde(default = "default_gemini_base_uri")]
+        base_uri: String,
+        /// Environment variable name holding the `x-goog-api-key` secret.
+        api_key_env: String,
+        /// Per-request timeout in milliseconds.
+        #[serde(default = "default_timeout_ms")]
+        timeout_ms: u64,
+        /// Maximum response body bytes read from upstream.
+        #[serde(default = "default_max_response_bytes")]
+        max_response_bytes: usize,
+    },
+}
+
+fn default_anthropic_endpoint() -> String {
+    "https://api.anthropic.com/v1/messages".to_owned()
+}
+fn default_anthropic_version() -> String {
+    "2023-06-01".to_owned()
+}
+fn default_gemini_base_uri() -> String {
+    "https://generativelanguage.googleapis.com/v1beta".to_owned()
 }
 
 fn default_local_prefix() -> String {
@@ -184,7 +391,7 @@ const fn default_max_response_bytes() -> usize {
 }
 
 /// Declarative route specification.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RouteSpec {
     /// Stable route identifier.
@@ -221,7 +428,7 @@ const fn default_enabled() -> bool {
 }
 
 /// Declarative RLVR verifier specification.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum VerifierSpec {
     /// Checks reply has at least `min_chars` non-whitespace characters.
@@ -354,7 +561,7 @@ pub enum VerifierSpec {
 }
 
 /// Declarative Cargo verifier mode (`check` or `test`).
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CargoModeSpec {
     /// Run `cargo check`.
@@ -421,6 +628,64 @@ impl GatewayFileConfig {
             return Err(ConfigError::FileTooLarge { len: bytes.len() });
         }
         serde_json::from_slice(bytes).map_err(ConfigError::Parse)
+    }
+
+    /// Returns a clean, ready-to-edit starter gateway config with local + multi-provider template.
+    pub fn example_template() -> Self {
+        Self {
+            policy_version: default_policy_version(),
+            max_retained_episodes: default_retained_episodes(),
+            max_http_body_bytes: default_max_http_body_bytes(),
+            storage: StorageSpec::FileWal {
+                dir: "./lupum-wal".to_owned(),
+            },
+            optimizer: OptimizerSpec::default(),
+            per_request_work_budget: WorkBudgetSpec::default(),
+            providers: vec![ProviderSpec::Local {
+                name: "local-dev".to_owned(),
+                prefix: "lupum".to_owned(),
+            }],
+            routes: vec![
+                RouteSpec {
+                    route_id: "primary-fast".to_owned(),
+                    provider: "local-dev".to_owned(),
+                    model: "lupum-fast-v1".to_owned(),
+                    max_context_tokens: 32_768,
+                    cost_in_micro_usd_per_1k: 200,
+                    cost_out_micro_usd_per_1k: 800,
+                    weight: 60,
+                    enabled: true,
+                },
+                RouteSpec {
+                    route_id: "fallback-deep".to_owned(),
+                    provider: "local-dev".to_owned(),
+                    model: "lupum-deep-v1".to_owned(),
+                    max_context_tokens: 65_536,
+                    cost_in_micro_usd_per_1k: 1_500,
+                    cost_out_micro_usd_per_1k: 6_000,
+                    weight: 40,
+                    enabled: true,
+                },
+            ],
+            verifiers: vec![
+                VerifierSpec::NonEmpty { min_chars: 1 },
+                VerifierSpec::WolfgangSecurity {
+                    id: default_wolfgang_verifier_id(),
+                    check_sensitive: true,
+                    mask_emails: false,
+                    check_prompt_injection: true,
+                    check_exploits: true,
+                    max_scan_bytes: default_wolfgang_scan_bytes(),
+                },
+            ],
+            wolfgang: Some(WolfgangConfig::strict_preset()),
+            polis: PolisConfig::default(),
+            ethos: EthosConfig::default(),
+            plethos: PlethosConfig::default(),
+            api_bearer_token_env: None,
+            attest_signing_key_env: None,
+            circuit_breaker: CircuitBreakerConfig::default(),
+        }
     }
 
     /// Validates all providers, routes, and verifiers and builds a live [`ServicePipeline`].
@@ -520,6 +785,64 @@ impl GatewayFileConfig {
                         name: valid,
                         endpoint_uri: uri,
                         bearer_token,
+                        timeout: Duration::from_millis(*timeout_ms),
+                        max_response_bytes: *max_response_bytes,
+                    })?;
+                    providers.register(Arc::new(adapter));
+                }
+                ProviderSpec::Anthropic {
+                    name,
+                    endpoint_uri,
+                    api_key_env,
+                    anthropic_version,
+                    timeout_ms,
+                    max_response_bytes,
+                } => {
+                    let valid = ValidatedName::new(name.clone())
+                        .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                    if !provider_names.insert(valid.as_str().to_owned()) {
+                        return Err(ConfigError::Validation(format!(
+                            "duplicate provider {valid}"
+                        )));
+                    }
+                    let uri = endpoint_uri
+                        .parse()
+                        .map_err(|e| ConfigError::Validation(format!("invalid URI: {e}")))?;
+                    let api_key = read_required_secret_env(&valid, api_key_env, "api_key_env")?;
+                    validate_provider_limits(&valid, *timeout_ms, *max_response_bytes)?;
+                    let adapter = AnthropicProvider::try_new(AnthropicConfig {
+                        name: valid,
+                        endpoint_uri: uri,
+                        api_key,
+                        anthropic_version: anthropic_version.clone(),
+                        timeout: Duration::from_millis(*timeout_ms),
+                        max_response_bytes: *max_response_bytes,
+                    })?;
+                    providers.register(Arc::new(adapter));
+                }
+                ProviderSpec::Gemini {
+                    name,
+                    base_uri,
+                    api_key_env,
+                    timeout_ms,
+                    max_response_bytes,
+                } => {
+                    let valid = ValidatedName::new(name.clone())
+                        .map_err(|e| ConfigError::Validation(e.to_string()))?;
+                    if !provider_names.insert(valid.as_str().to_owned()) {
+                        return Err(ConfigError::Validation(format!(
+                            "duplicate provider {valid}"
+                        )));
+                    }
+                    let uri = base_uri
+                        .parse()
+                        .map_err(|e| ConfigError::Validation(format!("invalid URI: {e}")))?;
+                    let api_key = read_required_secret_env(&valid, api_key_env, "api_key_env")?;
+                    validate_provider_limits(&valid, *timeout_ms, *max_response_bytes)?;
+                    let adapter = GeminiProvider::try_new(GeminiConfig {
+                        name: valid,
+                        base_uri: uri,
+                        api_key,
                         timeout: Duration::from_millis(*timeout_ms),
                         max_response_bytes: *max_response_bytes,
                     })?;
@@ -797,9 +1120,9 @@ impl GatewayFileConfig {
                                 "unknown marcellus_design challenge_id `{challenge_id}`"
                             ))
                         })?;
-                        let raw_id = id
-                            .clone()
-                            .unwrap_or_else(|| format!("marcellus-design-{}", challenge.challenge_id));
+                        let raw_id = id.clone().unwrap_or_else(|| {
+                            format!("marcellus-design-{}", challenge.challenge_id)
+                        });
                         let valid_id = ValidatedName::new(raw_id)
                             .map_err(|e| ConfigError::Validation(e.to_string()))?;
                         if !verifier_ids.insert(valid_id.as_str().to_owned()) {
@@ -841,13 +1164,64 @@ impl GatewayFileConfig {
                 .map_err(|e| ConfigError::Validation(e.to_string()))?;
         }
 
+        let api_bearer_token = match &self.api_bearer_token_env {
+            Some(env_key) if env_key.trim().is_empty() => {
+                return Err(ConfigError::Validation(
+                    "api_bearer_token_env must be non-empty".into(),
+                ));
+            }
+            Some(env_key) => {
+                let val = std::env::var(env_key).map_err(|_| {
+                    ConfigError::Validation(format!(
+                        "gateway requires unset env var {env_key} for api_bearer_token_env"
+                    ))
+                })?;
+                if val.trim().is_empty() {
+                    return Err(ConfigError::Validation(format!(
+                        "env var {env_key} for api_bearer_token_env is empty"
+                    )));
+                }
+                Some(val)
+            }
+            None => None,
+        };
+        let attest_signing_key = match &self.attest_signing_key_env {
+            Some(env_key) if env_key.trim().is_empty() => {
+                return Err(ConfigError::Validation(
+                    "attest_signing_key_env must be non-empty".into(),
+                ));
+            }
+            Some(env_key) => {
+                let val = std::env::var(env_key).map_err(|_| {
+                    ConfigError::Validation(format!(
+                        "gateway requires unset env var {env_key} for attest_signing_key_env"
+                    ))
+                })?;
+                if val.trim().is_empty() {
+                    return Err(ConfigError::Validation(format!(
+                        "env var {env_key} for attest_signing_key_env is empty"
+                    )));
+                }
+                Some(val.into_bytes())
+            }
+            None => None,
+        };
+
+        let optimizer = self.optimizer.to_optimizer_config()?;
+        let per_request_work_budget = self.per_request_work_budget.to_work_budget()?;
+
         let gw_cfg = GatewayConfig {
             max_retained_episodes: self.max_retained_episodes,
             max_http_body_bytes: self.max_http_body_bytes,
+            optimizer,
+            per_request_work_budget,
             wolfgang: self.wolfgang.clone(),
             polis: self.polis.clone(),
             ethos: self.ethos.clone(),
             plethos: self.plethos.clone(),
+            attest_signing_key,
+            api_bearer_token,
+            circuit_breaker: self.circuit_breaker,
             ..GatewayConfig::default()
         };
         let policy = RoutingPolicy {
@@ -884,4 +1258,219 @@ impl GatewayFileConfig {
             }
         }
     }
+}
+
+/// Configuration options for [`GatewayFileConfig::for_local_proxy`], which builds a
+/// zero-config local multi-provider proxy from standard provider API-key environment variables.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProxyConfigOptions {
+    /// Upstream OpenAI-compatible `/v1/chat/completions` endpoint URI.
+    pub openai_endpoint_uri: String,
+    /// OpenAI model name registered when `OPENAI_API_KEY` is set.
+    pub openai_model: String,
+    /// Anthropic model name registered when `ANTHROPIC_API_KEY` is set.
+    pub anthropic_model: String,
+    /// Gemini model name registered when `GEMINI_API_KEY` is set.
+    pub gemini_model: String,
+    /// Optional durable WAL directory (`None` uses fast in-memory storage).
+    pub wal_dir: Option<String>,
+    /// Enable Wolfgang strict secret-masking and prompt-injection/exploit protection.
+    pub strict_wolfgang: bool,
+    /// Always include deterministic local routes even when upstream API keys are present.
+    pub include_local: bool,
+    /// Optional environment variable name enforcing a bearer token on `/v1/*`.
+    pub api_bearer_token_env: Option<String>,
+}
+
+impl Default for ProxyConfigOptions {
+    fn default() -> Self {
+        Self {
+            openai_endpoint_uri: "https://api.openai.com/v1/chat/completions".to_owned(),
+            openai_model: "gpt-4o-mini".to_owned(),
+            anthropic_model: "claude-sonnet-4-5".to_owned(),
+            gemini_model: "gemini-2.5-flash".to_owned(),
+            wal_dir: None,
+            strict_wolfgang: true,
+            include_local: false,
+            api_bearer_token_env: None,
+        }
+    }
+}
+
+impl GatewayFileConfig {
+    /// Builds a zero-config local proxy [`GatewayFileConfig`] by auto-detecting
+    /// `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GEMINI_API_KEY` from the process environment.
+    ///
+    /// When none of those keys are present (or `opts.include_local` is `true`), deterministic
+    /// zero-network local routes (`local-fast` and `local-deep`) are registered automatically.
+    pub fn for_local_proxy(opts: &ProxyConfigOptions) -> Self {
+        Self::for_local_proxy_with_env(opts, |key| {
+            std::env::var(key).is_ok_and(|val| !val.trim().is_empty())
+        })
+    }
+
+    /// Deterministic testable variant of [`Self::for_local_proxy`] accepting a custom environment
+    /// key presence predicate (never logging or storing secret values).
+    pub fn for_local_proxy_with_env<F>(opts: &ProxyConfigOptions, mut has_env: F) -> Self
+    where
+        F: FnMut(&str) -> bool,
+    {
+        let mut providers = Vec::new();
+        let mut routes = Vec::new();
+
+        if has_env("OPENAI_API_KEY") {
+            providers.push(ProviderSpec::OpenAiHttp {
+                name: "openai".to_owned(),
+                endpoint_uri: opts.openai_endpoint_uri.clone(),
+                bearer_token_env: Some("OPENAI_API_KEY".to_owned()),
+                timeout_ms: default_timeout_ms(),
+                max_response_bytes: default_max_response_bytes(),
+            });
+            routes.push(RouteSpec {
+                route_id: "openai-primary".to_owned(),
+                provider: "openai".to_owned(),
+                model: opts.openai_model.clone(),
+                max_context_tokens: 128_000,
+                cost_in_micro_usd_per_1k: 150,
+                cost_out_micro_usd_per_1k: 600,
+                weight: 10,
+                enabled: true,
+            });
+        }
+
+        if has_env("ANTHROPIC_API_KEY") {
+            providers.push(ProviderSpec::Anthropic {
+                name: "anthropic".to_owned(),
+                endpoint_uri: default_anthropic_endpoint(),
+                api_key_env: "ANTHROPIC_API_KEY".to_owned(),
+                anthropic_version: default_anthropic_version(),
+                timeout_ms: default_timeout_ms(),
+                max_response_bytes: default_max_response_bytes(),
+            });
+            routes.push(RouteSpec {
+                route_id: "anthropic-primary".to_owned(),
+                provider: "anthropic".to_owned(),
+                model: opts.anthropic_model.clone(),
+                max_context_tokens: 200_000,
+                cost_in_micro_usd_per_1k: 3_000,
+                cost_out_micro_usd_per_1k: 15_000,
+                weight: 10,
+                enabled: true,
+            });
+        }
+
+        if has_env("GEMINI_API_KEY") {
+            providers.push(ProviderSpec::Gemini {
+                name: "gemini".to_owned(),
+                base_uri: default_gemini_base_uri(),
+                api_key_env: "GEMINI_API_KEY".to_owned(),
+                timeout_ms: default_timeout_ms(),
+                max_response_bytes: default_max_response_bytes(),
+            });
+            routes.push(RouteSpec {
+                route_id: "gemini-primary".to_owned(),
+                provider: "gemini".to_owned(),
+                model: opts.gemini_model.clone(),
+                max_context_tokens: 1_000_000,
+                cost_in_micro_usd_per_1k: 150,
+                cost_out_micro_usd_per_1k: 600,
+                weight: 10,
+                enabled: true,
+            });
+        }
+
+        if opts.include_local || providers.is_empty() {
+            providers.push(ProviderSpec::Local {
+                name: "local".to_owned(),
+                prefix: "lupum-proxy".to_owned(),
+            });
+            routes.push(RouteSpec {
+                route_id: "local-fast".to_owned(),
+                provider: "local".to_owned(),
+                model: "lupum-local-fast".to_owned(),
+                max_context_tokens: 32_768,
+                cost_in_micro_usd_per_1k: 10,
+                cost_out_micro_usd_per_1k: 20,
+                weight: 10,
+                enabled: true,
+            });
+            routes.push(RouteSpec {
+                route_id: "local-deep".to_owned(),
+                provider: "local".to_owned(),
+                model: "lupum-local-deep".to_owned(),
+                max_context_tokens: 65_536,
+                cost_in_micro_usd_per_1k: 40,
+                cost_out_micro_usd_per_1k: 80,
+                weight: 10,
+                enabled: true,
+            });
+        }
+
+        let storage = match &opts.wal_dir {
+            Some(dir) => StorageSpec::FileWal { dir: dir.clone() },
+            None => StorageSpec::Memory,
+        };
+
+        let wolfgang = opts.strict_wolfgang.then(WolfgangConfig::strict_preset);
+
+        Self {
+            policy_version: 1,
+            max_retained_episodes: default_retained_episodes(),
+            max_http_body_bytes: default_max_http_body_bytes(),
+            storage,
+            optimizer: OptimizerSpec::default(),
+            per_request_work_budget: WorkBudgetSpec::default(),
+            providers,
+            routes,
+            verifiers: vec![VerifierSpec::NonEmpty { min_chars: 1 }],
+            wolfgang,
+            polis: PolisConfig::default(),
+            ethos: EthosConfig::default(),
+            plethos: PlethosConfig::default(),
+            api_bearer_token_env: opts.api_bearer_token_env.clone(),
+            attest_signing_key_env: None,
+            circuit_breaker: CircuitBreakerConfig::default(),
+        }
+    }
+}
+
+fn read_required_secret_env(
+    provider: &ValidatedName,
+    env_key: &str,
+    field: &str,
+) -> Result<String, ConfigError> {
+    if env_key.trim().is_empty() {
+        return Err(ConfigError::Validation(format!(
+            "provider {provider} has empty {field}"
+        )));
+    }
+    let val = std::env::var(env_key).map_err(|_| {
+        ConfigError::Validation(format!(
+            "provider {provider} requires unset env var {env_key}"
+        ))
+    })?;
+    if val.trim().is_empty() {
+        return Err(ConfigError::Validation(format!(
+            "provider {provider} env var {env_key} is empty"
+        )));
+    }
+    Ok(val)
+}
+
+fn validate_provider_limits(
+    provider: &ValidatedName,
+    timeout_ms: u64,
+    max_response_bytes: usize,
+) -> Result<(), ConfigError> {
+    if timeout_ms == 0 {
+        return Err(ConfigError::Validation(format!(
+            "provider {provider} requires timeout_ms > 0"
+        )));
+    }
+    if !(1024..=16 * 1024 * 1024).contains(&max_response_bytes) {
+        return Err(ConfigError::Validation(format!(
+            "provider {provider} requires max_response_bytes in 1024..=16777216"
+        )));
+    }
+    Ok(())
 }

@@ -18,7 +18,7 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/LupumLabs/lupum"
+Repository = "https://github.com/almanaculum/wills"
 
 [tool.maturin]
 module-name = "vav._native"

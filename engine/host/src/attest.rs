@@ -140,11 +140,14 @@ pub struct SbomDocument {
 /// Signs a canonical SLSA-style provenance attestation envelope using `signing_key`.
 ///
 /// # Errors
-/// Refuses empty subject names or empty payloads.
+/// Refuses empty signing keys, empty subject names, or empty payloads.
 pub fn sign_attestation(
     req: &AttestSignRequest,
     signing_key: &[u8],
 ) -> Result<AttestationEnvelope, String> {
+    if signing_key.is_empty() {
+        return Err("attestation signing key must not be empty".into());
+    }
     let name = req.subject_name.trim();
     if name.is_empty() || name.len() > 160 {
         return Err("subject_name must be 1..=160 characters".into());
@@ -187,13 +190,24 @@ pub fn sign_attestation(
 pub fn verify_attestation(req: &AttestVerifyRequest, signing_key: &[u8]) -> AttestVerifyReport {
     let env = &req.envelope;
     let computed_subject = sha256_hex(req.subject_payload.as_bytes());
-    let subject_digest_match = constant_time_eq(computed_subject.as_bytes(), env.subject_sha256.as_bytes());
+    let subject_digest_match =
+        constant_time_eq(computed_subject.as_bytes(), env.subject_sha256.as_bytes());
 
     let merkle_proof_valid = verify_merkle_proof(
         &leaf_hash(&env.subject_sha256),
         &env.subject_merkle_proof,
         &env.materials_merkle_root,
     );
+
+    if signing_key.is_empty() {
+        return AttestVerifyReport {
+            valid: false,
+            subject_digest_match,
+            merkle_proof_valid,
+            signature_valid: false,
+            detail: "attestation refused: signing key is not configured".into(),
+        };
+    }
 
     let canonical = canonical_envelope_bytes(
         &env.subject_name,
@@ -203,7 +217,10 @@ pub fn verify_attestation(req: &AttestVerifyRequest, signing_key: &[u8]) -> Atte
         env.leaf_count,
     );
     let expected_sig = hex_encode(&hmac_sha256(signing_key, &canonical));
-    let signature_valid = constant_time_eq(expected_sig.as_bytes(), env.signature_hmac_sha256.as_bytes());
+    let signature_valid = constant_time_eq(
+        expected_sig.as_bytes(),
+        env.signature_hmac_sha256.as_bytes(),
+    );
 
     let valid = subject_digest_match && merkle_proof_valid && signature_valid;
     let detail = if valid {
@@ -231,13 +248,12 @@ pub fn generate_sbom(req: &SbomRequest) -> Result<SbomDocument, String> {
         return Err("manifest content must not be empty".into());
     }
     let lower = req.filename.trim().to_ascii_lowercase();
-    let (root_package, root_license, components) = if lower.ends_with("package.json")
-        || req.content.trim_start().starts_with('{')
-    {
-        parse_package_json_sbom(&req.content)?
-    } else {
-        parse_cargo_toml_sbom(&req.content)
-    };
+    let (root_package, root_license, components) =
+        if lower.ends_with("package.json") || req.content.trim_start().starts_with('{') {
+            parse_package_json_sbom(&req.content)?
+        } else {
+            parse_cargo_toml_sbom(&req.content)
+        };
 
     let mut hasher = Sha256::new();
     hasher.update(b"lupum.sbom.cyclonedx.1.5\0");
@@ -453,7 +469,7 @@ fn hex_decode_32(s: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }

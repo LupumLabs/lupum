@@ -136,7 +136,7 @@ modules such as `Vav.Evaluation`, `Vav.Quotation` and `Vav.Telescope`. The
 packaged Agda modules prove the encoding correspondence on the Agda side. These
 results assume that the translation is faithful to the compiled Rust; parsing
 and compilation are trusted. The [assurance
-notes](https://github.com/LupumLabs/lupum/blob/vav-v0.2.0/vav/ASSURANCE.md) in
+notes](https://github.com/almanaculum/wills/blob/vav-v0.2.0/vav/ASSURANCE.md) in
 the repository give each module's contract and the theorems, tests and replays
 behind it.
 

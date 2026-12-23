@@ -694,7 +694,8 @@ pub fn synthesize_waveform_samples(spec: &AudioSignalSpec) -> Result<Vec<f64>, S
         ));
     }
 
-    let raw_count = ((u64::from(spec.sample_rate_hz) * u64::from(spec.duration_ms)) / 1_000) as usize;
+    let raw_count =
+        ((u64::from(spec.sample_rate_hz) * u64::from(spec.duration_ms)) / 1_000) as usize;
     // Align sample count to 4-sample Haar decimation boundary.
     let n = (raw_count / 4) * 4;
     if !(256..=MAX_AUDIO_SAMPLES).contains(&n) {
@@ -714,7 +715,9 @@ pub fn synthesize_waveform_samples(spec: &AudioSignalSpec) -> Result<Vec<f64>, S
                 phase_rad,
             } => {
                 if !freq_hz.is_finite() || *freq_hz <= 0.0 || *freq_hz >= nyquist {
-                    return Err(format!("components[{idx}].freq_hz must be in (0, {nyquist})"));
+                    return Err(format!(
+                        "components[{idx}].freq_hz must be in (0, {nyquist})"
+                    ));
                 }
                 if !amplitude.is_finite() || *amplitude <= 0.0 || *amplitude > 10.0 {
                     return Err(format!("components[{idx}].amplitude must be in (0, 10]"));
@@ -753,7 +756,9 @@ pub fn synthesize_waveform_samples(spec: &AudioSignalSpec) -> Result<Vec<f64>, S
                 duty_cycle,
             } => {
                 if !freq_hz.is_finite() || *freq_hz <= 0.0 || *freq_hz >= nyquist {
-                    return Err(format!("components[{idx}].freq_hz must be in (0, {nyquist})"));
+                    return Err(format!(
+                        "components[{idx}].freq_hz must be in (0, {nyquist})"
+                    ));
                 }
                 if !amplitude.is_finite() || *amplitude <= 0.0 || *amplitude > 10.0 {
                     return Err(format!("components[{idx}].amplitude must be in (0, 10]"));
@@ -762,7 +767,9 @@ pub fn synthesize_waveform_samples(spec: &AudioSignalSpec) -> Result<Vec<f64>, S
                     return Err(format!("components[{idx}].pulse_hz must be in (0, 100]"));
                 }
                 if !duty_cycle.is_finite() || *duty_cycle < 0.05 || *duty_cycle > 1.0 {
-                    return Err(format!("components[{idx}].duty_cycle must be in 0.05..=1.0"));
+                    return Err(format!(
+                        "components[{idx}].duty_cycle must be in 0.05..=1.0"
+                    ));
                 }
             }
             AudioComponentSpec::FskChirp {
@@ -781,7 +788,10 @@ pub fn synthesize_waveform_samples(spec: &AudioSignalSpec) -> Result<Vec<f64>, S
                 if !amplitude.is_finite() || *amplitude <= 0.0 || *amplitude > 10.0 {
                     return Err(format!("components[{idx}].amplitude must be in (0, 10]"));
                 }
-                if !symbol_rate_hz.is_finite() || *symbol_rate_hz <= 0.0 || *symbol_rate_hz > 2_000.0 {
+                if !symbol_rate_hz.is_finite()
+                    || *symbol_rate_hz <= 0.0
+                    || *symbol_rate_hz > 2_000.0
+                {
                     return Err(format!(
                         "components[{idx}].symbol_rate_hz must be in (0, 2000]"
                     ));
@@ -1243,7 +1253,11 @@ pub fn evaluate_audio_against_targets(
     let peak_ok = analyzed.peak_amplitude <= target.max_peak_amplitude;
     if !peak_ok {
         passed_all = false;
-        penalties.push(((analyzed.peak_amplitude - target.max_peak_amplitude) / target.max_peak_amplitude.max(0.1)).min(2.0));
+        penalties.push(
+            ((analyzed.peak_amplitude - target.max_peak_amplitude)
+                / target.max_peak_amplitude.max(0.1))
+            .min(2.0),
+        );
         hints.push(format!(
             "Peak amplitude {:.3} exceeds ceiling {:.3} (clipping risk); scale component amplitudes down proportionally.",
             analyzed.peak_amplitude, target.max_peak_amplitude
@@ -1262,7 +1276,11 @@ pub fn evaluate_audio_against_targets(
     let rms_ok = analyzed.rms_amplitude >= target.min_rms_amplitude;
     if !rms_ok {
         passed_all = false;
-        penalties.push(((target.min_rms_amplitude - analyzed.rms_amplitude) / target.min_rms_amplitude.max(0.05)).min(2.0));
+        penalties.push(
+            ((target.min_rms_amplitude - analyzed.rms_amplitude)
+                / target.min_rms_amplitude.max(0.05))
+            .min(2.0),
+        );
         hints.push(format!(
             "RMS loudness {:.4} is below audible floor {:.4}; raise component amplitudes.",
             analyzed.rms_amplitude, target.min_rms_amplitude
@@ -1429,7 +1447,8 @@ pub fn evaluate_audio_against_targets(
         });
     }
     if let Some(min_hi) = target.min_haar_high_combined_fraction {
-        let combined = analyzed.haar_profile.high_mid_fraction + analyzed.haar_profile.high_fraction;
+        let combined =
+            analyzed.haar_profile.high_mid_fraction + analyzed.haar_profile.high_fraction;
         let ok = combined >= min_hi;
         if !ok {
             passed_all = false;
@@ -1541,10 +1560,11 @@ pub fn refine_audio_design(
             .checks
             .iter()
             .any(|c| c.check_id.starts_with("helena.spectral_peak_") && !c.passed);
-        let missing_haar = eval
-            .checks
-            .iter()
-            .any(|c| c.check_id.starts_with("helena.haar_") && c.check_id != "helena.haar_parseval" && !c.passed);
+        let missing_haar = eval.checks.iter().any(|c| {
+            c.check_id.starts_with("helena.haar_")
+                && c.check_id != "helena.haar_parseval"
+                && !c.passed
+        });
         let stft_high = eval
             .checks
             .iter()
@@ -1582,7 +1602,10 @@ pub fn refine_audio_design(
             } else {
                 // Sculpt missing Haar bands or vocal formants cleanly from challenge template.
                 next.components = challenge.reference_design.components.clone();
-                actions.push("sculpted spectral/formant/Haar component bank to satisfy acoustic targets".to_owned());
+                actions.push(
+                    "sculpted spectral/formant/Haar component bank to satisfy acoustic targets"
+                        .to_owned(),
+                );
             }
         }
 
@@ -1635,10 +1658,13 @@ pub fn refine_audio_design(
 
 /// Synthesizes a verified operational acoustic alert for a Lupum gateway / Polis / Wolfgang /
 /// Marcellus event and encodes it as base64 RIFF/WAVE PCM-16.
-pub fn synthesize_operational_alert(event_kind: AlertEventKind) -> Result<HelenaAlertOutcome, String> {
+pub fn synthesize_operational_alert(
+    event_kind: AlertEventKind,
+) -> Result<HelenaAlertOutcome, String> {
     let (summary, design) = match event_kind {
         AlertEventKind::WolfgangSecurityBlock => (
-            "Wolfgang cybersecurity ingress block: high-urgency alternating tritone alert beacon".to_owned(),
+            "Wolfgang cybersecurity ingress block: high-urgency alternating tritone alert beacon"
+                .to_owned(),
             AudioSignalSpec {
                 name: Some("alert-wolfgang-security-block".into()),
                 sample_rate_hz: 16_000,
@@ -1647,7 +1673,7 @@ pub fn synthesize_operational_alert(event_kind: AlertEventKind) -> Result<Helena
                 release_ms: 20.0,
                 dc_offset: 0.0,
                 components: vec![AudioComponentSpec::FskChirp {
-                    f0_hz: 932.33, // Bb5
+                    f0_hz: 932.33,  // Bb5
                     f1_hz: 1318.51, // E6 (urgent tritone)
                     amplitude: 0.65,
                     symbol_rate_hz: 8.0,
@@ -1958,8 +1984,16 @@ pub fn encode_base64(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let b0 = u32::from(chunk[0]);
-        let b1 = if chunk.len() > 1 { u32::from(chunk[1]) } else { 0 };
-        let b2 = if chunk.len() > 2 { u32::from(chunk[2]) } else { 0 };
+        let b1 = if chunk.len() > 1 {
+            u32::from(chunk[1])
+        } else {
+            0
+        };
+        let b2 = if chunk.len() > 2 {
+            u32::from(chunk[2])
+        } else {
+            0
+        };
         let triple = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
         out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
@@ -2240,8 +2274,8 @@ impl HelenaNotificationEngine {
                     release_ms: 25.0,
                     dc_offset: 0.0,
                     components: vec![AudioComponentSpec::FskChirp {
-                        f0_hz: 698.46,  // F5
-                        f1_hz: 987.77,  // B5 (distinct conflict tritone)
+                        f0_hz: 698.46, // F5
+                        f1_hz: 987.77, // B5 (distinct conflict tritone)
                         amplitude: 0.62,
                         symbol_rate_hz: 10.0,
                         bits: vec![1, 0, 1, 0, 1, 0],
@@ -2612,7 +2646,8 @@ mod tests {
     }
 
     #[test]
-    fn notification_engine_validates_model_sounds_fail_closed_and_emits_conflict_and_interaction_cues() {
+    fn notification_engine_validates_model_sounds_fail_closed_and_emits_conflict_and_interaction_cues()
+     {
         let mut engine = HelenaNotificationEngine::new(16);
         assert_eq!(engine.list_profiles().len(), 8);
 

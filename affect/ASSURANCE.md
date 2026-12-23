@@ -27,7 +27,7 @@ not verify that action.
 
 ## Next boundary
 
-The next language contact belongs to [Vav](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md): an admitted
+The next language contact belongs to [Vav](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/VAV_DESIGN.md): an admitted
 fragment of the existing dCBPV+ language and its interpreter, with an explicit
 admission/translation relation to the Affectio protocol. Cubical can express
 the relevant contracts for Vav to interpret. Before adding

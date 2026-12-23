@@ -17,7 +17,7 @@ From crates.io, `#[issy::post]` is an annotation. Compilation checks its form:
 the signature profile, the predicate or Isar header, and the names it observes.
 The function compiles and runs exactly as written, and nothing checks that the
 property holds. That check is done by the verifier, which lives in the
-[repository](https://github.com/LupumLabs/lupum) with its pinned Charon,
+[repository](https://github.com/almanaculum/wills) with its pinned Charon,
 Aeneas, Lean and Isabelle toolchain and runs only from its checkout.
 
 ## Bisimulation certificates

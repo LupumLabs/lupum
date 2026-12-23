@@ -1320,7 +1320,8 @@ pub fn solve_circuit_design(spec: &CircuitDesignSpec) -> Result<SolvedCircuitSta
         });
     }
 
-    let electrode_currents_a: Vec<f64> = elec_current_exact.iter().map(ExactSum64::to_f64).collect();
+    let electrode_currents_a: Vec<f64> =
+        elec_current_exact.iter().map(ExactSum64::to_f64).collect();
 
     let mut max_kcl_residual_a = 0.0f64;
     for (c, exact_outflow) in cell_outflow_exact.iter().enumerate() {
@@ -1766,7 +1767,9 @@ fn evaluate_circuit_against_targets(
     let kcl_ok = solved.max_kcl_residual_a <= target.max_kcl_residual_a;
     if !kcl_ok {
         passed_all = false;
-        hints.push("Condition the circuit conductances so KCL residual stays within tolerance.".into());
+        hints.push(
+            "Condition the circuit conductances so KCL residual stays within tolerance.".into(),
+        );
     }
     checks.push(PhysicsCheck {
         check_id: "max.kcl_continuity".into(),
@@ -1780,7 +1783,10 @@ fn evaluate_circuit_against_targets(
     let power_ok = solved.power_balance_defect_w <= target.max_power_balance_defect_w;
     if !power_ok {
         passed_all = false;
-        hints.push("Reduce extreme conductance ratios to maintain Tellegen power balance precision.".into());
+        hints.push(
+            "Reduce extreme conductance ratios to maintain Tellegen power balance precision."
+                .into(),
+        );
     }
     checks.push(PhysicsCheck {
         check_id: "max.tellegen_power_balance".into(),
@@ -1819,7 +1825,10 @@ fn evaluate_circuit_against_targets(
         } else {
             passed_all = false;
             continuous_penalties.push(2.0);
-            hints.push(format!("Add cell {} to satisfy voltage target.", vt.cell_index));
+            hints.push(format!(
+                "Add cell {} to satisfy voltage target.",
+                vt.cell_index
+            ));
         }
         checks.push(PhysicsCheck {
             check_id: format!("max.voltage_cell_{}", vt.cell_index),
@@ -1889,7 +1898,10 @@ fn evaluate_circuit_against_targets(
         checks.push(PhysicsCheck {
             check_id: "max.min_ohmic_heat".into(),
             passed: ok,
-            detail: format!("P_ohmic = {:.4} W >= {:.4} W", solved.total_ohmic_heat_w, min_p),
+            detail: format!(
+                "P_ohmic = {:.4} W >= {:.4} W",
+                solved.total_ohmic_heat_w, min_p
+            ),
         });
     }
     if let Some(max_p) = target.max_ohmic_heat_w {
@@ -1906,7 +1918,10 @@ fn evaluate_circuit_against_targets(
         checks.push(PhysicsCheck {
             check_id: "max.thermal_budget".into(),
             passed: ok,
-            detail: format!("P_ohmic = {:.4} W <= {:.4} W", solved.total_ohmic_heat_w, max_p),
+            detail: format!(
+                "P_ohmic = {:.4} W <= {:.4} W",
+                solved.total_ohmic_heat_w, max_p
+            ),
         });
     }
     if let Some(max_j) = target.max_current_density_a_per_m2 {
@@ -1993,7 +2008,8 @@ fn evaluate_navier_against_targets(
     let mut penalties = Vec::new();
     let mut passed_all = true;
 
-    let stab_ok = solved.stability_number <= target.max_stability_number && solved.min_concentration >= -1e-12;
+    let stab_ok = solved.stability_number <= target.max_stability_number
+        && solved.min_concentration >= -1e-12;
     if !stab_ok {
         passed_all = false;
         penalties.push((solved.stability_number - target.max_stability_number).clamp(0.1, 2.0));
@@ -2019,7 +2035,9 @@ fn evaluate_navier_against_targets(
     if !mass_ok {
         passed_all = false;
         penalties.push(1.0);
-        hints.push("Reduce dt_s/steps to preserve finite-volume mass conservation precision.".into());
+        hints.push(
+            "Reduce dt_s/steps to preserve finite-volume mass conservation precision.".into(),
+        );
     }
     checks.push(PhysicsCheck {
         check_id: "navier.mass_conservation".into(),
@@ -2141,8 +2159,8 @@ fn evaluate_mhd_against_targets(
         && solved.kinetic_reduction_fraction <= target.max_kinetic_reduction_fraction;
     if !damp_ok {
         passed_all = false;
-        let mid = 0.5
-            * (target.min_kinetic_reduction_fraction + target.max_kinetic_reduction_fraction);
+        let mid =
+            0.5 * (target.min_kinetic_reduction_fraction + target.max_kinetic_reduction_fraction);
         penalties.push((solved.kinetic_reduction_fraction - mid).abs().min(2.0));
         hints.push(format!(
             "Kinetic energy reduction {:.3} outside {:.3}..={:.3}; tune magnetic_field_t, dt_s, or steps.",
@@ -2413,7 +2431,10 @@ fn solve_linear_system_pivoted(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Result<
             let r = col + 1 + offset;
             let factor = row[col] / pivot;
             row[col] = 0.0;
-            for (cell, &p_val) in row[(col + 1)..].iter_mut().zip(&pivot_row_vals[(col + 1)..]) {
+            for (cell, &p_val) in row[(col + 1)..]
+                .iter_mut()
+                .zip(&pivot_row_vals[(col + 1)..])
+            {
                 *cell -= factor * p_val;
             }
             b[r] -= factor * b[col];
@@ -2569,7 +2590,11 @@ pub fn refine_circuit_design(
             let extracted_w = -solved.boundary_electrical_power_w;
             if extracted_w < min_ext {
                 let mut adjusted_b = false;
-                let boost = if extracted_w <= 0.0 { 1.5 } else { (min_ext / extracted_w).sqrt().clamp(1.15, 2.0) };
+                let boost = if extracted_w <= 0.0 {
+                    1.5
+                } else {
+                    (min_ext / extracted_w).sqrt().clamp(1.15, 2.0)
+                };
                 for (f_idx, face) in candidate.faces.iter_mut().enumerate() {
                     let n_hat = face.axis.unit_normal();
                     let u = if dot3(face.velocity_m_per_s, face.velocity_m_per_s) > 1e-12 {
@@ -2586,7 +2611,8 @@ pub fn refine_circuit_design(
                     let b_dir = cross3(n_hat, u);
                     let b_norm = dot3(b_dir, b_dir).sqrt();
                     if b_norm > 1e-12 {
-                        let cur_b_mag = dot3(face.magnetic_induction_t, face.magnetic_induction_t).sqrt();
+                        let cur_b_mag =
+                            dot3(face.magnetic_induction_t, face.magnetic_induction_t).sqrt();
                         // Pick sign so (u x b_unit) . n_hat > 0 (drives current tail -> head).
                         let b_unit = [b_dir[0] / b_norm, b_dir[1] / b_norm, b_dir[2] / b_norm];
                         let test_emf = dot3(cross3(u, b_unit), n_hat);
@@ -2602,7 +2628,10 @@ pub fn refine_circuit_design(
                     }
                 }
                 if adjusted_b {
-                    actions.push("aligned orthogonal magnetic induction B for Faraday motional EMF".to_owned());
+                    actions.push(
+                        "aligned orthogonal magnetic induction B for Faraday motional EMF"
+                            .to_owned(),
+                    );
                 }
             }
         }
@@ -2833,8 +2862,7 @@ fn levenberg_marquardt_log_conductivity_step(
         }
         if let Ok(trial_solved) = solve_circuit_design(&trial) {
             let loss = evaluate_scalar_loss(&trial, &trial_solved, target);
-            if loss < current_loss * 0.999
-                && best.as_ref().is_none_or(|(best_l, _)| loss < *best_l)
+            if loss < current_loss * 0.999 && best.as_ref().is_none_or(|(best_l, _)| loss < *best_l)
             {
                 best = Some((loss, trial));
             }

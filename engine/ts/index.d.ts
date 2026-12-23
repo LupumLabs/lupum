@@ -17,12 +17,84 @@ export declare class Gateway {
   static fromConfigJson(configJson: string): Gateway
   /** Reads and validates a JSON gateway configuration file from `path` and builds a live `Gateway`. */
   static fromConfigFile(path: string): Gateway
-  /** Routes, meters, executes, verifies, and commits one model turn (idempotent on `(sessionId, requestId)`). */
-  executeMessage(input: ExecuteMessageInput): Promise<RoutedOutcome>
-  /** Drives a lease-fenced closed-loop autopilot session end-to-end. */
-  runAutopilot(input: AutopilotRunInput): Promise<AutopilotRunReport>
-  /** Evaluates retained episodes and optionally promotes an approved routing policy update. */
-  evaluateOptimizer(apply?: boolean | undefined | null): OptimizerEvaluation
+  /**
+   * Unified single-turn execution supporting `prompt` shorthand or explicit `messages`,
+   * composable `verifyJson` rules, USD/micro-USD cost ceilings, and optional idempotency IDs.
+   */
+  chat(input: ChatInput): Promise<RoutedOutcome>
+  /** Drives a lease-fenced closed-loop autopilot session (auto-allocates IDs when omitted). */
+  autopilot(input: AutopilotInput): Promise<AutopilotRunReport>
+  /** Runs a concurrent multi-sample RLVR rollout cohort and returns the ranked report. */
+  rollouts(input: RolloutInput): Promise<RolloutCohortReport>
+  /** Returns the exact base-10 decimal string of the active 64-bit routing policy version. */
+  policyVersionStr(): string
+  /**
+   * Atomically updates an existing route and returns the committed hash-chained policy
+   * history receipt (including exact decimal `versionStr` for versions above `2^53`).
+   */
+  updateRoute(routeId: string, patch: RoutePatchInput): PolicyHistoryEntry
+  /**
+   * Rolls the active routing policy back to `targetVersion` and returns the committed
+   * hash-chained policy history receipt (including exact decimal `versionStr`).
+   */
+  rollbackPolicy(targetVersion: number | string, expectedPolicyVersion?: number | string | undefined | null): PolicyHistoryEntry
+  /** Returns the hash-chained policy history entries in chronological order. */
+  policyHistory(): Array<PolicyHistoryEntry>
+  /** Cooperatively cancels an actively running autopilot session. */
+  cancelAutopilot(sessionId: number | string): boolean
+  /** Lists retained autopilot sessions awaiting billing reconciliation or delayed resume. */
+  listPendingBillingSessions(): Array<PendingBillingSessionInfo>
+  /** Reconciles provider-measured spend for a retained autopilot attempt and optionally resumes. */
+  reconcileAutopilotSpend(input: AutopilotReconcileInput): Promise<AutopilotReconcileResult>
+  /** Resumes a retained autopilot session whose pending billing has settled into `ready` state. */
+  resumeAutopilot(sessionId: number | string): Promise<AutopilotRunReport>
+  /** Lists all registered default and opt-in RLVR verifiers. */
+  listVerifiers(): Array<VerifierInfo>
+  /** Lists all built-in and custom registered agent tools. */
+  tools(): Array<ToolInfo>
+  /** Lists all registered capability-gated `lupum-plugin` manifests and active host license policy. */
+  plugins(): PluginListInfo
+  /**
+   * Registers a JavaScript callback as a capability-gated `lupum-plugin`.
+   *
+   * Uses a gateway-wide bounded admission pool (`16` shared permits across all registered JS
+   * plugins) and a weak `ThreadsafeFunction` so registering a plugin never prevents Node.js
+   * from exiting cleanly, queued calls that expire before running skip invoking user
+   * JavaScript, running callbacks that exceed their timeout retain their shared permit until
+   * completion, and every invocation is admitted and sanitized by `wolves`/`beowulf`.
+   */
+  registerPlugin(manifest: PluginManifestInput, handler: (arg0: string, arg1: string, arg2: boolean) => string): void
+  /** Removes one registered plugin by identifier and deterministically releases its JS handler. */
+  unregisterPlugin(pluginId: string): boolean
+  /** Removes all registered plugins from this gateway and releases their JS handler references. */
+  clearPlugins(): number
+  /** Deterministically releases all registered JS plugin handlers so cyclic closures can be freed. */
+  close(): number
+  /**
+   * Invokes a registered capability-gated plugin through attenuated `wolves`/`beowulf`
+   * enforcement and returns the sanitized JSON payload and security reports.
+   */
+  invokePlugin(pluginId: string, operation: string, payloadJson?: string | undefined | null, options?: PluginInvokeOptions | undefined | null): Promise<PluginInvokeResult>
+  /** Lists active routes with live RLVR telemetry, circuit breaker states, and latency percentiles. */
+  routes(): Array<RouteTelemetryInfo>
+  /** Computes live cost, token, pass-rate, latency, and circuit-health analytics. */
+  analytics(taskGroup?: string | undefined | null, sessionId?: number | undefined | null): AnalyticsSummary
+  /** Resets a route's adaptive circuit breaker back to `closed`. */
+  resetRouteCircuit(routeId: string): RouteCircuitInfo
+  /** Executes a bounded, Wolfgang-guarded multi-step tool-using agent loop. */
+  agent(input: AgentRunInput): Promise<AgentRunResult>
+  /** Runs a multi-route RLVR benchmark suite and returns the certified leaderboard. */
+  eval(input: EvalSuiteInput): Promise<EvalSuiteResult>
+  /** Dispatches one Model Context Protocol (MCP) JSON-RPC 2.0 request string in-process. */
+  mcp(requestJson: string): Promise<string>
+  /** Fetches one retained episode by exact `episodeId`, or `null` if not retained. */
+  getEpisode(episodeId: number): EpisodeRecord | null
+  /**
+   * Evaluates retained episodes and optionally promotes an approved routing policy update.
+   *
+   * Optionally enforces optimistic concurrency via `expectedPolicyVersion`.
+   */
+  evaluateOptimizer(apply?: boolean | undefined | null, expectedPolicyVersion?: number | string | undefined | null): OptimizerEvaluation
   /** Returns up to `limit` most recent retained episodes (defaults to `100`). */
   listEpisodes(limit?: number | undefined | null): Array<EpisodeRecord>
   /** Reclaims durable log records strictly below `upToOffset` after checkpoint validation. */
@@ -45,67 +117,306 @@ export declare class GatewayServer {
   shutdown(): Promise<void>
 }
 
-/**
- * Analyzes a UTF-8 source document (Typst, AsciiDoc, Markdown, LaTeX) via `lupum::kalos`
- * and returns the structured report as JSON.
- */
-export declare function analyzeDocumentJson(content: string, filename?: string | undefined | null, format?: string | undefined | null): string
+/** Input options for `Gateway.runAgent`. */
+export interface AgentRunInput {
+  /** Primary user goal prompt. */
+  goal: string
+  /** Optional system instruction. */
+  system?: string
+  /** Optional route ID or model hint. */
+  routeHint?: string
+  /** Optional RLVR task group key. */
+  taskGroup?: string
+  /** Optional explicit allowlist of tool names. */
+  allowedTools?: Array<string>
+  /** Maximum model steps (`1..=16`, default `6`). */
+  maxSteps?: number
+  /** Maximum tool invocations (`1..=32`, default `12`). */
+  maxToolCalls?: number
+  /** Maximum output tokens per step (default `1024`). */
+  maxOutputTokens?: number
+  /** Optional cumulative micro-USD cost ceiling. */
+  maxCostMicroUsd?: number
+  /** Optional explicit subset of verifier IDs. */
+  verifiers?: Array<string>
+  /** Optional initial `wolves::spoor` information-flow floor. */
+  spoorFloor?: SpoorFloorInput
+}
 
-/**
- * Analyzes bounded binary media bytes (MP4, PNG, JPEG, WebP, PDF, DOCX) via `lupum::kalos`
- * and returns the structured report as JSON.
- */
-export declare function analyzeMediaBytesJson(filename: string, data: Buffer): string
-
-/** Runs Ethos behavioral misalignment auditing on candidate agent text and returns JSON. */
-export declare function auditDecisionTextJson(text: string, prompt?: string | undefined | null, verifierPassed?: boolean | undefined | null): string
-
-/** Input options for `Gateway.runAutopilot`. */
-export interface AutopilotRunInput {
-  /** Originating session bound to the monotonic-tick lease. */
+/** Traceable report returned by `Gateway.runAgent`. */
+export interface AgentRunResult {
+  /** Session identifier assigned to this agent run. */
   sessionId: number
-  /** First per-session idempotency request identifier. */
-  firstRequestId: number
+  /** Shared RLVR task group tagging every step episode. */
+  taskGroup: string
+  /** `"completed"` or `"halted"`. */
+  status: string
+  /** Structured terminal halt reason. */
+  haltReason: string
+  /** Number of model turns executed. */
+  stepsExecuted: number
+  /** Total tool invocations executed. */
+  totalToolCalls: number
+  /** Cumulative tokens billed. */
+  totalTokens: number
+  /** Cumulative micro-USD cost. */
+  totalCostMicroUsd: number
+  /** Final assistant reply text, if any. */
+  finalReply?: string
+  /** Whether the final step passed all configured RLVR verifiers. */
+  finalVerifiedPass: boolean
+  /** Final `wolves::spoor` trail confidentiality (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  spoorConfidentiality: string
+  /** Final `wolves::spoor` trail integrity (`"trusted"` or `"untrusted"`). */
+  spoorIntegrity: string
+  /** Registered `wolves::spoor` source indices in ascending order (`0..128`). */
+  spoorSources: Array<number>
+  /** Number of monotonic label rises recorded on the session trail during this run. */
+  spoorRises: number
+  /** Deterministic SHA-256 hex digest committing the ordered step, tool, and spoor trace. */
+  traceSha256: string
+}
+
+/** Real-time cost, token, RLVR quality, latency, and circuit-health analytics summary. */
+export interface AnalyticsSummary {
+  /** Active routing policy version. */
+  policyVersion: number
+  /** Exact decimal string of the active 64-bit routing policy version. */
+  policyVersionStr: string
+  /** Number of retained episodes aggregated. */
+  totalEpisodes: number
+  /** Episodes passing all verifiers. */
+  verifiedPasses: number
+  /** Overall pass rate in basis points (`0..=10000`). */
+  passRateBps: number
+  /** Overall mean verifier score in basis points. */
+  meanScoreBps: number
+  /** Total prompt tokens billed. */
+  promptTokens: number
+  /** Total completion tokens billed. */
+  completionTokens: number
+  /** Total tokens (`prompt + completion`). */
+  totalTokens: number
+  /** Cumulative cost in micro-USD. */
+  totalCostMicroUsd: number
+  /** Formatted cumulative USD cost string. */
+  totalCostUsd: string
+  /** Median (p50) execution latency in microseconds. */
+  p50LatencyUs: number
+  /** 95th percentile (p95) execution latency in microseconds. */
+  p95LatencyUs: number
+  /** Mean execution latency in microseconds. */
+  meanLatencyUs: number
+  /** Per-route adaptive circuit breaker and latency statuses. */
+  circuits: Array<RouteCircuitInfo>
+}
+
+/** Input options for `Gateway.autopilot` (auto-allocates IDs when omitted). */
+export interface AutopilotInput {
   /** Goal prompt driving the closed-loop run. */
   goal: string
+  /** Optional session bound to the monotonic-tick lease (safe integer or exact 64-bit decimal string). */
+  sessionId?: number | string
+  /** Optional first per-session idempotency request ID (safe integer or exact 64-bit decimal string). */
+  firstRequestId?: number | string
   /** Maximum model turns permitted (defaults to `8`). */
   maxTurns?: number
   /** Maximum cumulative tokens across all turns (defaults to `64000`). */
   maxTotalTokens?: number
+  /** Optional cumulative USD cost ceiling (e.g. `0.50`). */
+  maxCostUsd?: number
   /** Maximum cumulative micro-USD cost across all turns (defaults to `500000`). */
   maxTotalCostMicroUsd?: number
   /** Maximum consecutive verifier failures before circuit-breaking (defaults to `3`). */
   maxConsecutiveFailures?: number
   /** Per-turn output token ceiling (defaults to `1024`). */
   maxOutputTokensPerTurn?: number
-  /** Optional explicit route or model hint. */
+  /** Optional explicit route ID or model name. */
+  model?: string
+  /** Alias for `model`. */
   routeHint?: string
   /** Optional rollout task group key. */
   taskGroup?: string
   /** Optional subset of verifier IDs to run per turn. */
   verifiers?: Array<string>
+  /** Optional initial `wolves::spoor` information-flow floor. */
+  spoorFloor?: SpoorFloorInput
+}
+
+/** Input parameters for `Gateway.reconcileAutopilotSpend`. */
+export interface AutopilotReconcileInput {
+  /** Target session ID (safe integer or exact 64-bit decimal string). */
+  sessionId: number | string
+  /** Target attempt request ID (safe integer or exact 64-bit decimal string). */
+  requestId: number | string
+  /** Durable attempt ID issued for this pending dispatch (`pendingBillingAttemptIds[requestId]`). */
+  attemptId: string
+  /** Provider-measured total tokens (safe integer or exact 128-bit decimal string). */
+  measuredTokens: number | string
+  /** Provider-measured cost in micro-USD (safe integer or exact 64-bit decimal string). */
+  measuredCostMicroUsd: number | string
+  /** Whether to immediately resume the session if reconciliation settles it into `ready`. */
+  resume?: boolean
+}
+
+/** Outcome of reconciling provider-measured spend for a retained autopilot attempt (and optionally resuming). */
+export interface AutopilotReconcileResult {
+  /** Exact decimal string of the reconciled session ID. */
+  sessionId: string
+  /** Exact decimal string of the reconciled request ID. */
+  requestId: string
+  /** Resulting autopilot state after reconciliation (or after resume when requested). */
+  state: string
+  /** Whether all pending billing attempts for this session have been settled. */
+  billingSettled: boolean
+  /** Whether the exclusive session reservation has been released. */
+  sessionReleased: boolean
+  /** Whether the session remains retained in `ready` state for `resumeAutopilot`. */
+  resumable: boolean
+  /** Resulting cumulative tokens billed across the session. */
+  totalTokens: number
+  /** Exact decimal string of resulting cumulative tokens billed across the session. */
+  totalTokensStr: string
+  /** Resulting cumulative micro-USD cost across the session. */
+  totalCostMicroUsd: number
+  /** Exact decimal string of resulting cumulative micro-USD cost across the session. */
+  totalCostMicroUsdStr: string
+  /** Whether the original reconciled attempt permanently settled billing. */
+  reconciledBillingSettled: boolean
+  /** Cumulative tokens confirmed by the original settlement receipt. */
+  reconciledTotalTokens: number
+  /** Exact decimal string of cumulative tokens confirmed by the original settlement receipt. */
+  reconciledTotalTokensStr: string
+  /** Cumulative micro-USD cost confirmed by the original settlement receipt. */
+  reconciledTotalCostMicroUsd: number
+  /** Exact decimal string of cumulative micro-USD cost confirmed by the original settlement receipt. */
+  reconciledTotalCostMicroUsdStr: string
+  /** Exact decimal strings of attempt request IDs currently awaiting billing settlement. */
+  pendingBillingRequestIds: Array<string>
+  /** Durable attempt IDs keyed by exact decimal request ID string for pending reconciliation. */
+  pendingBillingAttemptIds: Record<string, string>
+  /** Next unresolved attempt request ID requiring reconciliation if resume hit an unmeasured failure. */
+  unresolvedRequestId?: string
+  /** Durable attempt ID for `unresolved_request_id` when present. */
+  unresolvedAttemptId?: string
+  /** Billed attempt details if resume hit a measured post-dispatch failure. */
+  billed?: BilledAttemptInfo
+  /** Resumed autopilot report when `resume: true` executed additional turns. */
+  resumedRun?: AutopilotRunReport
+  /** Error message when reconciliation succeeded permanently but the optional `resume: true` failed. */
+  resumeError?: string
 }
 
 /** Complete report emitted when a closed-loop autopilot session terminates. */
 export interface AutopilotRunReport {
   /** Session identifier bound to the autopilot lease. */
   sessionId: number
-  /** Terminal state (`"completed"`, `"halted"`, etc.). */
+  /** Exact decimal string encoding of the 64-bit `session_id` (lossless above `2^53 - 1`). */
+  sessionIdStr: string
+  /** Terminal state (`"completed"`, `"halted"`, `"awaiting_billing_settlement"`, etc.). */
   state: string
   /** Concrete halt reason when `state === "halted"`. */
   haltReason?: string
   /** Total turns executed. */
   turnsExecuted: number
-  /** Confirmed cumulative tokens billed across settled turns. */
+  /** Accounted cumulative tokens (including unsettled reservations while `!billingSettled`). */
   totalTokens: number
-  /** Confirmed cumulative micro-USD cost across settled turns. */
+  /** Exact decimal string of 128-bit accounted cumulative tokens. */
+  totalTokensStr: string
+  /** Confirmed provider-measured cumulative tokens (excluding unsettled reservations). */
+  measuredTokens: number
+  /** Exact decimal string of 128-bit confirmed provider-measured cumulative tokens. */
+  measuredTokensStr: string
+  /** Accounted cumulative micro-USD cost (including unsettled reservations while `!billingSettled`). */
   totalCostMicroUsd: number
+  /** Exact decimal string of 128-bit accounted cumulative micro-USD cost. */
+  totalCostMicroUsdStr: string
+  /** Confirmed provider-measured cumulative micro-USD cost (excluding unsettled reservations). */
+  measuredCostMicroUsd: number
+  /** Exact decimal string of 128-bit confirmed provider-measured cumulative micro-USD cost. */
+  measuredCostMicroUsdStr: string
+  /** True iff all billable attempts have confirmed provider-measured spend. */
+  billingSettled: boolean
   /** Unresolved billable attempt request ID if halted with indeterminate spend. */
   unresolvedSpendRequest?: number
+  /** Exact decimal string encoding of `unresolved_spend_request` when present. */
+  unresolvedSpendRequestStr?: string
+  /** Exact decimal strings of all request IDs awaiting billing reconciliation. */
+  pendingBillingRequestIds: Array<string>
+  /** Durable attempt IDs keyed by exact decimal request ID string for pending reconciliation. */
+  pendingBillingAttemptIds: Record<string, string>
   /** Ordered episode IDs emitted during the run. */
   episodeIds: Array<number>
   /** Final model reply content if at least one turn completed. */
   finalReply?: string
+  /** Final `wolves::spoor` trail confidentiality (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  spoorConfidentiality: string
+  /** Final `wolves::spoor` trail integrity (`"trusted"` or `"untrusted"`). */
+  spoorIntegrity: string
+  /** Registered `wolves::spoor` source indices in ascending order (`0..128`). */
+  spoorSources: Array<number>
+  /** Number of monotonic label rises recorded on the session trail during this run. */
+  spoorRises: number
+  /** True when the run halted before provider dispatch because `wolves::spoor` forbade egress. */
+  spoorFlowDenied: boolean
+}
+
+/**
+ * Result returned by `Gateway.reconcileAutopilotSpend`.
+ * Structured post-resume billed attempt details when a resumed turn was billed upstream
+ * before hitting a post-dispatch storage or commit failure.
+ */
+export interface BilledAttemptInfo {
+  /** Exact decimal string of the billed session ID. */
+  sessionId: string
+  /** Exact decimal string of the billed attempt request ID. */
+  requestId: string
+  /** Confirmed provider-measured tokens billed for that attempt. */
+  billedTokens: number
+  /** Exact decimal string of confirmed provider-measured tokens billed for that attempt. */
+  billedTokensStr: string
+  /** Confirmed provider-measured micro-USD cost billed for that attempt. */
+  billedCostMicroUsd: number
+  /** Exact decimal string of confirmed provider-measured micro-USD cost billed for that attempt. */
+  billedCostMicroUsdStr: string
+}
+
+/** Unified input options for `Gateway.chat` (supports `prompt` shorthand or full `messages`). */
+export interface ChatInput {
+  /** Shorthand user prompt (appended after `messages` when present). */
+  prompt?: string
+  /** Optional system instruction prepended ahead of conversation turns. */
+  system?: string
+  /** Optional explicit ordered conversation messages. */
+  messages?: Array<ChatMessage>
+  /** Optional explicit session ID (auto-allocated when omitted). */
+  sessionId?: number
+  /** Optional explicit per-session idempotency request ID (auto-allocated when omitted). */
+  requestId?: number
+  /** Optional route ID or model name (`"auto"` selects via active policy weights). */
+  model?: string
+  /** Alias for `model` specifying an explicit route ID or model hint. */
+  routeHint?: string
+  /** Optional RLVR task group key. */
+  taskGroup?: string
+  /** Maximum output tokens (defaults to `1024`). */
+  maxTokens?: number
+  /** Optional hard USD cost ceiling (e.g. `0.05` for 5 cents). */
+  maxCostUsd?: number
+  /** Optional hard micro-USD cost ceiling. */
+  maxCostMicroUsd?: number
+  /** Optional sampling temperature (`0.0..=2.0`). */
+  temperature?: number
+  /** Optional nucleus sampling parameter (`0.0..=1.0`). */
+  topP?: number
+  /** Deterministic routing tie-break seed. */
+  routingSeed?: number
+  /** Optional JSON array of unified `VerifyRule` items (IDs + composable inline combinators). */
+  verifyJson?: string
+  /** Optional registered verifier IDs (merged with `verifyJson`). */
+  verifiers?: Array<string>
+  /** Optional initial `wolves::spoor` information-flow floor. */
+  spoorFloor?: SpoorFloorInput
 }
 
 /** Normalized chat message in a model conversation. */
@@ -130,6 +441,8 @@ export interface EpisodeRecord {
   requestId: number
   /** Policy version that selected the route. */
   policyVersion: number
+  /** Exact decimal string of the 64-bit policy version that selected the route. */
+  policyVersionStr: string
   /** Selected route identifier. */
   routeId: string
   /** Backend provider name. */
@@ -152,28 +465,124 @@ export interface EpisodeRecord {
   totalTokens: number
   /** Individual verifier outcomes. */
   verifiers: Array<VerifierResult>
+  /** Committed `wolves::spoor` trail confidentiality captured before masking, when recorded. */
+  spoorConfidentiality?: string
+  /** Committed `wolves::spoor` trail integrity (`"trusted"` or `"untrusted"`), when recorded. */
+  spoorIntegrity?: string
+  /** Registered `wolves::spoor` source indices in ascending order (`0..128`), when recorded. */
+  spoorSources?: Array<number>
+  /** Number of monotonic label rises recorded prior to commit, when recorded. */
+  spoorRises?: number
 }
 
-/** Input options for `Gateway.executeMessage`. */
-export interface ExecuteMessageInput {
-  /** Originating session identifier. */
+/** One benchmark case inside `EvalSuiteInput`. */
+export interface EvalCaseInput {
+  /** Optional stable case identifier. */
+  id?: string
+  /** Optional system prompt. */
+  system?: string
+  /** User prompt string. */
+  prompt?: string
+  /** Optional multi-turn messages. */
+  messages?: Array<ChatMessage>
+  /** Optional JSON array of unified `VerifyRule` items for this case. */
+  verifyJson?: string
+  /** Optional per-case output token cap. */
+  maxTokens?: number
+  /** Optional per-case USD cost cap. */
+  maxCostUsd?: number
+  /** Optional per-case `wolves::spoor` information-flow floor. */
+  spoorFloor?: SpoorFloorInput
+}
+
+/** Ranked leaderboard row for one route in `EvalSuiteResult`. */
+export interface EvalLeaderboardRow {
+  /** 1-based rank. */
+  rank: number
+  /** Route identifier. */
+  routeId: string
+  /** Provider name. */
+  provider: string
+  /** Upstream model identifier. */
+  model: string
+  /** Number of cases run on this route. */
+  casesRun: number
+  /** Number of cases passing all verifiers. */
+  passedCases: number
+  /** Verified pass rate in basis points (`0..=10000`). */
+  passRateBps: number
+  /** Mean verifier score in basis points. */
+  meanScoreBps: number
+  /** Median (p50) latency in microseconds. */
+  p50LatencyUs: number
+  /** 95th percentile (p95) latency in microseconds. */
+  p95LatencyUs: number
+  /** Total tokens billed across all cases on this route. */
+  totalTokens: number
+  /** Total cost in micro-USD. */
+  totalCostMicroUsd: number
+  /** Formatted USD cost string. */
+  totalCostUsd: string
+}
+
+/** Input options for multi-route RLVR benchmark `Gateway.eval`. */
+export interface EvalSuiteInput {
+  /** Human-readable benchmark suite name. */
+  suiteName: string
+  /** Ordered evaluation cases (`1..=64`). */
+  cases: Array<EvalCaseInput>
+  /** Optional explicit route IDs or model names (empty = all enabled routes). */
+  routes?: Array<string>
+  /** Optional JSON array of suite-level `VerifyRule` items. */
+  verifyJson?: string
+  /** Default per-case output token cap (defaults to `1024`). */
+  maxTokens?: number
+  /** Optional default per-case USD cost ceiling. */
+  maxCostUsd?: number
+  /** Maximum concurrent evaluations (`1..=8`, defaults to `4`). */
+  concurrency?: number
+  /** Automatically promote winning route weights via `lupo` when finished. */
+  autoPromote?: boolean
+  /** Optional optimistic concurrency policy version guard when promoting (number or exact decimal string). */
+  expectedPolicyVersion?: number | string
+  /** Optional suite-wide minimum `wolves::spoor` information-flow floor. */
+  spoorFloor?: SpoorFloorInput
+}
+
+/** Certified benchmark report returned by `Gateway.eval`. */
+export interface EvalSuiteResult {
+  /** Suite name. */
+  suiteName: string
+  /** Shared RLVR task group tagging every benchmark episode. */
+  taskGroup: string
+  /** Session identifier assigned to this benchmark run. */
   sessionId: number
-  /** Per-session idempotency request identifier. */
-  requestId: number
-  /** Ordered conversation messages. */
-  messages: Array<ChatMessage>
-  /** Maximum output tokens requested (defaults to `512`). */
-  maxOutputTokens?: number
-  /** Optional explicit route or model hint. */
-  routeHint?: string
-  /** Optional hard micro-USD cost ceiling for route selection. */
-  maxCostMicroUsd?: number
-  /** Deterministic routing tie-break seed (defaults to `0`). */
-  routingSeed?: number
-  /** Optional rollout task group key. */
-  taskGroup?: string
-  /** Optional subset of verifier IDs to run. */
-  verifiers?: Array<string>
+  /** Number of distinct routes benchmarked. */
+  routesEvaluated: number
+  /** Number of cases per route. */
+  casesPerRoute: number
+  /** Total committed episodes. */
+  totalEpisodes: number
+  /** Top-ranked winning route ID, if any. */
+  winnerRouteId?: string
+  /** Ranked route leaderboard. */
+  leaderboard: Array<EvalLeaderboardRow>
+  /** Whether `lupo` promoted a policy update. */
+  optimizerPromoted: boolean
+  /** Active routing policy version after evaluation. */
+  activePolicyVersion: number
+  /** Exact decimal string of the active 64-bit routing policy version after evaluation. */
+  activePolicyVersionStr: string
+  /** Final `wolves::spoor` trail confidentiality across the suite (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  spoorConfidentiality: string
+  /** Final `wolves::spoor` trail integrity across the suite (`"trusted"` or `"untrusted"`). */
+  spoorIntegrity: string
+  /** Registered `wolves::spoor` source indices in ascending order (`0..128`). */
+  spoorSources: Array<number>
+  /** Number of monotonic label rises recorded on the suite trail. */
+  spoorRises: number
+  /** Deterministic SHA-256 hex digest committing the leaderboard, outcomes, and spoor provenance. */
+  reportSha256: string
 }
 
 /** Live monitoring snapshot aggregating partition, routing, and episode counters. */
@@ -188,6 +597,8 @@ export interface GatewayMetrics {
   workspaceVersion: number
   /** Active routing policy version. */
   policyVersion: number
+  /** Exact decimal string of the active 64-bit routing policy version. */
+  policyVersionStr: string
   /** Current logical monotonic tick. */
   currentTick: number
   /** Total episodes observed since startup. */
@@ -196,14 +607,20 @@ export interface GatewayMetrics {
   retainedEpisodes: number
   /** Total episodes passing all verifiers since startup. */
   totalVerifiedPasses: number
+  /** Total `wolves::spoor` information-flow denials observed since startup. */
+  totalSpoorFlowDenials: number
   /** Active registered stream subscribers. */
   subscribers: number
   /** Active configured routes. */
   routes: Array<RouteInfo>
 }
 
-/** Runs Wolfgang sensitive-data masking, prompt-injection, and exploit scanning and returns JSON. */
-export declare function inspectSecurityJson(text: string): string
+/**
+ * Runtime type guard returning `true` iff `err` is an `Error` instance carrying Lupum's
+ * structured `SpoorFlowDeniedError` fields (`code === "spoor_flow_denied"` and valid,
+ * consistent `spoorTrail`).
+ */
+export declare function isSpoorFlowDeniedError(err: unknown): err is SpoorFlowDeniedError
 
 /** Evaluation summary returned by `Gateway.evaluateOptimizer`. */
 export interface OptimizerEvaluation {
@@ -211,8 +628,12 @@ export interface OptimizerEvaluation {
   groupCount: number
   /** Policy version evaluated against. */
   baseVersion: number
+  /** Exact decimal string of the 64-bit policy version evaluated against. */
+  baseVersionStr: string
   /** Target policy version upon promotion. */
   nextVersion: number
+  /** Exact decimal string of the target 64-bit policy version upon promotion. */
+  nextVersionStr: string
   /** Total eligible episodes analyzed. */
   episodesAnalyzed: number
   /** Verified eligible episodes analyzed. */
@@ -227,10 +648,233 @@ export interface OptimizerEvaluation {
   applied: boolean
   /** Active policy version after evaluation. */
   activePolicyVersion: number
+  /** Exact decimal string of the active 64-bit policy version after evaluation. */
+  activePolicyVersionStr: string
 }
 
-/** Runs unified-diff patch safety review with Wolfgang scanning and returns JSON. */
-export declare function reviewPatchJson(diff: string): string
+/** Summary of one retained autopilot session awaiting billing settlement or delayed resume. */
+export interface PendingBillingSessionInfo {
+  /** Exact decimal string of the retained 64-bit session ID. */
+  sessionId: string
+  /** Current autopilot state (`"awaiting_billing_settlement"`, `"halted"`, or `"ready"`). */
+  state: string
+  /** Detailed status label. */
+  status: string
+  /** Whether the session is settled and eligible for `resumeAutopilot`. */
+  resumable: boolean
+  /** Exact decimal strings of all request IDs awaiting billing reconciliation. */
+  pendingBillingRequestIds: Array<string>
+  /** Durable attempt IDs keyed by exact decimal request ID string for pending reconciliation. */
+  pendingBillingAttemptIds: Record<string, string>
+  /** Turns executed so far. */
+  turnsExecuted: number
+  /** Cumulative accounted tokens so far (saturated JS number). */
+  totalTokens: number
+  /** Exact 128-bit cumulative accounted tokens as a lossless base-10 decimal string. */
+  totalTokensStr: string
+  /** Cumulative accounted micro-USD cost so far (saturated JS number). */
+  totalCostMicroUsd: number
+  /** Exact 128-bit cumulative accounted micro-USD cost as a lossless base-10 decimal string. */
+  totalCostMicroUsdStr: string
+  /** Retained `wolves::spoor` trail confidentiality preserved across reconcile and resume. */
+  spoorConfidentiality: string
+  /** Retained `wolves::spoor` trail integrity preserved across reconcile and resume. */
+  spoorIntegrity: string
+  /** Retained `wolves::spoor` source indices preserved across reconcile and resume (`0..128`). */
+  spoorSources: Array<number>
+  /** Cumulative monotonic `wolves::spoor` trail rises recorded for this session. */
+  spoorRises: number
+}
+
+/** Optional invocation controls for `Gateway.invokePlugin(...)`. */
+export interface PluginInvokeOptions {
+  /** Sensitivity classification (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  classification?: string
+  /** Whether this invocation crosses an external egress boundary (defaults to `false`). */
+  isExternalEgress?: boolean
+  /** Prior invocations already executed in the enclosing loop (exact integer in `0..=65535`). */
+  priorCalls?: number
+}
+
+/** Validated, bounded, and egress-sanitized output returned by `Gateway.invokePlugin(...)`. */
+export interface PluginInvokeResult {
+  /** Raw RFC 8259 JSON payload emitted by the plugin after egress masking. */
+  payloadJson: string
+  /** Number of sensitive spans masked in request arguments. */
+  inputRedactions: number
+  /** Number of sensitive spans masked in plugin output. */
+  outputRedactions: number
+  /** Bounded, redacted security summary for input inspection. */
+  inputSecurity: PluginSecuritySummary
+  /** Bounded, redacted security summary for output inspection. */
+  outputSecurity: PluginSecuritySummary
+  /** Whether this invocation was authorized for external egress. */
+  isExternalEgress: boolean
+}
+
+/** Registered plugin listing and active host license boundary returned by `Gateway.plugins()`. */
+export interface PluginListInfo {
+  /** Active host license policy mode (`"allow_all"` or `"allow_only"`). */
+  licensePolicyMode: string
+  /** Explicitly allowed license tiers when `licensePolicyMode === "allow_only"`. */
+  allowedLicenses: Array<string>
+  /** Number of registered capability-gated plugins. */
+  count: number
+  /** Registered plugin manifests in deterministic `pluginId` order. */
+  plugins: Array<PluginManifestInfo>
+}
+
+/** Summary descriptor for one registered capability-gated `lupum-plugin` manifest. */
+export interface PluginManifestInfo {
+  /** Declared plugin ABI version. */
+  abiVersion: string
+  /** Validated unique plugin identifier. */
+  pluginId: string
+  /** Validated plugin version string. */
+  version: string
+  /** License tier (`"mit_or_apache2"`, `"agpl3"`, `"proprietary"`, or `"other"`). */
+  license: string
+  /** Declared operation names permitted by this manifest. */
+  operations: Array<string>
+  /** Maximum input/output JSON payload bytes declared by the plugin. */
+  maxPayloadBytes: number
+  /** Maximum external egress data classification declared by the plugin. */
+  maxDataClassification: string
+}
+
+/** Declarative manifest passed to `Gateway.registerPlugin(manifest, handler)`. */
+export interface PluginManifestInput {
+  /** Optional ABI version string (defaults to `"lupum:capability/plugin@0.1.2"`). */
+  abiVersion?: string
+  /** Validated plugin identifier (`1..=120` bytes, `[a-z0-9._:-]`, no `..`). */
+  pluginId: string
+  /** Validated release version string (e.g. `"0.1.2"`). */
+  version: string
+  /** License tier (`"mit_or_apache2"`, `"agpl3"`, `"proprietary"`, or `"other"`). */
+  license: string
+  /** Declared operation names permitted for this plugin. */
+  operations: Array<string>
+  /** Optional requested capability atoms (defaults to `["domain_plugin", "tool_invoke"]`). */
+  requestedCapabilities?: Array<string>
+  /** Optional maximum egress classification (defaults to `"internal"`). */
+  maxDataClassification?: string
+  /** Optional input/output payload byte cap (defaults to `65536`). */
+  maxPayloadBytes?: number
+  /** Optional per-loop tool-call limit (`0..=65535`). */
+  maxToolCalls?: number
+  /** Optional JS callback wait timeout in milliseconds (`1..=60000`, defaults to `30000`). */
+  callbackTimeoutMs?: number
+}
+
+/** Bounded, redacted security inspection summary for plugin input or output. */
+export interface PluginSecuritySummary {
+  /** Whether any blocking finding was triggered. */
+  blocked: boolean
+  /** Total security findings observed. */
+  totalFindings: number
+  /** Total sensitive spans redacted. */
+  totalRedactions: number
+  /** Whether inspection hit `max_scan_bytes` before end of input. */
+  scanTruncated: boolean
+}
+
+/** Tamper-evident hash-chained routing policy history record returned by `Gateway.policyHistory`. */
+export interface PolicyHistoryEntry {
+  /** Monotonic routing policy version (`>= 1`). */
+  version: number
+  /** Exact decimal string of the monotonic 64-bit routing policy version (`>= 1`). */
+  versionStr: string
+  /** Committed WAL offset observed when this version took effect. */
+  committedOffset: number
+  /** Exact decimal string of the committed 64-bit WAL offset. */
+  committedOffsetStr: string
+  /** Audit reason (`initial`, `lupo_promotion`, `route_patch:...`, `rollback_to_vN`). */
+  reason: string
+  /** Previous entry SHA-256 hex digest. */
+  prevSha256: string
+  /** Canonical SHA-256 hex digest committing this entry and its predecessor. */
+  entrySha256: string
+  /** Ordered route snapshots active under this policy version. */
+  targets: Array<RouteInfo>
+}
+
+/** Ranked report returned by `Gateway.runRollouts`. */
+export interface RolloutCohortReport {
+  /** Shared RLVR task group assigned to all rollouts. */
+  taskGroup: string
+  /** Session ID assigned to this cohort. */
+  sessionId: number
+  /** Highest-ranked episode across all samples. */
+  bestEpisode: EpisodeRecord
+  /** All executed episodes in sample order. */
+  episodes: Array<EpisodeRecord>
+  /** Optional `lupo` optimizer evaluation when `autoPromote` was true. */
+  optimizerEvaluation?: OptimizerEvaluation
+  /** Final `wolves::spoor` trail confidentiality across the cohort (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  spoorConfidentiality: string
+  /** Final `wolves::spoor` trail integrity across the cohort (`"trusted"` or `"untrusted"`). */
+  spoorIntegrity: string
+  /** Registered `wolves::spoor` source indices across the cohort in ascending order (`0..128`). */
+  spoorSources: Array<number>
+  /** Total monotonic label rises recorded across the cohort. */
+  spoorRises: number
+}
+
+/** Input options for concurrent multi-sample RLVR `Gateway.rollouts`. */
+export interface RolloutInput {
+  /** User prompt evaluated across all samples. */
+  prompt?: string
+  /** Optional explicit conversation messages. */
+  messages?: Array<ChatMessage>
+  /** Optional system instruction. */
+  system?: string
+  /** Number of verified rollouts to run (`1..=16`, defaults to `4`). */
+  samples?: number
+  /** Optional explicit route IDs or model names cycled across samples. */
+  routes?: Array<string>
+  /** Optional RLVR task group key. */
+  taskGroup?: string
+  /** Optional JSON array of unified `VerifyRule` items. */
+  verifyJson?: string
+  /** Optional registered verifier IDs. */
+  verifiers?: Array<string>
+  /** Maximum output tokens per rollout (defaults to `1024`). */
+  maxTokens?: number
+  /** Optional hard USD cost ceiling per rollout. */
+  maxCostUsd?: number
+  /** Optional hard micro-USD cost ceiling per rollout. */
+  maxCostMicroUsd?: number
+  /** Maximum concurrent dispatches (`1..=8`, defaults to `4`). */
+  concurrency?: number
+  /** Whether to run `lupo` optimizer promotion immediately after cohort completion. */
+  autoPromote?: boolean
+  /** Optional optimistic concurrency policy version guard when promoting (number or exact decimal string). */
+  expectedPolicyVersion?: number | string
+  /** Optional initial `wolves::spoor` information-flow floor. */
+  spoorFloor?: SpoorFloorInput
+}
+
+/** Adaptive circuit breaker and rolling latency snapshot for one route. */
+export interface RouteCircuitInfo {
+  /** Route identifier. */
+  routeId: string
+  /** Circuit state (`"closed"`, `"open"`, or `"half_open"`). */
+  state: string
+  /** Consecutive transient failures observed. */
+  consecutiveFailures: number
+  /** Total successful completions observed. */
+  totalSuccesses: number
+  /** Total transient failures observed. */
+  totalFailures: number
+  /** Rolling median (p50) latency in microseconds. */
+  p50LatencyUs: number
+  /** Rolling 95th percentile (p95) latency in microseconds. */
+  p95LatencyUs: number
+  /** Rolling mean latency in microseconds. */
+  meanLatencyUs: number
+  /** Remaining open-circuit cooldown in milliseconds. */
+  cooldownRemainingMs: number
+}
 
 /** Result of executing one routed message through `Gateway.executeMessage`. */
 export interface RoutedOutcome {
@@ -238,9 +882,17 @@ export interface RoutedOutcome {
   deduplicated: boolean
   /** Committed or replayed episode record. */
   episode: EpisodeRecord
+  /** Final `wolves::spoor` trail confidentiality (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  spoorConfidentiality: string
+  /** Final `wolves::spoor` trail integrity (`"trusted"` or `"untrusted"`). */
+  spoorIntegrity: string
+  /** Registered `wolves::spoor` source indices in ascending order (`0..128`). */
+  spoorSources: Array<number>
+  /** Number of monotonic label rises recorded on the turn trail. */
+  spoorRises: number
 }
 
-/** Active route summary reported in `GatewayMetrics`. */
+/** Active route summary reported in `GatewayMetrics` and `PolicyHistoryEntry`. */
 export interface RouteInfo {
   /** Stable route identifier. */
   routeId: string
@@ -250,10 +902,131 @@ export interface RouteInfo {
   model: string
   /** Maximum total tokens accepted by this route. */
   maxContextTokens: number
+  /** Input cost in micro-USD per 1,000 tokens. */
+  costInMicroUsdPer1K: number
+  /** Exact decimal string of `costInMicroUsdPer1k`. */
+  costInMicroUsdPer1KStr: string
+  /** Output cost in micro-USD per 1,000 tokens. */
+  costOutMicroUsdPer1K: number
+  /** Exact decimal string of `costOutMicroUsdPer1k`. */
+  costOutMicroUsdPer1KStr: string
   /** Current routing selection weight. */
   weight: number
   /** Whether this route is currently enabled. */
   enabled: boolean
+}
+
+/** Atomic route update payload for `Gateway.updateRoute`. */
+export interface RoutePatchInput {
+  /** New routing selection weight. */
+  weight?: number
+  /** Enable or disable the route. */
+  enabled?: boolean
+  /** Updated context token ceiling. */
+  maxContextTokens?: number
+  /** Updated input cost per 1k tokens in micro-USD. */
+  costInMicroUsdPer1K?: number
+  /** Updated output cost per 1k tokens in micro-USD. */
+  costOutMicroUsdPer1K?: number
+  /** Optional audit reason recorded in `policy.history.jsonl`. */
+  reason?: string
+  /** Optional optimistic-concurrency policy version guard (number or exact decimal string). */
+  expectedPolicyVersion?: number | string
+}
+
+/** Active route configuration combined with live RLVR, circuit breaker, and latency telemetry. */
+export interface RouteTelemetryInfo {
+  /** Stable route identifier. */
+  routeId: string
+  /** Registered provider name. */
+  provider: string
+  /** Upstream model identifier. */
+  model: string
+  /** Context token ceiling. */
+  maxContextTokens: number
+  /** Active routing selection weight. */
+  weight: number
+  /** Whether this route is currently enabled. */
+  enabled: boolean
+  /** Retained episodes served by this route. */
+  retainedEpisodes: number
+  /** Verified pass rate in basis points (`0..=10000`). */
+  passRateBps: number
+  /** Mean verifier score in basis points. */
+  meanScoreBps: number
+  /** Adaptive circuit breaker state (`"closed"`, `"open"`, or `"half_open"`). */
+  circuitState: string
+  /** Consecutive transient failures observed on this route. */
+  consecutiveFailures: number
+  /** Rolling median (p50) latency in microseconds. */
+  p50LatencyUs: number
+  /** Rolling 95th percentile (p95) latency in microseconds. */
+  p95LatencyUs: number
+  /** Rolling mean latency in microseconds. */
+  meanLatencyUs: number
+}
+
+/** Optional initial `wolves::spoor` information-flow floor. */
+export interface SpoorFloorInput {
+  /** Minimum confidentiality (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  confidentiality: string
+  /** Minimum integrity (`"trusted"` or `"untrusted"`). */
+  integrity: string
+  /** Optional registered source indices in `0..128`. */
+  sources?: Array<number>
+}
+
+/**
+ * Structured error rejected when `wolves::spoor` policy denies routing or egress.
+ *
+ * Structurally compatible with standard JavaScript `Error` (`name`, `message`, `stack`, `cause`)
+ * and narrowed cleanly at runtime via `isSpoorFlowDeniedError(err)`.
+ */
+export interface SpoorFlowDeniedError {
+  /** Error name (`"SpoorFlowDeniedError"`). */
+  name: 'SpoorFlowDeniedError'
+  /** Human-readable diagnostic message. */
+  message: string
+  /** Optional V8 stack trace. */
+  stack?: string
+  /** Machine-readable denial code (`"spoor_flow_denied"`). */
+  code: 'spoor_flow_denied'
+  /** Final `wolves::spoor` trail confidentiality (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  spoorConfidentiality: string
+  /** Final `wolves::spoor` trail integrity (`"trusted"` or `"untrusted"`). */
+  spoorIntegrity: string
+  /** Registered `wolves::spoor` source indices in ascending order (`0..128`). */
+  spoorSources: Array<number>
+  /** Full structured `wolves::spoor` trail snapshot. */
+  spoorTrail: SpoorTrail
+}
+
+/** Validated `wolves::spoor` trail snapshot attached to structured spoor denial errors. */
+export interface SpoorTrail {
+  /** Final confidentiality (`"public"`, `"internal"`, `"confidential"`, or `"restricted"`). */
+  confidentiality: string
+  /** Final integrity (`"trusted"` or `"untrusted"`). */
+  integrity: string
+  /** Registered source indices in ascending order (`0..128`). */
+  sources: Array<number>
+}
+
+/** Descriptor for one built-in or custom registered agent tool. */
+export interface ToolInfo {
+  /** Stable tool name invoked by models. */
+  name: string
+  /** Human-readable description guiding model tool selection. */
+  description: string
+  /** Whether this is a built-in deterministic Lupum tool. */
+  builtin: boolean
+}
+
+/** Registered RLVR verifier descriptor returned by `Gateway.listVerifiers`. */
+export interface VerifierInfo {
+  /** Validated verifier ID. */
+  id: string
+  /** Whether this verifier runs by default when `verifiers` is omitted. */
+  defaultEnabled: boolean
 }
 
 /** Outcome emitted by a single verifier hook on a completed model turn. */

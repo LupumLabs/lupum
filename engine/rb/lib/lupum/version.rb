@@ -2,5 +2,5 @@
 
 module Lupum
   # Gem version aligned with the Lupum workspace release.
-  VERSION = "0.1.1"
+  VERSION = "0.1.2"
 end

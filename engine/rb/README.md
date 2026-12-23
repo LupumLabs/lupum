@@ -1,13 +1,8 @@
 # lupum (Ruby)
 
-Official zero-dependency Ruby SDK and offline engineering toolkit for [Lupum](https://lupum.io/) (`MIT OR Apache-2.0`).
+`lupum` for Ruby is the LUPUM zero-dependency Ruby SDK and offline engineering toolkit (`MIT OR Apache-2.0`). It provides a typed HTTP client covering core routing, autopilot billing reconciliation, capability-gated plugins, diagnostics, security, attestation, ETL, search, and ops endpoints of the 111-path / 116-operation LUPUM gateway API, alongside pure-Ruby offline modules for Wolfgang cybersecurity masking, SLSA provenance attestation, CycloneDX 1.5 SBOMs, CSV ETL with PII pseudonymization, Okapi BM25 RAG search, and SRE SLO burn-rate guards.
 
-- **Hosted Console:** https://lupum.io/console/
-- **Docs & Live 55-Endpoint API Reference:** https://lupum.io/docs/
-- **Downloads & Binaries:** https://lupum.io/downloads/
-- **Source Repository:** https://github.com/LupumLabs/lupum
-
-## Installation
+## Install
 
 ```sh
 gem install lupum
@@ -16,19 +11,18 @@ gem install lupum
 Or add to your `Gemfile`:
 
 ```ruby
-gem "lupum", "~> 0.1.1"
+gem "lupum", "~> 0.1.2"
 ```
 
 ## Quickstart
 
-### 1. Connect to the Hosted or Local Lupum Gateway (`Lupum::Client`)
+### 1. Connect to a Local or Hosted LUPUM Gateway (`Lupum::Client`)
 
 ```ruby
 require "lupum"
 
 client = Lupum::Client.new(base_url: "https://lupum.io/api")
 puts client.healthz
-puts client.diagnostics_network["checks"].length # => 20
 
 res = client.send_message(
   session_id: 1001,
@@ -37,6 +31,29 @@ res = client.send_message(
   messages: [{ role: "user", content: "Verify invariant" }]
 )
 puts res["episode"]["route_id"]
+
+# Capability-gated plugin discovery and raw-JSON invocation (requires a plugin declaring `echo` on the host)
+require "json"
+list = client.plugins
+puts list["count"]
+echo_plugin = Array(list["plugins"]).find { |p| Array(p["operations"]).include?("echo") }
+if echo_plugin
+  raw_out = client.invoke_plugin_raw(
+    plugin_id: echo_plugin["plugin_id"],
+    raw_body_json: '{"operation":"echo","payload":{"precision":0.10000000000000000555},"classification":"internal"}'
+  )
+  puts JSON.parse(raw_out)["payload"]
+end
+
+# Autopilot pending-billing inspection and lossless reconciliation
+pending = client.autopilot_pending
+puts pending["sessions"].length
+
+# Live gateway metrics and bounded SSE telemetry stream (including wolves::spoor denials)
+puts client.metrics["total_spoor_flow_denials"]
+client.stream_events(kinds: %w[episode_recorded spoor_flow_denied], max_events: 5) do |ev|
+  puts "#{ev[:event]}: #{ev[:payload] || ev[:data]}"
+end
 ```
 
 ### 2. Offline Cybersecurity Masking & Exploit Scanning (`Lupum::Wolfgang`)
@@ -53,7 +70,7 @@ puts report[:sanitized_text] # => "... [REDACTED:API_KEY]"
 
 ```ruby
 env = Lupum::Attest.sign(
-  subject_name: "lupum-0.1.1.gem",
+  subject_name: "lupum-0.1.2.gem",
   subject_payload: "release-bytes",
   signing_key: "secret-key",
   materials: ["Gemfile.lock"]
@@ -65,7 +82,7 @@ sbom = Lupum::Attest.generate_sbom(filename: "Gemfile.lock", content: File.read(
 puts sbom[:bomFormat] # => "CycloneDX"
 ```
 
-### 4. Tabular ETL & PII Pseudonymization, BM25 RAG Search, and SRE SLO Guard
+### 4. Tabular ETL, BM25 RAG Search, SRE SLO Guard & CLI (`lupum-rb`)
 
 ```ruby
 etl = Lupum::Tabular.analyze_csv(csv_text, group_by: "region", metric_column: "cost_usd", anonymize_columns: ["email"])
@@ -85,14 +102,32 @@ slo = Lupum::Ops.evaluate_slo(
 puts slo[:severity] # => "ok"
 ```
 
-### 5. Offline CLI (`lupum-rb`)
-
 ```sh
 lupum-rb scan prompt.txt
 lupum-rb sbom Gemfile.lock
 lupum-rb health https://lupum.io/api
 ```
 
+## Other Languages & Hosted Tools
+
+The LUPUM gateway and SDKs are available across languages, with interactive documentation, hosted console, and prebuilt binaries at [lupum.io](https://lupum.io):
+
+- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi)
+- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`)
+- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
+- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
+- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
+
+## LUPUM Ecosystem Repositories
+
+| Repository | License | Scope |
+| --- | --- | --- |
+| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
+| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
+| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
+| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+
 ## License
 
-Dual-licensed under `MIT OR Apache-2.0`. Contact: [hello@lupum.io](mailto:hello@lupum.io).
+Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Contact: [hello@lupum.io](mailto:hello@lupum.io).

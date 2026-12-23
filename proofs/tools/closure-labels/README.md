@@ -23,11 +23,11 @@ the registry, work bounds; nothing here runs any software.
 
 | Source | Where | SHA-256 |
 | --- | --- | --- |
-| intake | `$REPO_ROOT/docs/lit-review/2026-12-07-can-a-labelling-checked-edge-by-edge-replace-reachability-rules-intake.typ` (gitignored) | `f0167e00b3ba27c37340743281cb5bb6ee547de97ea6a2ef88c9f844d34d328c` |
-| report | `$REPO_ROOT/docs/lit-review/2026-12-06-can-a-labelling-checked-edge-by-edge-replace-reachability-rules/_report.typ` (gitignored) | `c3010d59f9602d494662795f07fb85203f6a8f06e6a59aa41b621a39e0016f92` |
+| intake | `/Users/alp/issy/docs/lit-review/2026-12-07-can-a-labelling-checked-edge-by-edge-replace-reachability-rules-intake.typ` (gitignored) | `f0167e00b3ba27c37340743281cb5bb6ee547de97ea6a2ef88c9f844d34d328c` |
+| report | `/Users/alp/issy/docs/lit-review/2026-12-06-can-a-labelling-checked-edge-by-edge-replace-reachability-rules/_report.typ` (gitignored) | `c3010d59f9602d494662795f07fb85203f6a8f06e6a59aa41b621a39e0016f92` |
 | Intake's scratch Lean | `.../scratchpad//lean/.lean` (session scratch) | `5befdcaf31f12e57f2710ede002940e77d66d7009d52c9f47042ee7137d55f33` |
 | Scout mirrors | `.../scratchpad//mine/real.py`, `crosscheck.py` (session scratch) | `6c7dca00d3fd605de98dc113943265fb8ecc0084649166ae971d9e32638a54ca`, `045711a905b2c6f7a2e664fa7dc50132ddd7ef75723194b6b0f6980bf036f4e6` |
-| merci draft | `$SCRATCH_ROOT/worktrees/issy-merci-lean-next/issy/merci/src/lean/{audit,policy,graph}.rs`, `.../proofs/boundary.toml` | `2238f949592e880f6a9c12aeceb6c352b4a209266d91b276ab0fdf5ab3edce5b`, `9cbb67a4e58e52541a0ae6162ba43b25849e73d2b283c46fe4abf842ba89b2f1`, `ae9d1afaf3f8332c93f12754c1e6c473894bacf5de8e2a38e111bde90b18036b`, `1517bbbee55d2b18fe222e8b68c87299774c6d153d3381e019f14c39c40157db` |
+| merci draft | `/Volumes/helio/worktrees/issy-merci-lean-next/issy/merci/src/lean/{audit,policy,graph}.rs`, `.../proofs/boundary.toml` | `2238f949592e880f6a9c12aeceb6c352b4a209266d91b276ab0fdf5ab3edce5b`, `9cbb67a4e58e52541a0ae6162ba43b25849e73d2b283c46fe4abf842ba89b2f1`, `ae9d1afaf3f8332c93f12754c1e6c473894bacf5de8e2a38e111bde90b18036b`, `1517bbbee55d2b18fe222e8b68c87299774c6d153d3381e019f14c39c40157db` |
 
 **The merci draft.** The four files above are untracked in the worktree on branch
 `claude/merci-lean-next` (tip `57d41107d`, an ancestor of dev); on 7 December 2026 no commit

@@ -1,19 +1,23 @@
 # Changelog
 
-All notable changes to this crate are documented in this file. The format
-follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0,
-any release can change the public API.
+All notable changes to `will` are documented in this file.
 
-## [0.1.0] - 2026-12-08
+## 0.2.0 (2026-12-15)
+
+Repurposed `will` as the `#![no_std]` session controller and wire communication
+interface crate for `wdaemon` and the Marcellus ecosystem.
 
 ### Added
 
-- Initial release of `will`, the pure deterministic core extracted from `wills`:
-  manifests, pins, evidence records, freshness evaluation, pin-move staleness
-  impact, Lean/Kani/Aeneas output parsers, and Lean declaration-graph analysis
-  (`less`).
-- Zero filesystem I/O, zero subprocesses, and zero OS signal dependencies,
-  enabling `wasm32-unknown-unknown` and sandboxed evaluation targets.
-- Optional `fixture` feature exposing the demo project for downstream test
-  suites.
-- Packaged dual-license texts (`LICENSE-APACHE` and `LICENSE-MIT`).
+- `will::controller`: `no_std` branded session controller, bounded per-session
+  FIFO delivery over Minerva, and exclusive seat custody (extracted from
+  `adaemon::controller`).
+- `will::protocol`: `no_std` validated wire types (`OpenPath`, `PathError`,
+  `Request`, `Reply`, `OpenOutcome`, `FrameError`) and sans-I/O framing
+  (`WDM1` / `WDY1`).
+- `will::io`: `FrameRead` and `FrameWrite` traits plus typed framing helpers
+  preserving silence-before-frame boundaries.
+
+### Removed
+
+- Legacy `0.1.0` project-verification core (archived for `merci`).

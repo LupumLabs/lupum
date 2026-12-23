@@ -4,12 +4,15 @@
 //! type) and the same type object is attached to every submodule that accepts or returns it,
 //! so values flow between `lupum`, `lupum.loup`, `lupum.lupo`, and `lupum.loopem` unchanged.
 
-use lupum::loup::{
-    ChatRequest, ChatResponse, EpisodeId, EpisodeRecord as CoreEpisodeRecord, Epoch,
-    LeaseGeneration, LeaseToken as CoreLeaseToken, Offset, PartitionId, PolicyVersion, RequestId,
-    RouteDecision as CoreRouteDecision, RouteTarget as CoreRouteTarget,
-    RoutingPolicy as CoreRoutingPolicy, SessionId, Tick, TokenUsage,
-    VerifierSignal as CoreVerifierSignal,
+use lupum::{
+    EpisodeSpoorProvenance, PolicyDataClassification,
+    loup::{
+        ChatRequest, ChatResponse, EpisodeId, EpisodeRecord as CoreEpisodeRecord, Epoch,
+        LeaseGeneration, LeaseToken as CoreLeaseToken, Offset, PartitionId, PolicyVersion,
+        RequestId, RouteDecision as CoreRouteDecision, RouteTarget as CoreRouteTarget,
+        RoutingPolicy as CoreRoutingPolicy, SessionId, Tick, TokenUsage,
+        VerifierSignal as CoreVerifierSignal,
+    },
 };
 use pyo3::{exceptions::PyValueError, prelude::*};
 
@@ -17,6 +20,19 @@ use crate::convert::{
     extract_bool, extract_class_seq, extract_i32, extract_or, extract_u32, extract_u64,
     parse_messages, parse_name, parse_optional_name, value_err,
 };
+
+pub(crate) fn policy_classification_str(c: PolicyDataClassification) -> &'static str {
+    match c {
+        PolicyDataClassification::Public => "public",
+        PolicyDataClassification::Internal => "internal",
+        PolicyDataClassification::Confidential => "confidential",
+        PolicyDataClassification::Restricted => "restricted",
+    }
+}
+
+pub(crate) fn spoor_sources_to_u32(sources: &[u8]) -> Vec<u32> {
+    sources.iter().copied().map(u32::from).collect()
+}
 
 /// Monotonic-tick fenced lease token authorizing exclusive partition mutations.
 #[pyclass(frozen, module = "lupum.loup")]
@@ -427,11 +443,21 @@ impl VerifierSignal {
 #[pyclass(frozen, module = "lupum.loup")]
 pub(crate) struct EpisodeRecord {
     pub(crate) inner: CoreEpisodeRecord,
+    pub(crate) spoor: Option<EpisodeSpoorProvenance>,
 }
 
 impl From<CoreEpisodeRecord> for EpisodeRecord {
     fn from(inner: CoreEpisodeRecord) -> Self {
-        Self { inner }
+        Self { inner, spoor: None }
+    }
+}
+
+impl EpisodeRecord {
+    pub(crate) fn from_with_spoor(
+        inner: CoreEpisodeRecord,
+        spoor: Option<EpisodeSpoorProvenance>,
+    ) -> Self {
+        Self { inner, spoor }
     }
 }
 
@@ -508,6 +534,7 @@ impl EpisodeRecord {
                 )?,
                 stages: Vec::new(),
             },
+            spoor: None,
         })
     }
 
@@ -599,6 +626,30 @@ impl EpisodeRecord {
             .cloned()
             .map(|inner| VerifierSignal { inner })
             .collect()
+    }
+
+    #[getter]
+    fn spoor_confidentiality(&self) -> Option<&'static str> {
+        self.spoor
+            .as_ref()
+            .map(|s| policy_classification_str(s.trail.confidentiality))
+    }
+
+    #[getter]
+    fn spoor_integrity(&self) -> Option<&'static str> {
+        self.spoor.as_ref().map(|s| s.trail.integrity.as_str())
+    }
+
+    #[getter]
+    fn spoor_sources(&self) -> Option<Vec<u32>> {
+        self.spoor
+            .as_ref()
+            .map(|s| spoor_sources_to_u32(&s.trail.sources))
+    }
+
+    #[getter]
+    fn spoor_rises(&self) -> Option<u32> {
+        self.spoor.as_ref().map(|s| s.rises)
     }
 
     fn __repr__(&self) -> String {

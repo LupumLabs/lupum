@@ -1,35 +1,26 @@
 # will
 
-`will` is the pure, deterministic core behind [`wills`](https://crates.io/crates/wills).
-Given a pinned project manifest, its `Pin`, committed evidence `Record`s, and
-observed file digests, `will` answers three questions without touching the
-filesystem, spawning subprocesses, or requiring OS signal hooks:
+`will` is the `MIT OR Apache-2.0` `#![no_std]` core and external communication
+interface for `wdaemon` and the Marcellus ecosystem.
 
-- **Which claims does a component rely on?** Claims about the component and
-  claims it declares it relies on, closed under premises.
-- **What evidence checks each claim?** Each support, from pinned bytes through a
-  checker (`kani`, `translation`, or `lean`) to its recorded result, with every
-  assumption the chain rests on.
-- **If a dependency changes, which proofs must run again?** Checks whose inputs
-  change rerun; downstream checks wait on model regeneration and rerun only if
-  generated files change.
+It contains no OS I/O, no clock reads, and no randomness:
 
-`will::less` joins recorded Lean declaration graphs with the claim graph to
-compute claim dependency cones, unreached declarations, and ranked `sorry`
-blockers.
+- `will::controller`: bounded, branded multi-session admission, per-session FIFO
+  command delivery over Minerva dots, and exclusive seat custody (`SessionController`,
+  `SessionGrant`, `Seat`, `ControllerLimits`).
+- `will::protocol`: validated wire types (`OpenPath`, `Request`, `Reply`,
+  `OpenOutcome`) and sans-I/O framing primitives (`RequestHeader`,
+  `encode_request_header`, `decode_reply`, `decode_ready`).
+- `will::io`: minimal `FrameRead` and `FrameWrite` traits with exact
+  silence-before-frame semantics for `wdaemon` and external clients.
 
-Because `will` has no host I/O or signal dependencies, it compiles cleanly to
-`wasm32-unknown-unknown` and sandboxed environments. For on-disk workspaces,
-Git staging, checker execution, repair advice, and the `wills` CLI, use
-[`wills`](https://crates.io/crates/wills). For the `merciless` and `merciful`
-proof-graph CLIs, see [`LupumLabs/merci`](https://github.com/LupumLabs/merci).
-
-## Install
-
-```sh
-cargo add will
-```
+`wdaemon` (AGPL-3.0-only) builds the Unix daemon shell (private `0700`
+directories, ACL checks, broker locks, Unix sockets, deadlines, and process
+supervision) on top of `will`.
 
 ## License
 
-Dual-licensed under the MIT License or the Apache License, Version 2.0.
+Dual-licensed under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT License ([LICENSE-MIT](LICENSE-MIT))

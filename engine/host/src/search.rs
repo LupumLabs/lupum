@@ -316,13 +316,14 @@ impl SearchEngine {
             ));
         }
 
-        let (redacted_body, redaction_count) = match WolfgangInspector::new(WolfgangConfig::audit_preset()) {
-            Ok(inspector) => {
-                let (redacted, report) = inspector.inspect_text(&req.body);
-                (redacted, report.redactions.len())
-            }
-            Err(_) => (req.body.clone(), 0),
-        };
+        let (redacted_body, redaction_count) =
+            match WolfgangInspector::new(WolfgangConfig::audit_preset()) {
+                Ok(inspector) => {
+                    let (redacted, report) = inspector.inspect_text(&req.body);
+                    (redacted, report.redactions.len())
+                }
+                Err(_) => (req.body.clone(), 0),
+            };
 
         let tags: Vec<String> = req
             .tags
@@ -751,20 +752,24 @@ mod tests {
     #[test]
     fn rejects_invalid_doc_ids_and_empty_queries() {
         let mut engine = SearchEngine::empty();
-        assert!(engine
-            .index_document(&SearchIndexRequest {
-                id: "../escape".into(),
-                title: "Bad".into(),
-                body: "Hello".into(),
-                tags: vec![],
-            })
-            .is_err());
-        assert!(engine
-            .query(&SearchQueryRequest {
-                query: "   ".into(),
-                tag: None,
-                top_k: 5,
-            })
-            .is_err());
+        assert!(
+            engine
+                .index_document(&SearchIndexRequest {
+                    id: "../escape".into(),
+                    title: "Bad".into(),
+                    body: "Hello".into(),
+                    tags: vec![],
+                })
+                .is_err()
+        );
+        assert!(
+            engine
+                .query(&SearchQueryRequest {
+                    query: "   ".into(),
+                    tag: None,
+                    top_k: 5,
+                })
+                .is_err()
+        );
     }
 }

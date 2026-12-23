@@ -212,10 +212,107 @@ impl RequestIdReservation {
 
 /// Deterministic per-partition, per-session monotonic request-ID range allocator serializing
 /// autopilot runs and external writers within each session's deduplication domain.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ActiveSessionLock {
+    Provisional(u64),
+    Committed {
+        id: u64,
+        prior: Option<Option<u64>>,
+        synced_floor: Option<Option<u64>>,
+    },
+}
+
+fn max_next_available(a: Option<Option<u64>>, b: Option<Option<u64>>) -> Option<Option<u64>> {
+    match (a, b) {
+        (None, other) | (other, None) => other,
+        (Some(None), _) | (_, Some(None)) => Some(None),
+        (Some(Some(x)), Some(Some(y))) => Some(Some(x.max(y))),
+    }
+}
+
+const MAX_EXACT_UNSETTLED_IDS_PER_SESSION: usize = 64;
+
+/// Bounded per-session record of unresolved post-dispatch request coordinates.
+///
+/// Tracks exact unresolved `RequestId` values up to `MAX_EXACT_UNSETTLED_IDS_PER_SESSION`; if a
+/// single session accumulates more unresolved IDs without retirement, compacts into a monotonic
+/// `blocked_through` ceiling so memory stays strictly bounded per session without ever allowing an
+/// unresolved coordinate to be redispatched.
+/// Classification of an explicit `(session, request_id)` lookup in [`SessionRequestAllocator`]'s
+/// unsettled-request tracker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnresolvedRequestStatus {
+    /// Exact `(session, request_id)` is retained as an unresolved post-dispatch attempt.
+    Exact,
+    /// Coordinate falls at or below a compacted per-session unresolved ceiling; exact dispatch
+    /// history is unavailable (the coordinate may never have been dispatched), so redispatch must
+    /// be refused without claiming this exact coordinate incurred unresolved spend.
+    Compacted {
+        /// Highest request identifier compacted into the per-session non-redispatch ceiling.
+        compacted_through: RequestId,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct UnsettledSessionRecord {
+    exact_ids: BTreeSet<u64>,
+    blocked_through: Option<u64>,
+}
+
+impl UnsettledSessionRecord {
+    fn record_unresolved_id(&mut self, request_id: u64) {
+        if let Some(bound) = self.blocked_through {
+            self.blocked_through = Some(bound.max(request_id));
+            return;
+        }
+        if self.exact_ids.contains(&request_id) {
+            return;
+        }
+        if self.exact_ids.len() < MAX_EXACT_UNSETTLED_IDS_PER_SESSION {
+            self.exact_ids.insert(request_id);
+        } else {
+            let max_id = self
+                .exact_ids
+                .iter()
+                .next_back()
+                .copied()
+                .unwrap_or(0)
+                .max(request_id);
+            self.exact_ids.clear();
+            self.blocked_through = Some(max_id);
+        }
+    }
+
+    fn status(&self, request_id: u64) -> Option<UnresolvedRequestStatus> {
+        if self.exact_ids.contains(&request_id) {
+            return Some(UnresolvedRequestStatus::Exact);
+        }
+        if let Some(bound) = self.blocked_through
+            && request_id <= bound
+        {
+            return Some(UnresolvedRequestStatus::Compacted {
+                compacted_through: RequestId(bound),
+            });
+        }
+        None
+    }
+
+    fn clear_resolved_id(&mut self, request_id: u64) {
+        self.exact_ids.remove(&request_id);
+    }
+
+    fn has_unresolved_ids(&self) -> bool {
+        !self.exact_ids.is_empty() || self.blocked_through.is_some()
+    }
+}
+
+/// Authoritative per-partition request-ID allocator and active-session lock table enforcing
+/// monotonic fresh-ID reservation across concurrent autopilot runs and external writers.
 ///
 /// Enforces at most ONE active reservation per `(partition, session)` at a time, binds each
-/// reservation to this allocator's unique incarnation ID, and refuses external writes until the
-/// active run is terminal and billing-settled and released via [`Self::release_kernel`] or
+/// reservation to this allocator's unique incarnation ID, separates provisional lease-install locks
+/// from committed kernel reservations, and refuses external writes until the active run is
+/// terminal and billing-settled and released via [`Self::release_kernel`] or
 /// [`Self::release_unused`].
 #[derive(Debug, PartialEq, Eq)]
 pub struct SessionRequestAllocator {
@@ -223,7 +320,10 @@ pub struct SessionRequestAllocator {
     partition: PartitionId,
     next_reservation_id: u64,
     next_available: BTreeMap<SessionId, Option<u64>>,
-    active_sessions: BTreeMap<SessionId, u64>,
+    outstanding_single: BTreeMap<SessionId, BTreeSet<u64>>,
+    active_sessions: BTreeMap<SessionId, ActiveSessionLock>,
+    unsettled_sessions: BTreeMap<SessionId, UnsettledSessionRecord>,
+    retired_unsettled_floor: Option<SessionId>,
 }
 
 impl SessionRequestAllocator {
@@ -235,7 +335,10 @@ impl SessionRequestAllocator {
             partition,
             next_reservation_id: 1,
             next_available: BTreeMap::new(),
+            outstanding_single: BTreeMap::new(),
             active_sessions: BTreeMap::new(),
+            unsettled_sessions: BTreeMap::new(),
+            retired_unsettled_floor: None,
         }
     }
 
@@ -249,6 +352,332 @@ impl SessionRequestAllocator {
         self.active_sessions.contains_key(&session)
     }
 
+    /// Returns the total number of session entries currently retained in the allocator
+    /// (committed high-water marks plus active uncommitted single allocations).
+    pub fn tracked_session_count(&self) -> usize {
+        let mut count = self.next_available.len();
+        for session in self.outstanding_single.keys() {
+            if !self.next_available.contains_key(session) {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    /// Returns `true` iff `session` currently holds a committed high-water entry in this allocator.
+    pub fn is_session_tracked(&self, session: SessionId) -> bool {
+        self.next_available.contains_key(&session)
+    }
+
+    /// Returns `true` iff `session` is already represented in the bounded unsettled/active
+    /// capacity set (`unsettled_sessions`, `outstanding_single`, or `active_sessions`).
+    ///
+    /// Deliberately excludes `next_available` (durable high-water tracking) so previously
+    /// committed sessions cannot bypass `max_dedup_sessions` when dispatching new turns that may
+    /// become unsettled.
+    pub fn is_session_counted(&self, session: SessionId) -> bool {
+        self.unsettled_sessions.contains_key(&session)
+            || self.outstanding_single.contains_key(&session)
+            || self.active_sessions.contains_key(&session)
+    }
+
+    /// Returns whether `(session, request_id)` matches an exact unresolved post-dispatch attempt
+    /// or falls at or below a compacted per-session unresolved ceiling.
+    pub fn unresolved_request_status(
+        &self,
+        session: SessionId,
+        request_id: RequestId,
+    ) -> Option<UnresolvedRequestStatus> {
+        self.unsettled_sessions
+            .get(&session)
+            .and_then(|rec| rec.status(request_id.0))
+    }
+
+    /// Returns `true` iff `(session, request_id)` is blocked as an exact or compacted unresolved
+    /// post-dispatch coordinate on `session` (so explicit retries with no durable episode must
+    /// fail closed instead of redispatching).
+    pub fn is_request_unresolved(&self, session: SessionId, request_id: RequestId) -> bool {
+        self.unresolved_request_status(session, request_id)
+            .is_some()
+    }
+
+    /// Returns the number of sessions currently retaining unresolved post-dispatch coordinates
+    /// or non-durable high-water entries (without a covering durable commit or retirement).
+    pub fn unsettled_session_count(&self) -> usize {
+        self.unsettled_sessions.len()
+    }
+
+    /// Returns the count of sessions currently occupying the bounded unsettled/in-flight capacity
+    /// set: retained `unsettled_sessions`, any session holding an in-flight provisional/explicit
+    /// single allocation (`outstanding_single`), and any fresh non-durable autopilot reservation
+    /// (`active_sessions` without prior or synced durable commits).
+    pub fn unsettled_and_fresh_outstanding_count(&self) -> usize {
+        let mut count = self.unsettled_sessions.len();
+        for session in self.outstanding_single.keys() {
+            if !self.unsettled_sessions.contains_key(session) {
+                count += 1;
+            }
+        }
+        for (session, lock) in &self.active_sessions {
+            if self.unsettled_sessions.contains_key(session)
+                || self.outstanding_single.contains_key(session)
+            {
+                continue;
+            }
+            let is_fresh_non_durable = match lock {
+                ActiveSessionLock::Provisional(_) => !self.next_available.contains_key(session),
+                ActiveSessionLock::Committed {
+                    prior,
+                    synced_floor,
+                    ..
+                } => prior.is_none() && synced_floor.is_none(),
+            };
+            if is_fresh_non_durable {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    /// Returns the monotonic session floor retired via [`Self::retire_unsettled_sessions_through`].
+    pub const fn retired_unsettled_floor(&self) -> Option<SessionId> {
+        self.retired_unsettled_floor
+    }
+
+    fn ensure_not_retired(&self, session: SessionId) -> Result<(), AutopilotError> {
+        if let Some(max_retired_session) = self.retired_unsettled_floor
+            && session.0 <= max_retired_session.0
+        {
+            return Err(AutopilotError::SessionRetired {
+                session,
+                max_retired_session,
+            });
+        }
+        Ok(())
+    }
+
+    /// Retires all unsettled high-water entries at or below `floor` (that do not currently hold an
+    /// active autopilot reservation or in-flight single allocation), advancing the monotonic
+    /// `retired_unsettled_floor` so retired session IDs can never be reused.
+    pub fn retire_unsettled_sessions_through(&mut self, floor: SessionId) -> usize {
+        self.retired_unsettled_floor = Some(match self.retired_unsettled_floor {
+            Some(prev) if prev.0 >= floor.0 => prev,
+            _ => floor,
+        });
+        let retired_keys: Vec<SessionId> = self
+            .next_available
+            .range(..=floor)
+            .filter_map(|(&session, _)| {
+                (!self.active_sessions.contains_key(&session)
+                    && !self.outstanding_single.contains_key(&session))
+                .then_some(session)
+            })
+            .collect();
+        let mut retired_unsettled = 0usize;
+        for session in retired_keys {
+            self.next_available.remove(&session);
+            if self.unsettled_sessions.remove(&session).is_some() {
+                retired_unsettled += 1;
+            }
+        }
+        let orphan_unsettled: Vec<SessionId> = self
+            .unsettled_sessions
+            .range(..=floor)
+            .filter_map(|(&session, _)| {
+                (!self.active_sessions.contains_key(&session)
+                    && !self.outstanding_single.contains_key(&session))
+                .then_some(session)
+            })
+            .collect();
+        for session in orphan_unsettled {
+            if self.unsettled_sessions.remove(&session).is_some() {
+                retired_unsettled += 1;
+            }
+        }
+        retired_unsettled
+    }
+
+    /// Prunes committed high-water marks for sessions at or below `retired_session_floor`
+    /// that have neither an active autopilot reservation nor an in-flight single allocation.
+    ///
+    /// Safe because `loup` durably rejects all writes for sessions `<= retired_session_floor`.
+    pub fn prune_retired_sessions(&mut self, retired_session_floor: SessionId) {
+        let retired_keys: Vec<SessionId> = self
+            .next_available
+            .range(..=retired_session_floor)
+            .filter_map(|(&session, _)| {
+                (!self.active_sessions.contains_key(&session)
+                    && !self.outstanding_single.contains_key(&session))
+                .then_some(session)
+            })
+            .collect();
+        for session in retired_keys {
+            self.next_available.remove(&session);
+            self.unsettled_sessions.remove(&session);
+        }
+    }
+
+    /// Returns the next strictly fresh request ID available for `session`, or
+    /// [`AutopilotError::RequestIdExhausted`] once `u64::MAX` has been consumed, or
+    /// [`AutopilotError::SessionRetired`] if `session` is at or below `retired_unsettled_floor`.
+    pub fn next_available(&self, session: SessionId) -> Result<RequestId, AutopilotError> {
+        self.ensure_not_retired(session)?;
+        let base = match self.next_available.get(&session).copied() {
+            Some(None) => return Err(AutopilotError::RequestIdExhausted { session }),
+            Some(Some(next)) => next,
+            None => 0,
+        };
+        let from_outstanding = match self
+            .outstanding_single
+            .get(&session)
+            .and_then(|set| set.iter().next_back().copied())
+        {
+            Some(max_out) => max_out
+                .checked_add(1)
+                .ok_or(AutopilotError::RequestIdExhausted { session })?,
+            None => 0,
+        };
+        Ok(RequestId(base.max(from_outstanding)))
+    }
+
+    /// Atomically allocates and commits one strictly fresh monotonic [`RequestId`] for
+    /// `session` at or above `min_floor` (when provided), returning
+    /// [`AutopilotError::RequestIdExhausted`] once `u64::MAX` has been consumed.
+    ///
+    /// Advances `next_available` in O(1) space per session without retaining per-ID sets, so
+    /// callers that receive a raw [`RequestId`] and later abandon it never accumulate unbounded
+    /// per-session entries or block [`Self::prune_retired_sessions`].
+    ///
+    /// Refuses allocation while `session` holds an active autopilot reservation so external
+    /// writers cannot interleave with an active autopilot run.
+    pub fn allocate_single(
+        &mut self,
+        session: SessionId,
+        min_floor: Option<RequestId>,
+    ) -> Result<RequestId, AutopilotError> {
+        let was_tracked = self.next_available.contains_key(&session);
+        let chosen = self.compute_next_single(session, min_floor)?;
+        self.next_available.insert(session, chosen.checked_add(1));
+        if !was_tracked {
+            // Track fresh non-durable raw allocation entries in bounded admission accounting until
+            // a covering durable commit (`sync_durable_high_water`) or explicit retirement occurs.
+            self.unsettled_sessions.entry(session).or_default();
+        }
+        Ok(RequestId(chosen))
+    }
+
+    /// Atomically allocates and provisionally tracks one strictly fresh monotonic [`RequestId`]
+    /// for `session` at or above `min_floor` (when provided) in `outstanding_single`, without
+    /// mutating `next_available` until [`Self::mark_used`] is called.
+    ///
+    /// Intended exclusively for RAII lease holders that guarantee either [`Self::mark_used`]
+    /// before any durable append attempt or [`Self::release_unused_single`] on early drop.
+    pub fn allocate_provisional_single(
+        &mut self,
+        session: SessionId,
+        min_floor: Option<RequestId>,
+    ) -> Result<RequestId, AutopilotError> {
+        let chosen = self.compute_next_single(session, min_floor)?;
+        self.outstanding_single
+            .entry(session)
+            .or_default()
+            .insert(chosen);
+        Ok(RequestId(chosen))
+    }
+
+    /// Provisionally reserves admission capacity for an explicit single-request execution on
+    /// `(session, request_id)` in `outstanding_single` without mutating `next_available`, so
+    /// concurrent fresh explicit requests share atomic capacity accounting with
+    /// [`Self::allocate_provisional_single`].
+    pub fn reserve_explicit_single(
+        &mut self,
+        session: SessionId,
+        request_id: RequestId,
+    ) -> Result<(), AutopilotError> {
+        self.ensure_not_retired(session)?;
+        if self.active_sessions.contains_key(&session) {
+            return Err(AutopilotError::SessionReservationActive {
+                partition: self.partition,
+                session,
+            });
+        }
+        self.outstanding_single
+            .entry(session)
+            .or_default()
+            .insert(request_id.0);
+        Ok(())
+    }
+
+    fn compute_next_single(
+        &self,
+        session: SessionId,
+        min_floor: Option<RequestId>,
+    ) -> Result<u64, AutopilotError> {
+        self.ensure_not_retired(session)?;
+        if self.active_sessions.contains_key(&session) {
+            return Err(AutopilotError::SessionReservationActive {
+                partition: self.partition,
+                session,
+            });
+        }
+        let next_from_committed = match self.next_available.get(&session).copied() {
+            Some(None) => return Err(AutopilotError::RequestIdExhausted { session }),
+            Some(Some(cur)) => cur,
+            None => 1,
+        };
+        let next_from_outstanding = match self
+            .outstanding_single
+            .get(&session)
+            .and_then(|set| set.iter().next_back().copied())
+        {
+            Some(max_out) => max_out
+                .checked_add(1)
+                .ok_or(AutopilotError::RequestIdExhausted { session })?,
+            None => 1,
+        };
+        Ok(next_from_committed
+            .max(next_from_outstanding)
+            .max(min_floor.map_or(1, |r| r.0)))
+    }
+
+    /// Returns `true` iff `(session, request_id)` is currently held by a provisional single-request
+    /// allocation (`allocate_provisional_single`) that has not yet been committed or released.
+    pub fn is_provisional_single(&self, session: SessionId, request_id: RequestId) -> bool {
+        self.outstanding_single
+            .get(&session)
+            .is_some_and(|set| set.contains(&request_id.0))
+    }
+
+    fn prune_if_retired_and_idle(&mut self, session: SessionId) {
+        if self
+            .retired_unsettled_floor
+            .is_some_and(|floor| session.0 <= floor.0)
+            && !self.active_sessions.contains_key(&session)
+            && !self.outstanding_single.contains_key(&session)
+        {
+            self.next_available.remove(&session);
+            self.unsettled_sessions.remove(&session);
+        }
+    }
+
+    /// Releases an uncommitted provisional allocation produced by
+    /// [`Self::allocate_provisional_single`] when the request fails before reaching durable append.
+    ///
+    /// Never decrements committed high-water marks in `next_available`, so committed or
+    /// append-attempted request IDs can never be reused. If `session` is already at or below
+    /// `retired_unsettled_floor` and no active reservation remains once the last provisional
+    /// allocation is released, its retained allocator state is pruned immediately so retirement
+    /// cannot strand admission capacity.
+    pub fn release_unused_single(&mut self, session: SessionId, request_id: RequestId) {
+        if let Some(set) = self.outstanding_single.get_mut(&session) {
+            set.remove(&request_id.0);
+            if set.is_empty() {
+                self.outstanding_single.remove(&session);
+                self.prune_if_retired_and_idle(session);
+            }
+        }
+    }
+
     /// Monotonically advances the minimum fresh request ID for `session` to at least `min_next`.
     ///
     /// Gateways recovering durable dedup state call this (or [`Self::mark_used`]) so new runs
@@ -259,6 +688,7 @@ impl SessionRequestAllocator {
         session: SessionId,
         min_next: RequestId,
     ) -> Result<(), AutopilotError> {
+        self.ensure_not_retired(session)?;
         if self.active_sessions.contains_key(&session) {
             return Err(AutopilotError::SessionReservationActive {
                 partition: self.partition,
@@ -272,6 +702,90 @@ impl SessionRequestAllocator {
                 self.next_available.insert(session, Some(min_next.0));
             }
         }
+        Ok(())
+    }
+
+    fn advance_high_water_locked(&mut self, session: SessionId, request_id: RequestId) {
+        self.release_unused_single(session, request_id);
+        let next = request_id.0.checked_add(1);
+        if let Some(ActiveSessionLock::Committed { synced_floor, .. }) =
+            self.active_sessions.get_mut(&session)
+        {
+            *synced_floor = max_next_available(*synced_floor, Some(next));
+        }
+        match (self.next_available.get(&session).copied(), next) {
+            (Some(None), _) => {}
+            (_, None) => {
+                self.next_available.insert(session, None);
+            }
+            (Some(Some(cur)), Some(n)) if cur >= n => {}
+            (_, Some(n)) => {
+                self.next_available.insert(session, Some(n));
+            }
+        }
+    }
+
+    /// Advances the session's monotonic high-water mark from authoritative durable storage state
+    /// discovered during partition recovery or WAL rehydration, even when `session` currently
+    /// holds an active autopilot reservation or pending billing kernel.
+    ///
+    /// Also releases any matching uncommitted single-request allocation for `(session, request_id)`
+    /// so automatic allocation after reservation release can never re-issue an ID at or below the
+    /// durable dedup floor.
+    pub fn sync_durable_high_water(&mut self, session: SessionId, request_id: RequestId) {
+        if self
+            .retired_unsettled_floor
+            .is_some_and(|floor| session.0 <= floor.0)
+        {
+            self.release_unused_single(session, request_id);
+            let next = request_id.0.checked_add(1);
+            if let Some(ActiveSessionLock::Committed { synced_floor, .. }) =
+                self.active_sessions.get_mut(&session)
+            {
+                *synced_floor = max_next_available(*synced_floor, Some(next));
+            }
+            self.unsettled_sessions.remove(&session);
+            return;
+        }
+        self.advance_high_water_locked(session, request_id);
+        if let Some(rec) = self.unsettled_sessions.get_mut(&session) {
+            rec.clear_resolved_id(request_id.0);
+            if !rec.has_unresolved_ids() {
+                self.unsettled_sessions.remove(&session);
+            }
+        }
+    }
+
+    /// Marks `request_id` as consumed by an unresolved post-dispatch failure (indeterminate spend
+    /// or cancellation without a durable commit), advancing the high-water mark so automatic
+    /// allocation cannot reuse it AND recording `(session, request_id)` in bounded per-session
+    /// unsettled tracking so explicit retries with no durable episode fail closed until reconciled
+    /// or retired.
+    pub fn mark_unsettled_used(
+        &mut self,
+        session: SessionId,
+        request_id: RequestId,
+    ) -> Result<(), AutopilotError> {
+        if self.active_sessions.contains_key(&session) {
+            return Err(AutopilotError::SessionReservationActive {
+                partition: self.partition,
+                session,
+            });
+        }
+        if self
+            .retired_unsettled_floor
+            .is_some_and(|floor| session.0 <= floor.0)
+        {
+            self.release_unused_single(session, request_id);
+            self.next_available.remove(&session);
+            self.unsettled_sessions.remove(&session);
+            return Ok(());
+        }
+        self.advance_high_water_locked(session, request_id);
+        self.unsettled_sessions
+            .entry(session)
+            .or_default()
+            .record_unresolved_id(request_id.0);
         Ok(())
     }
 
@@ -291,17 +805,7 @@ impl SessionRequestAllocator {
                 session,
             });
         }
-        let next = request_id.0.checked_add(1);
-        match (self.next_available.get(&session).copied(), next) {
-            (Some(None), _) => {}
-            (_, None) => {
-                self.next_available.insert(session, None);
-            }
-            (Some(Some(cur)), Some(n)) if cur >= n => {}
-            (_, Some(n)) => {
-                self.next_available.insert(session, Some(n));
-            }
-        }
+        self.sync_durable_high_water(session, request_id);
         Ok(())
     }
 
@@ -322,11 +826,7 @@ impl SessionRequestAllocator {
                 session,
             });
         }
-        let first = match self.next_available.get(&session).copied() {
-            Some(None) => return Err(AutopilotError::RequestIdExhausted { session }),
-            Some(Some(cur)) => RequestId(cur),
-            None => RequestId(0),
-        };
+        let first = self.next_available(session)?;
         self.reserve_at(session, first, count, run_start_offset)
     }
 
@@ -349,11 +849,7 @@ impl SessionRequestAllocator {
                 session,
             });
         }
-        let min_avail = match self.next_available.get(&session).copied() {
-            Some(None) => return Err(AutopilotError::RequestIdExhausted { session }),
-            Some(Some(cur)) => cur,
-            None => 0,
-        };
+        let min_avail = self.next_available(session)?.0;
         if first_request_id.0 < min_avail {
             return Err(AutopilotError::RequestIdOverlap {
                 session,
@@ -364,10 +860,18 @@ impl SessionRequestAllocator {
         let Some(last) = first_request_id.0.checked_add(u64::from(count - 1)) else {
             return Err(AutopilotError::InvalidConfig);
         };
+        let prior = self.next_available.get(&session).copied();
         let reservation_id = self.next_reservation_id;
         self.next_reservation_id = self.next_reservation_id.wrapping_add(1).max(1);
         self.next_available.insert(session, last.checked_add(1));
-        self.active_sessions.insert(session, reservation_id);
+        self.active_sessions.insert(
+            session,
+            ActiveSessionLock::Committed {
+                id: reservation_id,
+                prior,
+                synced_floor: None,
+            },
+        );
         Ok(RequestIdReservation {
             allocator_id: self.allocator_id,
             reservation_id,
@@ -426,8 +930,43 @@ impl SessionRequestAllocator {
             });
         }
         match self.active_sessions.get(&kernel.session).copied() {
-            Some(active_id) if active_id == kernel.reservation_id => {
+            Some(ActiveSessionLock::Committed {
+                id: active_id,
+                prior,
+                synced_floor,
+            }) if active_id == kernel.reservation_id => {
                 self.active_sessions.remove(&kernel.session);
+                // Reclaim reservations proven to have had zero provider dispatches and zero
+                // durable appends while preserving any pre-existing or recovered durable floor.
+                if !kernel.had_dispatch_or_append() {
+                    if self
+                        .retired_unsettled_floor
+                        .is_some_and(|floor| kernel.session.0 <= floor.0)
+                    {
+                        self.next_available.remove(&kernel.session);
+                        self.unsettled_sessions.remove(&kernel.session);
+                    } else {
+                        match max_next_available(prior, synced_floor) {
+                            Some(restored) => {
+                                self.next_available.insert(kernel.session, restored);
+                            }
+                            None => {
+                                self.next_available.remove(&kernel.session);
+                            }
+                        }
+                    }
+                } else if self
+                    .retired_unsettled_floor
+                    .is_some_and(|floor| kernel.session.0 <= floor.0)
+                {
+                    self.next_available.remove(&kernel.session);
+                    self.unsettled_sessions.remove(&kernel.session);
+                } else if synced_floor.is_none() && prior.is_none() {
+                    // Track non-durable autopilot coordinates that executed a billable dispatch
+                    // without producing any durable log append so repeated post-dispatch pre-append
+                    // failures stay bounded by the shared unsettled-session admission limit.
+                    self.unsettled_sessions.entry(kernel.session).or_default();
+                }
                 Ok(())
             }
             _ => Err(AutopilotError::SessionReservationActive {
@@ -450,8 +989,11 @@ impl SessionRequestAllocator {
             });
         }
         match self.active_sessions.get(&reservation.session).copied() {
-            Some(active_id) if active_id == reservation.reservation_id => {
+            Some(ActiveSessionLock::Committed { id: active_id, .. })
+                if active_id == reservation.reservation_id =>
+            {
                 self.active_sessions.remove(&reservation.session);
+                self.prune_if_retired_and_idle(reservation.session);
                 Ok(())
             }
             _ => Err(AutopilotError::SessionReservationActive {
@@ -460,6 +1002,202 @@ impl SessionRequestAllocator {
             }),
         }
     }
+
+    /// Provisionally locks `session` for an upcoming fresh autopilot range WITHOUT advancing
+    /// `next_available` until [`Self::commit_provisional_reservation`] runs after durable lease
+    /// installation succeeds.
+    pub fn reserve_provisional_fresh(
+        &mut self,
+        session: SessionId,
+        count: u32,
+        run_start_offset: Offset,
+    ) -> Result<ProvisionalAutopilotReservation, AutopilotError> {
+        if self.active_sessions.contains_key(&session) {
+            return Err(AutopilotError::SessionReservationActive {
+                partition: self.partition,
+                session,
+            });
+        }
+        let first = self.next_available(session)?;
+        self.reserve_provisional_at(session, first, count, run_start_offset)
+    }
+
+    /// Provisionally locks `session` for `[first_request_id, first_request_id + count)` WITHOUT
+    /// advancing `next_available` until [`Self::commit_provisional_reservation`] runs after
+    /// durable lease installation succeeds.
+    ///
+    /// If admission fails or is cancelled during lease installation, calling
+    /// [`Self::cancel_provisional_reservation`] unlocks `session` without creating permanent
+    /// allocator entries or exhausting `u64::MAX`.
+    pub fn reserve_provisional_at(
+        &mut self,
+        session: SessionId,
+        first_request_id: RequestId,
+        count: u32,
+        run_start_offset: Offset,
+    ) -> Result<ProvisionalAutopilotReservation, AutopilotError> {
+        if count == 0 {
+            return Err(AutopilotError::InvalidConfig);
+        }
+        if self.active_sessions.contains_key(&session) {
+            return Err(AutopilotError::SessionReservationActive {
+                partition: self.partition,
+                session,
+            });
+        }
+        let min_avail = self.next_available(session)?.0;
+        if first_request_id.0 < min_avail {
+            return Err(AutopilotError::RequestIdOverlap {
+                session,
+                requested: first_request_id,
+                min_available: RequestId(min_avail),
+            });
+        }
+        if first_request_id
+            .0
+            .checked_add(u64::from(count - 1))
+            .is_none()
+        {
+            return Err(AutopilotError::InvalidConfig);
+        }
+        let reservation_id = self.next_reservation_id;
+        self.next_reservation_id = self.next_reservation_id.wrapping_add(1).max(1);
+        self.active_sessions
+            .insert(session, ActiveSessionLock::Provisional(reservation_id));
+        Ok(ProvisionalAutopilotReservation {
+            allocator_id: self.allocator_id,
+            reservation_id,
+            partition: self.partition,
+            session,
+            first_request_id,
+            count,
+            run_start_offset,
+        })
+    }
+
+    /// Returns `true` when `provisional` was minted by this exact allocator for this partition
+    /// and still matches the active provisional lock on its session.
+    pub fn owns_provisional_reservation(
+        &self,
+        provisional: &ProvisionalAutopilotReservation,
+    ) -> bool {
+        provisional.allocator_id == self.allocator_id
+            && provisional.partition == self.partition
+            && self.active_sessions.get(&provisional.session).copied()
+                == Some(ActiveSessionLock::Provisional(provisional.reservation_id))
+    }
+
+    /// Promotes a [`ProvisionalAutopilotReservation`] into a committed [`RequestIdReservation`]
+    /// after durable lease installation succeeds, re-validating monotonicity against any newer
+    /// authoritative recovery floor before advancing `next_available` and minting a distinct
+    /// committed lock phase.
+    ///
+    /// On allocator or partition ownership mismatch, returns `Err((err, Some(provisional)))` so
+    /// the caller retains the linear token and can still release or commit it on its true owner.
+    pub fn commit_provisional_reservation(
+        &mut self,
+        provisional: ProvisionalAutopilotReservation,
+    ) -> Result<RequestIdReservation, (AutopilotError, Option<ProvisionalAutopilotReservation>)>
+    {
+        if !self.owns_provisional_reservation(&provisional) {
+            let err = AutopilotError::SessionReservationActive {
+                partition: self.partition,
+                session: provisional.session,
+            };
+            let foreign = provisional.allocator_id != self.allocator_id
+                || provisional.partition != self.partition;
+            return Err((err, foreign.then_some(provisional)));
+        }
+        let min_avail = match self.next_available(provisional.session) {
+            Ok(avail) => avail.0,
+            Err(err) => {
+                self.active_sessions.remove(&provisional.session);
+                self.prune_if_retired_and_idle(provisional.session);
+                return Err((err, None));
+            }
+        };
+        if provisional.first_request_id.0 < min_avail {
+            self.active_sessions.remove(&provisional.session);
+            self.prune_if_retired_and_idle(provisional.session);
+            return Err((
+                AutopilotError::RequestIdOverlap {
+                    session: provisional.session,
+                    requested: provisional.first_request_id,
+                    min_available: RequestId(min_avail),
+                },
+                None,
+            ));
+        }
+        let Some(last) = provisional
+            .first_request_id
+            .0
+            .checked_add(u64::from(provisional.count - 1))
+        else {
+            self.active_sessions.remove(&provisional.session);
+            self.prune_if_retired_and_idle(provisional.session);
+            return Err((AutopilotError::InvalidConfig, None));
+        };
+        let prior = self.next_available.get(&provisional.session).copied();
+        let committed_id = self.next_reservation_id;
+        self.next_reservation_id = self.next_reservation_id.wrapping_add(1).max(1);
+        self.next_available
+            .insert(provisional.session, last.checked_add(1));
+        self.active_sessions.insert(
+            provisional.session,
+            ActiveSessionLock::Committed {
+                id: committed_id,
+                prior,
+                synced_floor: None,
+            },
+        );
+        Ok(RequestIdReservation {
+            allocator_id: provisional.allocator_id,
+            reservation_id: committed_id,
+            partition: provisional.partition,
+            session: provisional.session,
+            first_request_id: provisional.first_request_id,
+            count: provisional.count,
+            run_start_offset: provisional.run_start_offset,
+        })
+    }
+
+    /// Cancels a [`ProvisionalAutopilotReservation`] when durable lease installation fails or is
+    /// aborted, releasing `active_sessions` without modifying `next_available`.
+    ///
+    /// On allocator, partition, or lock-phase mismatch, returns `Err((err, provisional))` without
+    /// destroying the caller's token so its true owner can still cancel it.
+    pub fn cancel_provisional_reservation(
+        &mut self,
+        provisional: ProvisionalAutopilotReservation,
+    ) -> Result<(), (AutopilotError, ProvisionalAutopilotReservation)> {
+        if self.owns_provisional_reservation(&provisional) {
+            self.active_sessions.remove(&provisional.session);
+            self.prune_if_retired_and_idle(provisional.session);
+            Ok(())
+        } else {
+            let err = AutopilotError::SessionReservationActive {
+                partition: self.partition,
+                session: provisional.session,
+            };
+            Err((err, provisional))
+        }
+    }
+}
+
+/// Linear uncommitted exclusive session lock held while durable lease installation is in flight.
+///
+/// Intentionally does not implement `Clone`: ownership moves either into
+/// [`SessionRequestAllocator::commit_provisional_reservation`] (transitioning to a distinct
+/// committed lock ID) or into [`SessionRequestAllocator::cancel_provisional_reservation`].
+#[derive(Debug, Eq, PartialEq)]
+pub struct ProvisionalAutopilotReservation {
+    allocator_id: u64,
+    reservation_id: u64,
+    partition: PartitionId,
+    session: SessionId,
+    first_request_id: RequestId,
+    count: u32,
+    run_start_offset: Offset,
 }
 
 /// Explicit state machine phase of an [`AutopilotKernel`].
@@ -820,6 +1558,13 @@ pub enum AutopilotError {
         /// Exhausted session identifier.
         session: SessionId,
     },
+    /// Session identifier is at or below the allocator's monotonic retired floor and cannot be reused.
+    SessionRetired {
+        /// Rejected session identifier.
+        session: SessionId,
+        /// Monotonic retired session floor.
+        max_retired_session: SessionId,
+    },
     /// Reservation capacity did not match `config.max_turns`.
     ReservationSizeMismatch {
         /// Reserved request-ID count.
@@ -905,6 +1650,13 @@ impl fmt::Display for AutopilotError {
             Self::RequestIdExhausted { session } => {
                 write!(f, "request id space exhausted for {session}")
             }
+            Self::SessionRetired {
+                session,
+                max_retired_session,
+            } => write!(
+                f,
+                "session {session} is at or below retired allocator floor {max_retired_session} and cannot be reused"
+            ),
             Self::ReservationSizeMismatch { reserved, required } => write!(
                 f,
                 "request reservation count {reserved} does not match config.max_turns {required}"
@@ -969,7 +1721,12 @@ pub struct AutopilotKernel {
     meter: WorkMeter,
     seen_failure_fingerprints: BTreeSet<u64>,
     episode_ids: Vec<EpisodeId>,
+    any_dispatch_or_append: bool,
 }
+
+/// Maximum representable provider-measured token count for a single attempt
+/// (`u128::from(u64::MAX) + u128::from(u64::MAX)`, the sum of two `u64` usage counters).
+pub const MAX_ATTEMPT_MEASURED_TOKENS: u128 = (u64::MAX as u128) * 2;
 
 impl AutopilotKernel {
     /// Initializes a new autopilot loop bound to `reservation` and `lease`, returning the unused
@@ -1058,7 +1815,14 @@ impl AutopilotKernel {
             meter: WorkMeter::new(config.work_budget),
             seen_failure_fingerprints: BTreeSet::new(),
             episode_ids: Vec::new(),
+            any_dispatch_or_append: false,
         })
+    }
+
+    /// Returns `true` iff at least one turn reached provider dispatch or durable episode append.
+    #[must_use]
+    pub const fn had_dispatch_or_append(&self) -> bool {
+        self.any_dispatch_or_append
     }
 
     /// Convenience constructor forwarding to [`Self::try_new`]; prefer [`Self::try_new`] or
@@ -1110,10 +1874,57 @@ impl AutopilotKernel {
         self.turns_executed
     }
 
-    /// Accounted cumulative token usage across settled turns (saturated to `u64::MAX`).
+    /// Confirmed provider-measured cumulative token usage (`u128`), strictly excluding
+    /// unsettled worst-case turn reservations or estimated attempts.
+    pub const fn measured_tokens_exact(&self) -> u128 {
+        self.measured_tokens
+    }
+
+    /// Confirmed provider-measured cumulative micro-USD cost (`u128`), strictly excluding
+    /// unsettled worst-case turn reservations or estimated attempts.
+    pub const fn measured_cost_micro_usd_exact(&self) -> u128 {
+        self.measured_cost_micro_usd
+    }
+
+    /// Confirmed provider-measured cumulative token usage (saturated to `u64::MAX`),
+    /// strictly excluding unsettled estimates or worst-case reservations.
+    pub const fn measured_tokens(&self) -> u64 {
+        if self.measured_tokens > u64::MAX as u128 {
+            u64::MAX
+        } else {
+            self.measured_tokens as u64
+        }
+    }
+
+    /// Confirmed provider-measured cumulative micro-USD cost (saturated to `u64::MAX`),
+    /// strictly excluding unsettled estimates or worst-case reservations.
+    pub const fn measured_cost_micro_usd(&self) -> u64 {
+        if self.measured_cost_micro_usd > u64::MAX as u128 {
+            u64::MAX
+        } else {
+            self.measured_cost_micro_usd as u64
+        }
+    }
+
+    /// Exact accounted cumulative token usage (`u128`), including unsettled worst-case
+    /// reservations/estimates while `!is_billing_settled()`. Equals [`Self::measured_tokens_exact`]
+    /// once all billing is settled.
+    pub const fn total_tokens_exact(&self) -> u128 {
+        self.total_tokens
+    }
+
+    /// Exact accounted cumulative micro-USD cost (`u128`), including unsettled worst-case
+    /// reservations/estimates while `!is_billing_settled()`. Equals
+    /// [`Self::measured_cost_micro_usd_exact`] once all billing is settled.
+    pub const fn total_cost_micro_usd_exact(&self) -> u128 {
+        self.total_cost_micro_usd
+    }
+
+    /// Accounted cumulative token usage (saturated to `u64::MAX`), including unsettled
+    /// worst-case reservations/estimates while `!is_billing_settled()`.
     ///
-    /// Inspect [`Self::spend_status`] for exact `u128` totals and to distinguish provider-measured
-    /// totals from estimates, unresolved attempts, or `u128` overflow.
+    /// Inspect [`Self::measured_tokens_exact`] for confirmed provider-measured spend only and
+    /// [`Self::spend_status`] for full provenance.
     pub const fn total_tokens(&self) -> u64 {
         if self.total_tokens > u64::MAX as u128 {
             u64::MAX
@@ -1122,10 +1933,11 @@ impl AutopilotKernel {
         }
     }
 
-    /// Accounted cumulative micro-USD cost across settled turns (saturated to `u64::MAX`).
+    /// Accounted cumulative micro-USD cost (saturated to `u64::MAX`), including unsettled
+    /// worst-case reservations/estimates while `!is_billing_settled()`.
     ///
-    /// Inspect [`Self::spend_status`] for exact `u128` totals and to distinguish provider-measured
-    /// totals from estimates, unresolved attempts, or `u128` overflow.
+    /// Inspect [`Self::measured_cost_micro_usd_exact`] for confirmed provider-measured spend only
+    /// and [`Self::spend_status`] for full provenance.
     pub const fn total_cost_micro_usd(&self) -> u64 {
         if self.total_cost_micro_usd > u64::MAX as u128 {
             u64::MAX
@@ -1247,6 +2059,18 @@ impl AutopilotKernel {
                 session,
                 request_id,
             });
+        }
+        // Validate single-attempt bounds and cumulative addition BEFORE mutating or consuming
+        // the pending attempt so an out-of-range reconciliation payload cannot fabricate
+        // overflowed totals or prematurely settle and release the session.
+        if measured_tokens > MAX_ATTEMPT_MEASURED_TOKENS
+            || self.measured_tokens.checked_add(measured_tokens).is_none()
+            || self
+                .measured_cost_micro_usd
+                .checked_add(u128::from(measured_cost_micro_usd))
+                .is_none()
+        {
+            return Err(AutopilotError::InvalidConfig);
         }
         if self.unresolved_spend_request == Some(request_id)
             && let AutopilotState::Halted(HaltReason::IndeterminateSpend {
@@ -1409,6 +2233,50 @@ impl AutopilotKernel {
         &self.episode_ids
     }
 
+    /// Remaining turn allowance (`config.max_turns - turns_executed`) for sizing a
+    /// replacement lease when resuming a reconciled `Ready` kernel.
+    pub const fn remaining_turns(&self) -> u32 {
+        self.config.max_turns.saturating_sub(self.turns_executed)
+    }
+
+    /// Returns all request IDs currently carrying unsettled (estimated or indeterminate) billing.
+    pub fn pending_billing_request_ids(&self) -> Vec<RequestId> {
+        let mut ids: Vec<RequestId> = self.estimated_attempts.keys().copied().collect();
+        if let Some(req_id) = self.unresolved_spend_request
+            && !ids.contains(&req_id)
+        {
+            ids.push(req_id);
+        }
+        ids
+    }
+
+    /// Drops retained conversation history when this kernel can no longer dispatch
+    /// additional turns and is retained solely for billing reconciliation.
+    ///
+    /// Strictly restricts shrinking to explicitly terminal or non-resumable billing-settlement
+    /// states so active states (`Ready`, `AwaitingTurn`, `Cancelling`) and resumable settlement
+    /// states always preserve conversation history and `active_turn_request`.
+    pub fn shrink_for_billing_retention(&mut self) {
+        let can_shrink = matches!(
+            self.state,
+            AutopilotState::Completed { .. }
+                | AutopilotState::Halted(_)
+                | AutopilotState::AwaitingBillingSettlement {
+                    candidate_episode: Some(_),
+                    ..
+                }
+                | AutopilotState::AwaitingBillingSettlement {
+                    cancelled: true,
+                    ..
+                }
+        );
+        if can_shrink {
+            self.history.clear();
+            self.history.shrink_to_fit();
+            self.active_turn_request = None;
+        }
+    }
+
     /// Renews the bound lease token (for example after a control-lane lease renewal).
     ///
     /// Rejects leases belonging to a different session or carrying an older `(epoch, generation)`.
@@ -1483,6 +2351,24 @@ impl AutopilotKernel {
                     partition: self.partition,
                     session: self.session,
                     pending_attempts,
+                })
+            }
+            AutopilotState::Halted(HaltReason::IndeterminateSpend {
+                partition,
+                session,
+                request_id,
+                cancelled: false,
+            }) => {
+                self.state = AutopilotState::Halted(HaltReason::IndeterminateSpend {
+                    partition,
+                    session,
+                    request_id,
+                    cancelled: true,
+                });
+                Ok(AutopilotCommand::BillingCancelPending {
+                    partition: self.partition,
+                    session: self.session,
+                    pending_attempts: 1,
                 })
             }
             AutopilotState::Cancelling { .. }
@@ -1949,6 +2835,7 @@ impl AutopilotKernel {
                 basis,
                 retryable,
             } => {
+                self.any_dispatch_or_append = true;
                 match basis {
                     SpendBasis::Measured => {
                         self.record_measured_spend(u128::from(tokens), u128::from(cost_micro_usd));
@@ -2022,6 +2909,7 @@ impl AutopilotKernel {
                 retryable
             }
             DispatchFailure::IndeterminateSpend => {
+                self.any_dispatch_or_append = true;
                 self.unresolved_spend_request = Some(expected_request_id);
                 let reason = HaltReason::IndeterminateSpend {
                     partition: self.partition,
@@ -2137,6 +3025,7 @@ impl AutopilotKernel {
         // Record fixed-size turn and checked u128 cumulative billing metadata before any inspection gate
         // so oversized replies and cancelling settlements still report accurate completed turns and spend.
         self.turns_executed = self.turns_executed.saturating_add(1);
+        self.any_dispatch_or_append = true;
         self.episode_ids.push(episode.episode_id);
         let raw_tokens = u128::from(episode.response.usage.prompt_tokens)
             + u128::from(episode.response.usage.completion_tokens);
@@ -2397,7 +3286,9 @@ fn feasible_output_for_cost(
     Some((lo, best_cost))
 }
 
-fn mix_routing_seed(partition: PartitionId, session: SessionId, request_id: RequestId) -> u64 {
+/// Deterministically mixes `(partition, session, request_id)` into a well-distributed
+/// 64-bit routing seed for weighted route selection across fresh sessions.
+pub fn mix_routing_seed(partition: PartitionId, session: SessionId, request_id: RequestId) -> u64 {
     let mut z = u64::from(partition.get()).wrapping_mul(0xd6e8_feb8_6659_fd93)
         ^ session.get().wrapping_mul(0x9e37_79b9_7f4a_7c15)
         ^ request_id.get().wrapping_mul(0xbf58_476d_1ce4_e5b9)
@@ -5288,5 +6179,490 @@ mod tests {
             );
             proptest::prop_assert!(is_terminal);
         }
+    }
+
+    #[test]
+    fn provisional_reservation_separates_lock_phases_and_mints_distinct_committed_id() {
+        let mut alloc = SessionRequestAllocator::new(PartitionId(0));
+        let prov = alloc
+            .reserve_provisional_at(SessionId(42), RequestId(0), 2, Offset(0))
+            .unwrap();
+        let prov_id = prov.reservation_id;
+        assert_eq!(alloc.tracked_session_count(), 0);
+        // External writes are rejected while provisional lock is held.
+        assert!(alloc.mark_used(SessionId(42), RequestId(0)).is_err());
+
+        // Commit transitions lock phase from Provisional(prov_id) to Committed(committed_id != prov_id).
+        let committed = alloc.commit_provisional_reservation(prov).unwrap();
+        assert_ne!(committed.reservation_id, prov_id);
+        assert_eq!(alloc.tracked_session_count(), 1);
+        assert_eq!(
+            alloc.active_sessions.get(&SessionId(42)),
+            Some(&ActiveSessionLock::Committed {
+                id: committed.reservation_id,
+                prior: None,
+                synced_floor: None,
+            })
+        );
+
+        // Even a forged provisional token carrying the old provisional ID or the committed ID
+        // MUST fail to cancel the committed reservation!
+        let stale_prov = ProvisionalAutopilotReservation {
+            allocator_id: committed.allocator_id,
+            reservation_id: prov_id,
+            partition: PartitionId(0),
+            session: SessionId(42),
+            first_request_id: RequestId(0),
+            count: 2,
+            run_start_offset: Offset(0),
+        };
+        assert!(alloc.cancel_provisional_reservation(stale_prov).is_err());
+        let same_id_prov = ProvisionalAutopilotReservation {
+            allocator_id: committed.allocator_id,
+            reservation_id: committed.reservation_id,
+            partition: PartitionId(0),
+            session: SessionId(42),
+            first_request_id: RequestId(0),
+            count: 2,
+            run_start_offset: Offset(0),
+        };
+        assert!(alloc.cancel_provisional_reservation(same_id_prov).is_err());
+        // Session lock remains intact until released via release_unused/release_kernel.
+        assert!(alloc.has_active_reservation(SessionId(42)));
+        alloc.release_unused(committed).unwrap();
+        assert!(!alloc.has_active_reservation(SessionId(42)));
+    }
+
+    #[test]
+    fn provisional_reservation_ownership_mismatch_returns_token_for_original_owner() {
+        let mut alloc_a = SessionRequestAllocator::new(PartitionId(0));
+        let mut alloc_b = SessionRequestAllocator::new(PartitionId(0));
+        let prov = alloc_a
+            .reserve_provisional_at(SessionId(77), RequestId(1), 2, Offset(0))
+            .unwrap();
+        assert!(alloc_a.owns_provisional_reservation(&prov));
+        assert!(!alloc_b.owns_provisional_reservation(&prov));
+
+        // Passing A's token to B for commit must fail AND return the token intact.
+        let (commit_err, returned_for_cancel) = alloc_b
+            .commit_provisional_reservation(prov)
+            .expect_err("wrong allocator must reject commit");
+        assert!(matches!(
+            commit_err,
+            AutopilotError::SessionReservationActive {
+                session: SessionId(77),
+                ..
+            }
+        ));
+        let prov = returned_for_cancel.expect("foreign token must be returned on commit mismatch");
+
+        // Passing A's token to B for cancel must also fail AND return the token intact.
+        let (cancel_err, prov) = alloc_b
+            .cancel_provisional_reservation(prov)
+            .expect_err("wrong allocator must reject cancel");
+        assert!(matches!(
+            cancel_err,
+            AutopilotError::SessionReservationActive {
+                session: SessionId(77),
+                ..
+            }
+        ));
+
+        // Original owner A still holds the lock and can now cleanly cancel using the returned token.
+        assert!(alloc_a.has_active_reservation(SessionId(77)));
+        alloc_a
+            .cancel_provisional_reservation(prov)
+            .expect("original allocator must cleanly cancel returned token");
+        assert!(!alloc_a.has_active_reservation(SessionId(77)));
+        let fresh = alloc_a
+            .reserve_provisional_at(SessionId(77), RequestId(1), 1, Offset(0))
+            .expect("session must be unlocked after original owner cancels");
+        alloc_a.cancel_provisional_reservation(fresh).unwrap();
+    }
+
+    #[test]
+    fn cancel_upgrades_unresolved_indeterminate_spend_to_cancelled() {
+        let lease = LeaseToken {
+            epoch: Epoch(1),
+            generation: LeaseGeneration(1),
+            holder: SessionId(99),
+            expires_at: Tick(100),
+        };
+        let mut kernel = AutopilotKernel::new(
+            AutopilotConfig::default(),
+            reserve_for(SessionId(99), RequestId(0), 8),
+            lease,
+            "cancel race test",
+            None,
+            None,
+        )
+        .unwrap();
+        let AutopilotCommand::DispatchTurn { request, .. } =
+            kernel.next_command(Epoch(1), Some(lease), Tick(1)).unwrap()
+        else {
+            panic!("expected DispatchTurn");
+        };
+        let _ = kernel
+            .observe_dispatch_failure(
+                PartitionId(0),
+                SessionId(99),
+                request.request_id,
+                DispatchFailure::IndeterminateSpend,
+            )
+            .unwrap();
+        assert!(matches!(
+            kernel.state(),
+            AutopilotState::Halted(HaltReason::IndeterminateSpend {
+                cancelled: false,
+                ..
+            })
+        ));
+        // Late cancellation before reconciliation must upgrade cancelled: false -> true.
+        assert!(matches!(
+            kernel.cancel().unwrap(),
+            AutopilotCommand::BillingCancelPending { .. }
+        ));
+        assert!(matches!(
+            kernel.state(),
+            AutopilotState::Halted(HaltReason::IndeterminateSpend {
+                cancelled: true,
+                ..
+            })
+        ));
+        let settled = kernel
+            .reconcile_spend(PartitionId(0), SessionId(99), request.request_id, 10, 5)
+            .unwrap();
+        assert_eq!(settled, AutopilotState::Halted(HaltReason::Cancelled));
+    }
+
+    #[test]
+    fn shrink_for_billing_retention_preserves_awaiting_turn_reservation_and_retry_history() {
+        let lease = LeaseToken {
+            epoch: Epoch(1),
+            generation: LeaseGeneration(1),
+            holder: SessionId(7),
+            expires_at: Tick(100),
+        };
+        let mut kernel = AutopilotKernel::new(
+            AutopilotConfig {
+                max_turns: 2,
+                max_consecutive_failures: 2,
+                ..AutopilotConfig::default()
+            },
+            reserve_for(SessionId(7), RequestId(0), 2),
+            lease,
+            "preserve original goal across retry",
+            None,
+            None,
+        )
+        .unwrap();
+        let AutopilotCommand::DispatchTurn { request, .. } =
+            kernel.next_command(Epoch(1), Some(lease), Tick(1)).unwrap()
+        else {
+            panic!("expected DispatchTurn");
+        };
+        assert!(matches!(
+            kernel.state(),
+            AutopilotState::AwaitingTurn { .. }
+        ));
+
+        // Calling shrink_for_billing_retention during AwaitingTurn MUST be a no-op:
+        // `reserve_turn_route` must still succeed and original history must survive into turn 2.
+        kernel.shrink_for_billing_retention();
+        let policy = RoutingPolicy {
+            version: PolicyVersion(1),
+            targets: alloc::vec![RouteTarget {
+                route_id: ValidatedName::new("fast").unwrap(),
+                provider: ValidatedName::new("local").unwrap(),
+                model: ValidatedName::new("m1").unwrap(),
+                weight: 100,
+                max_context_tokens: 8_192,
+                cost_in_micro_usd_per_1k: 1_000,
+                cost_out_micro_usd_per_1k: 2_000,
+                enabled: true,
+            }],
+        };
+        let selection = kernel.reserve_turn_route(&policy, |_, _| Some(16)).expect(
+            "shrink_for_billing_retention during AwaitingTurn must preserve active_turn_request",
+        );
+        kernel.shrink_for_billing_retention();
+
+        // Fail turn 1 (retryable verification failure) and verify turn 2 retains original goal!
+        let mut ep1 = fake_episode(request.request_id.get(), "first attempt", false, -1_000);
+        ep1.route_id = selection.target.route_id.clone();
+        ep1.policy_version = policy.version;
+        ep1.response.provider = selection.target.provider.clone();
+        ep1.response.model = selection.target.model.clone();
+        assert!(
+            kernel
+                .observe_episode(&ep1, SpendBasis::Measured)
+                .unwrap()
+                .is_none()
+        );
+        let AutopilotCommand::DispatchTurn {
+            request: retry_req, ..
+        } = kernel.next_command(Epoch(1), Some(lease), Tick(2)).unwrap()
+        else {
+            panic!("expected retry DispatchTurn");
+        };
+        assert!(
+            retry_req
+                .messages
+                .iter()
+                .any(|m| m.content.contains("preserve original goal across retry")),
+            "retry turn must preserve original conversation history: {:?}",
+            retry_req.messages
+        );
+    }
+
+    #[test]
+    fn retired_unsettled_floor_forbids_reuse_across_all_allocator_entry_points() {
+        let mut alloc = SessionRequestAllocator::new(PartitionId(1));
+        alloc
+            .mark_unsettled_used(SessionId(10), RequestId(1))
+            .unwrap();
+        assert_eq!(alloc.unsettled_session_count(), 1);
+        assert_eq!(alloc.retire_unsettled_sessions_through(SessionId(10)), 1);
+        assert_eq!(alloc.unsettled_session_count(), 0);
+        assert_eq!(alloc.retired_unsettled_floor(), Some(SessionId(10)));
+
+        for retired in [SessionId(9), SessionId(10)] {
+            let expected = AutopilotError::SessionRetired {
+                session: retired,
+                max_retired_session: SessionId(10),
+            };
+            assert_eq!(alloc.next_available(retired), Err(expected));
+            assert_eq!(alloc.allocate_single(retired, None), Err(expected));
+            assert_eq!(
+                alloc.allocate_provisional_single(retired, None),
+                Err(expected)
+            );
+            assert_eq!(
+                alloc.reserve_explicit_single(retired, RequestId(1)),
+                Err(expected)
+            );
+            assert_eq!(alloc.seed_floor(retired, RequestId(5)), Err(expected));
+            assert_eq!(alloc.reserve_fresh(retired, 1, Offset(0)), Err(expected));
+            assert_eq!(
+                alloc.reserve_at(retired, RequestId(1), 1, Offset(0)),
+                Err(expected)
+            );
+            assert_eq!(
+                alloc.reserve_provisional_fresh(retired, 1, Offset(0)),
+                Err(expected)
+            );
+            assert_eq!(
+                alloc.reserve_provisional_at(retired, RequestId(1), 1, Offset(0)),
+                Err(expected)
+            );
+        }
+
+        // Sessions strictly above the retired floor remain usable.
+        assert_eq!(alloc.allocate_single(SessionId(11), None), Ok(RequestId(1)));
+    }
+
+    #[test]
+    fn release_kernel_tracks_retained_non_durable_autopilot_coordinates_in_unsettled_sessions() {
+        let mut alloc = SessionRequestAllocator::new(PartitionId(1));
+        let cfg = AutopilotConfig {
+            max_turns: 2,
+            ..AutopilotConfig::default()
+        };
+        let lease_a = LeaseToken {
+            epoch: Epoch(1),
+            generation: LeaseGeneration(1),
+            holder: SessionId(20),
+            expires_at: Tick(100),
+        };
+        let mut kernel_a = alloc
+            .start_kernel(
+                cfg,
+                SessionId(20),
+                RequestId(1),
+                Offset(0),
+                lease_a,
+                "measured dispatch followed by pre-append failure",
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(alloc.unsettled_and_fresh_outstanding_count(), 1);
+        let AutopilotCommand::DispatchTurn { request, .. } = kernel_a
+            .next_command(Epoch(1), Some(lease_a), Tick(1))
+            .unwrap()
+        else {
+            panic!("expected DispatchTurn");
+        };
+        kernel_a
+            .observe_dispatch_failure(
+                PartitionId(1),
+                SessionId(20),
+                request.request_id,
+                DispatchFailure::AccountedSpend {
+                    tokens: 25,
+                    cost_micro_usd: 100,
+                    basis: SpendBasis::Measured,
+                    retryable: false,
+                },
+            )
+            .unwrap();
+        assert!(kernel_a.is_terminal());
+        assert!(kernel_a.is_billing_settled());
+        assert!(kernel_a.had_dispatch_or_append());
+        alloc.release_kernel(&kernel_a).unwrap();
+
+        // Retained non-durable coordinate must be accounted for in unsettled_sessions until either
+        // a covering durable commit (`sync_durable_high_water`) or explicit retirement runs.
+        assert_eq!(alloc.unsettled_session_count(), 1);
+        assert_eq!(alloc.unsettled_and_fresh_outstanding_count(), 1);
+        assert_eq!(alloc.next_available(SessionId(20)), Ok(RequestId(3)));
+
+        alloc.sync_durable_high_water(SessionId(20), RequestId(3));
+        assert_eq!(alloc.unsettled_session_count(), 0);
+        assert_eq!(alloc.unsettled_and_fresh_outstanding_count(), 0);
+
+        // Second fresh session retired explicitly without any durable commit.
+        let lease_b = LeaseToken {
+            epoch: Epoch(1),
+            generation: LeaseGeneration(2),
+            holder: SessionId(21),
+            expires_at: Tick(100),
+        };
+        let mut kernel_b = alloc
+            .start_kernel(
+                cfg,
+                SessionId(21),
+                RequestId(1),
+                Offset(0),
+                lease_b,
+                "second non-durable measured failure",
+                None,
+                None,
+            )
+            .unwrap();
+        let AutopilotCommand::DispatchTurn { request: req_b, .. } = kernel_b
+            .next_command(Epoch(1), Some(lease_b), Tick(11))
+            .unwrap()
+        else {
+            panic!("expected DispatchTurn");
+        };
+        kernel_b
+            .observe_dispatch_failure(
+                PartitionId(1),
+                SessionId(21),
+                req_b.request_id,
+                DispatchFailure::AccountedSpend {
+                    tokens: 10,
+                    cost_micro_usd: 50,
+                    basis: SpendBasis::Measured,
+                    retryable: false,
+                },
+            )
+            .unwrap();
+        alloc.release_kernel(&kernel_b).unwrap();
+        assert_eq!(alloc.unsettled_session_count(), 1);
+        assert_eq!(alloc.retire_unsettled_sessions_through(SessionId(21)), 1);
+        assert_eq!(alloc.unsettled_session_count(), 0);
+        assert!(matches!(
+            alloc.next_available(SessionId(21)),
+            Err(AutopilotError::SessionRetired { .. })
+        ));
+    }
+
+    #[test]
+    fn compacted_unresolved_ids_distinguish_exact_from_below_ceiling_gaps() {
+        let mut alloc = SessionRequestAllocator::new(PartitionId(1));
+        let s = SessionId(77);
+        for rid in 2u64..=65 {
+            alloc.mark_unsettled_used(s, RequestId(rid)).unwrap();
+        }
+        assert_eq!(
+            alloc.unresolved_request_status(s, RequestId(2)),
+            Some(UnresolvedRequestStatus::Exact)
+        );
+        assert_eq!(alloc.unresolved_request_status(s, RequestId(1)), None);
+
+        // 65th unresolved ID triggers compaction into blocked_through = 66.
+        alloc.mark_unsettled_used(s, RequestId(66)).unwrap();
+        assert_eq!(
+            alloc.unresolved_request_status(s, RequestId(1)),
+            Some(UnresolvedRequestStatus::Compacted {
+                compacted_through: RequestId(66),
+            })
+        );
+        assert_eq!(
+            alloc.unresolved_request_status(s, RequestId(66)),
+            Some(UnresolvedRequestStatus::Compacted {
+                compacted_through: RequestId(66),
+            })
+        );
+        assert_eq!(alloc.unresolved_request_status(s, RequestId(67)), None);
+    }
+
+    #[test]
+    fn releasing_last_provisional_lease_prunes_retired_session_and_restores_capacity() {
+        let mut alloc = SessionRequestAllocator::new(PartitionId(1));
+        let s = SessionId(42);
+        // Simulate raw/unsettled ID allocation plus an outstanding provisional single lease on `s`.
+        alloc.mark_unsettled_used(s, RequestId(1)).unwrap();
+        let prov = alloc.allocate_provisional_single(s, None).unwrap();
+        assert_eq!(prov, RequestId(2));
+        assert_eq!(alloc.unsettled_session_count(), 1);
+        assert_eq!(alloc.tracked_session_count(), 1);
+
+        // Retiring through `s` while `prov` is still outstanding advances the irreversible floor
+        // without prematurely dropping `s` until the lease is released.
+        assert_eq!(alloc.retire_unsettled_sessions_through(s), 0);
+        assert_eq!(alloc.retired_unsettled_floor(), Some(s));
+
+        // Dropping the last unused provisional lease MUST immediately prune `s` from both
+        // `next_available` and `unsettled_sessions` so a capacity-1 gateway can admit `s + 1`
+        // without repeating retirement.
+        alloc.release_unused_single(s, prov);
+        assert_eq!(alloc.unsettled_session_count(), 0);
+        assert_eq!(alloc.tracked_session_count(), 0);
+        assert!(matches!(
+            alloc.next_available(s),
+            Err(AutopilotError::SessionRetired { .. })
+        ));
+        let fresh = alloc
+            .allocate_provisional_single(SessionId(43), None)
+            .unwrap();
+        assert_eq!(fresh, RequestId(1));
+
+        // Overlapping provisional autopilot reservation + single lease + retirement: dropping the
+        // single lease leaves the autopilot reservation active; when committing that provisional
+        // reservation fails with `SessionRetired`, the now-idle retired session MUST be pruned.
+        let mut alloc2 = SessionRequestAllocator::new(PartitionId(1));
+        let s2 = SessionId(50);
+        alloc2.mark_unsettled_used(s2, RequestId(1)).unwrap();
+        let prov_single = alloc2.allocate_provisional_single(s2, None).unwrap();
+        let prov_auto = alloc2
+            .reserve_provisional_at(s2, RequestId(3), 2, Offset(0))
+            .unwrap();
+        assert_eq!(alloc2.retire_unsettled_sessions_through(s2), 0);
+        alloc2.release_unused_single(s2, prov_single);
+        assert_eq!(alloc2.unsettled_session_count(), 1);
+        let commit_err = alloc2
+            .commit_provisional_reservation(prov_auto)
+            .unwrap_err();
+        assert!(matches!(
+            commit_err.0,
+            AutopilotError::SessionRetired { session, .. } if session == s2
+        ));
+        assert_eq!(
+            alloc2.unsettled_session_count(),
+            0,
+            "failed provisional commit on retired session must prune unsettled_sessions"
+        );
+        assert_eq!(
+            alloc2.tracked_session_count(),
+            0,
+            "failed provisional commit on retired session must prune next_available"
+        );
+        let admitted = alloc2
+            .allocate_provisional_single(SessionId(51), None)
+            .unwrap();
+        assert_eq!(admitted, RequestId(1));
     }
 }

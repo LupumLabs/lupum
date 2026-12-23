@@ -1,9 +1,10 @@
 [package]
 name = "lupi"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.98"
-description = "Terminal monitor and control client for lupum"
+description = "LUPUM async HTTP control client and live terminal operations monitor"
+readme = "README.md"
 homepage = "https://lupum.io"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
@@ -13,15 +14,14 @@ categories = ["command-line-utilities", "command-line-interface"]
 [dependencies]
 bytes = "1"
 http = "1"
-http-body-util = "0.1"
-hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 
 [dev-dependencies]
 axum = "0.8"
-lupum = { path = "../host", version = "0.1.1" }
+lupum = { path = "../host", version = "0.1.2" }
 
 [lints.rust]
 unsafe_code = "forbid"

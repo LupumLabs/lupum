@@ -2,7 +2,8 @@
 # build Minerva; workspace membership introduces no library dependency.
 [workspace]
 resolver = "3"
-members = ["affect", "affectio", "affectus", "belle", "cubical", "engine/loopem", "engine/loup", "engine/lupe", "engine/lupo", "hce", "helly", "horatio", "intuit", "intuitif", "issy", "issy-macros", "minerva", "minerva/bench", "or", "potentia", "rhapsody", "titania", "vav", "vave", "will", "wills"]
+members = ["affect", "affectio", "affectus", "belle", "cubical", "engine/beowulf", "engine/loopem", "engine/loup", "engine/lupe", "engine/lupo", "engine/lupum-plugin", "engine/wolfgang-mcp", "engine/wolves", "hce", "helly", "horatio", "intuit", "intuitif", "issy", "issy-macros", "minerva", "minerva/bench", "or", "potentia", "rhapsody", "titania", "vav", "vave", "will"]
+exclude = ["wills"]
 default-members = ["minerva"]
 
 # Profiles are honored only at the workspace root, so the bench crate's

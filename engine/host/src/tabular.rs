@@ -123,11 +123,15 @@ pub fn analyze_tabular(req: &TabularAnalyzeRequest) -> Result<TabularAnalyzeRepo
         return Err("csv payload must not be empty".into());
     }
     if req.csv.len() > MAX_TABULAR_BYTES {
-        return Err(format!("csv exceeds maximum size ({MAX_TABULAR_BYTES} bytes)"));
+        return Err(format!(
+            "csv exceeds maximum size ({MAX_TABULAR_BYTES} bytes)"
+        ));
     }
 
     let mut lines = req.csv.lines().filter(|l| !l.trim().is_empty());
-    let header_line = lines.next().ok_or_else(|| "csv missing header line".to_owned())?;
+    let header_line = lines
+        .next()
+        .ok_or_else(|| "csv missing header line".to_owned())?;
     let headers: Vec<String> = split_csv_line(header_line);
     if headers.is_empty() {
         return Err("csv header has no columns".into());
@@ -136,7 +140,9 @@ pub fn analyze_tabular(req: &TabularAnalyzeRequest) -> Result<TabularAnalyzeRepo
     let mut all_rows: Vec<Vec<String>> = Vec::new();
     for line in lines {
         if all_rows.len() >= MAX_TABULAR_ROWS {
-            return Err(format!("csv exceeds maximum row limit ({MAX_TABULAR_ROWS})"));
+            return Err(format!(
+                "csv exceeds maximum row limit ({MAX_TABULAR_ROWS})"
+            ));
         }
         let mut cells = split_csv_line(line);
         cells.resize(headers.len(), String::new());
@@ -203,14 +209,15 @@ pub fn analyze_tabular(req: &TabularAnalyzeRequest) -> Result<TabularAnalyzeRepo
         } else {
             "string"
         };
-        let (min, max, mean) = if (inferred_type == "integer" || inferred_type == "float") && !nums.is_empty() {
-            let mn = nums.iter().copied().fold(f64::INFINITY, f64::min);
-            let mx = nums.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            let avg = nums.iter().sum::<f64>() / (nums.len() as f64);
-            (Some(round4(mn)), Some(round4(mx)), Some(round4(avg)))
-        } else {
-            (None, None, None)
-        };
+        let (min, max, mean) =
+            if (inferred_type == "integer" || inferred_type == "float") && !nums.is_empty() {
+                let mn = nums.iter().copied().fold(f64::INFINITY, f64::min);
+                let mx = nums.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                let avg = nums.iter().sum::<f64>() / (nums.len() as f64);
+                (Some(round4(mn)), Some(round4(mx)), Some(round4(avg)))
+            } else {
+                (None, None, None)
+            };
         columns.push(ColumnProfile {
             name: name.clone(),
             inferred_type: inferred_type.into(),
@@ -225,12 +232,22 @@ pub fn analyze_tabular(req: &TabularAnalyzeRequest) -> Result<TabularAnalyzeRepo
 
     // Group-by aggregation.
     let mut groups = Vec::new();
-    if let Some(gb) = req.group_by.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(gb) = req
+        .group_by
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let g_idx = headers
             .iter()
             .position(|h| h == gb)
             .ok_or_else(|| format!("group_by column `{gb}` not found"))?;
-        let m_idx = match req.metric_column.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let m_idx = match req
+            .metric_column
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             Some(mc) => Some(
                 headers
                     .iter()
@@ -336,7 +353,10 @@ fn pseudonymize_value(col: &str, val: &str) -> String {
     h.update(b"\0");
     h.update(val.as_bytes());
     let d = h.finalize();
-    format!("anon_{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}", d[0], d[1], d[2], d[3], d[4], d[5])
+    format!(
+        "anon_{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        d[0], d[1], d[2], d[3], d[4], d[5]
+    )
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {

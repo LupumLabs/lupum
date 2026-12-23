@@ -88,7 +88,7 @@ Ownership and capacity premises authorize that invocation separately from
 record binding. Native record correspondence uses a constant endpoint carrier:
 world transport preserves the entire immutable snapshot, so cursor parity is
 natural there. Execution that grows the prefix produces a different snapshot.
-The [source plan](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/dcbpv-status.typ) records this restricted model
+The [source plan](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/dcbpv-status.typ) records this restricted model
 and its complete capture-substitution law.
 
 ## Retain a producer record

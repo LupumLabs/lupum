@@ -1,0 +1,32 @@
+[package]
+name = "beowulf"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.98"
+description = "LUPUM deterministic linear-time policy enforcement, credential masking, and exploit inspection engine"
+readme = "README.md"
+homepage = "https://lupum.io"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+keywords = ["security", "policy-enforcement", "redaction", "no-std", "agents"]
+categories = ["no-std", "algorithms", "authentication"]
+
+[features]
+default = ["alloc"]
+alloc = ["loup/alloc", "wolves/alloc"]
+serde = ["alloc", "wolves/serde", "dep:serde"]
+
+[dependencies]
+loup = { path = "../loup", version = "0.1.2", default-features = false, features = ["alloc"] }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
+wolves = { path = "../wolves", version = "0.1.2", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"

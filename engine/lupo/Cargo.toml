@@ -1,9 +1,10 @@
 [package]
 name = "lupo"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.98"
-description = "Exact group advantage estimation, cut planning, and safety-gated routing updates"
+description = "LUPUM deterministic RLVR advantage estimation, cut planning, and safety-gated routing optimizer kernel"
+readme = "README.md"
 homepage = "https://lupum.io"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
@@ -12,7 +13,7 @@ categories = ["no-std", "algorithms", "mathematics"]
 
 [dependencies]
 hce = { path = "../../hce", version = "0.1.1" }
-loup = { path = "../loup", version = "0.1.1" }
+loup = { path = "../loup", version = "0.1.2" }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }

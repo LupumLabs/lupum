@@ -31,7 +31,7 @@ generated functions; each guarded axiom footprint contains only the opaque
 == Accepted local source
 
 The compiler checkout is
-`$HOME/.codex/worktrees/navier-checked-lowering/aeneas`, on
+`/Users/alp/.codex/worktrees/navier-checked-lowering/aeneas`, on
 `codex/aeneas-runtime-regions`. Its clean HEAD was freshly verified as
 `81ef3220df28fa50f9640813a3ac925851d76bcd`, with parent
 `daa85d7e89400fa978be83fedbc7e475a83f0889` and subject
@@ -48,7 +48,7 @@ The latest summary is under the compiler checkout at
 `.helen/elenchus/iterations/20260922T181105Z--a178095eaa424250--fix-interpreter-erase-regions-at-runtime-value-boundaries/runs/20260922T185418Z/summary.md`.
 Do not rerun its commit gate or reuse its spent acceptance token for adoption.
 
-The canonical checkout `$SCRATCH_ROOT/verif/aeneas` was also freshly checked:
+The canonical checkout `/Volumes/helio/verif/aeneas` was also freshly checked:
 it remains clean at the parent revision. Its binary and the candidate binary
 have different hashes, both recorded in the inventory. Charon remains pinned
 to `340b1af4df92608d0911fc2ba26eef3fd3a30ab4`, with Rust

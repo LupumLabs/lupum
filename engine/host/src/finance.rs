@@ -174,7 +174,9 @@ pub struct FinancialAnalysisReport {
 /// # Errors
 /// Refuses empty periods, non-finite/invalid rates (`wacc <= terminal_growth`), or
 /// non-positive revenue/assets/shares.
-pub fn analyze_financials(req: &FinancialAnalysisRequest) -> Result<FinancialAnalysisReport, String> {
+pub fn analyze_financials(
+    req: &FinancialAnalysisRequest,
+) -> Result<FinancialAnalysisReport, String> {
     let entity = req.entity_name.trim();
     if entity.is_empty() || entity.len() > 80 {
         return Err("entity_name must be 1..=80 characters".into());
@@ -279,7 +281,9 @@ pub fn analyze_financials(req: &FinancialAnalysisRequest) -> Result<FinancialAna
     let revenue_cagr = if req.periods.len() >= 2 {
         let first = &req.periods[0];
         let years = (req.periods.len() - 1) as f64;
-        Some(round4((latest.revenue / first.revenue).powf(1.0 / years) - 1.0))
+        Some(round4(
+            (latest.revenue / first.revenue).powf(1.0 / years) - 1.0,
+        ))
     } else {
         None
     };
@@ -299,7 +303,8 @@ pub fn analyze_financials(req: &FinancialAnalysisRequest) -> Result<FinancialAna
         revenue_cagr,
     };
 
-    let dcf_ev = compute_two_stage_dcf_ev(latest_fcf, req.stage1_growth, req.wacc, req.terminal_growth);
+    let dcf_ev =
+        compute_two_stage_dcf_ev(latest_fcf, req.stage1_growth, req.wacc, req.terminal_growth);
     let dcf_eq = (dcf_ev - net_debt).max(0.0);
     let dcf_per_share = dcf_eq / latest.diluted_shares;
 
@@ -482,7 +487,8 @@ mod tests {
         assert!(rep.ratios.roic > 0.25);
         assert!(rep.ratios.revenue_cagr.unwrap() > 0.20);
         // DuPont identity: ROE == NetMargin * AssetTurnover * EquityMultiplier
-        let dupont = rep.ratios.net_margin * rep.ratios.asset_turnover * rep.ratios.equity_multiplier;
+        let dupont =
+            rep.ratios.net_margin * rep.ratios.asset_turnover * rep.ratios.equity_multiplier;
         assert!((dupont - rep.ratios.roe).abs() < 0.002);
         assert!(rep.blended_intrinsic_per_share > 30.0);
         assert_eq!(rep.sensitivity.len(), 9);

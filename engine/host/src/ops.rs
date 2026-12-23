@@ -128,26 +128,25 @@ pub fn evaluate_slo(req: &SloEvaluateRequest) -> Result<SloEvaluateReport, Strin
         None
     };
 
-    let (severity, recommendation) = if (fast_burn >= 14.4 && slow_burn >= 6.0)
-        || remaining_pct <= 0.0
-    {
-        (
+    let (severity, recommendation) =
+        if (fast_burn >= 14.4 && slow_burn >= 6.0) || remaining_pct <= 0.0 {
+            (
             SloSeverity::PageCritical,
             "Page on-call immediately, freeze non-emergency deploys, and engage fallback routes."
                 .to_owned(),
         )
-    } else if fast_burn >= 3.0 || slow_burn >= 2.0 || remaining_pct < 25.0 {
-        (
-            SloSeverity::Ticket,
-            "Open high-priority reliability ticket and inspect upstream latency/error logs."
-                .to_owned(),
-        )
-    } else {
-        (
-            SloSeverity::Ok,
-            "Error budget healthy; normal release velocity permitted.".to_owned(),
-        )
-    };
+        } else if fast_burn >= 3.0 || slow_burn >= 2.0 || remaining_pct < 25.0 {
+            (
+                SloSeverity::Ticket,
+                "Open high-priority reliability ticket and inspect upstream latency/error logs."
+                    .to_owned(),
+            )
+        } else {
+            (
+                SloSeverity::Ok,
+                "Error budget healthy; normal release velocity permitted.".to_owned(),
+            )
+        };
 
     let digest_input = format!(
         "lupum.ops.slo.v1|{}|{:.6}|{:.6}|{:.4}|{:.4}|{:?}",

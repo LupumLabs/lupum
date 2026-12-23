@@ -506,8 +506,10 @@ pub fn evaluate_charter_enforcement(
         }
 
         if ch.require_unopposed_for_dispatch {
-            let unopposed_accept =
-                matches!(thread_status, Some(ThreadStatus::Unopposed(PolisDecision::Accept)));
+            let unopposed_accept = matches!(
+                thread_status,
+                Some(ThreadStatus::Unopposed(PolisDecision::Accept))
+            );
             if !unopposed_accept {
                 report.compliant = false;
                 report.checks.push(DiagnosticCheck {
@@ -1448,6 +1450,42 @@ impl PolisLedger {
         out
     }
 
+    /// Returns the number of remaining immutable fact slots available before reaching `max_facts`.
+    pub fn remaining_capacity(&self) -> usize {
+        self.max_facts.saturating_sub(self.facts.len())
+    }
+
+    /// Returns the configured maximum fact capacity for this ledger.
+    pub const fn max_facts(&self) -> usize {
+        self.max_facts
+    }
+
+    /// Prevalidates that an inquiry dispatch (`Dispatch` + `Report` pair) has valid author,
+    /// thread, inquiry number, and at least two remaining ledger slots BEFORE dispatching to any
+    /// model provider.
+    pub fn check_dispatch_preflight(
+        &self,
+        thread_id: u64,
+        author: &str,
+        inquiry_number: u64,
+    ) -> Result<(), PolisLedgerError> {
+        if inquiry_number == 0 {
+            return Err(PolisLedgerError::Validation(
+                "inquiry_number must be >= 1".into(),
+            ));
+        }
+        validate_ident("author", author)?;
+        if !self.has_thread(thread_id) {
+            return Err(PolisLedgerError::UnknownThread { thread_id });
+        }
+        if self.remaining_capacity() < 2 {
+            return Err(PolisLedgerError::CapacityReached {
+                max_facts: self.max_facts,
+            });
+        }
+        Ok(())
+    }
+
     /// Appends a validated immutable fact authored by this local replica to the ledger.
     ///
     /// For [`PolisFactKind::Petition`], `thread_id` must be `None` (the new fact's ID becomes
@@ -1634,10 +1672,7 @@ impl PolisLedger {
 
             self.persist_journal_record(&rec)?;
 
-            self.next_fact_id = self
-                .next_fact_id
-                .max(incoming.thread_id)
-                .saturating_add(1);
+            self.next_fact_id = self.next_fact_id.max(incoming.thread_id).saturating_add(1);
             if origin_replica == self.replica_id {
                 self.next_local_seq = self.next_local_seq.max(incoming.origin_seq + 1);
             }
@@ -1790,7 +1825,8 @@ impl PolisLedger {
     /// Recomputes the stateless [`PolisAtlas`] over all held facts.
     pub fn atlas(&self) -> PolisAtlas {
         let by_thread = self.group_by_thread();
-        let mut repo_map: BTreeMap<String, (RepositoryTally, Vec<ThreadHeadline>)> = BTreeMap::new();
+        let mut repo_map: BTreeMap<String, (RepositoryTally, Vec<ThreadHeadline>)> =
+            BTreeMap::new();
         let mut thread_repo: BTreeMap<u64, String> = BTreeMap::new();
 
         for (&tid, tfacts) in &by_thread {
@@ -1830,11 +1866,13 @@ impl PolisLedger {
         }
         let edges = edge_threads
             .into_iter()
-            .map(|((downstream_repository, upstream_repository), set)| RepositoryEdge {
-                downstream_repository,
-                upstream_repository,
-                thread_count: set.len(),
-            })
+            .map(
+                |((downstream_repository, upstream_repository), set)| RepositoryEdge {
+                    downstream_repository,
+                    upstream_repository,
+                    thread_count: set.len(),
+                },
+            )
             .collect();
 
         let repositories = repo_map
@@ -1906,7 +1944,10 @@ impl PolisLedger {
     }
 
     /// Derives a live [`PolisGovernanceEnvelope`] directly from the facts held in `thread_id`.
-    pub fn governance_envelope_for_thread(&self, thread_id: u64) -> Option<PolisGovernanceEnvelope> {
+    pub fn governance_envelope_for_thread(
+        &self,
+        thread_id: u64,
+    ) -> Option<PolisGovernanceEnvelope> {
         let by_thread = self.group_by_thread();
         let tfacts = by_thread.get(&thread_id)?;
         let headline = build_headline(thread_id, tfacts);
@@ -2018,7 +2059,9 @@ impl PolisLedger {
             }
         }
         for f in &self.facts {
-            if let PolisFactKind::Report { dispatch_fact_id, .. } = f.kind
+            if let PolisFactKind::Report {
+                dispatch_fact_id, ..
+            } = f.kind
                 && let Some(&num) = dispatch_to_num.get(&dispatch_fact_id)
             {
                 *report_counts.entry(num).or_insert(0) += 1;
@@ -2474,7 +2517,10 @@ mod tests {
             .unwrap();
 
         let view_before = ledger.thread_view(p2.thread_id).unwrap();
-        assert!(matches!(view_before.claims.status, ClaimStatus::Contested { .. }));
+        assert!(matches!(
+            view_before.claims.status,
+            ClaimStatus::Contested { .. }
+        ));
         assert_eq!(view_before.claims.foreign_withdrawals.len(), 1);
         assert!(view_before.upstream_closure.cyclic);
 
@@ -2547,7 +2593,10 @@ mod tests {
 
         // 2. Charter enforcement: strict sovereign charter refuses excessive token ceiling
         //    and refuses dispatching against a contested thread.
-        let strict = node_a.charter("marcellus-sovereign-charter").unwrap().clone();
+        let strict = node_a
+            .charter("marcellus-sovereign-charter")
+            .unwrap()
+            .clone();
         let env_t1 = node_a.governance_envelope_for_thread(1).unwrap();
         let over_tokens = evaluate_charter_enforcement(
             Some(&strict),
@@ -2573,30 +2622,35 @@ mod tests {
             true,
         );
         assert!(!blocked_contested.compliant);
-        assert!(blocked_contested
-            .checks
-            .iter()
-            .any(|c| c.check_id == "gov.charter_unopposed_gate" && c.status == CheckStatus::Fail));
+        assert!(
+            blocked_contested.checks.iter().any(
+                |c| c.check_id == "gov.charter_unopposed_gate" && c.status == CheckStatus::Fail
+            )
+        );
 
         // Provider egress boundary helper denies external providers for Restricted data.
-        assert!(route_egress_permitted(
-            DataClassification::Restricted,
-            true,
-            &[],
-            &[],
-            "external-route",
-            "openai-remote"
-        )
-        .is_err());
-        assert!(route_egress_permitted(
-            DataClassification::Restricted,
-            false,
-            &["lupum-sandbox".into()],
-            &[],
-            "lupum-fast",
-            "lupum-sandbox"
-        )
-        .is_ok());
+        assert!(
+            route_egress_permitted(
+                DataClassification::Restricted,
+                true,
+                &[],
+                &[],
+                "external-route",
+                "openai-remote"
+            )
+            .is_err()
+        );
+        assert!(
+            route_egress_permitted(
+                DataClassification::Restricted,
+                false,
+                &["lupum-sandbox".into()],
+                &[],
+                "lupum-fast",
+                "lupum-sandbox"
+            )
+            .is_ok()
+        );
 
         // 3. Peer replication sync: node_b starts empty, pulls missing_for_peer from node_a,
         //    converges idempotently, and refuses same-dot conflicts atomically.

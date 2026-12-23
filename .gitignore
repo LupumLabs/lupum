@@ -44,14 +44,3 @@ proofs/MinervaCubical/.cache/
 proofs/MinervaCubical/*.agdai
 proofs/MinervaOrder/__pycache__/
 vendor/
-
-# Built language packages and temporary bindings
-*.gem
-engine/ts/npm/
-engine/ts/node_modules/
-engine/ts/*.node
-engine/py/target/
-engine/py/dist/
-**/__pycache__/
-*.egg-info/
-

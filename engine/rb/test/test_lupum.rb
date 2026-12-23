@@ -143,4 +143,791 @@ class LupumGemTest < Minitest::Test
     assert_equal 1, res["epoch"]
     thread.join
   end
+
+  def test_http_client_sends_bearer_auth_and_patch_and_query_params
+    captured = {}
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      sock = server.accept
+      captured[:request_line] = sock.gets
+      headers = {}
+      while (line = sock.gets)
+        break if line == "\r\n"
+        k, v = line.split(":", 2)
+        headers[k.downcase] = v.strip if k && v
+      end
+      len = headers["content-length"].to_i
+      captured[:body] = len > 0 ? sock.read(len) : ""
+      captured[:auth] = headers["authorization"]
+      body = '{"version":2}'
+      sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+      sock.close
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}", bearer_token: "ruby-secret")
+    res = client.update_route(route_id: "fast-arm", weight: 75, enabled: true)
+    assert_equal 2, res["version"]
+    thread.join
+
+    assert_equal "PATCH /v1/routes/fast-arm HTTP/1.1\r\n", captured[:request_line]
+    assert_equal "Bearer ruby-secret", captured[:auth]
+    parsed_body = JSON.parse(captured[:body])
+    assert_equal 75, parsed_body["weight"]
+    assert_equal true, parsed_body["enabled"]
+  end
+
+  def test_http_client_supports_tools_agent_analytics_and_circuit_reset
+    requests = []
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      4.times do
+        sock = server.accept
+        req_line = sock.gets
+        headers = {}
+        while (line = sock.gets)
+          break if line == "\r\n"
+          k, v = line.split(":", 2)
+          headers[k.downcase] = v.strip if k && v
+        end
+        len = headers["content-length"].to_i
+        req_body = len > 0 ? sock.read(len) : ""
+        requests << [req_line, req_body]
+        body = '{"ok":true}'
+        sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+        sock.close
+      end
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}")
+    assert_equal({ "ok" => true }, client.tools)
+    assert_equal({ "ok" => true }, client.analytics(task_group: "rb-eval"))
+    assert_equal({ "ok" => true }, client.agent_run(goal: "audit diff", allowed_tools: ["review_patch"]))
+    assert_equal({ "ok" => true }, client.reset_route_circuit(route_id: "local-fast"))
+    thread.join
+
+    assert_equal "GET /v1/tools HTTP/1.1\r\n", requests[0][0]
+    assert_equal "GET /v1/analytics?task_group=rb-eval HTTP/1.1\r\n", requests[1][0]
+    assert_equal "POST /v1/agents/run HTTP/1.1\r\n", requests[2][0]
+    assert_equal ["review_patch"], JSON.parse(requests[2][1])["allowed_tools"]
+    assert_equal "POST /v1/routes/local-fast/circuit/reset HTTP/1.1\r\n", requests[3][0]
+  end
+
+  def test_http_client_supports_unified_chat_eval_and_mcp
+    requests = []
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      3.times do
+        sock = server.accept
+        req_line = sock.gets
+        headers = {}
+        while (line = sock.gets)
+          break if line == "\r\n"
+          k, v = line.split(":", 2)
+          headers[k.downcase] = v.strip if k && v
+        end
+        len = headers["content-length"].to_i
+        req_body = len > 0 ? sock.read(len) : ""
+        requests << [req_line, req_body]
+        body = '{"ok":true}'
+        sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+        sock.close
+      end
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}")
+    assert_equal({ "ok" => true }, client.chat(prompt: "hi", max_cost_usd: 0.05, verify: ["non-empty-response"]))
+    assert_equal({ "ok" => true }, client.eval_run(suite_name: "rb-bench", cases: [{ prompt: "test" }], expected_policy_version: 3))
+    assert_equal({ "ok" => true }, client.mcp(method: "tools/list"))
+    thread.join
+
+    assert_equal "POST /v1/messages HTTP/1.1\r\n", requests[0][0]
+    assert_equal 0.05, JSON.parse(requests[0][1])["max_cost_usd"]
+    assert_equal "POST /v1/evals/run HTTP/1.1\r\n", requests[1][0]
+    assert_equal "rb-bench", JSON.parse(requests[1][1])["suite_name"]
+    assert_equal 3, JSON.parse(requests[1][1])["expected_policy_version"]
+    assert_equal "POST /v1/mcp HTTP/1.1\r\n", requests[2][0]
+    assert_equal "tools/list", JSON.parse(requests[2][1])["method"]
+  end
+
+  def test_http_client_parses_structured_error_envelope_and_request_id
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      sock = server.accept
+      while (line = sock.gets)
+        break if line == "\r\n"
+      end
+      body = JSON.generate({
+        error: "policy_version_conflict",
+        detail: "policy version conflict: expected 1, current 2",
+        retryable: true,
+        request_id: "lupum-req-42",
+        conflict: { expected_policy_version: 1, current_policy_version: 2 }
+      })
+      sock.write("HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nX-Lupum-Request-Id: lupum-req-42\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+      sock.close
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}")
+    err = assert_raises(Lupum::ApiError) do
+      client.evaluate_optimizer(apply: true, expected_policy_version: 1)
+    end
+    thread.join
+
+    assert_equal 409, err.status
+    assert_equal "policy_version_conflict", err.error_code
+    assert_equal true, err.retryable
+    assert_equal "lupum-req-42", err.request_id
+    assert_equal({ "expected_policy_version" => 1, "current_policy_version" => 2 }, err.conflict)
+
+    # Verify ApiError sanitizes control characters and bounds long server error details.
+    long_err = Lupum::ApiError.new(
+      422,
+      "Unprocessable",
+      JSON.generate({ error: "invalid_json_schema", detail: "bad\nline\r#{'x' * 500}" }),
+      request_id: "req\n123"
+    )
+    refute_includes long_err.message, "\n"
+    refute_includes long_err.message, "\r"
+    assert_operator long_err.detail.length, :<=, Lupum::ApiError::MAX_DIAGNOSTIC_CHARS + 3
+
+    # Verify invalid UTF-8 binary error bodies still construct Lupum::ApiError cleanly without ArgumentError.
+    raw_bad_utf8 = "{\"error\":\"bad_utf8\",\"detail\":\"prefix \xFF\xFE suffix\"}".b
+    bin_err = Lupum::ApiError.new(502, "Bad Gateway", raw_bad_utf8, request_id: "req-bin-1")
+    assert_equal 502, bin_err.status
+    assert_equal "req-bin-1", bin_err.request_id
+    assert_equal "bad_utf8", bin_err.error_code
+    assert_equal raw_bad_utf8, bin_err.body
+    assert_includes bin_err.detail, "prefix"
+
+    # Verify ApiError masks credential-shaped substrings in error details before raising.
+    secret_route = "sk-proj-secretroutehint0123456789abcdef"
+    masked_err = Lupum::ApiError.new(
+      400,
+      "Bad Request",
+      JSON.generate({ error: "invalid_input", detail: "unknown route_hint `#{secret_route}`" }),
+      request_id: "req-mask-1"
+    )
+    refute_includes masked_err.detail, secret_route
+    refute_includes masked_err.message, secret_route
+    assert_includes masked_err.detail, "[REDACTED:API_KEY]"
+
+    # Verify unterminated PEM private keys and PEM keys whose closing marker falls beyond
+    # MAX_SCAN_BYTES are redacted in both detail and exception message.
+    unterminated_body = "MIIEowIBAAKCAQEAunterminatedSecretKeyMaterial0123456789"
+    unterminated_err = Lupum::ApiError.new(
+      502,
+      "Bad Gateway",
+      JSON.generate({
+        error: "upstream_error",
+        detail: "leak: -----BEGIN RSA PRIVATE KEY-----\n#{unterminated_body}"
+      }),
+      request_id: "req-pem-1"
+    )
+    refute_includes unterminated_err.detail, unterminated_body
+    refute_includes unterminated_err.message, unterminated_body
+    assert_includes unterminated_err.detail, "[REDACTED:PRIVATE_KEY]"
+
+    oversized_body = "MIIEowIBAAKCAQEAoversizedSecretKeyMaterial9876543210"
+    oversized_pem = "-----BEGIN PRIVATE KEY-----\n#{oversized_body}#{'A' * Lupum::Wolfgang::MAX_SCAN_BYTES}\n-----END PRIVATE KEY-----"
+    oversized_err = Lupum::ApiError.new(
+      502,
+      "Bad Gateway",
+      JSON.generate({ error: "upstream_error", detail: "key: #{oversized_pem}" }),
+      request_id: "req-pem-2"
+    )
+    refute_includes oversized_err.detail, oversized_body
+    refute_includes oversized_err.message, oversized_body
+    assert_includes oversized_err.detail, "[REDACTED:PRIVATE_KEY]"
+
+    malformed_prefix_body = "MIIEowIBAAKCAQEAnestedPrefixSecretKeyMaterial55555"
+    (0..4).each do |extra_dashes|
+      prefix = "-" * extra_dashes
+      malformed_prefix_err = Lupum::ApiError.new(
+        502,
+        "Bad Gateway",
+        JSON.generate({
+          error: "upstream_error",
+          detail: "expected -----BEGIN block, received #{prefix}-----BEGIN RSA PRIVATE KEY-----\n#{malformed_prefix_body}"
+        }),
+        request_id: "req-pem-3-#{extra_dashes}"
+      )
+      refute_includes malformed_prefix_err.detail, malformed_prefix_body
+      refute_includes malformed_prefix_err.message, malformed_prefix_body
+      assert_includes malformed_prefix_err.detail, "[REDACTED:PRIVATE_KEY]"
+      assert_includes malformed_prefix_err.message, "[REDACTED:PRIVATE_KEY]"
+    end
+
+    # Verify Lupum::Client scrubs its configured opaque bearer token when echoed without a Bearer
+    # prefix in JSON detail/error fields or response headers, while preserving the raw body accessor.
+    opaque_token = "opaque-rb-gateway-token-918273645"
+    srv = TCPServer.new("127.0.0.1", 0)
+    srv_port = srv.addr[1]
+    srv_thread = Thread.new do
+      sock = srv.accept
+      while (line = sock.gets)
+        break if line == "\r\n"
+      end
+      echo_body = JSON.generate({
+        error: "auth_failed_#{opaque_token}",
+        detail: "proxy echoed #{opaque_token} directly"
+      })
+      sock.write("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nX-Lupum-Request-Id: hdr-#{opaque_token}\r\nContent-Length: #{echo_body.bytesize}\r\nConnection: close\r\n\r\n#{echo_body}")
+      sock.close
+      srv.close
+    end
+
+    authed_client = Lupum::Client.new(base_url: "http://127.0.0.1:#{srv_port}", bearer_token: opaque_token)
+    echo_err = assert_raises(Lupum::ApiError) do
+      authed_client.routes
+    end
+    srv_thread.join
+
+    refute_includes echo_err.message, opaque_token
+    refute_includes echo_err.detail, opaque_token
+    refute_includes echo_err.error_code, opaque_token
+    refute_includes echo_err.request_id, opaque_token
+    assert_includes echo_err.detail, "[REDACTED]"
+    assert_includes echo_err.body, opaque_token
+  end
+
+  def test_client_plugins_and_autopilot_lifecycle_routes
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:1")
+    assert_raises(ArgumentError) { client.invoke_plugin(plugin_id: "../admin", operation: "run") }
+    assert_raises(ArgumentError) { client.invoke_plugin(plugin_id: "acme/evil", operation: "run") }
+    assert_raises(ArgumentError) { client.invoke_plugin(plugin_id: "UPPER", operation: "run") }
+    assert_raises(ArgumentError) { client.invoke_plugin(plugin_id: "a" * 121, operation: "run") }
+    assert_raises(ArgumentError) { client.autopilot_resume(session_id: "../1") }
+    assert_raises(ArgumentError) do
+      client.autopilot_reconcile(
+        session_id: "1/evil",
+        request_id: 1,
+        attempt_id: "a",
+        measured_tokens: 1,
+        measured_cost_micro_usd: 1
+      )
+    end
+
+    max_len_id = "a" * 120
+    captured = []
+    srv = TCPServer.new("127.0.0.1", 0)
+    srv_port = srv.addr[1]
+    srv_thread = Thread.new do
+      8.times do |idx|
+        sock = srv.accept
+        req_line = sock.gets
+        content_len = 0
+        while (line = sock.gets)
+          break if line == "\r\n"
+
+          content_len = Regexp.last_match(1).to_i if line =~ /\AContent-Length:\s*(\d+)/i
+        end
+        raw_body = content_len.positive? ? sock.read(content_len) : ""
+        captured << [req_line.to_s.strip, raw_body]
+        resp_body = if idx == 4
+          '{"payload":{"dec":0.10000000000000000555}}'
+        else
+          JSON.generate({ ok: true, count: 0, plugins: [] })
+        end
+        sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{resp_body.bytesize}\r\nConnection: close\r\n\r\n#{resp_body}")
+        sock.close
+      end
+      srv.close
+    end
+
+    c = Lupum::Client.new(base_url: "http://127.0.0.1:#{srv_port}")
+    assert_equal 0, c.plugins["count"]
+    c.invoke_plugin(plugin_id: "lupum.ops:slo-v1", operation: "ping")
+    c.invoke_plugin(plugin_id: max_len_id, operation: "ping", payload: nil)
+    c.autopilot_pending
+    raw_resp = c.invoke_plugin_raw(
+      plugin_id: "lupum.ops:slo-v1",
+      raw_body_json: '{"operation":"ping","payload":{"dec":0.10000000000000000555}}'
+    )
+    c.autopilot_reconcile(
+      session_id: 777,
+      request_id: 1,
+      attempt_id: "att-1",
+      measured_tokens: 42,
+      measured_cost_micro_usd: 15
+    )
+    c.autopilot_reconcile(
+      session_id: 777,
+      request_id: 2,
+      attempt_id: "att-2",
+      measured_tokens: 50,
+      measured_cost_micro_usd: 20,
+      resume: true
+    )
+    c.autopilot_resume(session_id: 777)
+    srv_thread.join
+
+    assert_equal "GET /v1/plugins HTTP/1.1", captured[0][0]
+    assert_equal "POST /v1/plugins/lupum.ops:slo-v1/invoke HTTP/1.1", captured[1][0]
+    refute JSON.parse(captured[1][1]).key?("payload")
+    assert_equal "POST /v1/plugins/#{max_len_id}/invoke HTTP/1.1", captured[2][0]
+    parsed_null = JSON.parse(captured[2][1])
+    assert parsed_null.key?("payload")
+    assert_nil parsed_null["payload"]
+    assert_equal "GET /v1/autopilot/runs/pending HTTP/1.1", captured[3][0]
+    assert_includes captured[4][1], "0.10000000000000000555"
+    assert_includes raw_resp, "0.10000000000000000555"
+
+    assert_equal "POST /v1/autopilot/runs/777/reconcile HTTP/1.1", captured[5][0]
+    rec_default = JSON.parse(captured[5][1])
+    assert_equal(
+      {
+        "request_id" => 1,
+        "attempt_id" => "att-1",
+        "measured_tokens" => 42,
+        "measured_cost_micro_usd" => 15,
+        "resume" => false
+      },
+      rec_default
+    )
+    rec_resume = JSON.parse(captured[6][1])
+    assert_equal true, rec_resume["resume"]
+    assert_equal "POST /v1/autopilot/runs/777/resume HTTP/1.1", captured[7][0]
+  end
+
+  def test_http_client_spoor_floor_headers_and_flow_denied_error
+    captured = []
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      7.times do |idx|
+        sock = server.accept
+        req_line = sock.gets.strip
+        headers = {}
+        while (line = sock.gets)
+          break if line == "\r\n"
+          k, v = line.split(":", 2)
+          headers[k.downcase] = v.strip if k && v
+        end
+        len = headers["content-length"].to_i
+        req_body = len > 0 ? sock.read(len) : ""
+        captured << [req_line, headers, req_body]
+        if idx == 6
+          err_body = JSON.generate({
+            error: "spoor_flow_denied",
+            detail: "spoor flow denied: restricted cannot egress externally",
+            retryable: false,
+            request_id: "lupum-spoor-1",
+            spoor_trail: {
+              confidentiality: "restricted",
+              integrity: "untrusted",
+              sources: [9, 2, 9]
+            }
+          })
+          sock.write("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: #{err_body.bytesize}\r\nConnection: close\r\n\r\n#{err_body}")
+        else
+          ok_body = '{"ok":true}'
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{ok_body.bytesize}\r\nConnection: close\r\n\r\n#{ok_body}")
+        end
+        sock.close
+      end
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}")
+    floor = { confidentiality: :confidential, integrity: "untrusted", sources: [7, 3, 7] }
+    lupum_opts = { task_group: "rb-oai" }.freeze
+
+    client.chat(prompt: "hi", spoor_floor: floor)
+    client.send_message(prompt: "hi2", spoor_floor: floor)
+    client.rollouts(prompt: "cohort", samples: 2, spoor_floor: floor)
+    client.chat_completions(
+      messages: [{ role: "user", content: "oai" }],
+      lupum: lupum_opts,
+      spoor_floor: floor
+    )
+    client.autopilot_run(goal: "auto", spoor_floor: floor)
+    client.agent_run(goal: "agent", spoor_floor: floor)
+
+    err = assert_raises(Lupum::ApiError) do
+      client.chat(prompt: "restricted", spoor_floor: { confidentiality: "restricted", integrity: "trusted", sources: [5] })
+    end
+    thread.join
+
+    expected_floor = { "confidentiality" => "confidential", "integrity" => "untrusted", "sources" => [3, 7] }
+    assert_equal expected_floor, JSON.parse(captured[0][2])["spoor_floor"]
+    assert_equal expected_floor, JSON.parse(captured[1][2])["spoor_floor"]
+    assert_equal expected_floor, JSON.parse(captured[2][2])["spoor_floor"]
+    assert_equal "confidential", captured[3][1]["x-lupum-spoor-confidentiality"]
+    assert_equal "untrusted", captured[3][1]["x-lupum-spoor-integrity"]
+    assert_equal "3,7", captured[3][1]["x-lupum-spoor-sources"]
+    assert_equal({ "task_group" => "rb-oai" }, JSON.parse(captured[3][2])["lupum"])
+    assert_equal expected_floor, JSON.parse(captured[4][2])["spoor_floor"]
+    assert_equal expected_floor, JSON.parse(captured[5][2])["spoor_floor"]
+
+    assert_equal 403, err.status
+    assert err.spoor_flow_denied?
+    assert_equal "spoor_flow_denied", err.error_code
+    assert_equal(
+      { "confidentiality" => "restricted", "integrity" => "untrusted", "sources" => [2, 9] },
+      err.spoor_trail
+    )
+
+    # Malformed or incomplete spoor_trail in untrusted server JSON is dropped cleanly.
+    malformed = Lupum::ApiError.new(
+      403,
+      "Forbidden",
+      JSON.generate({
+        error: "spoor_flow_denied",
+        detail: "denied",
+        spoor_trail: { confidentiality: "secret", integrity: "trusted", sources: [999] }
+      })
+    )
+    assert malformed.spoor_flow_denied?
+    assert_nil malformed.spoor_trail
+
+    missing_sources = Lupum::ApiError.new(
+      403,
+      "Forbidden",
+      JSON.generate({
+        error: "spoor_flow_denied",
+        detail: "denied",
+        spoor_trail: { confidentiality: "restricted", integrity: "trusted" }
+      })
+    )
+    assert_nil missing_sources.spoor_trail
+
+    extra_field_trail = Lupum::ApiError.new(
+      403,
+      "Forbidden",
+      JSON.generate({
+        error: "spoor_flow_denied",
+        detail: "denied",
+        spoor_trail: { confidentiality: "restricted", integrity: "trusted", sources: [], extra: 1 }
+      })
+    )
+    assert_nil extra_field_trail.spoor_trail
+
+    empty_sources_trail = Lupum::ApiError.new(
+      403,
+      "Forbidden",
+      JSON.generate({
+        error: "spoor_flow_denied",
+        detail: "denied",
+        spoor_trail: { confidentiality: "public", integrity: "trusted", sources: [] }
+      })
+    )
+    assert_equal(
+      { "confidentiality" => "public", "integrity" => "trusted", "sources" => [] },
+      empty_sources_trail.spoor_trail
+    )
+
+    # Client-side boundary validation rejects malformed spoor_floor values and stream: true before sending.
+    assert_raises(ArgumentError) { client.chat_completions(messages: [{ role: "user", content: "hi" }], stream: true) }
+    assert_raises(ArgumentError) { client.chat(prompt: "x", spoor_floor: "restricted") }
+    assert_raises(ArgumentError) { client.chat(prompt: "x", spoor_floor: { confidentiality: "public", integrity: "trusted", extra: 1 }) }
+    assert_raises(ArgumentError) { client.chat(prompt: "x", spoor_floor: { confidentiality: "public", "confidentiality" => "restricted", integrity: "trusted" }) }
+    assert_raises(ArgumentError) { client.chat(prompt: "x", spoor_floor: { confidentiality: "secret", integrity: "trusted" }) }
+    assert_raises(ArgumentError) { client.chat(prompt: "x", spoor_floor: { confidentiality: "public", integrity: "verified" }) }
+    assert_raises(ArgumentError) { client.chat(prompt: "x", spoor_floor: { confidentiality: "public", integrity: "trusted", sources: [128] }) }
+    assert_raises(ArgumentError) { client.chat(prompt: "x", spoor_floor: { confidentiality: "public", integrity: "trusted", sources: [true] }) }
+
+    # Unknown-field errors never echo oversized or credential-shaped keys.
+    secret_key = "sk-proj-synthetic0123456789abcdef0123"
+    err_secret = assert_raises(ArgumentError) do
+      client.chat(prompt: "x", spoor_floor: { confidentiality: "public", integrity: "trusted", secret_key => 1 })
+    end
+    refute_includes err_secret.message, secret_key
+
+    huge_key = "k" * 4096
+    err_huge = assert_raises(ArgumentError) do
+      client.chat(prompt: "x", spoor_floor: { confidentiality: "public", integrity: "trusted", huge_key => 1 })
+    end
+    assert_operator err_huge.message.length, :<, 256
+    refute_includes err_huge.message, huge_key
+  end
+
+  def test_http_client_metrics_log_path_validation_and_sse_streaming
+    captured = []
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    bearer = "rb-secret-token-98765"
+    thread = Thread.new do
+      # 1: GET /v1/metrics
+      # 2: GET /v1/log?from=5&limit=20
+      # 3: GET /v1/episodes/77
+      # 4: POST /v1/autopilot/runs/88/cancel
+      # 5: GET /v1/stream (valid SSE with chunk-split UTF-8, comments, orphan event reset, multiline data)
+      # 6: GET /v1/stream (block break early stop)
+      # 7: GET /v1/stream (wrong content-type -> StreamError)
+      # 8: GET /v1/stream (403 ApiError with secret redaction)
+      # 9: GET /v1/stream (oversized SSE line -> StreamError)
+      # 10: GET /v1/stream (oversized SSE event -> StreamError)
+      10.times do |idx|
+        sock = server.accept
+        req_line = sock.gets.strip
+        headers = {}
+        while (line = sock.gets)
+          break if line == "\r\n"
+          k, v = line.split(":", 2)
+          headers[k.downcase] = v.strip if k && v
+        end
+        len = headers["content-length"].to_i
+        req_body = len > 0 ? sock.read(len) : ""
+        captured << [req_line, headers, req_body]
+
+        case idx
+        when 0
+          body = JSON.generate({ total_episodes_recorded: 12, total_spoor_flow_denials: 3 })
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+        when 1
+          body = JSON.generate({ count: 1, records: [{ offset: 5, kind: "EpisodeRecord" }] })
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+        when 2
+          body = JSON.generate({
+            episode_id: 77,
+            spoor_trail: { confidentiality: "confidential", integrity: "untrusted", sources: [2, 8] },
+            spoor_rises: 2
+          })
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+        when 3
+          body = JSON.generate({ cancelled: true })
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+        when 4
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\n")
+          denial_json = JSON.generate({
+            kind: "spoor_flow_denied",
+            surface: "messages",
+            session_id: 42,
+            spoor_trail: { confidentiality: "restricted", integrity: "untrusted", sources: [5] },
+            detail: "blocked café egress"
+          }).b
+          part1 = "event: spoor_flow_denied\r\nid: ev-1\r\ndata: ".b + denial_json.byteslice(0, denial_json.bytesize - 12)
+          part2 = denial_json.byteslice(denial_json.bytesize - 12, 12) + "\r\n\r\n".b
+          sock.write(": connected subscriber=1\n\nevent: orphan_must_reset\n\n")
+          sock.flush
+          sock.write(part1)
+          sock.flush
+          sock.write(part2)
+          sock.flush
+          sock.write("data: line-one\ndata: line-two\n\n")
+          sock.flush
+          sock.write("data: {\"kind\":\"ignored_third\"}\n\n")
+          sock.flush
+        when 5
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+          sock.write("event: spoor_flow_denied\ndata: {\"kind\":\"spoor_flow_denied\",\"surface\":\"mcp\"}\n\n")
+          sock.flush
+        when 6
+          body = '{"not":"sse"}'
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+        when 7
+          err_body = JSON.generate({
+            error: "spoor_flow_denied",
+            detail: "denied for #{bearer}",
+            request_id: "req-sse-403",
+            spoor_trail: { confidentiality: "restricted", integrity: "trusted", sources: [1] }
+          })
+          sock.write("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: #{err_body.bytesize}\r\nConnection: close\r\n\r\n#{err_body}")
+        when 8
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+          sock.write("data: #{'x' * 80}\n\n")
+          sock.flush
+        when 9
+          sock.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+          sock.write("data: #{'a' * 20}\ndata: #{'b' * 20}\n\n")
+          sock.flush
+        end
+        sock.close rescue nil
+      end
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}", bearer_token: bearer)
+
+    m = client.metrics
+    assert_equal 3, m["total_spoor_flow_denials"]
+
+    lg = client.log(from: 5, limit: 20)
+    assert_equal 1, lg["count"]
+
+    ep = client.episode(77)
+    assert_equal "confidential", ep["spoor_trail"]["confidentiality"]
+    assert_equal 2, ep["spoor_rises"]
+
+    cancel = client.autopilot_cancel(session_id: 88)
+    assert_equal true, cancel["cancelled"]
+
+    events = client.stream_events(
+      kinds: ["spoor_flow_denied", :episode_recorded],
+      session_id: 42,
+      typed_events: true,
+      max_events: 2
+    )
+    assert_equal 2, events.length
+    assert_equal "spoor_flow_denied", events[0][:event]
+    assert_equal "ev-1", events[0][:id]
+    assert_equal "blocked café egress", events[0][:payload]["detail"]
+    assert_equal "restricted", events[0][:payload]["spoor_trail"]["confidentiality"]
+    # Second event had no event: field; orphan_must_reset did not leak.
+    assert_equal "message", events[1][:event]
+    assert_equal "line-one\nline-two", events[1][:data]
+    assert_nil events[1][:payload]
+
+    # Block form supports `break` without LocalJumpError.
+    broken = client.stream_events(kinds: :spoor_flow_denied) do |ev|
+      break ev[:payload]["surface"]
+    end
+    assert_equal "mcp", broken
+
+    assert_raises(Lupum::StreamError) { client.stream_events(max_events: 1) }
+
+    api_err = assert_raises(Lupum::ApiError) { client.stream_events(max_events: 1) }
+    assert_equal 403, api_err.status
+    assert api_err.spoor_flow_denied?
+    refute_includes api_err.message, bearer
+    assert_includes api_err.message, "[REDACTED]"
+
+    assert_raises(Lupum::StreamError) { client.stream_events(max_events: 1, max_line_bytes: 32) }
+    assert_raises(Lupum::StreamError) { client.stream_events(max_events: 1, max_line_bytes: 64, max_event_bytes: 32) }
+
+    thread.join
+
+    assert_equal "GET /v1/metrics HTTP/1.1", captured[0][0]
+    assert_equal "GET /v1/log?from=5&limit=20 HTTP/1.1", captured[1][0]
+    assert_equal "GET /v1/episodes/77 HTTP/1.1", captured[2][0]
+    assert_equal "POST /v1/autopilot/runs/88/cancel HTTP/1.1", captured[3][0]
+    assert_equal "GET /v1/stream?kinds=spoor_flow_denied%2Cepisode_recorded&session_id=42&typed_events=true HTTP/1.1", captured[4][0]
+    assert_equal "text/event-stream", captured[4][1]["accept"]
+
+    # Local boundary validation rejects path traversal and malformed observability parameters.
+    assert_raises(ArgumentError) { client.episode("../metrics") }
+    assert_raises(ArgumentError) { client.autopilot_cancel(session_id: "../routes") }
+    assert_raises(ArgumentError) { client.log(from: -1) }
+    assert_raises(ArgumentError) { client.log(limit: "abc") }
+    assert_raises(ArgumentError) { client.stream_events }
+    assert_raises(ArgumentError) { client.stream_events(max_events: 0) }
+    assert_raises(ArgumentError) { client.stream_events(max_events: 1, kinds: ["bad kind!"]) }
+    assert_raises(ArgumentError) { client.stream_events(max_events: 1, session_id: "../1") }
+    assert_raises(ArgumentError) { client.stream_events(max_events: 1, typed_events: "yes") }
+  end
+
+  def test_sse_streaming_disables_retries_and_bounds_event_metadata
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    requests_seen = 0
+    responses = [
+      # 0: Consumer raises IOError on first event; must NOT retry or reconnect.
+      "event: spoor_flow_denied\ndata: {\"kind\":\"spoor_flow_denied\"}\n\n",
+      # 1: Oversized event name alone exceeds max_event_bytes.
+      "event: #{'e' * 24}\ndata: x\n\n",
+      # 2: Oversized id alone exceeds max_event_bytes.
+      "id: #{'i' * 24}\ndata: x\n\n",
+      # 3: Combined event + id + data exceeds max_event_bytes.
+      "event: #{'e' * 8}\nid: #{'i' * 8}\ndata: #{'d' * 8}\n\n",
+      # 4: Replacing larger event/id with smaller values frees budget and succeeds.
+      "event: #{'e' * 12}\nevent: ok\nid: #{'i' * 8}\nid: 1\ndata: #{'d' * 16}\n\n"
+    ]
+    thread = Thread.new do
+      responses.each do |sse_body|
+        sock = server.accept
+        requests_seen += 1
+        while (line = sock.gets)
+          break if line == "\r\n"
+        end
+        sock.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+        sock.write(sse_body)
+        sock.flush
+        sock.close rescue nil
+      end
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}")
+
+    invocations = 0
+    io_err = assert_raises(IOError) do
+      client.stream_events(max_events: 1) do |_ev|
+        invocations += 1
+        raise IOError, "downstream consumer closed"
+      end
+    end
+    assert_equal "downstream consumer closed", io_err.message
+    assert_equal 1, invocations
+
+    assert_raises(Lupum::StreamError) do
+      client.stream_events(max_events: 1, max_line_bytes: 128, max_event_bytes: 16)
+    end
+    assert_raises(Lupum::StreamError) do
+      client.stream_events(max_events: 1, max_line_bytes: 128, max_event_bytes: 16)
+    end
+    assert_raises(Lupum::StreamError) do
+      client.stream_events(max_events: 1, max_line_bytes: 128, max_event_bytes: 20)
+    end
+
+    replaced = client.stream_events(max_events: 1, max_line_bytes: 128, max_event_bytes: 20)
+    assert_equal 1, replaced.length
+    assert_equal "ok", replaced[0][:event]
+    assert_equal "1", replaced[0][:id]
+    assert_equal "d" * 16, replaced[0][:data]
+
+    thread.join
+    assert_equal responses.length, requests_seen
+  end
+
+  def test_eval_run_normalizes_suite_and_case_spoor_floor_without_mutating_inputs
+    captured = []
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      sock = server.accept
+      req_line = sock.gets.strip
+      headers = {}
+      while (line = sock.gets)
+        break if line == "\r\n"
+        k, v = line.split(":", 2)
+        headers[k.downcase] = v.strip if k && v
+      end
+      len = headers["content-length"].to_i
+      req_body = len > 0 ? sock.read(len) : ""
+      captured << [req_line, req_body]
+      ok_body = JSON.generate({
+        suite_name: "rb-eval",
+        spoor_trail: { confidentiality: "confidential", integrity: "untrusted", sources: [2, 7] },
+        spoor_rises: 1
+      })
+      sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{ok_body.bytesize}\r\nConnection: close\r\n\r\n#{ok_body}")
+      sock.close
+      server.close
+    end
+
+    client = Lupum::Client.new(base_url: "http://127.0.0.1:#{port}")
+    frozen_case = {
+      id: "c1",
+      prompt: "check eval spoor",
+      spoor_floor: { confidentiality: :public, integrity: :trusted, sources: [7, 7] }.freeze
+    }.freeze
+    res = client.eval_run(
+      suite_name: "rb-eval",
+      cases: [frozen_case],
+      spoor_floor: { confidentiality: "confidential", integrity: :untrusted, sources: [2] }
+    )
+    thread.join
+
+    assert_equal "POST /v1/evals/run HTTP/1.1", captured[0][0]
+    sent = JSON.parse(captured[0][1])
+    assert_equal({ "confidentiality" => "confidential", "integrity" => "untrusted", "sources" => [2] }, sent["spoor_floor"])
+    assert_equal({ "confidentiality" => "public", "integrity" => "trusted", "sources" => [7] }, sent["cases"][0]["spoor_floor"])
+    assert_equal [2, 7], res["spoor_trail"]["sources"]
+
+    # Rejects malformed or duplicate per-case spoor_floor keys locally.
+    assert_raises(ArgumentError) do
+      client.eval_run(cases: [{ id: "c1", prompt: "x", spoor_floor: { confidentiality: "secret", integrity: "trusted" } }])
+    end
+    assert_raises(ArgumentError) do
+      client.eval_run(cases: [{ id: "c1", prompt: "x", spoor_floor: { confidentiality: "public", integrity: "trusted" }, "spoor_floor" => { confidentiality: "public", integrity: "trusted" } }])
+    end
+  end
 end

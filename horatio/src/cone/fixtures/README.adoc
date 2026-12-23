@@ -26,7 +26,7 @@ charon cargo --preset=aeneas --dest-file out.llbc -- --lib --offline
 
 in the crate directory, with a private `CARGO_HOME`, `CARGO_NET_OFFLINE=true`
 and `CARGO_BUILD_JOBS=1`. The lab driver and the raw captures stay outside the
-tree, in `$SCRATCH_ROOT/tmp/cone-canon-lab/` (`driver/pairs.py`,
+tree, in `/Volumes/helio/tmp/cone-canon-lab/` (`driver/pairs.py`,
 `pairs/<case>/<side>/out.llbc`). The lab ran each side's binary on stable
 1.98.0; the observable difference is quoted from `data/pairs.tsv`.
 
@@ -75,7 +75,7 @@ scripts use, which writes every type and trait reference inline as `Untagged`. T
 dependencies; `Cargo.toml` SHA-256
 `9ddc5ea15ab853f9fdd7a2faa903ff113ad91ec1093a4101fa0e4aa5cbb009ef`) puts types
 and trait references in the common positions; it was written for this fixture
-and captured in `$SCRATCH_ROOT/tmp/issy-cone-digest/captures/positions/` by
+and captured in `/Volumes/helio/tmp/issy-cone-digest/captures/positions/` by
 
 [source,sh]
 ----
@@ -236,7 +236,7 @@ charon cargo --preset=aeneas --dest-file out.llbc -- --lib --offline
 in the crate directory, with `--features flip` added for D1 side `b`,
 `_PM` or `_FLAG` set per side for D3e and D7, a private `CARGO_HOME`,
 `CARGO_NET_OFFLINE=true` and `CARGO_BUILD_JOBS=1`. The intake driver and the
-raw captures stay outside the tree, in `$SCRATCH_ROOT/tmp/intake/`
+raw captures stay outside the tree, in `/Volumes/helio/tmp/intake/`
 (`driver/cx.py`, `cx/<case>/<side>/out.llbc`).
 
 [cols="1,3"]

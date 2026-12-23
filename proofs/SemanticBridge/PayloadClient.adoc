@@ -50,9 +50,9 @@ The standalone runner is:
 [source,sh]
 ----
 cd proofs
-AENEAS_ROOT=$SCRATCH_ROOT/verif/aeneas \
+AENEAS_ROOT=/Volumes/helio/verif/aeneas \
   CARGO_INCREMENTAL=0 \
-  CARGO_TARGET_DIR=$SCRATCH_ROOT/rs-tgt/minerva-cubical \
+  CARGO_TARGET_DIR=/Volumes/helio/rs-tgt/minerva-cubical \
   python3 SemanticBridge/verify_payload_client.py
 ----
 

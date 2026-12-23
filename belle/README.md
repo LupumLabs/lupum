@@ -96,7 +96,7 @@ renewed only by a pinned Aeneas run, and that run has not been made on the
 current tree. A comparison
 script checks the Isar lexer and header parser against Isabelle's own on a
 fixed corpus. The
-[assurance notes](https://github.com/LupumLabs/lupum/blob/belle-v0.2.0/belle/ASSURANCE.md)
+[assurance notes](https://github.com/almanaculum/wills/blob/belle-v0.2.0/belle/ASSURANCE.md)
 in the repository give the details. The design notes and literature questions
 behind the crate, `DESIGN.md` and `RESEARCH.md`, stay in the repository.
 

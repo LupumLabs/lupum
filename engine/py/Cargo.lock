@@ -82,6 +82,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "beowulf"
+version = "0.1.2"
+dependencies = [
+ "loup",
+ "serde",
+ "wolves",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -559,7 +568,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "loopem"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hce",
  "loup",
@@ -567,7 +576,7 @@ dependencies = [
 
 [[package]]
 name = "loup"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "lru-slab"
@@ -577,7 +586,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lupe"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hce",
  "loup",
@@ -585,12 +594,11 @@ dependencies = [
 
 [[package]]
 name = "lupi"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bytes",
  "http",
- "http-body-util",
- "hyper-util",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",
@@ -598,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "lupo"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hce",
  "loup",
@@ -606,9 +614,10 @@ dependencies = [
 
 [[package]]
 name = "lupum"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
+ "beowulf",
  "hce",
  "http",
  "http-body-util",
@@ -617,6 +626,7 @@ dependencies = [
  "loup",
  "lupe",
  "lupo",
+ "lupum-plugin",
  "reqwest",
  "serde",
  "serde_json",
@@ -627,11 +637,21 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "wolves",
+]
+
+[[package]]
+name = "lupum-plugin"
+version = "0.1.2"
+dependencies = [
+ "beowulf",
+ "serde",
+ "wolves",
 ]
 
 [[package]]
 name = "lupum-py"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "lupi",
@@ -1656,6 +1676,13 @@ name = "windows_x86_64_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+
+[[package]]
+name = "wolves"
+version = "0.1.2"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "writeable"

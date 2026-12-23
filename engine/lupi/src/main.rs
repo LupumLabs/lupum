@@ -3,35 +3,63 @@
 use std::io::Write;
 use std::time::Duration;
 
-use lupi::{DashboardEvent, DashboardState, LuposClient, render_dashboard};
+use lupi::{DashboardEvent, DashboardState, LupumClient, render_dashboard};
 use tokio::sync::mpsc;
 
 const USAGE: &str = "\
 lupi: live terminal monitor and control TUI for lupum
 
 USAGE:
-  lupi [--url http://127.0.0.1:8080] [--tab overview|routes|episodes|stream] [--once] [--no-color]
-  lupi [--url URL] --send PROMPT [--route ROUTE] [--group GROUP]
-  lupi [--url URL] --autopilot GOAL [--max-turns N]
-  lupi [--url URL] --optimize [--apply]
-  lupi [--url URL] --log [--from OFFSET] [--limit N]
-  lupi [--url URL] --compact UP_TO_OFFSET
+  lupi [--url https://lupum.io/api] [--token TOKEN] [--tab overview|routes|episodes|stream] [--once] [--no-color]
+  lupi [--url URL] [--token TOKEN] --send PROMPT [--route ROUTE] [--group GROUP]
+  lupi [--url URL] [--token TOKEN] --rollouts PROMPT [--samples N] [--group GROUP] [--apply]
+  lupi [--url URL] [--token TOKEN] --autopilot GOAL [--max-turns N]
+  lupi [--url URL] [--token TOKEN] --cancel-autopilot SESSION_ID
+  lupi [--url URL] [--token TOKEN] --optimize [--apply]
+  lupi [--url URL] [--token TOKEN] --policy
+  lupi [--url URL] [--token TOKEN] --policy-history
+  lupi [--url URL] [--token TOKEN] --routes
+  lupi [--url URL] [--token TOKEN] --verifiers
+  lupi [--url URL] [--token TOKEN] --tools
+  lupi [--url URL] [--token TOKEN] --analytics [--group GROUP]
+  lupi [--url URL] [--token TOKEN] --agent GOAL [--route ROUTE] [--group GROUP]
+  lupi [--url URL] [--token TOKEN] --mcp-tools
+  lupi [--url URL] [--token TOKEN] --mcp-call TOOL ARGS_JSON
+  lupi [--url URL] [--token TOKEN] --reset-circuit ROUTE_ID
+  lupi [--url URL] [--token TOKEN] --rollback TARGET_VERSION
+  lupi [--url URL] [--token TOKEN] --log [--from OFFSET] [--limit N]
+  lupi [--url URL] [--token TOKEN] --compact UP_TO_OFFSET
 ";
 
 #[derive(Default)]
 struct CliOptions {
     help: bool,
     url: Option<String>,
+    token: Option<String>,
     tab: Option<String>,
     once: bool,
     no_color: bool,
     send: Option<String>,
+    rollouts: Option<String>,
+    samples: Option<u32>,
     route: Option<String>,
     group: Option<String>,
     autopilot: Option<String>,
     max_turns: Option<u32>,
+    cancel_autopilot: Option<u64>,
     optimize: bool,
     apply: bool,
+    policy: bool,
+    policy_history: bool,
+    routes: bool,
+    verifiers: bool,
+    tools: bool,
+    analytics: bool,
+    agent: Option<String>,
+    mcp_tools: bool,
+    mcp_call: Option<(String, String)>,
+    reset_circuit: Option<String>,
+    rollback: Option<u64>,
     log: bool,
     from: Option<u64>,
     limit: Option<usize>,
@@ -52,10 +80,19 @@ fn parse_cli(args: &[String]) -> Result<CliOptions, String> {
         match flag {
             "-h" | "--help" => opts.help = true,
             "--url" => opts.url = Some(next_val(&mut i, "--url")?),
+            "--token" => opts.token = Some(next_val(&mut i, "--token")?),
             "--tab" => opts.tab = Some(next_val(&mut i, "--tab")?),
             "--once" => opts.once = true,
             "--no-color" => opts.no_color = true,
             "--send" => opts.send = Some(next_val(&mut i, "--send")?),
+            "--rollouts" => opts.rollouts = Some(next_val(&mut i, "--rollouts")?),
+            "--samples" => {
+                let raw = next_val(&mut i, "--samples")?;
+                opts.samples = Some(
+                    raw.parse::<u32>()
+                        .map_err(|e| format!("invalid --samples {raw:?}: {e}"))?,
+                );
+            }
             "--route" => opts.route = Some(next_val(&mut i, "--route")?),
             "--group" => opts.group = Some(next_val(&mut i, "--group")?),
             "--autopilot" => opts.autopilot = Some(next_val(&mut i, "--autopilot")?),
@@ -68,6 +105,36 @@ fn parse_cli(args: &[String]) -> Result<CliOptions, String> {
             }
             "--optimize" => opts.optimize = true,
             "--apply" => opts.apply = true,
+            "--policy" => opts.policy = true,
+            "--policy-history" => opts.policy_history = true,
+            "--routes" => opts.routes = true,
+            "--verifiers" => opts.verifiers = true,
+            "--tools" => opts.tools = true,
+            "--analytics" => opts.analytics = true,
+            "--agent" => opts.agent = Some(next_val(&mut i, "--agent")?),
+            "--mcp-tools" => opts.mcp_tools = true,
+            "--mcp-call" => {
+                let tool = next_val(&mut i, "--mcp-call")?;
+                let raw_args = next_val(&mut i, "--mcp-call")?;
+                opts.mcp_call = Some((tool, raw_args));
+            }
+            "--reset-circuit" => {
+                opts.reset_circuit = Some(next_val(&mut i, "--reset-circuit")?);
+            }
+            "--rollback" => {
+                let raw = next_val(&mut i, "--rollback")?;
+                opts.rollback = Some(
+                    raw.parse::<u64>()
+                        .map_err(|e| format!("invalid --rollback {raw:?}: {e}"))?,
+                );
+            }
+            "--cancel-autopilot" => {
+                let raw = next_val(&mut i, "--cancel-autopilot")?;
+                opts.cancel_autopilot = Some(
+                    raw.parse::<u64>()
+                        .map_err(|e| format!("invalid --cancel-autopilot {raw:?}: {e}"))?,
+                );
+            }
             "--log" => opts.log = true,
             "--from" => {
                 let raw = next_val(&mut i, "--from")?;
@@ -112,7 +179,105 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .or_else(|| std::env::var("LUPOS_URL").ok())
         .unwrap_or_else(|| "http://127.0.0.1:8080".to_owned());
     let color = !opts.no_color;
-    let client = LuposClient::new(&url, Duration::from_secs(10))?;
+    let mut client = LupumClient::new(&url, Duration::from_secs(10))?;
+    if let Some(tok) = opts
+        .token
+        .or_else(|| std::env::var("LUPUM_API_TOKEN").ok())
+        .filter(|s| !s.trim().is_empty())
+    {
+        client = client.with_bearer_token(tok)?;
+    }
+
+    if let Some(session_id) = opts.cancel_autopilot {
+        let resp = client.cancel_autopilot(session_id).await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if opts.policy {
+        let resp = client.fetch_policy().await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if opts.policy_history {
+        let resp = client.fetch_policy_history().await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if opts.routes {
+        let resp = client.fetch_routes().await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if opts.verifiers {
+        let resp = client.list_verifiers().await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if opts.tools {
+        let resp = client.list_tools().await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if opts.analytics {
+        let resp = client.fetch_analytics(opts.group.as_deref(), None).await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if opts.mcp_tools {
+        let resp = client.call_mcp("tools/list", None, 1).await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if let Some((tool, raw_args)) = opts.mcp_call {
+        let parsed: serde_json::Value = serde_json::from_str(&raw_args)
+            .map_err(|e| format!("invalid JSON arguments for --mcp-call {tool}: {e}"))?;
+        let params = serde_json::json!({ "name": tool, "arguments": parsed });
+        let resp = client.call_mcp("tools/call", Some(&params), 1).await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if let Some(route_id) = opts.reset_circuit {
+        let resp = client.reset_route_circuit(&route_id).await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if let Some(goal) = opts.agent {
+        let mut body = serde_json::Map::new();
+        body.insert("goal".to_owned(), serde_json::Value::String(goal));
+        if let Some(route) = opts.route {
+            body.insert("route_hint".to_owned(), serde_json::Value::String(route));
+        }
+        if let Some(group) = opts.group {
+            body.insert("task_group".to_owned(), serde_json::Value::String(group));
+        }
+        let resp = client.run_agent(&serde_json::Value::Object(body)).await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if let Some(prompt) = opts.rollouts {
+        let mut body = serde_json::Map::new();
+        body.insert("prompt".to_owned(), serde_json::Value::String(prompt));
+        body.insert(
+            "samples".to_owned(),
+            serde_json::Value::from(opts.samples.unwrap_or(4)),
+        );
+        if let Some(group) = opts.group {
+            body.insert("task_group".to_owned(), serde_json::Value::String(group));
+        }
+        if opts.apply {
+            body.insert("auto_promote".to_owned(), serde_json::Value::Bool(true));
+        }
+        let resp = client
+            .run_rollouts(&serde_json::Value::Object(body))
+            .await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
+    if let Some(target_version) = opts.rollback {
+        let resp = client.rollback_policy(target_version).await?;
+        println!("{}", serde_json::to_string_pretty(&resp)?);
+        return Ok(());
+    }
 
     if let Some(prompt) = opts.send {
         let req_id = std::time::SystemTime::now()
@@ -219,7 +384,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn refresh_snapshot(client: &LuposClient, state: &mut DashboardState) {
+async fn refresh_snapshot(client: &LupumClient, state: &mut DashboardState) {
     match client.fetch_metrics().await {
         Ok(m) => state.apply(DashboardEvent::MetricsUpdated(m)),
         Err(err) => state.apply(DashboardEvent::StatusNotice(format!("offline: {err}"))),

@@ -114,12 +114,15 @@ impl KalosDocumentFormat {
             Self::AsciiDoc
         } else if content.contains("#set ")
             || content.contains("#let ")
-            || content.lines().any(|l| {
-                l.starts_with("= ") && !l.starts_with("== ")
-            })
+            || content
+                .lines()
+                .any(|l| l.starts_with("= ") && !l.starts_with("== "))
         {
             Self::Typst
-        } else if content.lines().any(|l| l.starts_with("# ") || l.starts_with("## ")) {
+        } else if content
+            .lines()
+            .any(|l| l.starts_with("# ") || l.starts_with("## "))
+        {
             Self::Markdown
         } else {
             Self::PlainText
@@ -629,11 +632,13 @@ pub fn analyze_document(req: &KalosDocumentRequest) -> Result<KalosDocumentRepor
     let claim_grades = extract_claim_grades(&req.content);
     let elaborated_latex_preview = build_latex_preview(&filename, format, &headings, &req.content);
 
-    let wg_finding_count = wolfgang::WolfgangInspector::new(wolfgang::WolfgangConfig::audit_preset())
-        .map_or(0, |inspector| {
-            let report = inspector.inspect_text(&req.content).1;
-            report.findings.len() + report.redactions.len()
-        });
+    let wg_finding_count = wolfgang::WolfgangInspector::new(
+        wolfgang::WolfgangConfig::audit_preset(),
+    )
+    .map_or(0, |inspector| {
+        let report = inspector.inspect_text(&req.content).1;
+        report.findings.len() + report.redactions.len()
+    });
 
     Ok(KalosDocumentReport {
         format,
@@ -1025,9 +1030,7 @@ fn build_latex_preview(
     out.push_str("\\documentclass[11pt]{article}\n");
     out.push_str("\\usepackage{amsmath,amssymb}\n");
     out.push_str("\\begin{document}\n");
-    let title = headings
-        .first()
-        .map_or(filename, |h| h.text.as_str());
+    let title = headings.first().map_or(filename, |h| h.text.as_str());
     out.push_str("\\title{");
     out.push_str(&escape_latex_inline(title));
     out.push_str("}\n\\maketitle\n");
@@ -1276,8 +1279,7 @@ fn parse_mp4(bytes: &[u8]) -> Result<KalosMp4Metadata, String> {
         if ms == 0 {
             None
         } else {
-            Some(((bytes.len() as u128) * 8) / (ms as u128))
-                .and_then(|v| u64::try_from(v).ok())
+            Some(((bytes.len() as u128) * 8) / (ms as u128)).and_then(|v| u64::try_from(v).ok())
         }
     });
 
@@ -1304,7 +1306,10 @@ fn parse_mvhd_or_mdhd(payload: &[u8]) -> Result<Option<(u32, u64)>, String> {
             if payload.len() < 20 {
                 return Err("truncated version-0 mvhd/mdhd box".into());
             }
-            (read_be_u32(payload, 12)?, u64::from(read_be_u32(payload, 16)?))
+            (
+                read_be_u32(payload, 12)?,
+                u64::from(read_be_u32(payload, 16)?),
+            )
         }
         1 => {
             if payload.len() < 32 {
@@ -1388,19 +1393,24 @@ fn parse_mp4_trak(
                                                 {
                                                     let esz =
                                                         read_be_u32(stbl_c.payload, 8)? as usize;
-                                                    if esz >= 16 && 8 + esz <= stbl_c.payload.len()
+                                                    if esz >= 16
+                                                        && let Some(entry_end) =
+                                                            8usize.checked_add(esz)
+                                                        && entry_end <= stbl_c.payload.len()
                                                     {
-                                                        let entry = &stbl_c.payload[8..8 + esz];
+                                                        let entry = &stbl_c.payload[8..entry_end];
                                                         codec_raw = Some(fourcc_ascii([
                                                             entry[4], entry[5], entry[6], entry[7],
                                                         ]));
                                                         if entry.len() >= 36 {
-                                                            let w = u32::from(u16::from_be_bytes([
-                                                                entry[32], entry[33],
-                                                            ]));
-                                                            let h = u32::from(u16::from_be_bytes([
-                                                                entry[34], entry[35],
-                                                            ]));
+                                                            let w =
+                                                                u32::from(u16::from_be_bytes([
+                                                                    entry[32], entry[33],
+                                                                ]));
+                                                            let h =
+                                                                u32::from(u16::from_be_bytes([
+                                                                    entry[34], entry[35],
+                                                                ]));
                                                             if w > 0 && h > 0 {
                                                                 stsd_dims = Some((w, h));
                                                             }
@@ -1500,7 +1510,12 @@ fn parse_png_header(bytes: &[u8]) -> Result<KalosImageMetadata, String> {
         6 => "RGBA",
         _ => "Unknown",
     };
-    Ok(build_image_metadata(width, height, Some(bit_depth), color_model))
+    Ok(build_image_metadata(
+        width,
+        height,
+        Some(bit_depth),
+        color_model,
+    ))
 }
 
 fn parse_jpeg_header(bytes: &[u8]) -> Result<KalosImageMetadata, String> {
@@ -1567,12 +1582,14 @@ fn parse_webp_header(bytes: &[u8]) -> Result<KalosImageMetadata, String> {
     let chunk = &bytes[12..16];
     let (width, height, color_model) = match chunk {
         b"VP8X" => {
-            let w = 1 + (u32::from(bytes[24])
-                | (u32::from(bytes[25]) << 8)
-                | (u32::from(bytes[26]) << 16));
-            let h = 1 + (u32::from(bytes[27])
-                | (u32::from(bytes[28]) << 8)
-                | (u32::from(bytes[29]) << 16));
+            let w = 1
+                + (u32::from(bytes[24])
+                    | (u32::from(bytes[25]) << 8)
+                    | (u32::from(bytes[26]) << 16));
+            let h = 1
+                + (u32::from(bytes[27])
+                    | (u32::from(bytes[28]) << 8)
+                    | (u32::from(bytes[29]) << 16));
             (w, h, "RGBA/Extended")
         }
         b"VP8 " => {
@@ -1663,14 +1680,15 @@ fn parse_docx_zip(bytes: &[u8]) -> KalosDocxMetadata {
             entry_count += 1;
             let name_len = usize::from(u16::from_le_bytes([bytes[i + 26], bytes[i + 27]]));
             let extra_len = usize::from(u16::from_le_bytes([bytes[i + 28], bytes[i + 29]]));
-            let comp_size = u32::from_le_bytes([
-                bytes[i + 18],
-                bytes[i + 19],
-                bytes[i + 20],
-                bytes[i + 21],
-            ]) as usize;
-            if i + 30 + name_len <= bytes.len() {
-                let name = String::from_utf8_lossy(&bytes[i + 30..i + 30 + name_len]);
+            let comp_size =
+                u32::from_le_bytes([bytes[i + 18], bytes[i + 19], bytes[i + 20], bytes[i + 21]])
+                    as usize;
+            if let Some(name_end) = i
+                .checked_add(30)
+                .and_then(|start| start.checked_add(name_len))
+                && name_end <= bytes.len()
+            {
+                let name = String::from_utf8_lossy(&bytes[i + 30..name_end]);
                 if name == "word/document.xml" {
                     has_word_doc = true;
                 }
@@ -1685,10 +1703,13 @@ fn parse_docx_zip(bytes: &[u8]) -> KalosDocxMetadata {
                 .saturating_add(name_len)
                 .saturating_add(extra_len)
                 .saturating_add(comp_size);
-            if step == 0 || i + step > bytes.len() {
+            let Some(next_i) = i.checked_add(step) else {
+                break;
+            };
+            if step == 0 || next_i > bytes.len() {
                 break;
             }
-            i += step;
+            i = next_i;
         } else {
             i += 1;
         }
@@ -1726,10 +1747,7 @@ fn read_be_u64(bytes: &[u8], offset: usize) -> Result<u64, String> {
 /// # Errors
 /// Returns an error string on invalid Base64 characters, padding, or size overflow.
 pub fn decode_base64_bounded(input: &str, max_decoded_bytes: usize) -> Result<Vec<u8>, String> {
-    let cleaned: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
+    let cleaned: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
     if cleaned.is_empty() || !cleaned.len().is_multiple_of(4) {
         return Err("invalid base64 payload length".into());
     }

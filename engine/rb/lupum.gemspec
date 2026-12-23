@@ -8,15 +8,17 @@ Gem::Specification.new do |spec|
   spec.authors = ["ALMANACULUM LLC"]
   spec.email = ["hello@lupum.io"]
 
-  spec.summary = "Deterministic AI model-routing client, cybersecurity masking, SLSA attestation/SBOM, ETL, BM25 search, and SRE ops for Lupum"
+  spec.summary = "LUPUM Ruby SDK for deterministic AI routing, capability-gated plugins, cybersecurity masking, SLSA/SBOM, ETL, BM25 search, and SRE ops"
   spec.description = <<~DESC.strip
-    Official Ruby SDK and offline toolkit for Lupum (https://lupum.io/).
-    Provides a zero-dependency HTTP client for the 55-endpoint Lupum gateway API
-    plus offline deterministic modules for Wolfgang cybersecurity secret masking
-    and exploit scanning, HMAC-SHA256 SLSA provenance attestation and CycloneDX 1.5
-    SBOM generation (Gemfile.lock, Cargo.toml, package.json), CSV ETL with PII
-    pseudonymization, Wolfgang-masked Okapi BM25 RAG search, and SRE multi-window
-    SLO burn-rate evaluation.
+    LUPUM zero-dependency Ruby SDK and offline engineering toolkit (https://lupum.io/).
+    Provides a typed HTTP client covering core routing, autopilot reconciliation,
+    plugin, diagnostics, security, attestation, ETL, search, and ops endpoints of
+    the 111-path / 116-operation LUPUM gateway API, plus offline deterministic
+    modules for Wolfgang cybersecurity secret masking and exploit scanning,
+    HMAC-SHA256 SLSA provenance attestation and CycloneDX 1.5 SBOM generation
+    (Gemfile.lock, Cargo.toml, package.json), CSV ETL with PII pseudonymization,
+    Wolfgang-masked Okapi BM25 RAG search, and SRE multi-window SLO burn-rate
+    evaluation.
   DESC
   spec.homepage = "https://lupum.io"
   spec.licenses = ["MIT", "Apache-2.0"]
@@ -26,7 +28,7 @@ Gem::Specification.new do |spec|
     "homepage_uri" => "https://lupum.io",
     "source_code_uri" => "https://github.com/LupumLabs/lupum",
     "documentation_uri" => "https://lupum.io/docs/",
-    "changelog_uri" => "https://github.com/LupumLabs/lupum/releases/tag/v0.1.1",
+    "changelog_uri" => "https://github.com/LupumLabs/lupum/releases/tag/v0.1.2",
     "bug_tracker_uri" => "https://github.com/LupumLabs/lupum/issues"
   }
 

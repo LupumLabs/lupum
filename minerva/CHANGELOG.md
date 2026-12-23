@@ -190,7 +190,7 @@ Versions 0.3.2 through 0.3.13 were not published.
   whose calls answer and whose equality is sound, the search answers and its
   complete and violation verdicts are sound for the enumerated rows
   (claim `KRIPKE-BOUNDED-EXPLORER-GENERATED-MODEL`). See
-  [the model contract](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/kripke.adoc#_model_contract) for the completeness obligation that
+  [the model contract](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/kripke.adoc#_model_contract) for the completeness obligation that
   stays with the caller.
 
 - The Lean threshold abstraction preserves confluence from each exact
@@ -316,7 +316,7 @@ Versions 0.3.2 through 0.3.13 were not published.
   use `EpochLedgerSnapshot::from_recorded_v4_bytes`, or the narrowed quiescent
   v3 migration door, then atomically persist the returned v5 frame. Legacy
   seal and lineage versions retain crash-only semantics. See the archived
-  [consumer guide migration table](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/consumer-guide.adoc#_migration_reference) for exact compatibility and refusal
+  [consumer guide migration table](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/consumer-guide.adoc#_migration_reference) for exact compatibility and refusal
   rules.
 
 - Recorded-epoch commitments are role-typed. `Epochs::open_arrival` and
@@ -347,7 +347,7 @@ Versions 0.3.2 through 0.3.13 were not published.
   lifecycle `to_bytes` and `encoded_len` methods, and the Rhapsody v2 and
   snapshot encoders and snapshot length preflight now return
   `HaveSetEncodeError`. Successful wire bytes are unchanged. See the archived
-  [consumer guide migration table](https://github.com/LupumLabs/lupum/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/consumer-guide.adoc#_migration_reference) for exact call-site changes.
+  [consumer guide migration table](https://github.com/almanaculum/wills/blob/62a98688d75da9784de74eeb8cd9ef3b08da6e9b/docs/consumer-guide.adoc#_migration_reference) for exact call-site changes.
 
 - The recursive kind-closure store is renamed from `Node<K, V>` to
   `Spot<K, V>`. `NodeContent` is now `SpotContent`, and the map-component
