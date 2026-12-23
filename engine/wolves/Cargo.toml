@@ -1,6 +1,6 @@
 [package]
 name = "wolves"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.98"
 description = "LUPUM deterministic fail-closed policy kernel for capability grants, egress ceilings, and tool authorization"
@@ -10,6 +10,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["policy", "security", "capabilities", "no-std", "fail-closed"]
 categories = ["no-std", "algorithms", "authentication"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = ["alloc"]

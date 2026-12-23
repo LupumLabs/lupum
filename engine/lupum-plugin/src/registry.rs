@@ -293,8 +293,7 @@ impl fmt::Display for PluginError {
             }
             Self::MissingMandatoryCapabilities { missing } => write!(
                 f,
-                "effective plugin grant lacks {} mandatory capability atom(s)",
-                missing.len()
+                "effective plugin grant lacks mandatory capabilities: {missing}"
             ),
             Self::UnknownPlugin => f.write_str("requested plugin is not registered"),
             Self::UndeclaredOperation => {
@@ -1311,8 +1310,68 @@ mod tests {
                 missing: CapabilitySet::from_atom(Capability::ToolInvoke),
             }
         );
+        assert_eq!(
+            err.to_string(),
+            "effective plugin grant lacks mandatory capabilities: tool_invoke"
+        );
         assert!(!built, "plugin builder must not run when admission fails");
         assert!(registry.is_empty());
+    }
+
+    #[test]
+    fn a_manifest_without_mandatory_capabilities_is_refused_by_name() {
+        let host = host_enforcer(DataClassification::Internal, 512);
+        let mut registry = PluginRegistry::new(host, LicensePolicy::permissive_only());
+        let mut manifest = sample_manifest("no.atoms", PluginLicense::MitOrApache2, &["run"]);
+        manifest.requested_capabilities = CapabilitySet::EMPTY;
+        let err = registry
+            .register(manifest, |registration| {
+                Box::new(EchoPlugin {
+                    registration,
+                    override_output: None,
+                })
+            })
+            .expect_err("mandatory capabilities are absent");
+        assert_eq!(
+            err.to_string(),
+            "plugin manifest is missing mandatory capabilities: tool_invoke, domain_plugin"
+        );
+    }
+
+    #[test]
+    fn egress_the_host_never_granted_is_refused_by_name() {
+        let mut grant = host_enforcer(DataClassification::Internal, 512)
+            .grant()
+            .clone();
+        grant.capabilities = grant.capabilities.without(Capability::DataEgress);
+        let host = PolicyEnforcer::new(grant, WolfgangConfig::strict_preset()).unwrap();
+        let mut registry = PluginRegistry::new(host, LicensePolicy::permissive_only());
+        registry
+            .register(
+                sample_manifest("wants.egress", PluginLicense::MitOrApache2, &["run"]),
+                |registration| {
+                    Box::new(EchoPlugin {
+                        registration,
+                        override_output: None,
+                    })
+                },
+            )
+            .expect("egress is not mandatory");
+        let err = registry
+            .dispatch(
+                &PluginId::new("wants.egress").unwrap(),
+                &OperationName::new("run").unwrap(),
+                "{}",
+                DataClassification::Internal,
+                true,
+                0,
+            )
+            .expect_err("the host never granted egress");
+        assert!(
+            err.to_string()
+                .ends_with(": missing required capabilities: data_egress"),
+            "{err}"
+        );
     }
 
     #[test]

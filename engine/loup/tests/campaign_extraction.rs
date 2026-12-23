@@ -1,0 +1,48 @@
+//! Binds `loup::campaign` to the Lean model extracted from it.
+//!
+//! The proofs in `proofs/MinervaExtract/LoupCampaign` describe the generated model, so a change to
+//! the Rust source or to a generated file must not land alone. That module's `mod.adoc` has the
+//! regeneration procedure.
+
+use std::fs;
+use std::path::Path;
+
+use sha2::{Digest, Sha256};
+
+/// Every file `extraction.sha256` must cover, relative to the repository root.
+const BOUND_FILES: [&str; 3] = [
+    "engine/loup/src/campaign.rs",
+    "proofs/MinervaExtract/LoupCampaign/Types.lean",
+    "proofs/MinervaExtract/LoupCampaign/Funs.lean",
+];
+
+#[test]
+fn campaign_source_matches_its_lean_extraction() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let manifest =
+        fs::read_to_string(root.join("proofs/MinervaExtract/LoupCampaign/extraction.sha256"))
+            .expect("extraction manifest is tracked");
+    let recorded: Vec<(&str, &str)> = manifest
+        .lines()
+        .map(|line| line.split_once("  ").expect("`shasum -a 256` line"))
+        .collect();
+
+    let covered: Vec<&str> = recorded.iter().map(|&(_, path)| path).collect();
+    assert_eq!(
+        covered, BOUND_FILES,
+        "manifest must bind exactly these files"
+    );
+
+    for (digest, path) in recorded {
+        let bytes = fs::read(root.join(path)).expect("bound file is tracked");
+        let actual: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(
+            actual, digest,
+            "{path} changed without regenerating the Lean model; \
+             see proofs/MinervaExtract/LoupCampaign/mod.adoc"
+        );
+    }
+}

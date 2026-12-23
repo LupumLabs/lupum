@@ -196,6 +196,10 @@ async fn run_gateway() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| "127.0.0.1:8080".to_owned())
         .parse()?;
 
+    // Bind first: opening a data folder takes it over from the gateway that holds it.
+    let listener = tokio::net::TcpListener::bind(bind_addr).await?;
+    let addr = listener.local_addr()?;
+
     let pipeline =
         match std::env::var_os("LUPUM_CONFIG").or_else(|| std::env::var_os("LUPOS_CONFIG")) {
             Some(path) => {
@@ -205,15 +209,34 @@ async fn run_gateway() -> Result<(), Box<dyn std::error::Error>> {
             }
             None => ServicePipeline::with_local_defaults(GatewayConfig::default())?,
         };
-    let app = build_router(pipeline);
+    tracing::info!(%addr, "lupum gateway listening");
+    serve(listener, addr, pipeline).await
+}
 
-    let listener = tokio::net::TcpListener::bind(bind_addr).await?;
-    tracing::info!(addr = %bind_addr, "lupum gateway listening");
-
-    axum::serve(listener, app)
+/// Serves `pipeline` on `listener`, bound to `addr`, until shutdown.
+async fn serve(
+    listener: tokio::net::TcpListener,
+    addr: SocketAddr,
+    pipeline: ServicePipeline,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(warning) = open_access_warning(addr, pipeline.api_bearer_token().is_some()) {
+        eprintln!("{warning}");
+    }
+    axum::serve(listener, build_router(pipeline))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+/// Warning for a gateway that other machines may use freely, or `None` if they cannot.
+fn open_access_warning(addr: SocketAddr, token_required: bool) -> Option<String> {
+    (!token_required && !addr.ip().to_canonical().is_loopback()).then(|| {
+        format!(
+            "lupum warning: {addr} is not a loopback address and no token is required, so anyone \
+             who can reach it can use this gateway and its provider keys. Set \
+             `api_bearer_token_env` in the config, or pass `--require-token-env` to `lupum proxy`."
+        )
+    })
 }
 
 fn read_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
@@ -464,16 +487,13 @@ async fn run_proxy_cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>
         .unwrap_or_else(|| "127.0.0.1:8080".to_owned())
         .parse()?;
 
-    let pipeline = cfg.build_pipeline()?;
-    let app = build_router(pipeline);
+    // Bind first: opening a data folder takes it over from the gateway that holds it.
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
-    let actual_addr = listener.local_addr()?;
+    let addr = listener.local_addr()?;
+    let pipeline = cfg.build_pipeline()?;
 
-    eprint!("{}", format_proxy_banner(actual_addr, &cfg));
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
-    Ok(())
+    eprint!("{}", format_proxy_banner(addr, &cfg));
+    serve(listener, addr, pipeline).await
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1092,6 +1112,29 @@ mod tests {
         assert!(banner.contains("OPENAI_BASE_URL=http://127.0.0.1:9090/v1"));
         assert!(banner.contains("openai-primary (gpt-4.1-mini)"));
         assert!(banner.contains("/v1/mcp"));
+    }
+
+    #[test]
+    fn open_access_warning_needs_a_reachable_address_and_no_token() {
+        for addr in [
+            "0.0.0.0:80",
+            "[::]:80",
+            "192.168.1.5:80",
+            "[::ffff:10.0.0.1]:80",
+        ] {
+            let addr = addr.parse().unwrap();
+            assert!(open_access_warning(addr, false).is_some(), "{addr}");
+            assert!(open_access_warning(addr, true).is_none(), "{addr}");
+        }
+        for addr in [
+            "127.0.0.1:80",
+            "127.9.9.9:80",
+            "[::1]:80",
+            "[::ffff:127.0.0.1]:80",
+        ] {
+            let addr = addr.parse().unwrap();
+            assert!(open_access_warning(addr, false).is_none(), "{addr}");
+        }
     }
 
     #[tokio::test]

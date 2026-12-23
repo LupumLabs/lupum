@@ -1,6 +1,7 @@
 //! Machine-readable OpenAPI 3.1 specification endpoint for `lupum`.
 
 use axum::Json;
+use loopem::{CampaignPhase, CampaignRefusal, EscalationKind};
 
 /// Canonical `(path, method, summary)` table backing `GET /v1/openapi.json`.
 ///
@@ -663,6 +664,16 @@ fn success_status_code(route: &str, method: &str) -> &'static str {
         ("/v1/s3/{bucket}/{key}", "delete") => "204",
         _ => "200",
     }
+}
+
+const CAMPAIGN_HALT_STATUS: &str = "`halted:campaign:<tag>` when a campaign halted the run, with a `refusal` tag of `CampaignStatus`.";
+
+/// Lists the tags of a field without closing the set, so that a later release can add one.
+fn open_tags(meaning: &str, tags: &[&str]) -> String {
+    format!(
+        "{meaning} One of {}. Later releases may add values, so accept ones you do not know.",
+        tags.join(", ")
+    )
 }
 
 fn openapi_schemas() -> serde_json::Value {
@@ -1354,7 +1365,55 @@ fn openapi_schemas() -> serde_json::Value {
                 "max_total_cost_micro_usd": { "type": "integer", "minimum": 1 },
                 "max_consecutive_failures": { "type": "integer", "minimum": 1, "maximum": 64 },
                 "max_output_tokens_per_turn": { "type": "integer", "minimum": 1 },
-                "spoor_floor": { "$ref": "#/components/schemas/SpoorFloor" }
+                "spoor_floor": { "$ref": "#/components/schemas/SpoorFloor" },
+                "campaign_limits": {
+                    "$ref": "#/components/schemas/CampaignLimits",
+                    "description": "Tightens the session's campaign for this run. Refused with 400 if any value is looser than the operator's, or if the operator has opened no campaign for the session. Ceilings left out keep the operator's value."
+                }
+            }
+        }),
+    );
+    schemas.insert(
+        "CampaignLimits".to_owned(),
+        serde_json::json!({
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "max_pending_entries": { "type": "integer", "minimum": 1 },
+                "max_unreviewed_loc": { "type": "integer", "minimum": 1 },
+                "max_stalled_turns": { "type": "integer", "minimum": 1 },
+                "max_stalled_loc": { "type": "integer", "minimum": 1 },
+                "max_turn_entries": { "type": "integer", "minimum": 1 },
+                "max_turn_loc": { "type": "integer", "minimum": 1, "description": "Also caps each reply at this many tokens." },
+                "max_paper_revisions": { "type": "integer", "minimum": 1, "maximum": 255 },
+                "required_obstructions_mask": { "type": "integer", "minimum": 0 }
+            }
+        }),
+    );
+    schemas.insert(
+        "CampaignStatus".to_owned(),
+        serde_json::json!({
+            "type": "object",
+            "description": "Present only when the operator has opened a campaign for the session. Held in memory and lost on restart.",
+            "required": [
+                "phase",
+                "headline_score",
+                "pending_entries",
+                "unreviewed_loc",
+                "stalled_turns",
+                "stalled_loc",
+                "limits"
+            ],
+            "properties": {
+                "phase": { "type": "string", "description": open_tags("Lifecycle phase. Runs take turns only in `formalize`.", CampaignPhase::TAGS) },
+                "escalation": { "type": "string", "description": open_tags("Latch that blocks further turns until the operator opens the campaign again.", EscalationKind::TAGS) },
+                "refusal": { "type": "string", "description": open_tags("Campaign refusal that halted this run.", CampaignRefusal::TAGS) },
+                "headline_score": { "type": "integer", "minimum": 0 },
+                "pending_entries": { "type": "integer", "minimum": 0 },
+                "unreviewed_loc": { "type": "integer", "minimum": 0 },
+                "stalled_turns": { "type": "integer", "minimum": 0 },
+                "stalled_loc": { "type": "integer", "minimum": 0 },
+                "limits": { "$ref": "#/components/schemas/CampaignLimits" }
             }
         }),
     );
@@ -1405,7 +1464,7 @@ fn openapi_schemas() -> serde_json::Value {
                 "session_id": { "type": "integer", "minimum": 0 },
                 "session_id_str": { "type": "string", "pattern": "^[0-9]+$" },
                 "state": { "type": "string" },
-                "status": { "type": "string" },
+                "status": { "type": "string", "description": CAMPAIGN_HALT_STATUS },
                 "pending_billing_request_ids": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
                 "pending_billing_request_ids_str": { "type": "array", "items": { "type": "string", "pattern": "^[0-9]+$" } },
                 "pending_billing_attempt_ids": { "type": "object", "additionalProperties": { "type": "string" } },
@@ -1525,10 +1584,10 @@ fn openapi_schemas() -> serde_json::Value {
             "properties": {
                 "session_id": { "type": "integer", "minimum": 0 },
                 "session_id_str": { "type": "string", "pattern": "^[0-9]+$" },
-                "status": { "type": "string" },
+                "status": { "type": "string", "description": CAMPAIGN_HALT_STATUS },
                 "state": { "type": "string" },
-                "halt_reason": { "type": "string" },
-                "halt_detail": { "type": "string" },
+                "halt_reason": { "type": "string", "description": "The `campaign.refusal` tag when a campaign halted the run." },
+                "halt_detail": { "type": "string", "description": "Readable text. Do not parse it." },
                 "wolfgang": { "type": "object" },
                 "final_episode_id": { "type": "integer", "minimum": 0 },
                 "pending_attempts": { "type": "integer", "minimum": 0 },
@@ -1552,7 +1611,8 @@ fn openapi_schemas() -> serde_json::Value {
                 "final_reply": { "type": ["string", "null"] },
                 "spoor_trail": { "$ref": "#/components/schemas/AgentSpoorSnapshot" },
                 "spoor_rises": { "type": "integer", "minimum": 0 },
-                "spoor_flow_denied": { "type": "boolean" }
+                "spoor_flow_denied": { "type": "boolean" },
+                "campaign": { "$ref": "#/components/schemas/CampaignStatus" }
             }
         }),
     );
@@ -1587,7 +1647,7 @@ fn openapi_schemas() -> serde_json::Value {
                 "request_id": { "type": "integer", "minimum": 0 },
                 "request_id_str": { "type": "string", "pattern": "^[0-9]+$" },
                 "state": { "type": "string" },
-                "status": { "type": "string" },
+                "status": { "type": "string", "description": CAMPAIGN_HALT_STATUS },
                 "billing_settled": { "type": "boolean" },
                 "session_released": { "type": "boolean" },
                 "resumable": { "type": "boolean" },
@@ -1606,7 +1666,9 @@ fn openapi_schemas() -> serde_json::Value {
                 "reconcile": { "$ref": "#/components/schemas/ReconcileHint" },
                 "billed": { "$ref": "#/components/schemas/BilledAttemptDetail" },
                 "resumed_run": { "$ref": "#/components/schemas/PostAutopilotResponse" },
-                "resume_error": { "type": "string" }
+                "resume_error": { "type": "string" },
+                "halt_detail": { "type": "string", "description": "Readable text, present when a campaign halted the run. Do not parse it." },
+                "campaign": { "$ref": "#/components/schemas/CampaignStatus" }
             }
         }),
     );

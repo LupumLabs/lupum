@@ -1,39 +1,61 @@
 # lupe
 
-`lupe` is the LUPUM pre-commit metered step executor kernel (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`). It enforces cooperative cancellation, checked block signatures, and atomic pre-commit work billing before any model turn, tool call, or verifier step is allowed to execute.
+`lupe` is LUPUM's pre-commit metered step executor (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`). It checks cooperative cancellation, validates block work signatures, and bills logical work budgets before a model turn, tool call, or verifier step is allowed to run.
 
 ## What It Provides
 
-- **Pre-commit work metering (`LupeExecutor`, `WorkBudget`):** Charges `hce::WorkMeter` deterministically before side effects run, rejecting steps that would exceed configured logical work ceilings.
-- **Cooperative cancellation (`hce::CancellationToken`):** Halts pending execution cleanly before dispatch without leaking partial state.
-- **Checked work signatures (`ExecutionStep::block_signature`, `hce::BlockSignature`):** Composes checked work deltas and peak work reservations against `WorkBudget` before execution (leaving chat/tool payload and routing validation to the enclosing host).
+- **Pre-commit work metering (`LupeExecutor`, `WorkBudget`):** Charges `hce::WorkMeter` deterministically before any side effects occur, refusing steps that would exceed the remaining budget.
+- **Cooperative cancellation (`hce::CancellationToken`):** Stops pending execution cleanly before dispatch without leaving partial state behind.
+- **Checked block signatures (`ExecutionStep::block_signature`, `hce::BlockSignature`):** Composes whole-plan work deltas and peak reservations against `WorkBudget` upfront (leaving chat/tool payload and routing validation to the enclosing host).
 
 ## Install
 
 ```toml
 [dependencies]
-lupe = "0.1.2"
+lupe = "0.1.3"
 ```
 
-## Other Languages & Hosted Tools
+## Quick Example
 
-The LUPUM gateway and kernels are available across languages, with full documentation, interactive console, and prebuilt binaries at [lupum.io](https://lupum.io):
+`lupe` gates whether each step may execute while the caller performs the actual work. The required `hce` and `loup` types are re-exported from `lupe`:
 
-- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi)
-- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`, includes `lupum.lupe`)
-- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
-- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
-- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
+```rust
+use lupe::{
+    AdmitOutcome, ExecutionStep, LupeExecutor,
+    hce::{NeverCancelled, Verdict, WorkBudget},
+    loup::ValidatedName,
+};
 
-## LUPUM Ecosystem Repositories
+let step = |read_words| ExecutionStep::ToolCall {
+    tool: ValidatedName::new("cargo-check").unwrap(),
+    input: String::from("{}"),
+    read_words,
+    peak_work: 0,
+};
 
-| Repository | License | Scope |
-| --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
-| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
-| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
-| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+// Budget: 15 read words, 10 rounds, 10 actions.
+let budget = WorkBudget::new(15, 10, 10);
+let mut run = LupeExecutor::new(vec![step(10), step(10)], budget, 8).unwrap();
+
+while let AdmitOutcome::Ready { step_index, .. } = run.admit_next(&NeverCancelled).unwrap() {
+    // Execute the admitted step, then record its outcome.
+    run.complete_step(step_index, Verdict::Certified(()), "ok").unwrap();
+}
+
+// The second step needs 10 read words with only 5 remaining, so it is refused.
+assert_eq!(run.receipts().len(), 1);
+assert!(matches!(
+    run.admit_next(&NeverCancelled),
+    Ok(AdmitOutcome::BudgetRefused { .. })
+));
+```
+
+## Documentation & Ecosystem
+
+- API reference: [docs.rs/lupe](https://docs.rs/lupe)
+- Gateway, CLI, monitor, and Python (`lupum.lupe`) / TypeScript / Ruby SDKs: [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and [lupum.io](https://lupum.io)
+- Requires Rust 1.98 or later.
 
 ## License
 
-Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

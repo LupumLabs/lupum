@@ -111,17 +111,36 @@ fn parse_timeout(flag: &str, raw: &str) -> Result<Duration, CliError> {
         .ok_or_else(|| CliError::Usage(format!("{flag} takes 1..={MAX_TIMEOUT_SECS} seconds")))
 }
 
+/// Characters that render as nothing, or move or break the text around them: Unicode's
+/// Default_Ignorable_Code_Point (every bidirectional control among them), the line and
+/// paragraph separators, and the interlinear annotation controls U+FFF9..U+FFFB.
+const INVISIBLE: &[core::ops::RangeInclusive<char>] = &[
+    '\u{ad}'..='\u{ad}',
+    '\u{34f}'..='\u{34f}',
+    '\u{61c}'..='\u{61c}',
+    '\u{115f}'..='\u{1160}',
+    '\u{17b4}'..='\u{17b5}',
+    '\u{180b}'..='\u{180f}',
+    '\u{200b}'..='\u{200f}',
+    '\u{2028}'..='\u{202e}',
+    '\u{2060}'..='\u{206f}',
+    '\u{3164}'..='\u{3164}',
+    '\u{fe00}'..='\u{fe0f}',
+    '\u{feff}'..='\u{feff}',
+    '\u{ffa0}'..='\u{ffa0}',
+    '\u{fff0}'..='\u{fffb}',
+    '\u{1bca0}'..='\u{1bca3}',
+    '\u{1d173}'..='\u{1d17a}',
+    '\u{e0000}'..='\u{e0fff}',
+];
+
+/// Server text made safe to print, by the same rule as `wolfgang-mcp pin`: control characters
+/// (newlines excepted) and [`INVISIBLE`] ones become `\u{..}` escapes.
 fn escape_terminal_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        let hazardous = (c.is_control() && c != '\n')
-            || matches!(
-                c,
-                '\u{200b}'..='\u{200f}'
-                    | '\u{202a}'..='\u{202e}'
-                    | '\u{2066}'..='\u{2069}'
-                    | '\u{feff}'
-            );
+        let hazardous =
+            (c.is_control() && c != '\n') || INVISIBLE.iter().any(|range| range.contains(&c));
         if hazardous {
             let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
         } else {
@@ -617,6 +636,20 @@ mod tests {
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         ))
+    }
+
+    #[test]
+    fn server_text_cannot_hide_or_reorder_the_review() {
+        let hidden = "a\u{61c}1\u{2028}b\u{2064}c\u{e0041}d\u{ad}e\u{fe0f}";
+        assert_eq!(
+            escape_terminal_text(hidden),
+            "a\\u{61c}1\\u{2028}b\\u{2064}c\\u{e0041}d\\u{ad}e\\u{fe0f}"
+        );
+        assert_eq!(
+            escape_terminal_text("é → ✓ 中文"),
+            "é → ✓ 中文",
+            "visible text is untouched"
+        );
     }
 
     #[test]

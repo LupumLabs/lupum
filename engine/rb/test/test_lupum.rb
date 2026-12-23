@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "open3"
+require "rbconfig"
+require "pp"
+require "timeout"
 require "socket"
 require_relative "../lib/lupum"
 
@@ -16,6 +20,104 @@ class LupumGemTest < Minitest::Test
     rule_ids = res[:findings].map { |f| f[:rule_id] }
     assert_includes rule_ids, "pi.override_instructions"
     assert_includes rule_ids, "exp.jndi_log4shell"
+  end
+
+  def test_wolfgang_masks_cards_beside_other_digits
+    {
+      "4111 1111 1111 1111 12/27 123" => "[REDACTED:PAYMENT_CARD] 12/27 123",
+      "4111-1111-1111-1111 123" => "[REDACTED:PAYMENT_CARD] 123",
+      "3782 822463 10005 2027." => "[REDACTED:PAYMENT_CARD] 2027.",
+      "2223 0031 2200 3222 12/27" => "[REDACTED:PAYMENT_CARD] 12/27",
+      "1234 4111111111111111" => "1234 [REDACTED:PAYMENT_CARD]",
+      "4242 4242 4242 4242 5555 5555 5555 4444" =>
+        "[REDACTED:PAYMENT_CARD] [REDACTED:PAYMENT_CARD]",
+      "Charge 4111 1111 1111 1111." => "Charge [REDACTED:PAYMENT_CARD].",
+      # A shorter card inside a longer valid number does not cut the longer one's mask short.
+      "401 4222222222222" => "[REDACTED:PAYMENT_CARD]",
+      # Only 16-digit numbers are 2-series Mastercards.
+      "2027 2223 0031 2200 3222 2" => "2027 [REDACTED:PAYMENT_CARD] 2",
+      "2027 2223 0031 2200 5" => "2027 2223 0031 2200 5",
+      "caf\u00e9 4111 1111 1111 1111 12/27 \u2615" => "caf\u00e9 [REDACTED:PAYMENT_CARD] 12/27 \u2615",
+      "x4111111111111111 1" => "x4111111111111111 1"
+    }.each do |text, shown|
+      res = Lupum::Wolfgang.inspect_text(text)
+      assert_equal shown, res[:sanitized_text]
+      assert_equal shown.scan("PAYMENT_CARD").length, res[:redactions].length, text
+    end
+    lengths = Lupum::Wolfgang.inspect_text("4111111111111111 378282246310005")[:redactions]
+    assert_equal [16, 15], lengths.map { |r| r[:original_len] }
+  end
+
+  def test_wolfgang_masks_a_whole_email_that_holds_a_card
+    {
+      "alice_4111-1111-1111-1111@example.com" => "[REDACTED:EMAIL]",
+      "alice-4111-1111-1111-1111@example.com ok" => "[REDACTED:PAYMENT_CARD] ok",
+      "caf\u00e9-@example.com. 4111111111111111" => "caf\u00e9[REDACTED:EMAIL]. [REDACTED:PAYMENT_CARD]",
+      "4111111111111111@example.com@example.org" => "[REDACTED:PAYMENT_CARD]",
+      "bob@example.com 4111111111111111" => "[REDACTED:EMAIL] [REDACTED:PAYMENT_CARD]"
+    }.each do |text, shown|
+      assert_equal shown, Lupum::Wolfgang.inspect_text(text, mask_emails: true)[:sanitized_text]
+    end
+  end
+
+  def test_wolfgang_masks_overlapping_matches_as_one
+    {
+      "123-45-4111-1111-1111-1111" => ["[REDACTED:US_SSN]", %w[us_ssn]],
+      "sk-4111111111111111@example.com" => ["[REDACTED:API_KEY]", %w[api_key]],
+      "ghp_abcdefghijkl-4111 1111 1111 1111" => ["[REDACTED:API_KEY]", %w[api_key]],
+      "Bearer 4111111111111111 12/27" => ["Bearer [REDACTED:BEARER_TOKEN] 12/27", %w[bearer_token]],
+      "ghp_abcdefghijkl-4 111111111111111" => ["[REDACTED:API_KEY]", %w[api_key]],
+      "Bearer ghp_abcdefghijkl.-----BEGIN RSA PRIVATE KEY----- MIIEowIBAAKCAQEA" =>
+        ["Bearer [REDACTED:API_KEY].[REDACTED:PRIVATE_KEY]", %w[api_key private_key_pem]],
+      "Bearer ghp_abcdefghijkl.sensitiveSuffix" => ["Bearer [REDACTED:API_KEY]", %w[api_key]],
+      "eyJabcdefgh.eyJabcdefgh.sk-abcdefghijkl" => ["[REDACTED:API_KEY]", %w[api_key]],
+      "Bearer abcdefgh.123-45-6789.abcdefgh" => ["Bearer [REDACTED:BEARER_TOKEN]", %w[bearer_token]],
+      "ghp_abcdefghijkl-----BEGIN PRIVATE KEY----- MIIEowIBAAKCAQEA" =>
+        ["[REDACTED:PRIVATE_KEY]", %w[private_key_pem]],
+      "123-45-6789 41111111 11111111" =>
+        ["[REDACTED:US_SSN] [REDACTED:PAYMENT_CARD]", %w[us_ssn payment_card]],
+      "ghp_abcdefghijkl.eyJabcdefgh.abcdefgh-40128888 88881881" =>
+        ["[REDACTED:API_KEY].eyJabcdefgh.abcdefgh-[REDACTED:PAYMENT_CARD]", %w[api_key payment_card]],
+      "-----BEGIN PRIVATE KEY-----\u00e9-----END PRIVATE KEY----- 41111111 11111111." =>
+        ["[REDACTED:PRIVATE_KEY] [REDACTED:PAYMENT_CARD].", %w[private_key_pem payment_card]],
+      "123-45-6789 42 22 22 22 22 22 2-@example.com" =>
+        ["[REDACTED:US_SSN] [REDACTED:PAYMENT_CARD]", %w[us_ssn payment_card]]
+    }.each do |text, (shown, kinds)|
+      res = Lupum::Wolfgang.inspect_text(text, mask_emails: true)
+      assert_equal shown, res[:sanitized_text]
+      assert_equal kinds, res[:redactions].map { |r| r[:kind] }, text
+    end
+  end
+
+  def test_wolfgang_reports_the_masked_token_alone
+    res = Lupum::Wolfgang.inspect_text("Bearer  abcdefghijklmnop 4111111111111111 1")
+    assert_equal "Bearer  [REDACTED:BEARER_TOKEN] [REDACTED:PAYMENT_CARD] 1", res[:sanitized_text]
+    assert_equal [16, 16], res[:redactions].map { |r| r[:original_len] }
+  end
+
+  def test_wolfgang_scans_repeated_jwt_openings_in_linear_time
+    # Under a second when linear, many minutes when quadratic: the limit only stops a hang.
+    Timeout.timeout(120) do
+      ["-eyJ", "eyJ-", "__eyJ"].each do |opening|
+        text = "#{opening * (Lupum::Wolfgang::MAX_SCAN_BYTES / opening.size - 24)}.eyJabcdefgh."
+        assert_equal text, Lupum::Wolfgang.inspect_text(text)[:sanitized_text], opening
+        shown = Lupum::Wolfgang.inspect_text("#{text} eyJabcdefgh.eyJabcdefgh.abcdefgh.")[:sanitized_text]
+        assert_equal "#{text} [REDACTED:JWT].", shown, opening
+      end
+    end
+  end
+
+  def test_wolfgang_masks_emails_in_linear_time
+    # Milliseconds when linear, many minutes when quadratic: the limit only stops a hang.
+    long = "a-" * ((Lupum::Wolfgang::MAX_SCAN_BYTES - 64) / 2)
+    Timeout.timeout(60) do
+      {
+        "a@#{long}b.com tail@example.com" => "[REDACTED:EMAIL] [REDACTED:EMAIL]",
+        "#{long} tail@example.com" => "#{long} [REDACTED:EMAIL]"
+      }.each do |text, shown|
+        assert_equal shown, Lupum::Wolfgang.inspect_text(text, mask_emails: true)[:sanitized_text]
+      end
+    end
   end
 
   def test_attest_sign_verify_and_tamper_rejection
@@ -83,6 +185,52 @@ class LupumGemTest < Minitest::Test
     assert_equal 2, rep[:groups].length
     refute_includes rep[:anonymized_preview_csv], "alice@acme.example"
     assert_includes rep[:anonymized_preview_csv], "anon_"
+  end
+
+  # What Bundler does on Ruby 3.4 and later when the Gemfile does not name csv.
+  def test_gem_loads_without_csv_and_only_tabular_asks_for_it
+    script = <<~'RUBY'
+      module Kernel
+        alias_method :require_any, :require
+        def require(name)
+          return require_any(name) unless name == "csv"
+
+          missing = ARGV.fetch(1)
+          raise LoadError.new("cannot load such file -- #{missing}").tap { |e| e.instance_variable_set(:@path, missing) }
+        end
+        private :require
+      end
+      require ARGV.fetch(0)
+      puts Lupum::Wolfgang.inspect_text("ok")[:clean]
+      begin
+        Lupum::Tabular.analyze_csv("a,b\n1,2\n")
+      rescue Lupum::Error => e
+        puts e.message
+      end
+    RUBY
+    lib = File.expand_path("../lib/lupum", __dir__)
+    out, status = Open3.capture2e(RbConfig.ruby, "-e", script, lib, "csv")
+    assert status.success?, out
+    assert_equal ["true", 'Lupum::Tabular needs the csv gem: add `gem "csv"` to your Gemfile'], out.lines.map(&:chomp)
+
+    out, status = Open3.capture2e(RbConfig.ruby, "-e", script, lib, "stringio")
+    refute status.success?
+    assert_match(/cannot load such file -- stringio.*LoadError/, out)
+  end
+
+  def test_client_inspect_shows_no_credentials
+    {
+      "https://user:hidden-pass@gateway.example/hidden-token?access_token=hidden-token#hidden" => '"gateway.example"',
+      "https://user:hidden/pass@gateway.example" => "nil",
+      "mailto:hidden-token" => "nil"
+    }.each do |base_url, host|
+      client = Lupum::Client.new(base_url: base_url, bearer_token: "hidden-token")
+      assert_equal "#<Lupum::Client host=#{host}>", client.inspect
+      [client.pretty_inspect, [client].inspect].each { |text| refute_match(/hidden/, text) }
+    end
+
+    err = Lupum::ApiError.new(401, "Unauthorized", '{"detail":"bad hidden-token"}', redact_secret: "hidden-token")
+    [err.inspect, err.pretty_inspect, err.full_message].each { |text| refute_match(/hidden/, text) }
   end
 
   def test_search_bm25_masks_secrets_on_ingest_and_ranks_hits
@@ -346,6 +494,18 @@ class LupumGemTest < Minitest::Test
     refute_includes oversized_err.detail, oversized_body
     refute_includes oversized_err.message, oversized_body
     assert_includes oversized_err.detail, "[REDACTED:PRIVATE_KEY]"
+
+    # A token that runs into the key's opening line does not hide it.
+    ["-----BEGIN RSA PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY"].each do |header|
+      glued_err = Lupum::ApiError.new(
+        502,
+        "Bad Gateway",
+        JSON.generate({ error: "upstream_error", detail: "Bearer ghp_abcdefghijkl.#{header} #{unterminated_body}" }),
+        request_id: "req-pem-4"
+      )
+      refute_includes glued_err.detail, unterminated_body
+      refute_includes glued_err.message, unterminated_body
+    end
 
     malformed_prefix_body = "MIIEowIBAAKCAQEAnestedPrefixSecretKeyMaterial55555"
     (0..4).each do |extra_dashes|

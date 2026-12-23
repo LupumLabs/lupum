@@ -81,7 +81,7 @@ dependencies = [
 
 [[package]]
 name = "beowulf"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "loup",
  "proptest",
@@ -451,7 +451,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "loopem"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hce",
  "loup",
@@ -460,14 +460,15 @@ dependencies = [
 
 [[package]]
 name = "loup"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "proptest",
+ "sha2",
 ]
 
 [[package]]
 name = "lupe"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hce",
  "loup",
@@ -476,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "lupo"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hce",
  "loup",
@@ -485,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "lupum-plugin"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "beowulf",
  "proptest",
@@ -1148,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "wolfgang-mcp"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "beowulf",
  "proptest",
@@ -1161,7 +1162,7 @@ dependencies = [
 
 [[package]]
 name = "wolves"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "proptest",
  "serde",

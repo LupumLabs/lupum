@@ -12,6 +12,9 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+pub use hce;
+pub use loup;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use core::fmt;
@@ -2085,6 +2088,11 @@ fn arm_stats_bit_eq(a: &[RouteArmStats], b: &[RouteArmStats]) -> bool {
             && x.lagrangian_score == y.lagrangian_score
     })
 }
+
+/// Compiles the README examples as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 #[cfg(test)]
 mod tests {

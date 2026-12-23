@@ -1,0 +1,59 @@
+= Module: MinervaExtract.LoupCampaign
+:toc: macro
+
+Generated model and proofs for the `loup::campaign` governance state machine.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated, unpatched, from
+`engine/loup/src/campaign.rs`, rooted at its six public transitions. `Proofs.lean`
+is written by hand. Its theorems describe single transitions, except
+`bounded_non_advancing_writes_before_halt`, which bounds a consecutive run of
+non-advancing producer turns under fixed limits. They hold for the generated
+model, conditional on the Charon and Aeneas translation, and say nothing about
+callers in `loopem` or `lupum`.
+
+== Invariants
+
+* `extraction.sha256` binds the Rust source to both generated files. The `loup`
+  test `campaign_extraction` fails when any of the three changes alone.
+* Every public theorem carries an exact axiom guard. Helper lemmas are private.
+
+== Regeneration
+
+The tools are Aeneas `daa85d7e89400fa978be83fedbc7e475a83f0889`, the revision
+pinned in `proofs/lakefile.toml`, and the Charon revision in its `charon-pin`,
+`340b1af4df92608d0911fc2ba26eef3fd3a30ab4` (0.1.232, `nightly-2026-06-01`).
+From the repository root, with `AENEAS_ROOT` set to that checkout and `out` to an
+empty directory:
+
+[source,sh]
+----
+"$AENEAS_ROOT/charon/bin/charon" cargo --preset=aeneas \
+  --start-from loup::campaign::step_authorize_write \
+  --start-from loup::campaign::step_record_producer_turn \
+  --start-from loup::campaign::step_record_red_team \
+  --start-from loup::campaign::step_record_adjudicator_review \
+  --start-from loup::campaign::step_record_signal \
+  --start-from loup::campaign::step_owner_transition \
+  --dest-file "$out/loup_campaign.llbc" \
+  -- --locked -p loup --lib --features campaign
+"$AENEAS_ROOT/bin/aeneas" -backend lean -split-files -subdir LoupCampaign \
+  -warnings-as-errors -abort-on-error -dest "$out" "$out/loup_campaign.llbc"
+diff "$out/LoupCampaign/Types.lean" proofs/MinervaExtract/LoupCampaign/Types.lean
+diff "$out/LoupCampaign/Funs.lean" proofs/MinervaExtract/LoupCampaign/Funs.lean
+----
+
+To adopt an intended change, copy both generated files over the tracked ones,
+repair `Proofs.lean` until `lake build LoupCampaign` passes, then refresh the
+binding:
+
+[source,sh]
+----
+shasum -a 256 engine/loup/src/campaign.rs \
+  proofs/MinervaExtract/LoupCampaign/Types.lean \
+  proofs/MinervaExtract/LoupCampaign/Funs.lean \
+  > proofs/MinervaExtract/LoupCampaign/extraction.sha256
+----

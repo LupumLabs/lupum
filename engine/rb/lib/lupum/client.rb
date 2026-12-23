@@ -41,6 +41,11 @@ module Lupum
       @user_agent = user_agent
     end
 
+    # Shows the gateway's host alone: the token is secret, and the rest of a URL can be.
+    def inspect
+      "#<#{self.class.name} host=#{gateway_host.inspect}>"
+    end
+
     def healthz
       get_json("/healthz")
     end
@@ -606,6 +611,13 @@ module Lupum
     end
 
     private
+
+    # nil for a URL that does not parse: the error would quote it.
+    def gateway_host
+      URI.parse(@base_url).host
+    rescue URI::Error
+      nil
+    end
 
     def validate_plugin_id(plugin_id)
       pid = plugin_id.to_s

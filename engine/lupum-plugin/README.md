@@ -1,27 +1,27 @@
 # lupum-plugin
 
-`lupum-plugin` is the LUPUM capability-gated plugin boundary (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`) built on `wolves` and `beowulf`. It lets permissive hosts embed external domain tools, Python/TypeScript callbacks, or copyleft/proprietary extensions behind explicit license policies, monotonic capability attenuation, checked invocation permits, and RAII mutation settlement.
+`lupum-plugin` is LUPUM's capability-gated plugin boundary (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`), built on `wolves` and `beowulf`. It lets permissive hosts embed external domain tools, Python/TypeScript callbacks, or copyleft/proprietary extensions behind explicit license policies, monotonic capability attenuation, unforgeable invocation permits, and RAII mutation settlement.
 
 ## What It Provides
 
-- **Validated manifest contract (`PluginManifest`, `PLUGIN_ABI_VERSION`):** Declares a strict `PluginId` (`1..=120` bytes starting with `[a-z0-9]`, charset `[a-z0-9._:-]`, no `..`), `PluginVersion`, `PluginLicense`, requested `wolves::CapabilitySet`, egress `DataClassification` ceiling, declared `OperationName` set, payload byte cap, and `BudgetCeiling`.
-- **Explicit license separation (`LicensePolicy`):** Defaults to `LicensePolicy::permissive_only()` (`MIT OR Apache-2.0`) so copyleft or proprietary plugins fail closed unless the host explicitly opts in via `LicensePolicy::AllowAll` or a custom allowlist.
-- **Two-phase registry (`PluginRegistry`):** Offers convenience `register`/`dispatch` methods (which invoke factories and callbacks synchronously) alongside split `prepare_registration`/`commit_registration` and `prepare_dispatch`/`execute` phases plus `unregister`/`clear` returning `RemovedPlugin`. Lock-owning hosts must use the split phases and drop their lock guard before calling `build`, `execute`, or dropping `RemovedPlugin` so reentrant callbacks cannot deadlock.
-- **Unforgeable invocation tokens (`RegistrationHandle`, `PluginInvocationPermit`):** `PluginInvocationPermit::consume_for(&handle)` verifies that the permit belongs to the exact registry instance and registered plugin before releasing sanitized arguments.
-- **Bidirectional enforcement & RAII settlement (`PendingSettlement`):** Every input and output JSON payload unconditionally undergoes RFC 8259 structural validation (rejecting duplicate keys) and payload-size checks. Scanning and sensitive-data masking follow the host's `WolfgangConfig` (`WolfgangConfig::default()` leaves scanning/masking off; `WolfgangConfig::strict_preset()` enables blocking prompt-injection/exploit scanners and baseline credential masking within its configured `max_scan_bytes` window, with `mask_emails` opt-in and truncation reported via `BoundedSecurityReport::scan_truncated`, and `PluginRegistry` fails closed if `Confidential` external egress is attempted without both `mask_sensitive` and `mask_responses` enabled). `PendingSettlement` commits staged host mutations only when execution and output checks succeed and discards them automatically on failure or drop.
+- **Validated plugin manifests (`PluginManifest`, `PLUGIN_ABI_VERSION`):** Enforces a strict `PluginId` (`1..=120` bytes starting with `[a-z0-9]`, charset `[a-z0-9._:-]`, no `..`), `PluginVersion`, `PluginLicense`, requested `wolves::CapabilitySet`, egress `DataClassification` ceiling, declared `OperationName` set, payload byte cap, and `BudgetCeiling`.
+- **Explicit license boundaries (`LicensePolicy`):** Every registry requires a license policy. `LicensePolicy::permissive_only()` admits `MIT OR Apache-2.0` plugins and rejects copyleft or proprietary ones; hosts can opt into other licenses with `LicensePolicy::AllowAll` or a custom allowlist.
+- **Lock-safe two-phase registry (`PluginRegistry`):** Provides direct `register` / `dispatch` methods alongside split `prepare_registration` / `commit_registration` and `prepare_dispatch` / `execute` phases, plus `unregister` / `clear` returning `RemovedPlugin`. Hosts holding a lock around the registry should use the split phases and drop the lock before calling `build`, calling `execute`, or dropping `RemovedPlugin` so reentrant callbacks cannot deadlock.
+- **Unforgeable invocation permits (`RegistrationHandle`, `PluginInvocationPermit`):** `PluginInvocationPermit::consume_for(&handle)` verifies that the permit belongs to the exact registry instance and registered plugin before exposing sanitized arguments.
+- **Bidirectional sanitization and RAII settlement (`PendingSettlement`):** Every input and output JSON payload is checked for RFC 8259 validity (rejecting duplicate keys) and payload size. Scanning and masking follow the host's `WolfgangConfig`: `WolfgangConfig::default()` leaves scanning and masking off, whereas `WolfgangConfig::strict_preset()` enables blocking prompt-injection/exploit scanning within `max_scan_bytes` (flagging truncation via `BoundedSecurityReport::scan_truncated`) and baseline credential masking (with `mask_emails` opt-in). `PluginRegistry` fails closed if `Confidential` external egress is attempted without both `mask_sensitive` and `mask_responses` enabled. `PendingSettlement` commits staged host mutations only when execution and output checks succeed, discarding them automatically on failure or drop.
 
 ## Install
 
 ```toml
 [dependencies]
-lupum-plugin = "0.1.2"
+lupum-plugin = "0.1.3"
 ```
 
-Enable serialization with the `serde` feature:
+With serialization support:
 
 ```toml
 [dependencies]
-lupum-plugin = { version = "0.1.2", features = ["serde"] }
+lupum-plugin = { version = "0.1.3", features = ["serde"] }
 ```
 
 ## Quick Example
@@ -94,25 +94,31 @@ let out = registry
 assert_eq!(out.payload_json, r#"{"op":"echo","echo":{"ok":true}}"#);
 ```
 
-## Other Languages & Hosted Tools
+## JSON Manifest
 
-The LUPUM capability-gated plugin host is exposed natively in Rust, Python, TypeScript/Node.js, and Ruby, with full documentation and interactive console at [lupum.io](https://lupum.io):
+With the `serde` feature enabled, `PluginManifest` deserializes and validates directly from JSON. Here is the manifest from the example above:
 
-- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi)
-- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`)
-- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
-- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
-- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
+```json
+{
+  "abi_version": "lupum:capability/plugin@0.1.2",
+  "plugin_id": "lupum.ops:slo-v1",
+  "version": "0.1.2",
+  "license": "mit_or_apache2",
+  "requested_capabilities": ["domain_plugin", "tool_invoke"],
+  "max_data_classification": "internal",
+  "operations": ["echo"],
+  "max_payload_bytes": 4096
+}
+```
 
-## LUPUM Ecosystem Repositories
+Valid `license` values are `mit_or_apache2`, `agpl3`, `proprietary`, and `other`. `budget` is optional. `max_data_classification` bounds external egress only; local calls may still carry higher-classified data.
 
-| Repository | License | Scope |
-| --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
-| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
-| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
-| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+## Documentation & Ecosystem
+
+- API reference: [docs.rs/lupum-plugin](https://docs.rs/lupum-plugin)
+- Gateway, CLI, monitor, and Python / TypeScript / Ruby SDKs: [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and [lupum.io](https://lupum.io)
+- Requires Rust 1.98 or later.
 
 ## License
 
-Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

@@ -178,6 +178,8 @@ actual record witness and returned scratch state, with exact prefix and frame la
 | `Retention/retention.rs`, `Retention/retention_tests.rs` | hand | Standalone diagnostic kernel and finite exhaustive regressions; no production caller. |
 | `Retention/Types.lean`, `Retention/Funs.lean` | generated | Unpatched pinned kernel translation. Regenerate with `extract-retention.sh`; do not edit. |
 | `Retention/Refinement.lean`, `Retention.lean` | hand | Two-sided encoding, generated initialization and effect/update refinement, and reachable-history composition; seven exact axiom guards. See [the module boundary](Retention/mod.adoc). |
+| `LoupCampaign/Types.lean`, `LoupCampaign/Funs.lean` | generated | Unpatched pinned translation of the production `loup::campaign` transitions. `extraction.sha256` binds them to the Rust source; do not edit. See [the module boundary](LoupCampaign/mod.adoc). |
+| `LoupCampaign/Proofs.lean` | hand | Lock, latch, role, stall and debt laws of the governance transitions, with nineteen exact axiom guards. |
 | `Span/Types.lean`, `Span/Funs.lean` | generated | The extracted span algebra. Regenerate with `extract.sh`; do not edit. |
 | `Span/Model.lean` | hand | The `NonZeroModel` class the external signatures dispatch through. |
 | `Span/TypesExternal.lean` | hand | `NonZeroU64Inner` as the subtype of nonzero words; the one model instance. |

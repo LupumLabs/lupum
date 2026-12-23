@@ -160,6 +160,22 @@ impl CapabilitySet {
     }
 }
 
+impl fmt::Display for CapabilitySet {
+    /// Writes each atom's [`Capability::as_str`] name, comma-separated, or `none` when empty.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_empty() {
+            return f.write_str("none");
+        }
+        for (index, cap) in self.iter().enumerate() {
+            if index > 0 {
+                f.write_str(", ")?;
+            }
+            f.write_str(cap.as_str())?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(feature = "serde")]
 impl Serialize for CapabilitySet {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

@@ -316,6 +316,13 @@ impl<T> EnforcementPermit<T> {
     }
 }
 
+/// Byte ceiling on [`EnforcementRejection::summary`]. The decision is a public field, so a
+/// caller-built one can hold any number of violations.
+const MAX_SUMMARY_BYTES: usize = 1024;
+
+/// Room kept for the closing `; and N more`, with `N` at its widest.
+const MAX_OMITTED_NOTE_BYTES: usize = 31;
+
 /// Fail-closed rejection returned when [`PolicyEnforcer`] denies an operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
@@ -334,13 +341,34 @@ impl EnforcementRejection {
         }
     }
 
-    /// Compact, redacted human-readable rejection summary.
+    /// Compact, redacted human-readable rejection summary naming each violated rule.
+    ///
+    /// Violation text holds only closed names and integers, never payload content. The summary
+    /// stays within 1 KiB: violations that do not fit are counted instead of listed.
     pub fn summary(&self) -> String {
-        let count = self.decision.violations().len();
-        format!(
-            "policy denied ({count} violation(s); security: blocked={} findings={} redactions={})",
-            self.security.blocked, self.security.total_findings, self.security.total_redactions
-        )
+        let violations = self.decision.violations();
+        let mut summary = format!(
+            "policy denied ({} violation(s); security: blocked={} findings={} redactions={})",
+            violations.len(),
+            self.security.blocked,
+            self.security.total_findings,
+            self.security.total_redactions
+        );
+        let mut listed = 0;
+        for violation in violations {
+            let separator = if listed == 0 { ": " } else { "; " };
+            let text = format!("{separator}{violation}");
+            if summary.len() + text.len() > MAX_SUMMARY_BYTES - MAX_OMITTED_NOTE_BYTES {
+                break;
+            }
+            summary.push_str(&text);
+            listed += 1;
+        }
+        let omitted = violations.len() - listed;
+        if omitted > 0 {
+            summary.push_str(&format!("; and {omitted} more"));
+        }
+        summary
     }
 }
 
@@ -451,6 +479,9 @@ impl PolicyEnforcer {
     ///
     /// When the active grant specifies `max_cost_micro_usd` or `max_tokens`, the corresponding
     /// estimate must be supplied (`Some(...)`) or enforcement fails closed.
+    ///
+    /// Masking, when enabled, covers all of a message, but text past its first `max_scan_bytes` is
+    /// not scanned for prompt injection or exploits; `security_report().scan_truncated` says so.
     pub fn enforce_chat_ingress(
         &self,
         mut messages: Vec<ModelMessage>,
@@ -492,6 +523,10 @@ impl PolicyEnforcer {
     /// `prior_tool_calls` is the number of tool calls already executed in the current loop;
     /// this call is evaluated as `u32::from(prior_tool_calls) + 1`, so both `max_tool_calls == Some(0)`
     /// and `prior_tool_calls == u16::MAX` fail closed cleanly without wrap or saturation bypass.
+    ///
+    /// Masking, when enabled, covers all of the arguments, but text past the first
+    /// `max_scan_bytes` of a decoded string is not scanned for prompt injection or exploits;
+    /// `security_report().scan_truncated` says so.
     pub fn enforce_tool_call(
         &self,
         tool_name: &str,
@@ -599,6 +634,9 @@ impl PolicyEnforcer {
 
     /// Enforces external egress authorization and payload inspection before transmitting
     /// `payload` across a trust boundary.
+    ///
+    /// Masking, when enabled, covers all of `payload`, but text past its first `max_scan_bytes` is
+    /// not scanned for prompt injection or exploits; `security_report().scan_truncated` says so.
     pub fn enforce_data_egress(
         &self,
         payload: &str,
@@ -638,6 +676,10 @@ impl PolicyEnforcer {
     /// [`WolfgangConfig`]. When `require_masking` is `true` and response masking is disabled,
     /// fails closed with [`JsonOutputError::MaskingRequired`]. Oversized raw inputs are rejected
     /// before parsing or full masking.
+    ///
+    /// Masking, when enabled, covers all of the output, but text past the first `max_scan_bytes`
+    /// of a decoded string is not scanned for prompt injection or exploits; `scan_truncated` in
+    /// the returned report says so.
     pub fn enforce_json_output(
         &self,
         raw_json: &str,
@@ -721,6 +763,285 @@ mod tests {
 
     use super::*;
     use crate::{bound_redacted_diagnostic, scan::scan_exploits};
+
+    /// A grant that permits nothing and sets every budget to zero.
+    fn refuse_everything() -> PolicyEnforcer {
+        let mut grant = PolicyGrant::deny_all(PrincipalId::new("svc:anon").unwrap());
+        grant.budget = BudgetCeiling {
+            max_cost_micro_usd: Some(0),
+            max_tokens: Some(0),
+            max_tool_calls: Some(0),
+        };
+        PolicyEnforcer::new(grant, WolfgangConfig::strict_preset()).unwrap()
+    }
+
+    #[test]
+    fn a_rejection_names_every_violated_rule_and_nothing_from_the_call() {
+        let secret = "ghp_1234567890abcdefghijklmnopqrstuvwxyz";
+        let rejection = refuse_everything()
+            .enforce_tool_call(
+                secret,
+                &format!(r#"{{"note":"canary-value {secret}",}}"#),
+                DataClassification::Confidential,
+                true,
+                0,
+            )
+            .expect_err("nothing is granted");
+        let summary = format!("{rejection}");
+        for rule in [
+            "missing required capabilities: tool_invoke, data_egress",
+            "data classification Confidential exceeds egress ceiling Public",
+            "requested tool is denied by policy",
+            "tool call count 1 exceeds limit 0",
+            "tool arguments are not valid JSON",
+        ] {
+            assert!(summary.contains(rule), "{rule} absent from {summary}");
+        }
+        for from_call in [secret, "ghp_", "canary", "note"] {
+            assert!(!summary.contains(from_call), "{from_call} in {summary}");
+        }
+    }
+
+    #[test]
+    fn restricted_egress_is_refused_without_blaming_the_ceiling() {
+        let mut grant = PolicyGrant::deny_all(PrincipalId::new("svc:egress").unwrap());
+        grant.capabilities = CapabilitySet::from_atom(Capability::DataEgress);
+        grant.max_egress_classification = DataClassification::Restricted;
+        let summary = PolicyEnforcer::new(grant, WolfgangConfig::strict_preset())
+            .unwrap()
+            .enforce_data_egress("report", DataClassification::Restricted)
+            .expect_err("no grant lets restricted data out")
+            .summary();
+        assert!(
+            summary.ends_with(": restricted data may never cross an external egress boundary"),
+            "{summary}"
+        );
+    }
+
+    #[test]
+    fn a_rejection_summary_stays_within_its_ceiling() {
+        let reject = |violations| EnforcementRejection {
+            decision: PolicyDecision::Deny { violations },
+            security: BoundedSecurityReport::from_report(&SecurityReport::default()),
+        };
+        // The longest denial one evaluation can produce is listed whole.
+        let missing = CapabilitySet::ALL;
+        let widest = vec![
+            PolicyViolation::InvalidPolicyGrant,
+            PolicyViolation::MissingCapabilities { missing },
+            PolicyViolation::ClassificationExceedsEgressCeiling {
+                data: DataClassification::Confidential,
+                ceiling: DataClassification::Internal,
+            },
+            PolicyViolation::ConfidentialEgressRequiresMasking,
+            PolicyViolation::ToolDenied,
+            PolicyViolation::ToolArgsTooLarge {
+                actual_bytes: usize::MAX,
+                max_bytes: MAX_TOOL_ARG_BYTES,
+            },
+            PolicyViolation::CostCeilingExceeded {
+                estimated_micro_usd: u64::MAX,
+                ceiling_micro_usd: u64::MAX - 1,
+            },
+            PolicyViolation::TokenCeilingExceeded {
+                estimated_tokens: u32::MAX,
+                ceiling_tokens: u32::MAX - 1,
+            },
+            PolicyViolation::ToolCallLimitExceeded {
+                requested: u32::MAX,
+                limit: u16::MAX,
+            },
+            PolicyViolation::SecurityFindingsBlocked {
+                finding_count: usize::MAX,
+            },
+            PolicyViolation::ToolArgsInvalidJson,
+        ];
+        let whole = reject(widest.clone()).summary();
+        for violation in &widest {
+            assert!(whole.contains(&format!("{violation}")), "{violation}");
+        }
+        assert!(whole.len() <= 1024, "{} bytes", whole.len());
+
+        // A caller-built decision has no such limit, so what does not fit is counted.
+        let many = reject(vec![PolicyViolation::ToolDenied; 50_000]).summary();
+        assert!(many.len() <= 1024, "{} bytes", many.len());
+        let listed = many.matches("requested tool is denied by policy").count();
+        assert!(listed > 0);
+        assert!(many.ends_with(&format!("; and {} more", 50_000 - listed)));
+    }
+
+    #[test]
+    fn a_key_glued_to_a_masked_block_is_masked_in_the_same_call() {
+        let pem = "-----BEGIN RSA PRIVATE KEY----- MIIBOgIBAAJBAK -----END RSA PRIVATE KEY-----";
+        let key = "AKIAIOSFODNN7EXAMPLE";
+        let input = format!("x {pem}{key} 123-45-6789");
+        let masked = mask_sensitive_text(&input, false);
+        assert_eq!(
+            masked.redacted_text,
+            "x [REDACTED:PRIVATE_KEY][REDACTED:API_KEY] [REDACTED:US_SSN]"
+        );
+        let originals: Vec<&str> = masked
+            .redactions
+            .iter()
+            .map(|r| &input[r.byte_offset..r.byte_offset + r.original_len])
+            .collect();
+        assert_eq!(
+            originals,
+            [pem, key, "123-45-6789"],
+            "offsets index the input"
+        );
+        let again = mask_sensitive_text(&masked.redacted_text, false);
+        assert!(again.redactions.is_empty());
+        assert_eq!(again.redacted_text, masked.redacted_text);
+    }
+
+    #[test]
+    fn a_card_beside_other_digits_is_still_masked() {
+        for (text, card) in [
+            ("123-45-6789 4111111111111111", "4111111111111111"),
+            ("1 4111111111111111", "4111111111111111"),
+            ("card 4111 1111 1111 1111 2027", "4111 1111 1111 1111"),
+            ("4111-1111-1111-1111-9", "4111-1111-1111-1111"),
+            (
+                "amex 3782 822463 10005 5555555555554444",
+                "3782 822463 10005",
+            ),
+            (
+                "amex 3782 822463 10005 5555555555554444",
+                "5555555555554444",
+            ),
+        ] {
+            let masked = mask_sensitive_text(text, false);
+            assert!(!masked.redacted_text.contains(card), "{text}");
+            let again = mask_sensitive_text(&masked.redacted_text, false);
+            assert!(again.redactions.is_empty(), "{text} masks in one pass");
+        }
+        // A digit group too long for a card ends the run on either side of it, so an oddly
+        // grouped card beside one is still a whole run.
+        for text in [
+            "12345678901234567890 41111111 11111111",
+            "41111111 11111111 12345678901234567890",
+        ] {
+            let masked = mask_sensitive_text(text, false);
+            assert_eq!(
+                masked.redacted_text,
+                text.replace("41111111 11111111", "[REDACTED:PAYMENT_CARD]")
+            );
+        }
+        // Beside a card the next one, an SSN, or a token stays its own span; where a card
+        // overlaps a token, their union is masked as the more sensitive kind, in either email
+        // mode.
+        for (text, shown, spans, most) in [
+            (
+                "3782 822463 10005 4242 4242 4242 4242",
+                "[REDACTED:PAYMENT_CARD] [REDACTED:PAYMENT_CARD]",
+                &[(0, 17), (18, 19)][..],
+                DataClassification::Confidential,
+            ),
+            (
+                "4111111111111111 102-45-6789",
+                "[REDACTED:PAYMENT_CARD] [REDACTED:US_SSN]",
+                &[(0, 16), (17, 11)],
+                DataClassification::Confidential,
+            ),
+            (
+                "Bearer 4111111111111111 102 2027",
+                "Bearer [REDACTED:BEARER_TOKEN] 102 2027",
+                &[(7, 16)],
+                DataClassification::Restricted,
+            ),
+        ] {
+            for emails in [false, true] {
+                let masked = mask_sensitive_text(text, emails);
+                assert_eq!(masked.redacted_text, shown, "{text}");
+                let found: Vec<(usize, usize)> = masked
+                    .redactions
+                    .iter()
+                    .map(|r| (r.byte_offset, r.original_len))
+                    .collect();
+                assert_eq!(found, spans, "{text}");
+                let classes = masked
+                    .redactions
+                    .iter()
+                    .map(|r| r.kind.exposure_classification());
+                assert_eq!(classes.max(), Some(most), "{text}");
+            }
+        }
+        // A run starts at the first group that may start a card: digits glued to a word or a
+        // decimal before it are not part of the run.
+        for (text, shown) in [
+            ("v2 41111111 11111111", "v2 [REDACTED:PAYMENT_CARD]"),
+            ("1.5 4111 1111 1111 1111", "1.5 [REDACTED:PAYMENT_CARD]"),
+            ("no.7 41111111 11111111", "no.7 [REDACTED:PAYMENT_CARD]"),
+            ("x1-411 111 111 111 1111", "x1-[REDACTED:PAYMENT_CARD]"),
+        ] {
+            let masked = mask_sensitive_text(text, false);
+            assert_eq!(masked.redacted_text, shown, "{text}");
+            assert_eq!(
+                masked.redactions[0].kind.exposure_classification(),
+                DataClassification::Confidential
+            );
+        }
+        // A chain of other numbers is not read as cards across its parts.
+        let chain = "123-45-6789 ".repeat(40);
+        let masked = mask_sensitive_text(&chain, false);
+        assert_eq!(masked.redactions.len(), 40);
+        assert!(
+            masked
+                .redactions
+                .iter()
+                .all(|r| r.kind == wolves::SensitiveKind::UsSsn)
+        );
+        // Cards start and end only at group boundaries, and a decimal is not a card.
+        for text in [
+            "94111111111111111",
+            "x4111111111111111",
+            "4111111111111111.5",
+            "1.4111111111111111",
+            "4111 1111 1111 11112",
+        ] {
+            assert!(
+                mask_sensitive_text(text, false).redactions.is_empty(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn mastercards_from_2221_to_2720_are_masked() {
+        for (text, cards) in [
+            ("2221000000000009", 1),
+            ("2720999999999996", 1),
+            ("2220999999999991", 0),
+            ("2721000000000004", 0),
+        ] {
+            let masked = mask_sensitive_text(text, false);
+            assert_eq!(masked.redactions.len(), cards, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_card_beside_a_full_stop_is_masked() {
+        for text in [
+            "Charge 4111111111111111.",
+            "Charge 4111 1111 1111 1111. Thanks",
+            "Charge 3782 822463 10005.\n",
+            "Charge 4111111111111111...",
+            "Charge 4111111111111111.Thanks",
+            "card no.4111-1111-1111-1111",
+        ] {
+            let masked = mask_sensitive_text(text, false);
+            assert_eq!(masked.redactions.len(), 1, "{text}");
+            assert_eq!(
+                masked.redactions[0].kind,
+                wolves::SensitiveKind::PaymentCard
+            );
+            assert!(
+                !masked.redacted_text.contains(|c: char| c.is_ascii_digit()),
+                "{text}"
+            );
+        }
+    }
 
     #[test]
     fn masks_credentials_pem_jwt_luhn_card_ssn_and_optional_email() {
@@ -1291,7 +1612,100 @@ mod tests {
         assert!(bounded.len() <= 64 + "...(truncated)".len());
     }
 
+    /// Luhn-valid numbers from the card networks' published test ranges.
+    const TEST_CARDS: [&str; 7] = [
+        "4111111111111111",
+        "5555555555554444",
+        "378282246310005",
+        "6011111111111117",
+        "4222222222222",
+        "4012888888881881",
+        "2223003122003222",
+    ];
+
+    /// A test card as cards are printed: whole, in fours, or 4-6-rest for 14 and 15 digits.
+    fn printed_card() -> impl Strategy<Value = String> {
+        (
+            0..TEST_CARDS.len(),
+            0..3usize,
+            prop_oneof![Just(' '), Just('-')],
+        )
+            .prop_map(|(index, layout, separator)| {
+                let digits = TEST_CARDS[index];
+                let sizes: &[usize] = match (layout, digits.len()) {
+                    (0, _) => &[19],
+                    (_, 14 | 15) => &[4, 6, 5],
+                    _ => &[4, 4, 4, 4, 4],
+                };
+                let mut out = String::new();
+                let mut at = 0;
+                for &size in sizes {
+                    if at == digits.len() {
+                        break;
+                    }
+                    if at > 0 {
+                        out.push(separator);
+                    }
+                    let take = size.min(digits.len() - at);
+                    out.push_str(&digits[at..at + take]);
+                    at += take;
+                }
+                out
+            })
+    }
+
+    /// Text around a card: other numbers, SSNs, words, and separators.
+    fn surroundings() -> impl Strategy<Value = String> {
+        proptest::collection::vec(
+            prop_oneof![
+                Just("123-45-6789".to_owned()),
+                "[0-9]{1,6}",
+                "[a-z]{1,3}",
+                Just(" ".to_owned()),
+                Just("-".to_owned()),
+                Just(".".to_owned()),
+            ],
+            0..6,
+        )
+        .prop_map(|pieces| pieces.concat())
+    }
+
     proptest! {
+        #[test]
+        fn a_printed_card_is_masked_whatever_surrounds_it(
+            before in surroundings(),
+            card in printed_card(),
+            after in surroundings(),
+            gap_before in prop_oneof![Just(""), Just(" "), Just("-"), Just(".")],
+            gap_after in prop_oneof![Just(""), Just(" "), Just("-"), Just(".")],
+        ) {
+            // A card glued to a word or a digit, or joined to a digit by a point, is another token.
+            let digit = |c: char| c.is_ascii_digit();
+            let before = match gap_before {
+                "" => String::new(),
+                "." if before.ends_with(digit) => before + ". ",
+                gap => before + gap,
+            };
+            let after = match gap_after {
+                "" => String::new(),
+                "." if after.starts_with(digit) => format!(". {after}"),
+                gap => format!("{gap}{after}"),
+            };
+            let text = format!("{before}{card}{after}");
+            let masked = mask_sensitive_text(&text, false);
+            let start = before.len();
+            for at in start..start + card.len() {
+                prop_assert!(
+                    masked
+                        .redactions
+                        .iter()
+                        .any(|r| (r.byte_offset..r.byte_offset + r.original_len).contains(&at)),
+                    "{text:?}: byte {at} of the card stays visible in {:?}",
+                    masked.redacted_text
+                );
+            }
+        }
+
         #[test]
         fn masking_is_idempotent_and_scanning_never_panics_on_arbitrary_utf8(s in ".*") {
             let first = mask_sensitive_text(&s, true);

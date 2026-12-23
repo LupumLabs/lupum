@@ -445,8 +445,7 @@ impl fmt::Display for ManifestError {
             ),
             Self::MissingMandatoryCapabilities { missing } => write!(
                 f,
-                "plugin manifest is missing {} mandatory capability atom(s)",
-                missing.len()
+                "plugin manifest is missing mandatory capabilities: {missing}"
             ),
             Self::OperationCountOutOfRange { count } => write!(
                 f,

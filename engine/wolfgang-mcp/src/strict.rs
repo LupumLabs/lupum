@@ -7,8 +7,9 @@
 //!   strings, valid UTF-8 throughout;
 //! - numbers keep their exact value (the crate always enables `arbitrary_precision`): serde_json
 //!   may respell the exponent marker or the sign of zero, never a digit, so nothing is rounded
-//!   on the way through; only exponents too large to normalize exactly (more than nine digits)
-//!   are refused;
+//!   on the way through; a nonzero number is refused only when its canonical exponent (see
+//!   [`crate::canon`]) would need more than [`MAX_EXPONENT_DIGITS`] digits, so admission depends
+//!   on the value alone and every admitted number's canonical spelling is admitted too;
 //! - duplicate keys (compared after unescaping), keys in serde_json's private namespace,
 //!   nesting deeper than the depth limit (never more than [`MAX_DEPTH`], whatever the caller
 //!   asks), and more values than the node budget are refused, so a line's tree and the
@@ -21,7 +22,8 @@ use serde_json::{Map, Number, Value};
 /// Hard ceiling on nesting, whatever [`JsonLimits::max_depth`] says: keeps recursion within
 /// the stack of any thread that parses.
 pub const MAX_DEPTH: usize = 128;
-/// Most digits an exponent may have; larger ones cannot be normalized exactly in `i64`.
+/// Most digits a number's canonical exponent may have, so it fits the `i32` most decimal readers
+/// parse exponents into.
 pub const MAX_EXPONENT_DIGITS: usize = 9;
 
 /// Bounds applied to every JSON document the firewall admits.
@@ -51,11 +53,11 @@ pub enum StrictError {
     DuplicateKey,
     /// An object used a key in serde_json's private `$serde_json::private::` namespace.
     ReservedKey,
-    /// A number whose exponent has more than [`MAX_EXPONENT_DIGITS`] digits.
+    /// A nonzero number whose canonical exponent has more than [`MAX_EXPONENT_DIGITS`] digits.
     NumberOutOfRange,
     /// Nesting exceeded [`JsonLimits::max_depth`].
     TooDeep,
-    /// The document held more than [`JsonLimits::max_nodes`] values.
+    /// The document began more than [`JsonLimits::max_nodes`] values.
     TooManyNodes,
 }
 
@@ -126,20 +128,23 @@ impl Parser<'_> {
     }
 
     fn value(&mut self, depth: usize) -> Result<Value, StrictError> {
+        let read: fn(&mut Self, usize) -> Result<Value, StrictError> = match self.peek() {
+            Some(b'{') => Self::object,
+            Some(b'[') => Self::array,
+            Some(b'"') => |parser, _| parser.string().map(Value::String),
+            Some(b't') => |parser, _| parser.literal(b"true", Value::Bool(true)),
+            Some(b'f') => |parser, _| parser.literal(b"false", Value::Bool(false)),
+            Some(b'n') => |parser, _| parser.literal(b"null", Value::Null),
+            Some(b'-' | b'0'..=b'9') => |parser, _| parser.number(),
+            _ => return Err(StrictError::Malformed),
+        };
+        // Charged only once a value starts here, so a byte that cannot begin a value is malformed,
+        // not over budget.
         self.nodes += 1;
         if self.nodes > self.limits.max_nodes {
             return Err(StrictError::TooManyNodes);
         }
-        match self.peek().ok_or(StrictError::Malformed)? {
-            b'{' => self.object(depth),
-            b'[' => self.array(depth),
-            b'"' => self.string().map(Value::String),
-            b't' => self.literal(b"true", Value::Bool(true)),
-            b'f' => self.literal(b"false", Value::Bool(false)),
-            b'n' => self.literal(b"null", Value::Null),
-            b'-' | b'0'..=b'9' => self.number(),
-            _ => Err(StrictError::Malformed),
-        }
+        read(self, depth)
     }
 
     fn literal(&mut self, word: &[u8], value: Value) -> Result<Value, StrictError> {
@@ -301,31 +306,42 @@ impl Parser<'_> {
         if self.peek() == Some(b'-') {
             self.pos += 1;
         }
+        let whole = self.pos;
         match self.peek() {
             Some(b'0') => self.pos += 1,
             Some(b'1'..=b'9') => self.digits(),
             _ => return Err(StrictError::Malformed),
         }
+        let whole = whole..self.pos;
+        let mut fraction = self.pos..self.pos;
         if self.peek() == Some(b'.') {
             self.pos += 1;
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
                 return Err(StrictError::Malformed);
             }
+            fraction.start = self.pos;
             self.digits();
+            fraction.end = self.pos;
         }
+        let mut exponent = self.pos..self.pos;
         if matches!(self.peek(), Some(b'e' | b'E')) {
             self.pos += 1;
+            exponent.start = self.pos;
             if matches!(self.peek(), Some(b'+' | b'-')) {
                 self.pos += 1;
             }
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
                 return Err(StrictError::Malformed);
             }
-            let exponent_start = self.pos;
             self.digits();
-            if self.pos - exponent_start > MAX_EXPONENT_DIGITS {
-                return Err(StrictError::NumberOutOfRange);
-            }
+            exponent.end = self.pos;
+        }
+        if !canonical_exponent_fits(
+            &self.bytes[whole],
+            &self.bytes[fraction],
+            &self.bytes[exponent],
+        ) {
+            return Err(StrictError::NumberOutOfRange);
         }
         // The grammar above admits only ASCII, and under `arbitrary_precision` serde_json keeps
         // every digit.
@@ -341,6 +357,35 @@ impl Parser<'_> {
             self.pos += 1;
         }
     }
+}
+
+/// Whether the number with these digit runs (`exponent` signed, empty if absent) is zero or has a
+/// canonical exponent of at most [`MAX_EXPONENT_DIGITS`] digits: the power of ten left once its
+/// significand has no fraction and no trailing zeros, as [`crate::canon`] writes it.
+fn canonical_exponent_fits(whole: &[u8], fraction: &[u8], exponent: &[u8]) -> bool {
+    // No text is long enough to shift an exponent of 10^30 back within bounds.
+    const MAX_SIGNIFICANT: usize = 30;
+    let significand = || whole.iter().chain(fraction);
+    if significand().all(|&d| d == b'0') {
+        return true;
+    }
+    let trailing = significand().rev().take_while(|&&d| d == b'0').count();
+    let (negative, digits) = match exponent.split_first() {
+        Some((b'-', digits)) => (true, digits),
+        Some((b'+', digits)) => (false, digits),
+        _ => (false, exponent),
+    };
+    let digits = &digits[digits.iter().take_while(|&&d| d == b'0').count()..];
+    if digits.len() > MAX_SIGNIFICANT {
+        return false;
+    }
+    let magnitude = digits
+        .iter()
+        .fold(0i128, |acc, &d| acc * 10 + i128::from(d - b'0'));
+    // Lengths of text in memory fit `i128` with room to spare.
+    let power =
+        if negative { -magnitude } else { magnitude } - fraction.len() as i128 + trailing as i128;
+    power.unsigned_abs() < 10u128.pow(MAX_EXPONENT_DIGITS as u32)
 }
 
 #[cfg(test)]
@@ -402,22 +447,65 @@ mod tests {
     fn numbers_keep_their_exact_value() {
         let spelled = "[-0,900719925474099.5,0.10,1e2,1.0,2.5E-3,18446744073709551617,1e400]";
         let parsed = check(spelled).unwrap();
+        // serde_json releases differ on the sign of zero; the digits are what must not move.
+        let zero = serde_json::to_string(&"-0".parse::<Number>().unwrap()).unwrap();
         assert_eq!(
             serde_json::to_string(&parsed).unwrap(),
-            "[0,900719925474099.5,0.10,1e+2,1.0,2.5e-3,18446744073709551617,1e+400]"
+            format!("[{zero},900719925474099.5,0.10,1e+2,1.0,2.5e-3,18446744073709551617,1e+400]")
         );
         assert_eq!(parsed[0].as_i64(), Some(0));
-        assert_eq!(
-            check("1e1234567890"),
-            Err(StrictError::NumberOutOfRange),
-            "exponents beyond nine digits cannot be normalized exactly"
-        );
-        assert!(check("1e123456789").is_ok());
         for bad in [
             "01", "-", "1.", ".5", "1e", "+1", "0x10", "NaN", "Infinity", "1e+",
         ] {
             assert_eq!(check(bad), Err(StrictError::Malformed), "{bad}");
         }
+    }
+
+    #[test]
+    fn magnitude_is_bounded_by_the_canonical_exponent_not_the_spelling() {
+        for out in [
+            "1e1000000000",
+            "10e999999999",
+            "1e0001000000000",
+            "0.1e-999999999",
+            "-1e-1000000000",
+            "1e9999999999999999999999999999999",
+        ] {
+            assert_eq!(check(out), Err(StrictError::NumberOutOfRange), "{out}");
+        }
+        for within in [
+            "1e999999999",
+            "0.1e1000000000",
+            "10e999999998",
+            "100e-1000000001",
+            "1e0000000000000000000000000000000000000000001",
+            "0e99999999999999999999999999999999999999999",
+            "-0.000e-1234567890123",
+        ] {
+            let number = check(within).unwrap_or_else(|e| panic!("{within}: {e}"));
+            let canonical = crate::canon::canonical_number(number.as_number().unwrap());
+            assert_eq!(
+                check(&canonical).map(|v| crate::canon::canonical_value(&v)),
+                Ok(crate::canon::canonical_value(&number)),
+                "{within} canonicalizes to {canonical}, which must be admitted as the same value"
+            );
+        }
+    }
+
+    #[test]
+    fn a_byte_that_cannot_start_a_value_is_malformed_whatever_the_node_budget() {
+        let tight = JsonLimits {
+            max_depth: MAX_DEPTH,
+            max_nodes: 2,
+        };
+        assert_eq!(parse(b"[1,]", tight), Err(StrictError::Malformed));
+        assert_eq!(parse(b"[1,2]", tight), Err(StrictError::TooManyNodes));
+        let none = JsonLimits {
+            max_depth: MAX_DEPTH,
+            max_nodes: 0,
+        };
+        assert_eq!(parse(b"", none), Err(StrictError::Malformed));
+        assert_eq!(parse(b"0", none), Err(StrictError::TooManyNodes));
     }
 
     #[test]

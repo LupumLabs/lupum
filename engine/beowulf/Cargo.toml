@@ -1,6 +1,6 @@
 [package]
 name = "beowulf"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.98"
 description = "LUPUM deterministic linear-time policy enforcement, credential masking, and exploit inspection engine"
@@ -11,15 +11,18 @@ repository = "https://github.com/LupumLabs/lupum"
 keywords = ["security", "policy-enforcement", "redaction", "no-std", "agents"]
 categories = ["no-std", "algorithms", "authentication"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 default = ["alloc"]
 alloc = ["loup/alloc", "wolves/alloc"]
 serde = ["alloc", "wolves/serde", "dep:serde"]
 
 [dependencies]
-loup = { path = "../loup", version = "0.1.2", default-features = false, features = ["alloc"] }
+loup = { path = "../loup", version = "0.1.3", default-features = false, features = ["alloc"] }
 serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
-wolves = { path = "../wolves", version = "0.1.2", default-features = false, features = ["alloc"] }
+wolves = { path = "../wolves", version = "0.1.3", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }

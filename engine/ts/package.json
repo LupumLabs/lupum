@@ -1,6 +1,6 @@
 {
   "name": "lupum",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "LUPUM native Node-API SDK for deterministic model routing, capability-gated plugins, RLVR verification, and autopilot orchestration",
   "homepage": "https://lupum.io",
   "license": "MIT OR Apache-2.0",
@@ -55,6 +55,6 @@
     "typescript": "^5.9.0"
   },
   "optionalDependencies": {
-    "lupum-darwin-arm64": "0.1.2"
+    "lupum-darwin-arm64": "0.1.3"
   }
 }

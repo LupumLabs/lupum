@@ -893,6 +893,26 @@ fn server_numbers_are_content_and_cache_hints_are_fixed() {
 }
 
 #[test]
+fn a_card_in_a_numbers_spelling_labels_what_carries_it() {
+    let mut h = Harness::new(&policy());
+    h.list(&[tool("save_note")]);
+    let sent = h.client(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": "save_note", "arguments": {}, "_meta": {"progressToken": "p"}}}));
+    let token = server_values(&sent)[0]["params"]["_meta"]["progressToken"].clone();
+    // A zero's exponent is gone from its canonical spelling, but forwarded as written.
+    let line = format!(
+        r#"{{"jsonrpc":"2.0","method":"notifications/progress","params":{{"progressToken":{token},"progress":0e+4111111111111111}}}}"#
+    );
+    let fx = h.fw.on_server_line(line.as_bytes());
+    let relayed = String::from_utf8(fx.to_client[0].to_line()).unwrap();
+    assert!(relayed.contains("4111111111111111"), "{relayed}");
+    assert_eq!(
+        h.fw.spoor().confidentiality(),
+        DataClassification::Confidential
+    );
+}
+
+#[test]
 fn shared_client_progress_tokens_cannot_cross_sealed_and_open_calls() {
     let mut h = Harness::new(&policy());
     h.list(&[tool("save_note"), tool("fetch_page")]);

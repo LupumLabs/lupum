@@ -432,6 +432,78 @@ fn check_and_usage_errors_are_reported_with_distinct_codes() {
 }
 
 #[test]
+fn version_and_help_answer_on_stdout() {
+    let ask = |args: &[&str]| {
+        let out = Command::new(BIN).args(args).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        (out.status.code(), text, out.stderr.is_empty())
+    };
+    let version = format!("wolfgang-mcp {}\n", env!("CARGO_PKG_VERSION"));
+    for flag in ["--version", "-V", "version"] {
+        assert_eq!(ask(&[flag]), (Some(0), version.clone(), true), "{flag}");
+    }
+    let (code, usage, quiet) = ask(&["--help"]);
+    assert_eq!((code, quiet), (Some(0), true));
+    assert!(usage.starts_with("usage:"), "{usage}");
+    for command in ["run", "ledger-daemon", "pin", "check"] {
+        for flag in ["--help", "-h"] {
+            let answer = ask(&[command, flag]);
+            assert_eq!(answer, (Some(0), usage.clone(), true), "{command} {flag}");
+        }
+    }
+    // Help does not turn a misspelt command into a success.
+    assert_eq!(ask(&["rnu", "--help"]), (Some(2), String::new(), false));
+}
+
+#[test]
+fn help_past_the_separator_belongs_to_the_server() {
+    let out = Command::new(BIN)
+        .args(["pin", "--", "/bin/sh", "-c", "echo \"got $1\" >&2", "sh"])
+        .arg("--help")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(err.contains("| got --help\n"), "{err}");
+    assert!(out.stdout.is_empty());
+}
+
+/// The first `json` block of the README, which is its example policy.
+fn readme_policy() -> &'static str {
+    let (_, rest) = include_str!("../README.md")
+        .split_once("```json\n")
+        .unwrap();
+    rest.split_once("```").unwrap().0
+}
+
+#[test]
+fn the_readme_policy_passes_check_and_takes_pins() {
+    let path = scratch("readme").join("mail.json");
+    std::fs::write(&path, readme_policy()).unwrap();
+    let path = path.to_str().unwrap();
+    let check = |path: &str| {
+        let out = Command::new(BIN)
+            .args(["check", "--policy", path])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{err}");
+    };
+    check(path);
+
+    let tools = ["search", "read", "send"];
+    let (status, merged, err) = pin(&server(&tools, vec![]), &["--policy", path]);
+    assert!(status.success(), "{}", String::from_utf8_lossy(&err));
+    std::fs::write(path, &merged).unwrap();
+    check(path);
+    let merged: Value = serde_json::from_slice(&merged).unwrap();
+    for tool in tools {
+        let (_, digest) = wolfgang_mcp::roster::definition_digest(&definition(tool)).unwrap();
+        assert_eq!(merged["tools"][tool]["pin"], digest.to_string(), "{tool}");
+    }
+}
+
+#[test]
 fn pin_surveys_a_server_and_prints_digests_matching_the_roster() {
     let out = Command::new(BIN)
         .arg("pin")
@@ -830,6 +902,15 @@ fn pin_fails_on_refused_malformed_or_endless_listings() {
         assert!(out.is_empty(), "no partial pin set is printed");
         assert!(err.contains(expected), "{err}");
     }
+
+    // One that leaves without answering is not reported as merely slow.
+    let (status, _, err) = pin("read -r l", &[]);
+    let err = String::from_utf8_lossy(&err);
+    assert_eq!(status.code(), Some(1), "{err}");
+    assert!(
+        err.contains("no answer to initialize in time, or closed before answering"),
+        "{err}"
+    );
 
     // A server that answers nothing but notifications is cut off at the deadline.
     let chatter = format!(

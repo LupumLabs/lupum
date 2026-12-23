@@ -1,6 +1,7 @@
 //! `lupi` live terminal monitor and control CLI/TUI for `lupum`.
 
 use std::io::Write;
+use std::process::ExitCode;
 use std::time::Duration;
 
 use lupi::{DashboardEvent, DashboardState, LupumClient, render_dashboard};
@@ -29,11 +30,18 @@ USAGE:
   lupi [--url URL] [--token TOKEN] --rollback TARGET_VERSION
   lupi [--url URL] [--token TOKEN] --log [--from OFFSET] [--limit N]
   lupi [--url URL] [--token TOKEN] --compact UP_TO_OFFSET
+  lupi --version
+
+ENVIRONMENT:
+  LUPUM_URL        Gateway URL when --url is absent, before the older LUPOS_URL
+                   (default: http://127.0.0.1:8080)
+  LUPUM_API_TOKEN  Bearer token when --token is absent
 ";
 
 #[derive(Default)]
 struct CliOptions {
     help: bool,
+    version: bool,
     url: Option<String>,
     token: Option<String>,
     tab: Option<String>,
@@ -79,6 +87,7 @@ fn parse_cli(args: &[String]) -> Result<CliOptions, String> {
         };
         match flag {
             "-h" | "--help" => opts.help = true,
+            "-V" | "--version" => opts.version = true,
             "--url" => opts.url = Some(next_val(&mut i, "--url")?),
             "--token" => opts.token = Some(next_val(&mut i, "--token")?),
             "--tab" => opts.tab = Some(next_val(&mut i, "--tab")?),
@@ -165,11 +174,25 @@ fn parse_cli(args: &[String]) -> Result<CliOptions, String> {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> ExitCode {
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("lupi: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let opts = parse_cli(&args)?;
     if opts.help {
         print!("{USAGE}");
+        return Ok(());
+    }
+    if opts.version {
+        println!("lupi {} (https://lupum.io/)", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
 
@@ -230,7 +253,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some((tool, raw_args)) = opts.mcp_call {
         let parsed: serde_json::Value = serde_json::from_str(&raw_args)
-            .map_err(|e| format!("invalid JSON arguments for --mcp-call {tool}: {e}"))?;
+            .map_err(|e| format!("invalid JSON arguments for --mcp-call {tool:?}: {e}"))?;
         let params = serde_json::json!({ "name": tool, "arguments": parsed });
         let resp = client.call_mcp("tools/call", Some(&params), 1).await?;
         println!("{}", serde_json::to_string_pretty(&resp)?);

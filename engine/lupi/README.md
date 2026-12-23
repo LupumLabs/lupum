@@ -1,13 +1,13 @@
 # lupi
 
-`lupi` is the LUPUM async HTTP control client and live terminal operations monitor (`#![forbid(unsafe_code)]`). It connects to any local or hosted LUPUM gateway over HTTP/HTTPS and Server-Sent Events (`GET /v1/stream`), providing bounded telemetry rings, redacted error diagnostics, capability-gated plugin discovery and invocation, and lossless autopilot billing reconciliation.
+`lupi` is LUPUM's async HTTP control client and live terminal operations monitor (`#![forbid(unsafe_code)]`). It connects to any local or hosted LUPUM gateway over HTTP/HTTPS and Server-Sent Events (`GET /v1/stream`), providing bounded telemetry rings, redacted error diagnostics, capability-gated plugin discovery and invocation, and lossless autopilot billing reconciliation.
 
 ## What It Provides
 
-- **Typed gateway client (`LuposClient` / `LupumClient`):** Supports bearer authentication, strict URL and `PluginId` validation, bounded response reading, and automatic secret redaction on error payloads and headers.
-- **Plugin discovery & raw-JSON invocation:** `list_plugins`, `invoke_plugin`, and `invoke_plugin_raw` (preserving exact RFC 8259 numeric tokens and duplicate-key checks across `/v1/plugins/{plugin_id}/invoke`).
-- **Autopilot billing lifecycle:** `list_pending_autopilots`, `reconcile_autopilot` (with lossless `u128` `measured_tokens_str`), and `resume_autopilot`.
-- **Live SSE streaming & terminal dashboard (`DashboardState`, `render_dashboard`):** Consumes multi-line SSE frames into bounded ring buffers; the `lupi` CLI accepts an initial `--tab` view, while the library's `DashboardState` exposes programmatic tab-cycling events across routes, episodes, policy versions, and live events.
+- **Typed gateway client (`LuposClient` / `LupumClient`):** Supports bearer authentication, strict URL and `PluginId` validation, bounded response reads, and automatic secret redaction in error payloads and headers.
+- **Plugin discovery and raw-JSON invocation:** Exposes `list_plugins`, `invoke_plugin`, and `invoke_plugin_raw` (preserving exact RFC 8259 numeric tokens and duplicate-key checks across `/v1/plugins/{plugin_id}/invoke`).
+- **Autopilot billing lifecycle:** Exposes `list_pending_autopilots`, `reconcile_autopilot` (with lossless `u128` `measured_tokens_str`), and `resume_autopilot`.
+- **Live SSE streaming and terminal dashboard (`DashboardState`, `render_dashboard`):** Buffers multi-line SSE frames into bounded rings; the `lupi` CLI accepts an initial `--tab` view, while `DashboardState` exposes programmatic tab switching across routes, episodes, policy versions, and live events.
 
 ## Install
 
@@ -15,7 +15,7 @@ Add as a Rust library dependency:
 
 ```toml
 [dependencies]
-lupi = "0.1.2"
+lupi = "0.1.3"
 ```
 
 Or install the `lupi` terminal monitor binary:
@@ -50,7 +50,7 @@ async fn inspect_gateway() -> Result<(), lupi::ClientError> {
     let plugins = client.list_plugins().await?;
     println!("registered plugins: {}", plugins["count"]);
 
-    // Once a host registers a plugin declaring the `echo` operation, `invoke_plugin_raw`
+    // When a host registers a plugin declaring `echo`, `invoke_plugin_raw`
     // forwards verbatim JSON without float normalization or key collapsing:
     if let Some(echo_id) = plugins["plugins"].as_array().and_then(|list| {
         list.iter()
@@ -73,25 +73,12 @@ async fn inspect_gateway() -> Result<(), lupi::ClientError> {
 }
 ```
 
-## Other Languages & Hosted Tools
+## Documentation & Ecosystem
 
-The LUPUM gateway and client ecosystem are available across languages, with documentation, interactive console, and prebuilt binaries at [lupum.io](https://lupum.io):
-
-- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi)
-- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`, includes `lupum.lupi`)
-- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
-- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
-- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
-
-## LUPUM Ecosystem Repositories
-
-| Repository | License | Scope |
-| --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
-| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
-| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
-| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+- API reference: [docs.rs/lupi](https://docs.rs/lupi)
+- Gateway, CLI, kernels, and Python (`lupum.lupi`) / TypeScript / Ruby SDKs: [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and [lupum.io](https://lupum.io)
+- Requires Rust 1.98 or later.
 
 ## License
 
-Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

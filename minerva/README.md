@@ -84,10 +84,10 @@ convention.
 
 ## Related crates
 
-Minerva is one crate of the Issy workspace; the `issy` crate is the entry
-point to the others. `minerva::metis` re-exports `Spoiler` and its companion
-types from `issy::bisimulation`, which Minerva depends on with `issy`'s default
-features off.
+- [`rhapsode`](https://docs.rs/rhapsode): higher-level replicated plain text, registers, observed sets, and causal application records built over Minerva (with Python and Node.js bindings).
+- [`rhapsody`](https://docs.rs/rhapsody): standalone Rust owned register and observed-set frontends over Minerva.
+- [`fora`](https://docs.rs/fora): deterministic causal message boards (mailboxes, threads, labels, and retrieval) built over Minerva.
+- [`issy`](https://docs.rs/issy): companion workspace entry point (`minerva::metis` re-exports `Spoiler` and companion types from `issy::bisimulation` with default features disabled).
 
 ## Evidence
 
@@ -100,7 +100,7 @@ their mathematical definitions, for example the `DotFun` merges in
 The package includes the runtime tests and their fixtures; in the unpacked
 crate, `cargo test --all-features` and `cargo test --no-default-features` run
 them. The
-[assurance notes](https://github.com/almanaculum/wills/blob/minerva-v0.3.14/minerva/ASSURANCE.md)
+[assurance notes](https://github.com/LupumLabs/lupum/blob/main/minerva/ASSURANCE.md)
 in the repository describe the repository checks, what each kind of evidence
 covers and its limits.
 

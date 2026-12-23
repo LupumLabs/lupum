@@ -1,6 +1,6 @@
 [package]
 name = "loopem"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.98"
 description = "LUPUM deterministic closed-loop autopilot kernel with lease fencing, spend ceilings, and oscillation detection"
@@ -13,7 +13,7 @@ categories = ["no-std", "algorithms"]
 
 [dependencies]
 hce = { path = "../../hce", version = "0.1.1" }
-loup = { path = "../loup", version = "0.1.2" }
+loup = { path = "../loup", version = "0.1.3", features = ["campaign"] }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }

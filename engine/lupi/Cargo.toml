@@ -1,6 +1,6 @@
 [package]
 name = "lupi"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.98"
 description = "LUPUM async HTTP control client and live terminal operations monitor"
@@ -21,7 +21,7 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-threa
 
 [dev-dependencies]
 axum = "0.8"
-lupum = { path = "../host", version = "0.1.2" }
+lupum = { path = "../host", version = "0.1.3" }
 
 [lints.rust]
 unsafe_code = "forbid"

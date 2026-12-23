@@ -158,12 +158,13 @@ pub use parliament::{
 };
 pub use pipeline::{
     AllocatedRequestId, AnalyticsBreakdownRow, AnalyticsSnapshot, AutopilotReconcileReport,
-    AutopilotReconcileWithResumeReport, AutopilotRunReport, AutopilotRunRequest,
-    CircuitBreakerConfig, CircuitHealthSummary, CircuitState, DEFAULT_CIRCUIT_COOLDOWN_MS,
-    DEFAULT_CIRCUIT_FAILURE_THRESHOLD, DEFAULT_LATENCY_WINDOW, DEFAULT_MAX_CONCURRENT_PLUGIN_CALLS,
-    EpisodeQuery, EpisodeQueryPage, EpisodeSpoorProvenance, EpisodeWithSpoor, EpisodeWithSpoorPage,
-    EthosCampaignEpisode, EthosConfig, EthosRlvrCampaignReport, EthosRlvrCampaignRequest,
-    GatewayConfig, GatewayMetricsSnapshot, HelenaCampaignEpisode, HelenaRlvrCampaignReport,
+    AutopilotReconcileWithResumeReport, AutopilotRunReport, AutopilotRunRequest, CampaignError,
+    CampaignStatus, CircuitBreakerConfig, CircuitHealthSummary, CircuitState,
+    DEFAULT_CIRCUIT_COOLDOWN_MS, DEFAULT_CIRCUIT_FAILURE_THRESHOLD, DEFAULT_LATENCY_WINDOW,
+    DEFAULT_MAX_CONCURRENT_PLUGIN_CALLS, EpisodeQuery, EpisodeQueryPage, EpisodeSpoorProvenance,
+    EpisodeWithSpoor, EpisodeWithSpoorPage, EthosCampaignEpisode, EthosConfig,
+    EthosRlvrCampaignReport, EthosRlvrCampaignRequest, GatewayConfig, GatewayMetricsSnapshot,
+    GovernedAutoReport, GovernedRunError, HelenaCampaignEpisode, HelenaRlvrCampaignReport,
     HelenaRlvrCampaignRequest, MarcellusCampaignEpisode, MarcellusRefineLoopReport,
     MarcellusRlvrCampaignReport, MarcellusRlvrCampaignRequest, MaryCampaignEpisode,
     MaryRlvrCampaignReport, MaryRlvrCampaignRequest, OptimizerEvaluation,
@@ -245,3 +246,8 @@ pub use wolves::spoor::{
     Clearance, FlowDenial, FlowViolation, Integrity, Raiser, Reach, Rise, SourceId, SourceSet,
     Spoor, Trail,
 };
+
+/// Compiles the Rust examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

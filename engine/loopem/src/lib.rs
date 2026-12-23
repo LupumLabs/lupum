@@ -13,13 +13,23 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod governed;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicU64, Ordering};
 
+pub use governed::{
+    GovernedAutoCommand, GovernedAutoError, GovernedAutoKernel, GovernedAutoState,
+    GovernedHaltReason,
+};
 use hce::{BudgetExceeded, WorkBudget, WorkMeter, WorkUsage};
+pub use loup::campaign::{
+    ArtifactClass, CampaignLimits, CampaignPhase, CampaignRefusal, CampaignState, EscalationKind,
+    GovernanceRole, OwnerDecision,
+};
 use loup::extract::{LeaseVerifyRefusal, step_lease_verify};
 use loup::{
     ChatRequest, EpisodeId, EpisodeRecord, Epoch, LeaseToken, ModelMessage, Offset, PartitionId,
@@ -919,6 +929,16 @@ impl SessionRequestAllocator {
     /// Refuses while `kernel` is non-terminal, still carries pending estimated or indeterminate
     /// billing, or belongs to a different allocator incarnation/partition/reservation.
     pub fn release_kernel(&mut self, kernel: &AutopilotKernel) -> Result<(), AutopilotError> {
+        self.release_settled(kernel, kernel.had_dispatch_or_append())
+    }
+
+    /// Releases a terminal, billing-settled kernel. Its request ids return to the session unless
+    /// `keep_request_ids`.
+    fn release_settled(
+        &mut self,
+        kernel: &AutopilotKernel,
+        keep_request_ids: bool,
+    ) -> Result<(), AutopilotError> {
         if kernel.allocator_id != self.allocator_id
             || kernel.partition != self.partition
             || !kernel.is_terminal()
@@ -938,7 +958,7 @@ impl SessionRequestAllocator {
                 self.active_sessions.remove(&kernel.session);
                 // Reclaim reservations proven to have had zero provider dispatches and zero
                 // durable appends while preserving any pre-existing or recovered durable floor.
-                if !kernel.had_dispatch_or_append() {
+                if !keep_request_ids {
                     if self
                         .retired_unsettled_floor
                         .is_some_and(|floor| kernel.session.0 <= floor.0)

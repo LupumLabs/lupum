@@ -961,7 +961,7 @@ fn could_start_record(torn: &[u8]) -> bool {
 }
 
 /// Whether `bytes` could begin a compact JSON object (as `serde_json` writes one) followed by
-/// the record's closing `}`, cut anywhere.
+/// the record's closing `}`, cut anywhere. Strings take only the escapes the writer emits.
 fn could_start_receipt(bytes: &[u8]) -> bool {
     const MAX_DEPTH: usize = 128;
     #[derive(Clone, Copy)]
@@ -1117,11 +1117,19 @@ fn string_length(bytes: &[u8]) -> Option<Result<usize, ()>> {
             }
             b'"' => return Some(Ok(i + 1)),
             b'\\' => match bytes.get(i + 1)? {
-                b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => i += 2,
+                b'"' | b'\\' | b'b' | b'f' | b'n' | b'r' | b't' => i += 2,
                 b'u' => {
+                    // The writer spells only control bytes this way: `\u00` and two lowercase
+                    // hex digits below `20`, except the five it writes as `\b \t \n \f \r`.
                     let digits = bytes.get(i + 2..).unwrap_or_default();
                     let digits = &digits[..digits.len().min(4)];
-                    if !digits.iter().all(u8::is_ascii_hexdigit) {
+                    let written =
+                        digits.iter().enumerate().all(|(at, &d)| match at {
+                            0 | 1 => d == b'0',
+                            2 => matches!(d, b'0' | b'1'),
+                            _ => matches!(d, b'0'..=b'9' | b'a'..=b'f'),
+                        }) && !matches!(digits, [_, _, b'0', b'8' | b'9' | b'a' | b'c' | b'd']);
+                    if !written {
                         return Some(Err(()));
                     }
                     if digits.len() < 4 {
@@ -1240,6 +1248,22 @@ mod tests {
         std::fs::write(&path, format!("{content}{valid_torn}")).unwrap();
         assert!(ReceiptLog::open(&path, dl(), &cancelled).is_ok());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+
+        // An escape the writer never emits (a lone surrogate, which its reader refuses) proves the
+        // tail foreign: refused and kept, not cut.
+        for foreign in [r"\ud800", r"\u0020", r"\u000a", r"\/"] {
+            let tail = format!(
+                "{content}{{\"chain\":\"sha256:{}\",\"receipt\":{{\"verdict\":\"{foreign}",
+                "a".repeat(64)
+            );
+            std::fs::write(&path, &tail).unwrap();
+            assert!(
+                ReceiptLog::open(&path, dl(), &cancelled).is_err(),
+                "{foreign}"
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), tail, "{foreign}");
+        }
+        std::fs::write(&path, &content).unwrap();
 
         // Symlink refusal.
         #[cfg(unix)]

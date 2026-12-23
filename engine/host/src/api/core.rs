@@ -11,7 +11,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use loopem::{AutopilotConfig, AutopilotState};
+use loopem::{AutopilotConfig, AutopilotState, CampaignLimits, CampaignRefusal, EscalationKind};
 use loup::{
     ChatRequest, EpisodeRecord, ModelMessage, Offset, RequestId, Role, RouteTarget, SessionId,
     SubscriberId, ValidatedName,
@@ -36,10 +36,10 @@ use crate::diagnostics::{
 use crate::eval::{EvalSuiteRequest, resolve_cost_ceiling};
 use crate::mcp::{McpResponse, WireMcpRequest, handle_mcp_wire_request};
 use crate::pipeline::{
-    AllocatedRequestId, AnalyticsSnapshot, AutopilotRunRequest, EpisodeQuery,
-    PendingBillingSessionView, PipelineError, PipelineEvent, PolicyHistoryRecord,
-    PolicyRouteSnapshot, RolloutCohortRequest, RouteCircuitStatus, RoutePatch, RouteTelemetryView,
-    ServicePipeline,
+    AllocatedRequestId, AnalyticsSnapshot, AutopilotRunRequest, CampaignAsk, CampaignError,
+    CampaignStatus, EpisodeQuery, PendingBillingSessionView, PipelineError, PipelineEvent,
+    PolicyHistoryRecord, PolicyRouteSnapshot, RolloutCohortRequest, RouteCircuitStatus, RoutePatch,
+    RouteTelemetryView, ServicePipeline, halted_status,
 };
 use crate::polis::PolisGovernanceReport;
 use crate::provider::{
@@ -1319,8 +1319,8 @@ pub(super) async fn post_autopilot_resume(
     State(pipeline): State<ServicePipeline>,
     LupumPath(session): LupumPath<u64>,
 ) -> Result<Json<PostAutopilotResponse>, ApiError> {
-    let report = pipeline.resume_autopilot(SessionId(session)).await?;
-    Ok(Json(build_autopilot_response(report)))
+    let (report, campaign) = pipeline.resume_auto_under(SessionId(session)).await?;
+    Ok(Json(build_autopilot_response(report, campaign)))
 }
 
 fn deserialize_u64_or_decimal_string<'de, D>(deserializer: D) -> Result<u64, D::Error>
@@ -1469,6 +1469,11 @@ pub(super) struct PostAutopilotReconcileResponse {
     resumed_run: Option<PostAutopilotResponse>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_error: Option<String>,
+    /// Set only when a campaign halted the run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    halt_detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    campaign: Option<Box<CampaignStatusDto>>,
 }
 
 pub(super) async fn post_autopilot_reconcile(
@@ -1524,8 +1529,8 @@ pub(super) async fn post_autopilot_reconcile(
             ));
         }
     };
-    let outcome = pipeline
-        .reconcile_autopilot_spend_with_resume(
+    let (outcome, campaign) = pipeline
+        .reconcile_auto_under(
             SessionId(session),
             RequestId(body.request_id),
             body.attempt_id.trim(),
@@ -1578,8 +1583,12 @@ pub(super) async fn post_autopilot_reconcile(
                 b.billed_cost_micro_usd,
             )
         }),
-        resumed_run: outcome.resumed_run.map(build_autopilot_response),
+        resumed_run: outcome
+            .resumed_run
+            .map(|report| build_autopilot_response(report, campaign)),
         resume_error: outcome.resume_error,
+        halt_detail: campaign.as_ref().and_then(CampaignStatus::halt_detail),
+        campaign: campaign.map(|status| Box::new(status.into())),
     }))
 }
 
@@ -1849,6 +1858,90 @@ pub(super) struct PostAutopilotRequest {
     max_output_tokens_per_turn: Option<u32>,
     #[serde(default)]
     spoor_floor: Option<SpoorFloorDto>,
+    #[serde(default)]
+    campaign_limits: Option<CampaignLimitsDto>,
+}
+
+/// Campaign ceilings. In a request, those left out stay as the operator set them.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CampaignLimitsDto {
+    max_pending_entries: Option<u32>,
+    max_unreviewed_loc: Option<u64>,
+    max_stalled_turns: Option<u32>,
+    max_stalled_loc: Option<u64>,
+    max_turn_entries: Option<u32>,
+    max_turn_loc: Option<u64>,
+    max_paper_revisions: Option<u8>,
+    required_obstructions_mask: Option<u64>,
+}
+
+impl CampaignLimitsDto {
+    fn over(self, operator: CampaignLimits) -> CampaignLimits {
+        let mut limits = operator;
+        limits.max_pending_entries = self
+            .max_pending_entries
+            .unwrap_or(limits.max_pending_entries);
+        limits.max_unreviewed_loc = self.max_unreviewed_loc.unwrap_or(limits.max_unreviewed_loc);
+        limits.max_stalled_turns = self.max_stalled_turns.unwrap_or(limits.max_stalled_turns);
+        limits.max_stalled_loc = self.max_stalled_loc.unwrap_or(limits.max_stalled_loc);
+        limits.max_turn_entries = self.max_turn_entries.unwrap_or(limits.max_turn_entries);
+        limits.max_turn_loc = self.max_turn_loc.unwrap_or(limits.max_turn_loc);
+        limits.max_paper_revisions = self
+            .max_paper_revisions
+            .unwrap_or(limits.max_paper_revisions);
+        limits.required_obstructions_mask = self
+            .required_obstructions_mask
+            .unwrap_or(limits.required_obstructions_mask);
+        limits
+    }
+}
+
+impl From<CampaignLimits> for CampaignLimitsDto {
+    fn from(limits: CampaignLimits) -> Self {
+        Self {
+            max_pending_entries: Some(limits.max_pending_entries),
+            max_unreviewed_loc: Some(limits.max_unreviewed_loc),
+            max_stalled_turns: Some(limits.max_stalled_turns),
+            max_stalled_loc: Some(limits.max_stalled_loc),
+            max_turn_entries: Some(limits.max_turn_entries),
+            max_turn_loc: Some(limits.max_turn_loc),
+            max_paper_revisions: Some(limits.max_paper_revisions),
+            required_obstructions_mask: Some(limits.required_obstructions_mask),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct CampaignStatusDto {
+    phase: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    escalation: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refusal: Option<&'static str>,
+    headline_score: u64,
+    pending_entries: u32,
+    unreviewed_loc: u64,
+    stalled_turns: u32,
+    stalled_loc: u64,
+    limits: CampaignLimitsDto,
+}
+
+impl From<CampaignStatus> for CampaignStatusDto {
+    fn from(status: CampaignStatus) -> Self {
+        let state = status.state;
+        Self {
+            phase: state.phase.tag(),
+            escalation: state.escalation_latch.map(EscalationKind::tag),
+            refusal: status.refusal.map(CampaignRefusal::tag),
+            headline_score: state.headline_score,
+            pending_entries: state.pending_entries,
+            unreviewed_loc: state.unreviewed_loc,
+            stalled_turns: state.stalled_turns,
+            stalled_loc: state.stalled_loc,
+            limits: status.limits.into(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1893,6 +1986,8 @@ pub(super) struct PostAutopilotResponse {
     spoor_trail: crate::tools::AgentSpoorSnapshot,
     spoor_rises: u32,
     spoor_flow_denied: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    campaign: Option<Box<CampaignStatusDto>>,
 }
 
 /// Hard upper bound on autopilot turns accepted over the public HTTP API.
@@ -1957,24 +2052,48 @@ pub(super) async fn post_autopilot_run(
         .as_ref()
         .map(SpoorFloorDto::try_into_spoor)
         .transpose()?;
-    let report = pipeline
-        .run_autopilot(AutopilotRunRequest {
-            session,
-            first_request_id,
-            goal: body.goal,
-            route_hint,
-            task_group,
-            selected_verifiers: verifiers,
-            config: cfg,
-            spoor_floor,
-        })
+    let ask = match body.campaign_limits {
+        Some(limits) => {
+            let operator = pipeline
+                .campaign(session)
+                .ok_or(PipelineError::from(CampaignError::NotOpen { session }))?;
+            CampaignAsk::Required(Some(limits.over(operator.limits)))
+        }
+        None => CampaignAsk::IfOpen,
+    };
+    let (report, campaign) = pipeline
+        .run_auto_under(
+            AutopilotRunRequest {
+                session,
+                first_request_id,
+                goal: body.goal,
+                route_hint,
+                task_group,
+                selected_verifiers: verifiers,
+                config: cfg,
+                spoor_floor,
+            },
+            ask,
+        )
         .await?;
-    Ok(Json(build_autopilot_response(report)))
+    Ok(Json(build_autopilot_response(report, campaign)))
 }
 
-fn build_autopilot_response(report: crate::pipeline::AutopilotRunReport) -> PostAutopilotResponse {
+fn build_autopilot_response(
+    report: crate::pipeline::AutopilotRunReport,
+    campaign: Option<CampaignStatus>,
+) -> PostAutopilotResponse {
+    let refusal = campaign.and_then(|status| status.refusal);
     let (status, state, halt_reason, final_episode_id, pending_attempts, cancelled) =
         match report.state {
+            AutopilotState::Halted(_) if let Some(refusal) = refusal => (
+                halted_status(refusal),
+                "halted",
+                Some(refusal.tag().to_owned()),
+                None,
+                None,
+                None,
+            ),
             AutopilotState::Completed { final_episode } => (
                 format!("completed:{final_episode}"),
                 "completed",
@@ -2058,6 +2177,7 @@ fn build_autopilot_response(report: crate::pipeline::AutopilotRunReport) -> Post
         spoor_trail: report.spoor_trail,
         spoor_rises: report.spoor_rises,
         spoor_flow_denied: report.spoor_flow_denied,
+        campaign: campaign.map(|status| Box::new(status.into())),
     }
 }
 

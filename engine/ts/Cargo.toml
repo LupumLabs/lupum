@@ -1,6 +1,6 @@
 [package]
 name = "lupum-ts"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.98"
 description = "LUPUM native Node-API SDK for embedded gateway routing, capability-gated plugins, RLVR verification, and autopilot control"
@@ -18,7 +18,7 @@ doctest = false
 
 [dependencies]
 axum = "0.8"
-lupum = { path = "../host", version = "0.1.2" }
+lupum = { path = "../host", version = "0.1.3" }
 napi = { version = "3", default-features = false, features = ["napi8", "async"] }
 napi-derive = "3"
 tokio = { version = "1", features = ["net", "rt-multi-thread", "sync"] }

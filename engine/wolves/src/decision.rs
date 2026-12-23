@@ -148,8 +148,13 @@ impl fmt::Display for PolicyViolation {
         match self {
             Self::InvalidPolicyGrant => f.write_str("policy grant failed invariant validation"),
             Self::MissingCapabilities { missing } => {
-                write!(f, "missing {} required capability atom(s)", missing.len())
+                write!(f, "missing required capabilities: {missing}")
             }
+            // No ceiling admits restricted data, so naming one would suggest raising it.
+            Self::ClassificationExceedsEgressCeiling {
+                data: DataClassification::Restricted,
+                ..
+            } => f.write_str("restricted data may never cross an external egress boundary"),
             Self::ClassificationExceedsEgressCeiling { data, ceiling } => write!(
                 f,
                 "data classification {data:?} exceeds egress ceiling {ceiling:?}"
@@ -611,6 +616,22 @@ mod tests {
             assert!(!rendered.contains("abcdefghijklmnopqrstuvwxyz"));
         }
         assert!(decision.violations().contains(&PolicyViolation::ToolDenied));
+    }
+
+    #[test]
+    fn a_missing_capability_is_named_in_the_violation_text() {
+        let grant = PolicyGrant::deny_all(PrincipalId::new("svc:anon").unwrap());
+        let req = PolicyRequest::new(
+            CapabilitySet::from_atom(Capability::StorageWrite),
+            DataClassification::Internal,
+            true,
+        );
+        let decision = evaluate_policy(&grant, &req, None);
+        assert_eq!(
+            decision.violations()[0].to_string(),
+            "missing required capabilities: data_egress, storage_write"
+        );
+        assert_eq!(CapabilitySet::EMPTY.to_string(), "none");
     }
 
     #[test]

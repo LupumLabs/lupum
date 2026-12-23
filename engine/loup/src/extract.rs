@@ -7,6 +7,9 @@
 use crate::credit::{CreditError, DeliveryMode, DualLaneCredits, HysteresisWatermarks, Lane};
 use crate::ids::{Epoch, LeaseToken, Offset, SessionId, Tick, WorkspaceVersion};
 
+#[cfg(feature = "campaign")]
+pub use crate::campaign;
+
 /// Typed refusal emitted by [`check_durable_append`] when `(S2)` or `(S3')` fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DurableAppendRefusal {

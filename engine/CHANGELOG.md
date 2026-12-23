@@ -7,6 +7,136 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (pre-1.0:
 minor releases may refine unstable contracts when noted below).
 
+## [0.1.3] - 2026-12-22
+
+A security and governance patch release. It fixes masking, MCP firewall, and gateway faults
+that fuzzing and review found, and adds an anti-spiral, campaign-governed auto mode to the
+kernels. Upgrading is recommended for anyone who runs the gateway or either `wolfgang-mcp`
+firewall, or relies on `beowulf` or Ruby gem masking. No published API was removed or changed.
+
+### Security
+
+- **`beowulf` and the Ruby gem: card numbers beside other digits.** A card next to other
+  numbers, such as `4111 1111 1111 1111 2027`, could be left visible. A card written whole,
+  in fours, or as 4-6-5 is now masked when spaces or hyphens separate it from the digits
+  beside it. A card is 13 to 19 digits that pass the Luhn check and start as a card network's
+  numbers do. The gem also masks any other number that passes the check when it stands alone.
+- **`beowulf`: card numbers at the end of a sentence.** A card followed by a full stop was
+  left visible. A point now counts as part of a number only between two digits. A card
+  glued to a letter or digit, or followed by a decimal part, is still read as another token.
+- **`beowulf`: newer Mastercard numbers.** Mastercards that start with 2221 to 2720 were never
+  masked. They are now.
+- **`beowulf`: tokens at the end of a sentence.** A full stop after a JWT no longer keeps it
+  from being recognized. A JWT still needs three parts of at least 10 characters, the first two
+  starting with `eyJ`.
+- **`beowulf`: more keys.** Stripe secret and restricted keys (`sk_live_`, `sk_test_`,
+  `rk_live_`, `rk_test_`) and GitHub refresh tokens (`ghr_`) are now recognized, from 20
+  and 24 characters. A `~` no longer ends a bearer token, which still needs at least 16
+  characters after `Bearer`.
+- **`beowulf`: matches created by masking.** Masked text is scanned again until nothing
+  more is found, so a key glued to a masked block no longer survives. Text that has not
+  settled after eight rescans is masked whole. Overlapping matches are masked as one span of
+  the most sensitive kind.
+- **Ruby gem: overlapping matches.** Keys, SSNs, cards, and emails were masked one kind after
+  another, so a key or an SSN could cut a card or an email short:
+  `123-45-4111-1111-1111-1111` kept twelve digits of the card. Every kind is now found in the
+  original text before any is masked, and overlapping matches share one mask.
+- **Ruby gem: unfinished private keys.** A PEM private key with no end marker is now masked to
+  the end of the text, as `beowulf` does.
+- **Ruby gem: slow scans.** Text full of private key openings, or of JWT openings such as
+  `-eyJ`, took time that grew with the square of its length. Both are now scanned in linear
+  time.
+- **`wolfgang-mcp`: number admission.** Numbers are bounded by their canonical exponent
+  rather than their spelling, so equal values are admitted or refused alike, and a nonzero
+  number whose exponent most readers cannot parse is refused.
+- **`wolfgang-mcp`: cards inside numbers.** A card number in any digit run of a JSON
+  number, including its fraction or exponent, now labels the value that carries it.
+- **`wolfgang-mcp` and `wolfgang-mcp-http`: invisible text in tool reviews.** Every
+  character that Unicode treats as ignorable, and every bidirectional control, is escaped
+  when server text is printed for review, so a tool description cannot hide or reorder
+  what the reviewer sees.
+- **`wolfgang-mcp` and `wolfgang-mcp-http`: receipt repair.** An unterminated tail is cut
+  from the end of a log only when a verified record precedes it and its bytes have the form
+  of a receipt record cut off mid-write. The tail's own chain value is not checked. A log
+  that ends in anything else is refused and left as it is.
+
+### Fixed
+
+- **`lupum`: a failed start no longer disables a running gateway.** `lupum` and `lupum proxy`
+  opened the data folder before they took the port. A second start on a busy port failed, but
+  had already taken the folder over, and the first gateway refused new turns until it was
+  restarted. The port now comes first.
+- **Ruby gem: loads under Bundler on Ruby 3.4 and later.** `require "lupum"` failed unless the
+  Gemfile named `csv`. Only `Lupum::Tabular` needs it now, and says so when it is missing.
+- **Ruby gem: `Client#inspect` hides the bearer token.** It shows the gateway's host alone.
+- **Policy denials say why.** Plugin and `beowulf` denials list each violated rule, within
+  1 KiB, and name missing capabilities instead of counting them. Error codes and types are
+  unchanged.
+- **READMEs.** The examples for `lupum` campaigns, `lupe`, `lupo`, `lupum-plugin`,
+  `wolfgang-mcp`, and `wolfgang-mcp-http` work as written. The firewall READMEs explain how to
+  verify a receipt log and when to mark a remote server `external`. The Python and npm READMEs
+  say which platforms have prebuilt packages.
+
+### Added
+
+- **`loup::campaign`** (feature `campaign`): a `#![no_std]` governance state machine for
+  long-running producer campaigns. It bounds stalled turns, unreviewed work, and turn size,
+  latches escalations until an owner acts, and separates producer, adjudicator, and owner
+  roles. Its enums and the `CampaignLimits` and `CampaignState` structs are
+  `#[non_exhaustive]`: match with a wildcard arm, and build the structs with `strict_research`
+  or `new`, then assign fields.
+- **`loopem::GovernedAutoKernel`**: an auto mode in which `loup::campaign` authorises
+  every turn before dispatch. The next turn, completion, and release wait until its outcome
+  is recorded. The existing `AutopilotKernel` is unchanged.
+- **Lean proofs for `loup::campaign`** in `proofs/MinervaExtract/LoupCampaign`: 19 theorems
+  about the model extracted from the Rust source, including a bound on consecutive
+  non-advancing turns. A test binds the source to the extraction.
+- **Governed auto mode in `lupum`.** A program that embeds the gateway can open a campaign for
+  a session with `ServicePipeline::open_campaign`. Every auto mode run of that session is then
+  held to its ceilings, `signal_campaign` can stop one early, and `run_governed_auto` reports
+  on the run and the campaign together. A campaign also lowers each reply cap to
+  `max_turn_loc` tokens. `POST /v1/autopilot/runs` accepts `campaign_limits`, which can only
+  tighten them, and the run, resume, and reconcile responses gain an optional `campaign`. Its
+  `phase`, `escalation`, and `refusal`, and a `halted:campaign:<tag>` status, are stable
+  snake_case tags such as `stall_turns_exceeded`. Later releases may add tags, so accept ones
+  you do not know. `halt_detail` has the numbers. Campaigns live in memory and are lost on
+  restart. The stock `lupum` binary opens none, so there `campaign_limits` is refused with
+  `400`.
+- **`lupum`: open access warning.** `lupum` and `lupum proxy` warn on stderr when they listen
+  beyond loopback with no token required. They still start.
+- **`lupi --version`**, also `-V`. Its errors are readable text instead of debug output, and
+  `--help` lists the environment variables and the default URL. Exit codes are unchanged.
+- **`wolfgang-mcp --version`**, also `-V` and `version`. `--help` works after each command, and
+  `pin` says when a server may have closed before answering.
+- **`lupe` and `lupo` re-export `hce` and `loup`**, so either works as the only dependency.
+
+### Behaviour to check when upgrading
+
+- In the Ruby gem, `original_len` counts the masked token alone: no `Bearer ` before it and no
+  separator after a card. `redactions` are listed in text order.
+- An oddly grouped card (in pairs, fives, or 8-8) is masked when it stands alone, but may
+  stay visible when other digit groups adjoin it. `0.1.2` masked some of these and missed
+  others.
+- Rows of four-digit numbers separated by single spaces can hold a chance match for a card and
+  be masked in part.
+- `beowulf` no longer reads a key prefix inside a name as a key when the name starts the text,
+  so `ask_live_support_agent` stays as it is.
+- Secrets that directly follow an escape such as `\n` in raw JSON text may stay visible, as in
+  `0.1.2`. Decode the text first, as the tool-call and JSON checks of `beowulf` do.
+- `wolfgang-mcp` and `wolfgang-mcp-http` refuse a few extreme numbers and foreign receipt
+  tails that `0.1.2` accepted.
+
+### Notes
+
+- Prebuilt programs and native packages no longer contain folder paths from the machine that
+  built them.
+- The Ruby gem recognizes fewer secrets than `beowulf`. It does not mask Stripe or Google
+  keys, GitHub tokens other than `ghp_` and `gho_`, Slack `xoxa-` tokens, or AWS `ASIA` key
+  ids, and it reads a bearer token only after `Bearer` in that spelling.
+- The plugin ABI stays `lupum:capability/plugin@0.1.2`, so existing plugins keep working.
+- Governance roles are arguments that the kernels take at their word. A host must
+  authenticate reviewers and owners before passing them.
+
 ## [0.1.2] - 2026-12-20
 
 LUPUM `v0.1.2` establishes deterministic information-flow security (`wolves::spoor`),

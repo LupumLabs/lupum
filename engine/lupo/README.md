@@ -1,40 +1,54 @@
 # lupo
 
-`lupo` is the LUPUM deterministic RLVR advantage estimation and safety-gated policy-promotion kernel (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`). It turns verified multi-route rollout episodes into order-independent group advantages, checked checkpoint cuts, and audited monotonic routing policy updates.
+`lupo` is LUPUM's deterministic RLVR advantage estimator and safety-gated routing policy optimizer (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`). It turns verified multi-route rollout episodes into order-independent group advantages, checked checkpoint cuts, and audited monotonic policy updates.
 
 ## What It Provides
 
-- **Order-independent GRPO & RLOO advantages:** Uses `hce::ExactSum64` so group-relative advantage estimates are bit-identical under any rollout shard permutation, with certified 1-ULP outward bounds.
-- **Integer Lagrangian route-arm scoring:** Computes routing weight updates with checked integer arithmetic (zero floating-point drift in policy state).
-- **Checked rollout cut planning (`plan_rollout_cuts`, `find_multiaxis_rollout_cuts`):** Places multi-axis checkpoint cuts via `hce::cost_circuit`.
-- **Safety-gated policy promotion (`PolicyOptimizer`, `PromotionGate`):** Enforces minimum sample counts, observed and projected verified pass-rate floors, utility non-regression, bounded per-step weight deltas, and monotonic policy versioning.
+- **Order-independent GRPO and RLOO advantages:** Accumulates exact integer basis points and `hce::ExactSum64` squared deviations so advantage estimates are bit-identical regardless of rollout shard ordering, with certified 1-ULP outward bounds.
+- **Integer Lagrangian route-arm scoring:** Computes routing weight updates with checked integer arithmetic, avoiding floating-point drift in policy state.
+- **Checked rollout cut planning (`plan_rollout_cuts`, `find_multiaxis_rollout_cuts`):** Places single- and multi-axis checkpoint cuts via `hce::cost_circuit`.
+- **Safety-gated policy promotion (`PolicyOptimizer`, `PromotionGate`):** Enforces minimum sample counts, observed and projected pass-rate floors, utility non-regression, bounded per-step weight deltas, and monotonic policy versioning.
 
 ## Install
 
 ```toml
 [dependencies]
-lupo = "0.1.2"
+lupo = "0.1.3"
 ```
 
-## Other Languages & Hosted Tools
+## Quick Example
 
-The LUPUM gateway and kernels are available across languages, with full documentation, interactive console, and prebuilt binaries at [lupum.io](https://lupum.io):
+The required `hce` and `loup` types are re-exported from `lupo`:
 
-- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi)
-- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`, includes `lupum.lupo`)
-- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
-- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
-- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
+```rust
+use lupo::{
+    RolloutReward, compute_group_advantages,
+    loup::{EpisodeId, ValidatedName},
+};
 
-## LUPUM Ecosystem Repositories
+let rewards = [
+    RolloutReward { episode_id: EpisodeId(1), score_bps: 10_000 },
+    RolloutReward { episode_id: EpisodeId(2), score_bps: 0 },
+];
+let group = || ValidatedName::new("task-1").unwrap();
+let report = compute_group_advantages(group(), &rewards).unwrap();
+assert_eq!(report.mean_reward, 0.5);
+assert_eq!(report.advantages[0].centered_advantage, 0.5);
+assert_eq!(report.advantages[0].rloo_advantage, 1.0);
 
-| Repository | License | Scope |
-| --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
-| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
-| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
-| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+// Input ordering does not affect the result.
+let swapped = [rewards[1], rewards[0]];
+assert_eq!(compute_group_advantages(group(), &swapped).unwrap(), report);
+```
+
+When optimizing a policy with two or more enabled positive-weight routes, use `PolicyOptimizer::propose_update_with_cohorts`. The simpler `propose_update` method does not record which routes were eligible for each request, so it always withholds promotion on multi-route policies.
+
+## Documentation & Ecosystem
+
+- API reference: [docs.rs/lupo](https://docs.rs/lupo)
+- Gateway, CLI, monitor, and Python (`lupum.lupo`) / TypeScript / Ruby SDKs: [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and [lupum.io](https://lupum.io)
+- Requires Rust 1.98 or later.
 
 ## License
 
-Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

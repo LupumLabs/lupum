@@ -9,8 +9,9 @@
 //! - Tool profiles only override; an unlisted tool takes the server profile and has no pin.
 //! - The document passes strict JSON admission first, so a repeated key (including one spelled
 //!   with escapes) is a refusal rather than a silent override of an earlier pin or clearance.
-//! - Validation errors name the offending field. Tool names appear in errors only after they
-//!   pass the tool-name grammar, so a malformed name is never echoed.
+//! - Validation errors name the offending field, except in `grant`: wolves validates it as it is
+//!   read, so a bad grant is a [`PolicyError::Syntax`] at its position. Tool names appear in
+//!   errors only after they pass the tool-name grammar, so a malformed name is never echoed.
 
 use std::collections::BTreeMap;
 
@@ -357,7 +358,9 @@ pub enum PolicyError {
     },
     /// A key of `tools` is not a valid tool name.
     InvalidToolName,
-    /// `grant` failed wolves validation.
+    /// `grant` failed wolves validation. wolves validates a grant as it reads it, so
+    /// [`Policy::from_json`] reports a bad one as [`PolicyError::Syntax`]; compilation checks
+    /// again in case that ever changes.
     Grant(ToolPolicyError),
     /// `inspection` failed wolves validation.
     Inspection(WolfgangConfigError),
@@ -865,6 +868,19 @@ pub(crate) mod tests {
                 limit: "max_json_depth"
             }
         );
+
+        // wolves validates a grant as it reads it, so a bad one is refused where it is written.
+        for (field, bad) in [
+            ("max_arg_bytes", json!(0)),
+            ("mode", json!({"mode": "allow_list", "tools": ["bad name"]})),
+        ] {
+            let mut value = mail_policy();
+            value["grant"]["tool_policy"][field] = bad;
+            assert!(
+                matches!(compile(&value).unwrap_err(), PolicyError::Syntax { .. }),
+                "{field}"
+            );
+        }
 
         let mut value = mail_policy();
         value["inspection"] = json!({"max_scan_bytes": 1});

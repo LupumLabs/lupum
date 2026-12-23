@@ -1,135 +1,172 @@
 # wolfgang-mcp
 
-`wolfgang-mcp` is the LUPUM information-flow firewall for Model Context Protocol servers
-(`MIT OR Apache-2.0`, `#![forbid(unsafe_code)]`). It wraps one MCP server over stdio, labels
-everything the server says, and refuses tool calls whose data may not flow where they are
-going. It is built on the `wolves` policy kernel (spoor labels, clearances, grants) and the
-`beowulf` enforcement engine (masking, injection and exploit scanning, single-use permits).
+`wolfgang-mcp` is the LUPUM information-flow firewall for Model Context Protocol (MCP) servers
+(`MIT OR Apache-2.0`, `#![forbid(unsafe_code)]`). It wraps an MCP server over stdio, labels
+everything the server emits, and blocks tool calls whose data cannot flow to their destination.
+It builds on the [`wolves`](https://crates.io/crates/wolves) policy kernel (spoor labels,
+clearances, grants) and the [`beowulf`](https://crates.io/crates/beowulf) enforcement engine
+(masking, injection and exploit scanning, single-use permits).
 
 ## The problem
 
-An agent that can read untrusted content, read private data, and send data out can be steered
-into exfiltrating that data: the lethal trifecta. A prompt injection in a fetched page, an
-issue, or an email only needs the agent to call one outbound tool with the right argument.
-Per-call allowlists cannot see that: the call is allowed; its *data* is not.
+An agent that can read untrusted content, access private data, and send data out can be steered
+into exfiltrating that private data: the lethal trifecta. A prompt injection hidden in a fetched
+page, an issue, or an email only needs the agent to invoke one outbound tool with the right
+arguments. Per-call allowlists cannot prevent this because the tool call itself is allowed; the
+*data* flowing through it is not.
 
 ## The model: spoor
 
-Every datum carries a **spoor**: a label with three axes.
+Every datum carries a **spoor**, a label with three axes:
 
 - **Confidentiality**: `public < internal < confidential < restricted`.
 - **Integrity**: `trusted` or `untrusted` (content an adversary may have authored).
-- **Provenance**: the set of named sources it descends from.
+- **Provenance**: the set of named sources the datum descends from.
 
-Labels only rise. The session's **trail** is the join of everything revealed to the agent; the
-firewall cannot see the model's context, so it assumes the model may repeat anything it read.
-Every outbound message is labelled with the trail and checked against the sink's **clearance**
-(highest confidentiality, lowest integrity, barred sources, local or external reach). Restricted
-data never reaches an external sink. Admission is exactly the set of labels below the clearance's
-ceiling, so checks compose and order does not matter; the only exception is an explicit per-tool
-or per-server `"release": "elicit"` opt-in, which can approve one specific flow via a single-use
-operator token without lowering the trail and without bypassing `beowulf` or the restricted
-boundary.
+Labels are monotonic and only rise. The session's **trail** is the join of everything revealed to
+the agent; because the firewall cannot inspect the model's internal context, it assumes the model
+may repeat anything it has read. Every outbound message inherits the session trail and is checked
+against the sink's **clearance** (maximum confidentiality, minimum integrity, barred sources, and
+local or external reach). Restricted data never crosses an external boundary. A call is admitted
+whenever its label falls below the clearance ceiling, so checks compose regardless of order. The
+only exception is an explicit per-tool or per-server `"release": "elicit"` opt-in, which can
+approve one specific flow with a single-use operator token without lowering the trail and without
+bypassing `beowulf` or the `restricted` boundary.
 
 What raises the trail:
 
-- every result, error, prompt, resource, sampling request, and progress update the server sends,
-  labelled with the tool's (or server's) declared emission;
-- whatever inspection finds in it: injection or exploit text marks it untrusted, detected
-  secrets, card numbers, SSNs, and emails raise confidentiality, and binary payloads or text
-  past the scan limit are untrusted because they cannot be vouched for.
+- Every result, error, prompt, resource, sampling request, and progress update from the server,
+  labeled with the tool's or server's declared emission.
+- Anything content inspection detects: injection or exploit payloads mark content untrusted;
+  detected secrets, card numbers, SSNs, and email addresses raise confidentiality; and binary
+  payloads or text beyond the scan limit are marked untrusted because they cannot be verified.
 
-What does not: tool definitions and server instructions whose exact digest an operator pinned.
+What does not raise the trail: tool definitions and server instructions whose exact digest an
+operator has pinned.
 
 ## Sealing
 
-A tool whose results are `seal`ed never reveals them. The agent receives a reference such as
-`spoor:5f2c9a10d4e3b871:0` and can pass it as a string argument to another tool; the firewall
-substitutes the content upstream and labels that call (and, unless the operator vouches
-otherwise, its result) with the sealed content's spoor. This is how an agent moves an untrusted
-page into a file without the page ever entering its context. `wolfgang_unseal` reveals a
-sealed result and raises the trail; `wolfgang_spoor` reports the trail and the sealed references.
+When a tool is configured with `"results": "seal"`, the firewall never reveals its output to the
+model. Instead, the agent receives an opaque reference such as `spoor:5f2c9a10d4e3b871:0` and can
+pass it as a string argument to another tool. The firewall substitutes the content upstream and
+labels that call (and, unless the operator explicitly vouches otherwise, its result) with the
+sealed content's spoor. This lets an agent move an untrusted page into a file without the page
+ever entering the model's context. `wolfgang_unseal` reveals a sealed result and raises the trail;
+`wolfgang_spoor` reports the current trail and active sealed references.
 
 ## What else it enforces
 
-- **Pinning**: tool definitions are identified by a canonical SHA-256 digest. Under
-  `"pinning": "enforce"` only pinned definitions are listed. Any definition that changes within
-  a session is quarantined for the rest of it (a rug pull), as are names that shadow the
-  firewall's own tools, definitions with injection text under a blocking policy, and tools
-  that can only run as tasks unless `server.tasks: true` is enabled. On a cache-miss `tools/call` (before any `tools/list`) or
-  whenever the server emits `notifications/tools/list_changed`, the firewall proactively
-  fetches `tools/list` itself (following bounded pagination, carrying sanitized protocol
-  metadata, and expiring unanswered refreshes after `--stall-timeout`) and holds calls
-  under a bounded deferred byte budget until the refreshed roster is verified and the shared
-  ledger is synced, so pinning and quarantine never depend on the client asking.
-- **Egress everywhere**: tool arguments, resource reads, prompt and completion arguments, and
-  answers to server requests all pass the clearance check and beowulf (allow/deny lists, size
-  limits, call budgets, scanning, secret masking). Only the permit's sanitized arguments leave.
-- **Closed protocol surface**: the firewall rewrites every request id, drops unknown or late
-  answers, relays only known notifications (progress without its free-text message), refuses
-  MCP Tasks unless explicitly enabled via `server.tasks: true`, rebuilds `initialize` and
-  `server/discover` from what it can vouch for, and refuses protocol versions it does not model.
-- **Provenance-tracked MCP Tasks**: opt-in via `server.tasks: true` (default `false`, bounded by
-  `limits.max_tasks`, default `64`, max `1024`). When enabled, `tools/call` accepts sanitized
-  `params.task` (only optional `ttl`), server task ids are hidden behind opaque firewall-minted
+- **Pinning**: Tool definitions are identified by a canonical SHA-256 digest. Under
+  `"pinning": "enforce"`, only pinned definitions are exposed. Any definition that changes
+  mid-session is quarantined for the remainder of the session (preventing rug pulls), along with
+  names that shadow the firewall's built-in tools, definitions containing injection text under a
+  blocking policy, and task-only tools unless `server.tasks: true` is enabled. On a cache-miss
+  `tools/call` (before any `tools/list`) or whenever the server emits
+  `notifications/tools/list_changed`, the firewall proactively fetches `tools/list` itself
+  (following bounded pagination, carrying sanitized protocol metadata, and expiring unanswered
+  refreshes after `--stall-timeout`) and queues calls within a bounded deferred byte budget until
+  the refreshed roster is verified and the shared ledger is synced. Pinning and quarantine never
+  depend on the client requesting a refresh.
+- **Egress everywhere**: Tool arguments, resource reads, prompt and completion arguments, and
+  responses to server-initiated requests all pass through clearance checks and `beowulf`
+  (allow/deny lists, size limits, call budgets, scanning, and secret masking). Only the permit's
+  sanitized arguments leave the firewall.
+- **Closed protocol surface**: The firewall rewrites every request ID, drops unknown or late
+  responses, relays only recognized notifications (stripping free-text messages from progress
+  updates), refuses MCP Tasks unless `server.tasks: true` is set, rebuilds `initialize` and
+  `server/discover` from verified state, and rejects unmodeled protocol versions.
+- **Provenance-tracked MCP Tasks**: Opt-in via `server.tasks: true` (default `false`, bounded by
+  `limits.max_tasks`, default `64`, max `1024`). When enabled, `tools/call` accepts a sanitized
+  `params.task` (only optional `ttl`), server task IDs are hidden behind opaque firewall-minted
   `task:<16 hex>:<n>` handles, and `tasks/get`, `tasks/result`, `tasks/cancel`, local
-  `tasks/list`, and `notifications/tasks/status` enforce full spoor propagation. Sealed-tool
-  tasks preserve outcome indistinguishability (reporting only coarse `working` vs `completed`,
+  `tasks/list`, and `notifications/tasks/status` enforce full spoor propagation. Sealed-tool tasks
+  preserve outcome indistinguishability by reporting only coarse `working` vs `completed` status,
   suppressing status notifications and progress tokens, folding hidden metadata labels into the
   sealed entry, and tainting concurrent server-initiated `elicitation/create` and
-  `sampling/createMessage` callbacks with active sealed emissions).
-- **Bounded and live**: pending requests, sealed results, cursors, and progress tokens are
-  bounded, and one line may copy out at most 16 stored items (a count, so a refusal never
-  depends on a sealed size). A line that cannot be read still settles the requests it
-  evidently answered, so neither side waits forever. A peer that accepts nothing for
-  `--stall-timeout` (default 30 s) while output waits ends the session; a server that stops
-  reading is stopped before its pending requests are answered, so none runs after its client
-  hears it failed. The server runs in a process group of its own, and stopping it stops
-  everything in that group (a launcher such as `npx` and the server it starts).
-- **Shared ledger & isolated ledger daemon**: wrappers in one agent session share rises
+  `sampling/createMessage` callbacks with active sealed emissions.
+- **Bounded and live**: Pending requests, sealed results, cursors, and progress tokens are all
+  bounded, and a single line may expand at most 16 stored items (a count limit, so refusals never
+  leak sealed payload sizes). An unreadable line still settles any requests it appears to answer,
+  so neither side blocks indefinitely. If a peer stops accepting output for `--stall-timeout`
+  (default 30 s), the session ends; if a server stops reading, it is terminated before its pending
+  requests are settled so nothing runs after the client is notified of the failure. The server runs
+  in its own process group, so stopping it terminates the entire group (for example, a launcher
+  such as `npx` together with the server it spawns).
+- **Shared ledger & isolated ledger daemon**: Wrappers in one agent session share trail increases
   through an append-only, hash-chained ledger (`--ledger <dir>`), or through an isolated
-  `wolfgang-mcp ledger-daemon --socket <path> [--ledger <dir>]` process over a `0600` Unix
-  domain socket (`--ledger-socket <path>`). The daemon holds each session's raise-only trail in
-  memory (never evicting sessions), serializes socket ownership with a sidecar lock, verifies
-  backing-file inode and full hash-chain prefix on every operation (catching truncation, atomic
-  swaps, and in-place rewrites), and pins a unique 128-bit daemon incarnation per wrapper so a
-  restarted or unreachable daemon fails closed. Each wrapper publishes its floor when it starts,
-  and a rise is written before the content it covers is released; a chain break raises the trail
-  to the top label.
-- **Human-release elicitation**: opt-in per tool or per server (`"release": "elicit"`, default
-  `"deny"`). When a tool call is denied only by per-tool spoor clearance (never `beowulf`
+  `wolfgang-mcp ledger-daemon --socket <path> [--ledger <dir>]` process over a `0600` Unix domain
+  socket (`--ledger-socket <path>`). The daemon holds each session's raise-only trail in memory
+  (never evicting sessions), serializes socket ownership with a sidecar lock, verifies the backing
+  file's inode and full hash-chain prefix on every operation (catching truncation, atomic swaps,
+  and in-place rewrites), and pins a unique 128-bit daemon incarnation per wrapper so a restarted
+  or unreachable daemon fails closed. Each wrapper publishes its floor on startup, and every rise
+  is written before the content it covers is released; a chain break raises the trail to the top
+  label.
+- **Human-release elicitation**: Opt-in per tool or per server (`"release": "elicit"`, default
+  `"deny"`). When a tool call is denied solely by per-tool spoor clearance (never `beowulf`
   guardrails and never `RestrictedBeyondBoundary`) and the client advertises form elicitation,
-  the firewall sends an `elicitation/create` prompt containing only redacted metadata (tool
-  name, violation ids, call spoor, canonical SHA-256 argument digest, and a single-use
-  `release:<32 hex>:<n>` token derived from an independent per-process secret). Approval
-  requires `action: "accept"`, `approve: true`, exact token match, unchanged session label and
-  roster epoch, and a fresh `beowulf` permit; the session trail is never lowered, and the
-  receipt records `"human_release"` in `vouches`.
-- **Receipts**: one JSON line per decision, hash-chained, with labels and reasons but never
-  content.
+  the firewall sends an `elicitation/create` prompt containing only redacted metadata (tool name,
+  violation IDs, call spoor, canonical SHA-256 argument digest, and a single-use
+  `release:<32 hex>:<n>` token derived from an independent per-process secret). Approval requires
+  `action: "accept"`, `approve: true`, an exact token match, an unchanged session label and roster
+  epoch, and a fresh `beowulf` permit. The session trail is never lowered, and the receipt records
+  `"human_release"` in `vouches`.
+- **Receipts**: One hash-chained JSON line per decision, recording labels and reasons without ever
+  logging raw content.
+
+## Install
+
+```sh
+cargo install wolfgang-mcp
+```
+
+Prebuilt binaries are available in the release archives at
+[lupum.io/downloads](https://lupum.io/downloads/).
 
 ## Usage
 
+Save the [policy below](#policy) as `mail.json` and adapt it to your server. It starts without
+pins: `pin` prints the discovered tools to stderr for review and writes the policy with their
+computed pins to stdout. Running with that pinned policy accepts those tool definitions and server
+instructions as trusted, so review the stderr output before proceeding. Replace
+`npx -y @example/mail-server` with your server's command.
+
 ```sh
-wolfgang-mcp pin -- npx -y @example/mail-server                    # review descriptions, copy pins into the policy
-wolfgang-mcp pin --policy mail.json -- npx -y @example/mail-server # merge fresh pins onto stdout and show drift on stderr
 wolfgang-mcp check --policy mail.json
-wolfgang-mcp ledger-daemon --socket ~/.wolfgang/ledger.sock --ledger ~/.wolfgang/ledgers
-wolfgang-mcp run --policy mail.json --ledger-socket ~/.wolfgang/ledger.sock --receipts mail.receipts.jsonl \
-  -- npx -y @example/mail-server
+wolfgang-mcp pin --policy mail.json -- npx -y @example/mail-server > mail.pinned.json
+# read the review on stderr before proceeding
+wolfgang-mcp run --policy mail.pinned.json --receipts mail.receipts.jsonl -- npx -y @example/mail-server
 ```
 
-`pin` shows everything the server declared, quoted and with control and bidirectional characters
-escaped so server text cannot rewrite the review, and fails rather than print a partial pin set
-if a page is refused or malformed or the survey outlives `--timeout` (default 60 s). Passing
-`--policy <file>` validates the existing policy first, preserves all clearances and per-tool
-profiles (reporting explicitly pinned tools that are absent as removed, or unobserved when
-truncated, while retaining them and any absent unpinned profiles untouched), prints a drift
-summary on stderr, and emits the re-validated merged policy JSON on stdout.
+To share one trail across multiple wrappers in an agent session, keep a ledger daemon running and
+pass every wrapper the same `--ledger-socket` and `--session`. Different session names maintain
+independent trails, so use a fresh name for each agent session.
 
-In an MCP client configuration, replace the server command with the `run` invocation. Wrappers
-in the same agent session share a ledger when they share `--ledger` and session: the session is
-`--session`, else `$WOLFGANG_SESSION`, else (on Unix) the parent process id.
+```sh
+# in its own terminal
+mkdir -p -m 700 ~/.wolfgang
+wolfgang-mcp ledger-daemon --socket ~/.wolfgang/ledger.sock --ledger ~/.wolfgang/ledgers
+
+wolfgang-mcp run --policy mail.pinned.json --ledger-socket ~/.wolfgang/ledger.sock \
+  --session agent-run-1 --receipts mail.receipts.jsonl -- npx -y @example/mail-server
+```
+
+After updating a server, re-run `pin --policy mail.pinned.json` and redirect stdout to a new file.
+It reports which definitions drifted on stderr and writes the updated pins to stdout for the same
+review workflow. Without `--policy`, `pin` outputs only the pin map.
+
+`pin` displays everything the server declares, quoted with control and bidirectional characters
+escaped so server text cannot spoof the review output. It fails instead of emitting a partial pin
+set if any page is refused or malformed, or if the survey exceeds `--timeout` (default 60 s).
+Passing `--policy <file>` validates the existing policy first, preserves all clearances and
+per-tool profiles (reporting absent explicitly pinned tools as removed, or unobserved when
+truncated, while retaining them and any absent unpinned profiles untouched), prints a drift summary
+to stderr, and emits the re-validated merged policy JSON on stdout.
+
+In an MCP client configuration, replace the server command with the `run` invocation. Wrappers in
+the same agent session share a ledger when given the same directory or socket and session name.
+Session resolution checks `--session`, then `$WOLFGANG_SESSION`, and finally the parent process ID
+on Unix.
 
 ## Policy
 
@@ -152,79 +189,99 @@ in the same agent session share a ledger when they share `--ledger` and session:
   "inspection": {"mask_sensitive": true, "mask_responses": true, "prompt_injection": "audit", "exploit_scan": "block"},
   "pinning": "enforce",
   "tools": {
-    "search": {"pin": "sha256:...", "emits": {"confidentiality": "internal", "integrity": "untrusted"}},
-    "read": {"pin": "sha256:...", "results": "seal"},
+    "search": {"emits": {"confidentiality": "internal", "integrity": "untrusted"}},
+    "read": {"results": "seal"},
     "send": {
-      "pin": "sha256:...",
       "accepts": {"max_confidentiality": "internal", "min_integrity": "trusted", "reach": "external", "barred_sources": ["web"]}
     }
   }
 }
 ```
 
-- `server.emits` and `server.accepts` label and clear all server traffic not attributed to a
-  listed tool; tool profiles override them. Nothing that decides a label has a default.
-- `floor` is what the session holds before any wrapped source speaks: the user's prompt,
-  unwrapped tools, other servers without a ledger. Soundness is relative to the floor.
-- `sources` is the closed universe of provenance names; ids follow their sorted order.
-- `grant` and `inspection` are the `wolves` `PolicyGrant` and `WolfgangConfig`. Protocol
-  methods that carry data (`resources/read`, `prompts/get`, `completion/complete`, and answers
-  to `sampling/createMessage`, `elicitation/create`, `roots/list`) are checked under their
-  method names, so an allowlist must name them.
-- `echoes_arguments: false` is an operator vouch that the server neither returns nor keeps
-  what a tool receives. Otherwise, once sealed content is passed to a server, everything that
-  server says afterwards carries that content's label (it may have stored it); receipts record
-  each use of the vouch.
+- `tools.<name>.pin` holds the digest populated by `pin --policy`. Under `"pinning": "enforce"`, a
+  tool without a matching pin is neither listed nor callable.
+- `server.emits` and `server.accepts` label and clear all server traffic not attributed to a listed
+  tool; per-tool profiles override them. Nothing that determines a label has an implicit default.
+- `floor` represents what the session already holds before any wrapped source speaks: the user's
+  prompt, unwrapped tools, or other servers outside the ledger. Soundness is relative to this floor.
+- `sources` is the closed universe of provenance names; IDs follow their sorted order.
+- `grant` and `inspection` correspond to `wolves::PolicyGrant` and `wolves::WolfgangConfig`.
+  Protocol methods that carry data (`resources/read`, `prompts/get`, `completion/complete`, and
+  answers to `sampling/createMessage`, `elicitation/create`, `roots/list`) are evaluated under
+  their method names, so an allowlist must include them.
+- `echoes_arguments: false` is an operator assertion that the server neither returns nor retains
+  what a tool receives. Without it, once sealed content is sent to a server, everything that server
+  subsequently emits inherits that content's label because the server may have stored it; receipts
+  record every use of this vouch.
 - `server.tasks: true` (optional, default `false`) enables provenance-tracked MCP Tasks for
   `tools/call` (`tasks/get`, `tasks/result`, `tasks/cancel`, local `tasks/list`, and
   `notifications/tasks/status`), bounded by `limits.max_tasks` (default `64`, range `1..=1024`).
 - `release: "elicit"` (optional on `server` or per tool under `tools.<name>`, default `"deny"`)
   allows eligible clearance denials to request a single-use human-release token via MCP form
-  elicitation when the client supports form elicitation. Hard `beowulf` rejections and
-  `RestrictedBeyondBoundary` are never eligible.
+  elicitation when the client supports it. Hard `beowulf` rejections and `RestrictedBeyondBoundary`
+  are never eligible.
+
+## Verifying receipts
+
+Each line of a receipt log is `{"chain": "sha256:<hex>", "receipt": {...}}`, where `chain` is the
+SHA-256 of the previous line's 32 digest bytes (all zeros for the first line) followed by `receipt`
+serialized as compact JSON with sorted keys. Appending only checks the tail of the log, so edits
+earlier in the file go unnoticed until you verify the whole file:
+
+```python
+import hashlib, json, sys
+
+head = bytes(32)
+with open(sys.argv[1], "rb") as log:
+    for number, line in enumerate(log, 1):
+        if not line.endswith(b"\n"):
+            sys.exit(f"line {number} was cut off mid-write")
+        record = json.loads(line)
+        receipt = json.dumps(record["receipt"], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        head = hashlib.sha256(head + receipt.encode()).digest()
+        if record["chain"] != "sha256:" + head.hex():
+            sys.exit(f"broken at line {number}")
+print("ok, ends at sha256:" + head.hex())
+```
+
+The hash chain is unkeyed, so it cannot detect records truncated from the end or an entire log
+rewritten from scratch. Record the final `chain` digest externally to catch those.
 
 ## Limits
 
-- The firewall labels what it sees. The model's other inputs belong in `floor` or behind
-  their own wrapper on the same ledger.
-- Implicit flows (which tool the model chooses after reading something) are bounded only by the
-  trail, as in FIDES and CaMeL.
-- Injection phrases split across separate strings are scanned per string and in each tool
+- The firewall can only label traffic it observes. Other inputs to the model belong in `floor` or
+  behind their own wrapper on the same ledger.
+- Implicit flows (which tool the model chooses to call after reading sensitive content) are bounded
+  only by the trail, as in FIDES and CaMeL.
+- Injection phrases split across separate strings are scanned per string and across each tool
   definition as a whole; content still carries its declared label regardless.
-- For file-only `--ledger <dir>`, the chain catches appends that do not extend what a wrapper
-  verified and files cut below what it read, but cannot catch a rewrite of lines already read
-  or a whole file replaced by a shorter valid one before a wrapper opens it. Use
-  `wolfgang-mcp ledger-daemon --socket <path>` (in a `0700` directory outside any wrapped
-  server's writable area) to close that gap with monotonic in-memory trails and backing-file
-  inode/chain tracking.
-- A process the server starts that leaves its process group (by `setsid`, say) escapes the
-  stop; contain servers that do that with a sandbox. Group stops are Unix-only.
+- For file-only `--ledger <dir>`, the hash chain catches appends that do not extend what a wrapper
+  verified and files truncated below what it already read, but it cannot detect an in-place rewrite
+  of previously read lines or a whole file swapped for a shorter valid one before a wrapper opens
+  it. Run `wolfgang-mcp ledger-daemon --socket <path>` (in a `0700` directory outside any wrapped
+  server's writable area) to close that gap with monotonic in-memory trails and backing-file inode
+  and chain tracking.
+- A child process that leaves its process group (for example via `setsid`) escapes group
+  termination; contain servers that do so inside a sandbox. Process-group termination is Unix-only.
 - Sealed tools support opt-in MCP Tasks (`server.tasks: true`), but cannot use interactive
-  multi round-trip input requests (`input_required` elicitation). If the wrapped server does not
-  declare the `tools` capability, clients never list tools and never see the firewall's own.
+  multi-round-trip input requests (`input_required` elicitation). If the wrapped server does not
+  declare the `tools` capability, clients never list tools and will not see the firewall's built-in
+  tools.
 - For `"release": "elicit"`, the MCP client host must be trusted to obtain genuine human approval
   and keep the single-use release token away from automated or model responders: the firewall
   verifies the returned form and token, but cannot independently attest physical human presence.
 
-## Other Languages & Hosted Tools
+## Documentation & Ecosystem
 
-The LUPUM gateway, policy kernels, and SDKs are available across languages, with full documentation, interactive console, and prebuilt binaries at [lupum.io](https://lupum.io):
+Full documentation, the interactive console, and prebuilt binaries are hosted at
+[lupum.io](https://lupum.io):
 
-- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi), [`wolfgang-mcp`](https://github.com/LupumLabs/lupum/tree/main/engine/wolfgang-mcp)
-- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`)
-- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
-- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
-- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
-
-## LUPUM Ecosystem Repositories
-
-| Repository | License | Scope |
-| --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, `wolfgang-mcp` firewall, and Python/TypeScript/Ruby SDKs |
-| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
-| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
-| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+- **Docs & Console:** [lupum.io/docs](https://lupum.io/docs/) | [lupum.io/console](https://lupum.io/console/) | [lupum.io/downloads](https://lupum.io/downloads/)
+- **Source & Issue Tracker:** [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum)
+- **Related Crates:** [`wolfgang-mcp-http`](https://crates.io/crates/wolfgang-mcp-http) (Streamable HTTP/SSE proxy), [`wolves`](https://crates.io/crates/wolves), [`beowulf`](https://crates.io/crates/beowulf), [`lupum`](https://crates.io/crates/lupum)
+- **SDKs:** Python (`pip install lupum`), TypeScript/Node.js (`npm install lupum`), Ruby (`gem install lupum`)
+- Requires Rust 1.98 or later.
 
 ## License
 
-Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

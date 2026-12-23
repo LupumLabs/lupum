@@ -1207,8 +1207,8 @@ fn release_seed() -> [u8; 32] {
 /// Each line commits to the previous line's chain value, across runs and across processes
 /// sharing the file: an append takes an exclusive lock on a sidecar, verifies the last record's
 /// link, and continues from it. Removing any line or prefix breaks every later link. A torn
-/// tail left by a writer that died mid-append is cut; an end that cannot be verified is
-/// refused, never restarted from zero.
+/// tail left by a writer that died mid-append is cut once a verified record precedes it; an end
+/// that cannot be verified, a torn first record included, is refused, never restarted from zero.
 struct ReceiptLog {
     path: PathBuf,
     lock_path: PathBuf,
@@ -1263,7 +1263,12 @@ fn settle_tail(file: &mut File) -> io::Result<Digest> {
     let mut tail = Vec::new();
     file.read_to_end(&mut tail)?;
     let Some(end) = tail.iter().rposition(|&b| b == b'\n') else {
-        return Err(refuse("the file holds no complete receipt record"));
+        return Err(refuse(if start == 0 && could_start_record(&tail) {
+            "the file holds no newline-terminated receipt record, only what may be a first record \
+             cut off mid-write; it is left as is: inspect it, or log to another path"
+        } else {
+            "the end of the file holds no complete receipt record"
+        }));
     };
     let body = &tail[..end];
     let torn = &tail[end + 1..];
@@ -1304,7 +1309,7 @@ fn could_start_record(torn: &[u8]) -> bool {
 }
 
 /// Whether `bytes` could begin a compact JSON object (as `serde_json` writes one) followed by
-/// the record's closing `}`, cut anywhere.
+/// the record's closing `}`, cut anywhere. Strings take only the escapes the writer emits.
 fn could_start_receipt(bytes: &[u8]) -> bool {
     const MAX_DEPTH: usize = 128;
     #[derive(Clone, Copy)]
@@ -1449,7 +1454,8 @@ fn number_length(bytes: &[u8]) -> Option<Result<usize, ()>> {
 }
 
 /// The length of the JSON string starting at `bytes[0] == b'"'`, quotes included: `None` if
-/// the bytes end inside it (as a valid prefix), `Some(Err(()))` if it cannot be valid.
+/// the bytes end inside it (as a valid prefix), `Some(Err(()))` if it cannot be valid or holds
+/// an escape `serde_json` never writes (a surrogate above all, which its reader refuses alone).
 fn string_length(bytes: &[u8]) -> Option<Result<usize, ()>> {
     let mut i = 1;
     while let Some(&b) = bytes.get(i) {
@@ -1468,11 +1474,19 @@ fn string_length(bytes: &[u8]) -> Option<Result<usize, ()>> {
             }
             b'"' => return Some(Ok(i + 1)),
             b'\\' => match bytes.get(i + 1)? {
-                b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => i += 2,
+                b'"' | b'\\' | b'b' | b'f' | b'n' | b'r' | b't' => i += 2,
                 b'u' => {
+                    // The writer spells only control bytes this way: `\u00` and two lowercase
+                    // hex digits below `20`, except the five it writes as `\b \t \n \f \r`.
                     let digits = bytes.get(i + 2..).unwrap_or_default();
                     let digits = &digits[..digits.len().min(4)];
-                    if !digits.iter().all(u8::is_ascii_hexdigit) {
+                    let written =
+                        digits.iter().enumerate().all(|(at, &d)| match at {
+                            0 | 1 => d == b'0',
+                            2 => matches!(d, b'0' | b'1'),
+                            _ => matches!(d, b'0'..=b'9' | b'a'..=b'f'),
+                        }) && !matches!(digits, [_, _, b'0', b'8' | b'9' | b'a' | b'c' | b'd']);
+                    if !written {
                         return Some(Err(()));
                     }
                     if digits.len() < 4 {
@@ -1544,7 +1558,10 @@ impl fmt::Display for SurveyError {
         match self {
             Self::NoCommand => f.write_str("no server command given after --"),
             Self::Io(e) => write!(f, "server I/O failed: {e}"),
-            Self::NoAnswer(step) => write!(f, "the server gave no answer to {step} in time"),
+            Self::NoAnswer(step) => write!(
+                f,
+                "the server gave no answer to {step} in time, or closed before answering"
+            ),
             Self::Refused(step) => write!(f, "the server answered {step} with an error"),
             Self::Malformed(step) => write!(f, "the server's answer to {step} is malformed"),
         }
@@ -2025,7 +2042,18 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_receipt_log_is_never_changed() {
-        let unrelated: [&[u8]; 6] = [
+        // A whole first record whose newline was never written is kept too.
+        let whole = {
+            let path = scratch_log("unterminated");
+            ReceiptLog::open(&path)
+                .unwrap()
+                .append(&json!({ "n": 0 }))
+                .unwrap();
+            let mut bytes = std::fs::read(&path).unwrap();
+            bytes.pop();
+            bytes
+        };
+        let unrelated: [&[u8]; 8] = [
             br#"{"server":{"name":"mail"},"tools":{}}"#,
             b"first line\nsecond line\n",
             b"{\"chain\":\"sha256:00\",\"receipt\":{}}\ntrailing words",
@@ -2033,6 +2061,8 @@ mod tests {
             // Even the start of a record proves nothing without a verified one before it.
             br#"{"chain":"sha256:0a"#,
             br#"{"chain":"sha256:not-a-digest"#,
+            b"{",
+            &whole,
         ];
         for (index, contents) in unrelated.into_iter().enumerate() {
             let path = scratch_log(&format!("unrelated-{index}"));
@@ -2040,6 +2070,12 @@ mod tests {
             let mut log = ReceiptLog::open(&path).unwrap();
             let refused = log.append(&json!({ "n": 0 })).unwrap_err();
             assert_eq!(refused.kind(), io::ErrorKind::InvalidData, "case {index}");
+            assert_eq!(
+                refused.to_string().contains("cut off mid-write"),
+                matches!(index, 4 | 6 | 7),
+                "case {index}: only what could start a record is called a possible one"
+            );
+            assert!(!refused.to_string().contains("remove"), "case {index}");
             assert_eq!(
                 std::fs::read(&path).unwrap(),
                 contents,
@@ -2127,6 +2163,16 @@ mod tests {
             !could_start_record(&text(&[0xed, 0xa0, 0x80])),
             "a surrogate"
         );
+        // Only escapes the writer emits: a surrogate escape, which the reader refuses alone, or
+        // one the writer never spells, proves the tail foreign.
+        for foreign in [
+            r"\ud800", r"\udc00", r"\u0020", r"\u001F", r"\u0009", r"\u000a", r"\/",
+        ] {
+            assert!(!could_start_record(&text(foreign.as_bytes())), "{foreign}");
+        }
+        for written in [r"\u001f", r"\u00", r"\u"] {
+            assert!(could_start_record(&text(written.as_bytes())), "{written}");
+        }
     }
 
     #[test]

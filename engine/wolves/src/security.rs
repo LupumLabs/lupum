@@ -179,7 +179,7 @@ impl core::error::Error for WolfgangConfigError {}
 pub enum SensitiveKind {
     /// PEM-encoded private key block.
     PrivateKeyPem,
-    /// Recognizable provider API key prefix (OpenAI, Anthropic, GitHub, Slack, Google, AWS).
+    /// Recognizable provider API key prefix (OpenAI, Anthropic, GitHub, Slack, Google, AWS, Stripe).
     ApiKey,
     /// Three-segment base64url JSON Web Token (`eyJ...`).
     Jwt,

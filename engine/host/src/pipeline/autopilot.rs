@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use loopem::{
-    AutopilotCommand, AutopilotError, AutopilotKernel, AutopilotState, DispatchFailure,
+    AutopilotCommand, AutopilotError, AutopilotState, DispatchFailure,
     ProvisionalAutopilotReservation, SessionRequestAllocator, SpendBasis, TurnRouteError,
 };
 use loup::{
@@ -15,6 +15,7 @@ use loup::{
 use tokio::sync::OwnedSemaphorePermit;
 use wolves::{DataClassification, Integrity, SourceSet, Spoor, Trail};
 
+use super::campaign::{CampaignAsk, CampaignStatus, HostKernel, halted_status};
 use super::core::{
     LeaseReleaseGuard, PendingLeaseDropGuard, SpoorPolicyPreflight, TurnDispatchProgress,
     record_spoor_rise, revoke_lease_storage_first,
@@ -199,10 +200,23 @@ impl ServicePipeline {
     }
 
     /// Drives a `loopem` closed-loop autopilot session end-to-end under a monotonic-tick lease.
+    ///
+    /// Governed by the session's campaign if [`Self::open_campaign`] opened one.
     pub async fn run_autopilot(
         &self,
         req: AutopilotRunRequest,
     ) -> Result<AutopilotRunReport, PipelineError> {
+        self.run_auto_under(req, CampaignAsk::IfOpen)
+            .await
+            .map(|(report, _)| report)
+    }
+
+    pub(crate) async fn run_auto_under(
+        &self,
+        req: AutopilotRunRequest,
+        ask: CampaignAsk,
+    ) -> Result<(AutopilotRunReport, Option<CampaignStatus>), PipelineError> {
+        self.campaigns.admit(req.session, ask)?;
         if req.config.max_turns == 0
             || req.config.max_total_tokens == 0
             || req.config.max_consecutive_failures == 0
@@ -553,7 +567,9 @@ impl ServicePipeline {
             };
             (confirmed, lease_guard, reservation, run_start_offset)
         };
-        let kernel = match AutopilotKernel::try_new(
+        let kernel = match HostKernel::start(
+            &self.campaigns,
+            ask,
             req.config,
             reservation,
             lease,
@@ -562,13 +578,14 @@ impl ServicePipeline {
             req.task_group,
         ) {
             Ok(kernel) => kernel,
-            Err((err, unused)) => {
+            Err(refused) => {
+                let (err, unused) = *refused;
                 let _ = self
                     .request_allocator
                     .write()
                     .expect("request allocator lock")
                     .release_unused(unused);
-                return Err(err.into());
+                return Err(err);
             }
         };
         self.drive_autopilot_kernel(
@@ -593,6 +610,15 @@ impl ServicePipeline {
         &self,
         session: SessionId,
     ) -> Result<AutopilotRunReport, PipelineError> {
+        self.resume_auto_under(session)
+            .await
+            .map(|(report, _)| report)
+    }
+
+    pub(crate) async fn resume_auto_under(
+        &self,
+        session: SessionId,
+    ) -> Result<(AutopilotRunReport, Option<CampaignStatus>), PipelineError> {
         let entry = {
             let mut pending = self
                 .pending_billing_kernels
@@ -630,7 +656,10 @@ impl ServicePipeline {
         &self,
         session: SessionId,
         entry: PendingBillingSession,
-    ) -> Result<AutopilotRunReport, Box<(PipelineError, Option<FinalKernelAccounting>)>> {
+    ) -> Result<
+        (AutopilotRunReport, Option<CampaignStatus>),
+        Box<(PipelineError, Option<FinalKernelAccounting>)>,
+    > {
         let lease_turns = entry.kernel.remaining_turns().max(1);
         // Re-insert the Ready session (with its owned capacity permit) if spoor-inspector
         // construction or lease acquisition fails or is cancelled mid-await so no slot is ever
@@ -713,7 +742,13 @@ impl ServicePipeline {
                             "pending_billing:retry:pending={pending_attempts}:cancelled={cancelled}"
                         ),
                     ),
-                    AutopilotState::Halted(reason) => ("halted", format!("halted:{reason:?}")),
+                    AutopilotState::Halted(reason) => (
+                        "halted",
+                        entry
+                            .kernel
+                            .refusal()
+                            .map_or_else(|| format!("halted:{reason:?}"), halted_status),
+                    ),
                     other => ("other", format!("{other:?}")),
                 };
                 let resumable = entry.kernel.is_billing_settled()
@@ -760,14 +795,14 @@ impl ServicePipeline {
         session: SessionId,
         lease: LeaseToken,
         lease_guard: LeaseReleaseGuard,
-        kernel: AutopilotKernel,
+        kernel: HostKernel,
         selected_verifiers: Vec<ValidatedName>,
         run_start_offset: Option<Offset>,
         capacity_permit: OwnedSemaphorePermit,
         spoor_trail: Trail,
         spoor_rises: u32,
         spoor_inspector: WolfgangInspector,
-    ) -> Result<AutopilotRunReport, PipelineError> {
+    ) -> Result<(AutopilotRunReport, Option<CampaignStatus>), PipelineError> {
         self.drive_autopilot_kernel_tracked(
             session,
             lease,
@@ -794,7 +829,7 @@ impl ServicePipeline {
         session: SessionId,
         lease: LeaseToken,
         mut lease_guard: LeaseReleaseGuard,
-        kernel: AutopilotKernel,
+        kernel: HostKernel,
         selected_verifiers: Vec<ValidatedName>,
         prior_attempt_ids: BTreeMap<RequestId, String>,
         run_start_offset: Option<Offset>,
@@ -802,7 +837,10 @@ impl ServicePipeline {
         spoor_trail: Trail,
         spoor_rises: u32,
         spoor_inspector: WolfgangInspector,
-    ) -> Result<AutopilotRunReport, Box<(PipelineError, FinalKernelAccounting)>> {
+    ) -> Result<
+        (AutopilotRunReport, Option<CampaignStatus>),
+        Box<(PipelineError, FinalKernelAccounting)>,
+    > {
         let cancel_flag = Arc::new(AtomicBool::new(false));
         {
             let mut active = self
@@ -850,7 +888,7 @@ impl ServicePipeline {
                 if cancel_flag.load(Ordering::Acquire) {
                     let kernel = kernel_guard.kernel_mut();
                     let terminal = kernel.cancel()?;
-                    let status = describe_terminal(&terminal);
+                    let status = kernel.describe(&terminal);
                     let _ = self.telemetry_tx.send(PipelineEvent::AutopilotFinished {
                         session_id: session.get(),
                         turns_executed: kernel.turns_executed(),
@@ -912,7 +950,7 @@ impl ServicePipeline {
                                     halt_detail = Some(detail);
                                 }
                                 if let Some(terminal) = terminal {
-                                    let status = describe_terminal(&terminal);
+                                    let status = kernel.describe(&terminal);
                                     let _ = self.telemetry_tx.send(
                                         PipelineEvent::AutopilotFinished {
                                             session_id: session.get(),
@@ -957,6 +995,10 @@ impl ServicePipeline {
                             .lock()
                             .map(|g| *g)
                             .unwrap_or(TurnDispatchProgress::DispatchedIndeterminate);
+                        // First thing after the turn, so that no exit below can skip the write.
+                        kernel_guard
+                            .kernel_mut()
+                            .settle_turn(&dispatch_res, captured_progress);
                         let captured_spoor =
                             turn_spoor.lock().map(|g| *g).unwrap_or(FAIL_CLOSED_SPOOR);
                         if captured_spoor != Spoor::PRISTINE {
@@ -1165,7 +1207,7 @@ impl ServicePipeline {
                                 let kernel = kernel_guard.kernel_mut();
                                 match kernel.observe_episode(&episode_for_kernel, spend_basis) {
                                     Ok(Some(terminal)) => {
-                                        let status = describe_terminal(&terminal);
+                                        let status = kernel.describe(&terminal);
                                         let _ = self.telemetry_tx.send(
                                             PipelineEvent::AutopilotFinished {
                                                 session_id: session.get(),
@@ -1209,7 +1251,7 @@ impl ServicePipeline {
                                 if let Some(terminal) = kernel
                                     .observe_dispatch_failure(partition, session, req_id, failure)?
                                 {
-                                    let status = describe_terminal(&terminal);
+                                    let status = kernel.describe(&terminal);
                                     let _ =
                                         self.telemetry_tx.send(PipelineEvent::AutopilotFinished {
                                             session_id: session.get(),
@@ -1229,7 +1271,7 @@ impl ServicePipeline {
                                     req_id,
                                     DispatchFailure::TokenBudgetExhausted,
                                 )? {
-                                    let status = describe_terminal(&terminal);
+                                    let status = kernel.describe(&terminal);
                                     let _ =
                                         self.telemetry_tx.send(PipelineEvent::AutopilotFinished {
                                             session_id: session.get(),
@@ -1258,7 +1300,7 @@ impl ServicePipeline {
                                 if let Some(terminal) = kernel
                                     .observe_dispatch_failure(partition, session, req_id, failure)?
                                 {
-                                    let status = describe_terminal(&terminal);
+                                    let status = kernel.describe(&terminal);
                                     let _ =
                                         self.telemetry_tx.send(PipelineEvent::AutopilotFinished {
                                             session_id: session.get(),
@@ -1276,7 +1318,7 @@ impl ServicePipeline {
                                     req_id,
                                     DispatchFailure::IndeterminateSpend,
                                 )? {
-                                    let status = describe_terminal(&terminal);
+                                    let status = kernel.describe(&terminal);
                                     let _ =
                                         self.telemetry_tx.send(PipelineEvent::AutopilotFinished {
                                             session_id: session.get(),
@@ -1310,7 +1352,7 @@ impl ServicePipeline {
                                     if let Some(terminal) = kernel.observe_dispatch_failure(
                                         partition, session, req_id, failure,
                                     )? {
-                                        let status = describe_terminal(&terminal);
+                                        let status = kernel.describe(&terminal);
                                         let _ = self.telemetry_tx.send(
                                             PipelineEvent::AutopilotFinished {
                                                 session_id: session.get(),
@@ -1348,7 +1390,7 @@ impl ServicePipeline {
                                         req_id,
                                         DispatchFailure::NoSpend { retryable: false },
                                     )? {
-                                        let status = describe_terminal(&terminal);
+                                        let status = kernel.describe(&terminal);
                                         let _ = self.telemetry_tx.send(
                                             PipelineEvent::AutopilotFinished {
                                                 session_id: session.get(),
@@ -1381,7 +1423,7 @@ impl ServicePipeline {
                                         req_id,
                                         DispatchFailure::NoSpend { retryable: false },
                                     )? {
-                                        let status = describe_terminal(&terminal);
+                                        let status = kernel.describe(&terminal);
                                         let _ = self.telemetry_tx.send(
                                             PipelineEvent::AutopilotFinished {
                                                 session_id: session.get(),
@@ -1451,10 +1493,11 @@ impl ServicePipeline {
                     | AutopilotCommand::BillingCancelPending { .. }
                     | AutopilotCommand::Halt { .. }
                     | AutopilotCommand::CancelPending { .. }) => {
-                        let status = describe_terminal(&terminal);
+                        let kernel = kernel_guard.kernel_mut();
+                        let status = kernel.describe(&terminal);
                         let _ = self.telemetry_tx.send(PipelineEvent::AutopilotFinished {
                             session_id: session.get(),
-                            turns_executed: kernel_guard.kernel_mut().turns_executed(),
+                            turns_executed: kernel.turns_executed(),
                             status,
                         });
                         break;
@@ -1499,6 +1542,7 @@ impl ServicePipeline {
         // pending-kernel publication under `pending_billing_kernels` -> `active_autopilots` lock
         // order (matching `cancel_autopilot`) so an acknowledged cancellation can never be lost
         // across the handoff into `pending_billing_kernels`.
+        let campaign;
         let (
             terminal_state,
             turns_executed,
@@ -1526,6 +1570,7 @@ impl ServicePipeline {
             if cancel_flag.load(Ordering::Acquire) {
                 let _ = kernel.cancel();
             }
+            campaign = kernel.campaign();
             let terminal_state = kernel.state();
             let turns_executed = kernel.turns_executed();
             let had_dispatch_or_append = kernel.had_dispatch_or_append();
@@ -1552,11 +1597,12 @@ impl ServicePipeline {
             let session_released = kernel.is_terminal() && billing_settled;
             if session_released {
                 drop(pending);
-                let _ = self
+                let mut allocator = self
                     .request_allocator
                     .write()
-                    .expect("request allocator lock")
-                    .release_kernel(&kernel);
+                    .expect("request allocator lock");
+                let _ = kernel.release_from(&mut allocator);
+                drop(allocator);
                 drop(capacity_permit);
             } else {
                 let retain_verifiers = matches!(
@@ -1620,6 +1666,7 @@ impl ServicePipeline {
                 err,
                 FinalKernelAccounting {
                     state: terminal_state,
+                    campaign,
                     turns_executed,
                     had_dispatch_or_append,
                     episode_ids,
@@ -1635,6 +1682,9 @@ impl ServicePipeline {
             )));
         }
 
+        if let Some(detail) = campaign.as_ref().and_then(CampaignStatus::halt_detail) {
+            halt_detail = Some(detail);
+        }
         if !matches!(terminal_state, AutopilotState::Completed { .. }) {
             let _ = self.emit_acoustic_notification(
                 NotificationEventKind::UserInteractionNeeded,
@@ -1647,7 +1697,7 @@ impl ServicePipeline {
             );
         }
 
-        Ok(AutopilotRunReport {
+        let report = AutopilotRunReport {
             session,
             state: terminal_state,
             turns_executed,
@@ -1670,7 +1720,8 @@ impl ServicePipeline {
             spoor_trail: spoor_trail_snapshot,
             spoor_rises,
             spoor_flow_denied,
-        })
+        };
+        Ok((report, campaign))
     }
 
     /// Reconciles final provider-measured tokens (`u128`) and micro-USD cost for an unsettled
@@ -1684,6 +1735,9 @@ impl ServicePipeline {
     ///   remaining turns under budget), preserves `Ready` truthfully (`resumable = true`) so the
     ///   caller may continue via [`Self::resume_autopilot`] or cancel explicitly via
     ///   [`Self::cancel_autopilot`].
+    ///
+    /// A campaign halt reads as `Halted(Cancelled)` here. The `status` returned by
+    /// [`Self::reconcile_autopilot_spend_with_resume`] names the refusal.
     pub fn reconcile_autopilot_spend(
         &self,
         session: SessionId,
@@ -1739,10 +1793,12 @@ impl ServicePipeline {
         let resumable = billing_settled && matches!(state, AutopilotState::Ready);
         let mut session_released = false;
         if billing_settled && entry.kernel.is_terminal() {
-            self.request_allocator
-                .write()
-                .expect("request allocator lock")
-                .release_kernel(&entry.kernel)?;
+            entry.kernel.release_from(
+                &mut self
+                    .request_allocator
+                    .write()
+                    .expect("request allocator lock"),
+            )?;
             session_released = true;
         }
         let total_tokens = entry.kernel.total_tokens();
@@ -1780,10 +1836,38 @@ impl ServicePipeline {
         measured_cost_micro_usd: u64,
         resume: bool,
     ) -> Result<AutopilotReconcileWithResumeReport, PipelineError> {
+        self.reconcile_auto_under(
+            session,
+            request_id,
+            attempt_id,
+            measured_tokens,
+            measured_cost_micro_usd,
+            resume,
+        )
+        .await
+        .map(|(report, _)| report)
+    }
+
+    /// The campaign returned belongs to the report's `state`, and to `resumed_run` if there is one.
+    pub(crate) async fn reconcile_auto_under(
+        &self,
+        session: SessionId,
+        request_id: RequestId,
+        attempt_id: &str,
+        measured_tokens: u128,
+        measured_cost_micro_usd: u64,
+        resume: bool,
+    ) -> Result<(AutopilotReconcileWithResumeReport, Option<CampaignStatus>), PipelineError> {
         let partition = self.config.partition.partition;
         // Settle AND atomically claim the `Ready` entry under one `pending_billing_kernels` write
         // lock so a concurrent `resume_autopilot` can never steal ownership in between.
-        let (settlement, pending_ids_after_settle, pending_attempt_ids_after_settle, claimed_entry) = {
+        let (
+            settlement,
+            campaign,
+            pending_ids_after_settle,
+            pending_attempt_ids_after_settle,
+            claimed_entry,
+        ) = {
             let mut pending = self
                 .pending_billing_kernels
                 .write()
@@ -1818,22 +1902,26 @@ impl ServicePipeline {
                     "measured_tokens ({measured_tokens}) or measured_cost_micro_usd ({measured_cost_micro_usd}) exceeds representable cumulative billing bounds"
                 )));
             }
-            let state = entry.kernel.reconcile_spend(
+            entry.kernel.reconcile_spend(
                 partition,
                 session,
                 request_id,
                 measured_tokens,
                 measured_cost_micro_usd,
             )?;
+            let campaign = entry.kernel.campaign();
+            let state = entry.kernel.state();
             entry.attempt_ids.remove(&request_id);
             let billing_settled = entry.kernel.is_billing_settled();
             let resumable = billing_settled && matches!(state, AutopilotState::Ready);
             let mut session_released = false;
             if billing_settled && entry.kernel.is_terminal() {
-                self.request_allocator
-                    .write()
-                    .expect("request allocator lock")
-                    .release_kernel(&entry.kernel)?;
+                entry.kernel.release_from(
+                    &mut self
+                        .request_allocator
+                        .write()
+                        .expect("request allocator lock"),
+                )?;
                 session_released = true;
             }
             let total_tokens = entry.kernel.total_tokens();
@@ -1867,6 +1955,7 @@ impl ServicePipeline {
                     total_cost_micro_usd,
                     total_cost_micro_usd_exact,
                 },
+                campaign,
                 pending_ids,
                 pending_aids,
                 claimed,
@@ -1874,8 +1963,8 @@ impl ServicePipeline {
         };
         if let Some(entry) = claimed_entry {
             match self.resume_claimed_autopilot(session, entry).await {
-                Ok(resumed) => {
-                    let (state, status) = format_autopilot_state(resumed.state);
+                Ok((resumed, campaign)) => {
+                    let (state, status) = format_autopilot_state(resumed.state, campaign);
                     let billing_settled = resumed.billing_settled;
                     let released = !matches!(
                         resumed.state,
@@ -1899,7 +1988,7 @@ impl ServicePipeline {
                                     .cloned()
                                     .map(|aid| (session, req_id, aid))
                             });
-                    return Ok(AutopilotReconcileWithResumeReport {
+                    let report = AutopilotReconcileWithResumeReport {
                         settlement,
                         state,
                         status,
@@ -1916,10 +2005,14 @@ impl ServicePipeline {
                         billed_attempt: None,
                         resumed_run: Some(resumed),
                         resume_error: None,
-                    });
+                    };
+                    return Ok((report, campaign));
                 }
                 Err(boxed) => {
                     let (err, final_accounting) = *boxed;
+                    let campaign = final_accounting
+                        .as_ref()
+                        .map_or(campaign, |accounting| accounting.campaign);
                     let resume_error = Some(crate::wolfgang::bound_redacted_diagnostic(
                         &err.to_string(),
                         512,
@@ -1966,7 +2059,7 @@ impl ServicePipeline {
                                     BTreeMap::new(),
                                 ),
                             };
-                            return Ok(AutopilotReconcileWithResumeReport {
+                            let report = AutopilotReconcileWithResumeReport {
                                 settlement,
                                 state: "billed_dispatch_failed",
                                 status: format!("billed_dispatch_failed:req={}", b_req.get()),
@@ -1988,7 +2081,8 @@ impl ServicePipeline {
                                 }),
                                 resumed_run: None,
                                 resume_error,
-                            });
+                            };
+                            return Ok((report, campaign));
                         }
                         PipelineError::UnsettledDispatch {
                             session: u_sess,
@@ -1997,10 +2091,11 @@ impl ServicePipeline {
                             ..
                         } => {
                             if let Some(acc) = final_accounting {
-                                let (state_str, status_str) = format_autopilot_state(acc.state);
+                                let (state_str, status_str) =
+                                    format_autopilot_state(acc.state, campaign);
                                 let resumable_now = acc.billing_settled
                                     && matches!(acc.state, AutopilotState::Ready);
-                                return Ok(AutopilotReconcileWithResumeReport {
+                                let report = AutopilotReconcileWithResumeReport {
                                     settlement,
                                     state: state_str,
                                     status: status_str,
@@ -2017,11 +2112,12 @@ impl ServicePipeline {
                                     billed_attempt: None,
                                     resumed_run: None,
                                     resume_error,
-                                });
+                                };
+                                return Ok((report, campaign));
                             }
                             let mut aids = BTreeMap::new();
                             aids.insert(u_req.get(), u_aid.clone());
-                            return Ok(AutopilotReconcileWithResumeReport {
+                            let report = AutopilotReconcileWithResumeReport {
                                 state: "awaiting_billing_settlement",
                                 status: format!("pending_billing:req={}", u_req.get()),
                                 billing_settled: false,
@@ -2038,11 +2134,13 @@ impl ServicePipeline {
                                 resumed_run: None,
                                 resume_error,
                                 settlement,
-                            });
+                            };
+                            return Ok((report, campaign));
                         }
                         _ => {
                             if let Some(acc) = final_accounting {
-                                let (state_str, status_str) = format_autopilot_state(acc.state);
+                                let (state_str, status_str) =
+                                    format_autopilot_state(acc.state, campaign);
                                 let resumable_now = acc.billing_settled
                                     && matches!(acc.state, AutopilotState::Ready);
                                 let unresolved_attempt =
@@ -2054,7 +2152,7 @@ impl ServicePipeline {
                                                 .map(|aid| (session, id, aid))
                                         },
                                     );
-                                return Ok(AutopilotReconcileWithResumeReport {
+                                let report = AutopilotReconcileWithResumeReport {
                                     settlement,
                                     state: state_str,
                                     status: status_str,
@@ -2071,12 +2169,14 @@ impl ServicePipeline {
                                     billed_attempt: None,
                                     resumed_run: None,
                                     resume_error,
-                                });
+                                };
+                                return Ok((report, campaign));
                             }
                             // Pre-dispatch failure before `drive_autopilot_kernel_tracked` began:
                             // `ReadySessionRestoreGuard` restored the Ready session cleanly.
-                            let (state_str, status_str) = format_autopilot_state(settlement.state);
-                            return Ok(AutopilotReconcileWithResumeReport {
+                            let (state_str, status_str) =
+                                format_autopilot_state(settlement.state, campaign);
+                            let report = AutopilotReconcileWithResumeReport {
                                 state: state_str,
                                 status: status_str,
                                 billing_settled: settlement.billing_settled,
@@ -2093,20 +2193,21 @@ impl ServicePipeline {
                                 resumed_run: None,
                                 resume_error,
                                 settlement,
-                            });
+                            };
+                            return Ok((report, campaign));
                         }
                     }
                 }
             }
         }
-        let (state, status) = format_autopilot_state(settlement.state);
+        let (state, status) = format_autopilot_state(settlement.state, campaign);
         let unresolved_attempt = pending_ids_after_settle.first().copied().and_then(|id| {
             pending_attempt_ids_after_settle
                 .get(&id.get())
                 .cloned()
                 .map(|aid| (session, id, aid))
         });
-        Ok(AutopilotReconcileWithResumeReport {
+        let report = AutopilotReconcileWithResumeReport {
             state,
             status,
             billing_settled: settlement.billing_settled,
@@ -2123,12 +2224,14 @@ impl ServicePipeline {
             resumed_run: None,
             resume_error: None,
             settlement,
-        })
+        };
+        Ok((report, campaign))
     }
 }
 
 struct FinalKernelAccounting {
     state: AutopilotState,
+    campaign: Option<CampaignStatus>,
     turns_executed: u32,
     had_dispatch_or_append: bool,
     episode_ids: Vec<loup::EpisodeId>,
@@ -2176,7 +2279,13 @@ fn wrap_standalone_autopilot_error(
     }
 }
 
-fn format_autopilot_state(state: AutopilotState) -> (&'static str, String) {
+fn format_autopilot_state(
+    state: AutopilotState,
+    campaign: Option<CampaignStatus>,
+) -> (&'static str, String) {
+    if let Some(refusal) = campaign.and_then(|status| status.refusal) {
+        return ("halted", halted_status(refusal));
+    }
     match state {
         AutopilotState::Ready => ("ready", "ready".to_owned()),
         AutopilotState::Completed { final_episode } => {
@@ -2279,7 +2388,7 @@ struct AutopilotKernelGuard {
     partition: loup::PartitionId,
     lease: LeaseToken,
     session: SessionId,
-    kernel: Option<AutopilotKernel>,
+    kernel: Option<HostKernel>,
     selected_verifiers: Vec<ValidatedName>,
     attempt_ids: BTreeMap<RequestId, String>,
     capacity_permit: Option<OwnedSemaphorePermit>,
@@ -2304,7 +2413,7 @@ impl AutopilotKernelGuard {
         }
     }
 
-    fn kernel_mut(&mut self) -> &mut AutopilotKernel {
+    fn kernel_mut(&mut self) -> &mut HostKernel {
         self.kernel
             .as_mut()
             .expect("autopilot kernel still owned by guard")
@@ -2329,7 +2438,7 @@ impl AutopilotKernelGuard {
     fn take_owned(
         mut self,
     ) -> (
-        AutopilotKernel,
+        HostKernel,
         OwnedSemaphorePermit,
         BTreeMap<RequestId, String>,
         Trail,
@@ -2413,7 +2522,7 @@ impl Drop for AutopilotKernelGuard {
         if kernel.is_terminal() && kernel.is_billing_settled() {
             drop(pending_guard);
             if let Ok(mut alloc) = self.request_allocator.write() {
-                let _ = alloc.release_kernel(&kernel);
+                let _ = kernel.release_from(&mut alloc);
             }
             drop(capacity_permit);
         } else {
@@ -2458,7 +2567,7 @@ impl Drop for AutopilotKernelGuard {
     }
 }
 
-fn describe_terminal(cmd: &AutopilotCommand) -> String {
+pub(super) fn describe_terminal(cmd: &AutopilotCommand) -> String {
     match cmd {
         AutopilotCommand::Finish { episode_id, .. } => format!("completed:episode-{}", episode_id),
         AutopilotCommand::BillingSettlementPending {

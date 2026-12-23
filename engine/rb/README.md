@@ -1,6 +1,6 @@
 # lupum (Ruby)
 
-`lupum` for Ruby is the LUPUM zero-dependency Ruby SDK and offline engineering toolkit (`MIT OR Apache-2.0`). It provides a typed HTTP client covering core routing, autopilot billing reconciliation, capability-gated plugins, diagnostics, security, attestation, ETL, search, and ops endpoints of the 111-path / 116-operation LUPUM gateway API, alongside pure-Ruby offline modules for Wolfgang cybersecurity masking, SLSA provenance attestation, CycloneDX 1.5 SBOMs, CSV ETL with PII pseudonymization, Okapi BM25 RAG search, and SRE SLO burn-rate guards.
+`lupum` for Ruby is LUPUM's zero-dependency Ruby SDK and offline engineering toolkit (`MIT OR Apache-2.0`). It provides a typed HTTP client covering core routing, autopilot billing reconciliation, capability-gated plugins, diagnostics, security, attestation, ETL, search, and ops endpoints of the LUPUM gateway API, alongside pure-Ruby offline modules for Wolfgang security masking, SLSA provenance attestation, CycloneDX 1.5 SBOM generation, CSV ETL with PII pseudonymization, Okapi BM25 RAG search, and SRE SLO burn-rate guards.
 
 ## Install
 
@@ -8,11 +8,13 @@
 gem install lupum
 ```
 
-Or add to your `Gemfile`:
+Or add it to your `Gemfile`:
 
 ```ruby
-gem "lupum", "~> 0.1.2"
+gem "lupum", "~> 0.1.3"
 ```
+
+When using Bundler on Ruby 3.4 or later, add `gem "csv"` if you call `Lupum::Tabular`; the rest of the gem has no runtime dependencies.
 
 ## Quickstart
 
@@ -56,7 +58,7 @@ client.stream_events(kinds: %w[episode_recorded spoor_flow_denied], max_events: 
 end
 ```
 
-### 2. Offline Cybersecurity Masking & Exploit Scanning (`Lupum::Wolfgang`)
+### 2. Offline Security Masking & Exploit Scanning (`Lupum::Wolfgang`)
 
 ```ruby
 report = Lupum::Wolfgang.inspect_text(
@@ -70,7 +72,7 @@ puts report[:sanitized_text] # => "... [REDACTED:API_KEY]"
 
 ```ruby
 env = Lupum::Attest.sign(
-  subject_name: "lupum-0.1.2.gem",
+  subject_name: "lupum-0.1.3.gem",
   subject_payload: "release-bytes",
   signing_key: "secret-key",
   materials: ["Gemfile.lock"]
@@ -108,26 +110,12 @@ lupum-rb sbom Gemfile.lock
 lupum-rb health https://lupum.io/api
 ```
 
-## Other Languages & Hosted Tools
+## Documentation & Ecosystem
 
-The LUPUM gateway and SDKs are available across languages, with interactive documentation, hosted console, and prebuilt binaries at [lupum.io](https://lupum.io):
-
-- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi)
-- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`)
-- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
-- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
-- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
-
-## LUPUM Ecosystem Repositories
-
-| Repository | License | Scope |
-| --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
-| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
-| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
-| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+- Repository, Rust crates, Python/TypeScript SDKs, and hosted console: [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and [lupum.io](https://lupum.io)
+- Docs and prebuilt binaries: [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
 
 ## License
 
-Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.
 Contact: [hello@lupum.io](mailto:hello@lupum.io).

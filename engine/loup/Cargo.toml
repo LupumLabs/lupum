@@ -1,6 +1,6 @@
 [package]
 name = "loup"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.98"
 description = "LUPUM deterministic no_std gateway kernel for partitioned logs, leases, flow control, and model routing"
@@ -10,13 +10,20 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["gateway", "routing", "no-std", "rlvr", "flow-control"]
 categories = ["no-std", "algorithms", "network-programming"]
+# Reads the Lean extraction, which lives outside the published crate.
+exclude = ["tests/campaign_extraction.rs"]
 
 [features]
 default = ["alloc"]
 alloc = []
+campaign = []
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+sha2 = "0.10"
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints.rust]
 unsafe_code = "forbid"

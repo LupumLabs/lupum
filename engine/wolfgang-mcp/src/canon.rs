@@ -54,7 +54,7 @@ fn write_value(value: &Value, out: &mut Vec<u8>) {
     }
 }
 
-/// Longest integer written out in full; larger magnitudes use an exponent.
+/// Longest integer whose trailing zeros are written out; longer ones carry them as an exponent.
 const MAX_PLAIN_DIGITS: usize = 40;
 
 fn write_number(number: &Number, out: &mut Vec<u8>) {
@@ -72,8 +72,9 @@ pub fn canonical_number(number: &Number) -> String {
 }
 
 /// Exact canonical spelling of a JSON number: the sign, the significant digits without leading
-/// or trailing zeros, and a power of ten. Integers up to [`MAX_PLAIN_DIGITS`] digits are written
-/// out in full; everything else as `<digits>e<signed exponent>`. Equal values give equal text
+/// or trailing zeros, and a power of ten. An integer is written out in full when it has no
+/// trailing zeros or at most [`MAX_PLAIN_DIGITS`] digits; everything else as
+/// `<digits>e<signed exponent>`. Equal values give equal text
 /// (`100`, `1e2`, `100.0`, `1.00E+2`); distinct values never do. Zero has no sign and no
 /// exponent. Exponents of any length are handled exactly, as decimal strings.
 fn canonical_decimal(text: &str) -> Option<String> {
@@ -468,6 +469,13 @@ mod tests {
         );
         assert_eq!(canonical_decimal("12e-2").as_deref(), Some("12e-2"));
         assert_eq!(canonical_decimal("1200e-2").as_deref(), Some("12"));
+        // Trailing zeros are written out only within forty digits; other integers stay whole.
+        let long = "12345678901234567890123456789012345678901";
+        assert_eq!(canonical_decimal(long).as_deref(), Some(long));
+        assert_eq!(
+            canonical_decimal(&format!("{long}0")),
+            Some(format!("{long}e+1"))
+        );
         // The public API is exact for values built outside strict admission too.
         let zeros: Value =
             serde_json::from_str("[0, 0e9223372036854775808, -0.0e-99999999999999999999]").unwrap();

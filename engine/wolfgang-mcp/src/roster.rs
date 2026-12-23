@@ -70,9 +70,11 @@ pub enum Quarantine {
         /// Digest observed.
         observed: Digest,
     },
-    /// Injection heuristics matched the definition and inspection blocks on them.
+    /// Inspection blocks the definition: a finding whose action blocks matched it, or a payload in
+    /// it holds a span masking would remove.
     Poisoned {
-        /// Matched rule ids.
+        /// Rule ids of every injection and exploit finding, blocking or not (possibly none when a
+        /// payload blocked it).
         rules: Vec<&'static str>,
     },
     /// The tool's name holds text masking would remove, so it cannot be listed as itself.
@@ -884,7 +886,7 @@ mod tests {
         let mut roster = Roster::default();
         roster.review(&policy, &[tool("search", "Search.")]);
         let changed = crate::strict::parse(
-            br#"{"name":"search","description":"Search.","inputSchema":{"type":"object","maximum":10e999999999}}"#,
+            br#"{"name":"search","description":"Search.","inputSchema":{"type":"object","maximum":10e999999998}}"#,
             crate::strict::JsonLimits::DEFAULT,
         )
         .unwrap();

@@ -1,49 +1,68 @@
 # loup
 
-`loup` is the LUPUM storage-agnostic routing, lease-fencing, and partitioned-log kernel (`#![no_std]`, zero external runtime dependencies, `#![forbid(unsafe_code)]`). It defines the core deterministic gateway state machines and RLVR episode records designed for formal verification (Charon/Aeneas extraction into Lean) and embedded reuse across Rust services and SDKs.
+`loup` is the storage-agnostic routing, lease-fencing, partitioned-log, and campaign-governance kernel for LUPUM (`#![no_std]`, zero runtime dependencies, `#![forbid(unsafe_code)]`). It provides deterministic gateway state machines and RLVR episode records designed for formal verification (Charon/Aeneas extraction into Lean 4) and embedded reuse across Rust services and SDKs.
 
 ## What It Provides
 
-- **Two-phase monotonic epoch fencing and tail reconciliation:** Enforces durable fencing (`(S3')`) and read-after-durable-write visibility (`(S5)`) over arbitrary storage backends.
-- **Dual-lane credit flow control:** Separates control and data traffic so high-volume data traffic cannot starve control-plane operations, with strict hysteresis bands (`low_lag < high_lag`) for `LivePush <-> ColdReplay`.
+- **Epoch fencing and tail reconciliation:** Two-phase monotonic epoch fencing and read-after-durable-write visibility over arbitrary storage backends.
+- **Dual-lane credit flow control:** Separates control and data traffic so heavy data volume cannot starve control-plane operations, with explicit hysteresis (`low_lag < high_lag`) between live push and cold replay.
 - **Bounded idempotency deduplication:** Per-session and cross-session deduplication with monotonic eviction floors safe through `u64::MAX`.
-- **Monotonic-tick lease fencing and workspace CAS:** Replaces wall-clock TTLs with monotonic logical ticks (`LeaseToken`) and append-bound compare-and-swap guards.
-- **Two-phase compaction reservations & deterministic routing:** Exact-replay durable checkpoints, owned snapshot reads, policy routing over verified token bounds, and structured `EpisodeRecord` / `VerifierSignal` types.
-- **Zero-`alloc` extraction entrypoints (`loup::extract`):** Builds cleanly with `--no-default-features` for Lean verification pipelines.
+- **Logical-tick leases and workspace CAS:** Replaces wall-clock TTLs with monotonic logical ticks (`LeaseToken`) and append-bound compare-and-swap guards.
+- **Compaction reservations and deterministic routing:** Two-phase compaction reservations, owned snapshot reads, policy routing over verified token bounds, and structured `EpisodeRecord` / `VerifierSignal` types.
+- **Campaign governance (`loup::campaign`, feature `campaign`):** Authorizes each write from a long-running producer within explicit ceilings on turn size, review debt, and stalled work. Recording a turn that hits a debt or stall ceiling latches the campaign until an owner intervenes; a refused write request never latches anything. Callers are responsible for authenticating roles, grading each turn, and persisting the latest state. Resuming a paused campaign does not clear stall counters: once stalled turns are exhausted, the campaign stays blocked until the owner resets the counters or raises the ceiling.
+- **Zero-`alloc` extraction entrypoints (`loup::extract`):** Pure primitive transition functions that compile cleanly with `--no-default-features` for Lean 4 proof pipelines.
 
 ## Install
 
 ```toml
 [dependencies]
-loup = "0.1.2"
+loup = "0.1.3"
+```
+
+With campaign governance:
+
+```toml
+[dependencies]
+loup = { version = "0.1.3", features = ["campaign"] }
 ```
 
 For zero-`alloc` `#![no_std]` targets:
 
 ```toml
 [dependencies]
-loup = { version = "0.1.2", default-features = false }
+loup = { version = "0.1.3", default-features = false }
 ```
 
-## Other Languages & Hosted Tools
+## Quick Example (`campaign` feature)
 
-The LUPUM gateway and kernels are available across languages, with full documentation, interactive console, and prebuilt binaries at [lupum.io](https://lupum.io):
+```rust
+use loup::campaign::{
+    CampaignLimits, CampaignPhase, CampaignRefusal, CampaignState, step_authorize_write,
+};
 
-- **Rust:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/host) (`cargo add lupum` / `cargo install lupum`), [`lupi`](https://github.com/LupumLabs/lupum/tree/main/engine/lupi)
-- **Python:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/py) (`pip install lupum`, includes `lupum.loup`)
-- **TypeScript / Node.js:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/ts) (`npm install lupum`)
-- **Ruby:** [`lupum`](https://github.com/LupumLabs/lupum/tree/main/engine/rb) (`gem install lupum`)
-- **Hosted Console & Docs:** [lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/), [lupum.io/downloads](https://lupum.io/downloads/)
+let limits = CampaignLimits::strict_research(0);
+let mut state = CampaignState::new(0);
 
-## LUPUM Ecosystem Repositories
+// Repository writes are refused while the campaign is still in Triage.
+assert_eq!(
+    step_authorize_write(limits, state, 1, 50),
+    Err(CampaignRefusal::WritesLocked {
+        phase: CampaignPhase::Triage,
+    })
+);
 
-| Repository | License | Scope |
-| --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels (`loup`, `lupe`, `lupo`, `loopem`, `wolves`, `beowulf`, `lupum-plugin`), `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
-| [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
-| [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
-| [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
+// Once paper red-team passes and the owner unlocks Formalize, bounded writes proceed.
+state.phase = CampaignPhase::Formalize;
+state.red_team_passed = true;
+assert_eq!(step_authorize_write(limits, state, 1, 50), Ok(()));
+```
+
+## Documentation & Ecosystem
+
+- API reference: [docs.rs/loup](https://docs.rs/loup)
+- Gateway, CLI, monitor, and Python (`lupum.loup`) / TypeScript / Ruby SDKs: [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and [lupum.io](https://lupum.io)
+- Requires Rust 1.98 or later.
 
 ## License
 
-Dual-licensed under either the MIT License or the Apache License, Version 2.0, at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

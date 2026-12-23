@@ -1,9 +1,13 @@
 # Rhapsody
 
-Rhapsody is a Rust implementation of conflict-free replicated data types
-(CRDTs): collections that can be edited on separate replicas and merged
-consistently. Valid changes can arrive in different orders or more than once.
-Your application still decides how to resolve conflicting values.
+Owned conflict-free replicated data types (CRDTs) for Rust over [`minerva`](https://docs.rs/minerva): `MultiValueRegister<V>` and `ObservedSet<K>`. Edit collections on separate replicas and merge valid changes in any delivery order without assembling causal contexts by hand.
+
+```toml
+[dependencies]
+rhapsody = "0.2"
+```
+
+For replicated plain text, application records, or Python/Node.js bindings, see [`rhapsode`](https://docs.rs/rhapsode).
 
 The ownership-oriented frontend keeps causal state and event allocation behind
 collection-like operations. Assign a value, insert or remove a key, then deliver
@@ -80,9 +84,14 @@ data, not authentication; exclusive writers, correct snapshot recovery, truthful
 causal evidence, and stable payload/key meaning remain caller responsibilities.
 Entry limits do not measure arbitrary payload bytes or total peak memory.
 
-[Minerva](../minerva/README.md) supplies the causal stores and merge rules. Its public
+[`minerva`](https://docs.rs/minerva) supplies the causal stores and merge rules. Its public
 kernels remain available for expert composition; frontend owners offer immutable
-kernel inspection, checked imports, and consuming exports. Read the
-[API source](src/lib.rs), or generate the local reference with
-`cargo doc -p rhapsody --no-deps --open`, for synchronization budgets, recovery,
+kernel inspection, checked imports, and consuming exports. See the
+[API reference](https://docs.rs/rhapsody) for synchronization budgets, recovery,
 binding checks, and batching contracts.
+
+## Requirements & License
+
+Requires Rust 1.98 or later. `#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`.
+
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

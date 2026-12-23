@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "csv"
 require "digest"
 
 module Lupum
@@ -16,6 +15,7 @@ module Lupum
       raise Lupum::Error, "csv must not be empty" if csv_text.to_s.strip.empty?
       raise Lupum::Error, "csv exceeds #{MAX_BYTES} bytes" if csv_text.bytesize > MAX_BYTES
 
+      load_csv
       rows = CSV.parse(csv_text)
       raise Lupum::Error, "csv must include a header row" if rows.empty?
 
@@ -87,6 +87,17 @@ module Lupum
         dataset_sha256: Digest::SHA256.hexdigest(csv_text)
       }
     end
+
+    # Loaded on first use: since Ruby 3.4 Bundler hides `csv` unless the Gemfile names it, and the
+    # rest of the SDK does not need it.
+    def load_csv
+      require "csv"
+    rescue LoadError => e
+      raise unless e.path == "csv"
+
+      raise Lupum::Error, 'Lupum::Tabular needs the csv gem: add `gem "csv"` to your Gemfile'
+    end
+    private_class_method :load_csv
 
     def profile_column(name, values)
       non_null = values.reject(&:empty?)

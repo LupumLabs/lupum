@@ -609,6 +609,11 @@ async fn http_plugins_preserve_raw_json_duplicate_key_rejection_and_numeric_prec
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(err["error"], "plugin_policy_denied");
+    let detail = err["detail"].as_str().expect("detail");
+    assert!(
+        detail.ends_with(": missing required capabilities: data_egress"),
+        "{detail}"
+    );
     assert_eq!(invocations.load(Ordering::Relaxed), 4);
 
     // 7. Unknown plugin -> 404, undeclared op -> 400, unknown field -> 422.

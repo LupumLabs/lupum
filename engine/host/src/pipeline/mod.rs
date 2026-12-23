@@ -3,6 +3,7 @@
 
 mod agent;
 mod autopilot;
+mod campaign;
 mod circuit;
 mod core;
 mod domains;
@@ -18,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
-use loopem::{AutopilotKernel, SessionRequestAllocator};
+use loopem::SessionRequestAllocator;
 use loup::{
     EpisodeRecord, Epoch, Lane, Offset, PartitionCore, PolicyVersion, RecoverySnapshot, RequestId,
     RouteTarget, RoutingPolicy, SessionId, SubscriberId, Tick, ValidatedName, WorkspaceVersion,
@@ -27,6 +28,9 @@ use lupo::PolicyOptimizer;
 use lupum_plugin::PluginRegistry;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, broadcast};
 
+pub(crate) use self::campaign::{CampaignAsk, halted_status};
+use self::campaign::{CampaignBook, HostKernel};
+pub use self::campaign::{CampaignError, CampaignStatus, GovernedAutoReport, GovernedRunError};
 use self::circuit::RouteCircuitTracker;
 pub use self::circuit::{
     AnalyticsBreakdownRow, AnalyticsSnapshot, CircuitBreakerConfig, CircuitHealthSummary,
@@ -186,7 +190,7 @@ impl EpisodeStore {
 /// Retained unsettled or paused-for-reconciliation autopilot session holding its
 /// exclusive admission permit until the session reservation is fully released.
 pub(super) struct PendingBillingSession {
-    pub(super) kernel: AutopilotKernel,
+    kernel: HostKernel,
     pub(super) selected_verifiers: Vec<ValidatedName>,
     pub(super) attempt_ids: BTreeMap<RequestId, String>,
     pub(super) capacity_permit: OwnedSemaphorePermit,
@@ -526,6 +530,7 @@ pub struct ServicePipeline {
     active_autopilots: Arc<RwLock<BTreeMap<SessionId, Arc<AtomicBool>>>>,
     pending_billing_kernels: Arc<RwLock<BTreeMap<SessionId, PendingBillingSession>>>,
     billing_capacity_sem: Arc<Semaphore>,
+    campaigns: CampaignBook,
     optimizer: PolicyOptimizer,
     episode_store: Arc<RwLock<EpisodeStore>>,
     request_allocator: Arc<RwLock<SessionRequestAllocator>>,
@@ -1060,6 +1065,7 @@ impl ServicePipeline {
             active_autopilots: Arc::new(RwLock::new(BTreeMap::new())),
             pending_billing_kernels: Arc::new(RwLock::new(BTreeMap::new())),
             billing_capacity_sem: Arc::new(Semaphore::new(billing_capacity_limit)),
+            campaigns: CampaignBook::default(),
             optimizer,
             episode_store: Arc::new(RwLock::new(EpisodeStore::default())),
             request_allocator: Arc::new(RwLock::new(SessionRequestAllocator::new(partition_id))),
@@ -1267,11 +1273,14 @@ impl ServicePipeline {
                 && entry.kernel.is_billing_settled()
             {
                 let _ = entry.kernel.cancel();
-                let released = self
-                    .request_allocator
-                    .write()
-                    .expect("request allocator lock")
-                    .release_kernel(&entry.kernel)
+                let released = entry
+                    .kernel
+                    .release_from(
+                        &mut self
+                            .request_allocator
+                            .write()
+                            .expect("request allocator lock"),
+                    )
                     .is_ok();
                 if released {
                     pending.remove(&session);

@@ -1,18 +1,21 @@
 //! Metered deterministic executor kernel for `lupum`.
 //!
-//! `lupe` enforces pre-commit work metering (`hce::WorkMeter`, `hce::BlockSignature`)
-//! and cooperative cancellation (`hce::CancellationToken`) before any model turn,
-//! tool call, or verification gate executes. It is `#![no_std]` with `alloc` and
-//! has zero async or I/O dependencies so it remains cleanly extractable into Lean.
+//! `lupe` decides whether the next step of a plan may run; the caller runs it.
+//! [`LupeExecutor::admit_next`] checks cooperative cancellation
+//! ([`hce::CancellationToken`]), the step's peak work reservation, and the remaining
+//! [`hce::WorkBudget`], and bills the step before any model turn, tool call, or
+//! verification gate executes. [`LupeExecutor::complete_step`] records the outcome as an
+//! [`ExecutionReceipt`] and must be called before the next step is admitted.
 //!
-//! Over time, `lupe` is designed to absorb the admitted island/continuation
-//! execution boundary currently housed in `vave` once the Lean/Petri extraction
-//! namespace migrates.
+//! The crate is `#![no_std]` with `alloc` and has no async or I/O dependencies.
 #![no_std]
 
 extern crate alloc;
 #[cfg(test)]
 extern crate std;
+
+pub use hce;
+pub use loup;
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -360,6 +363,11 @@ impl LupeExecutor {
         Ok(self.receipts.last().expect("pushed receipt"))
     }
 }
+
+/// Compiles the README examples as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 #[cfg(test)]
 mod tests {

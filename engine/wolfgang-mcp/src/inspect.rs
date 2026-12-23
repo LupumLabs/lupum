@@ -15,9 +15,9 @@
 //!   (decoded lossily, so one bad byte hides nothing) are scanned and labelled; a payload that
 //!   would need masking cannot be masked in place and is withheld instead.
 //! - Masking rewrites string values in place and never changes a value's JSON type; numbers
-//!   are labelled by their canonical spelling, never masked. A masked value may no longer
-//!   satisfy an output schema, so the roster withholds output schemas whenever responses are
-//!   masked.
+//!   are labelled by both their forwarded and canonical spellings, never masked. A masked value
+//!   may no longer satisfy an output schema, so the roster withholds output schemas whenever
+//!   responses are masked.
 
 use std::collections::BTreeSet;
 
@@ -84,10 +84,18 @@ fn walk(value: &mut Value, config: &WolfgangConfig, mask: bool, observation: &mu
             }
         }
         Value::Number(number) => {
-            // Only payment cards can match bare digits; the canonical spelling writes any
-            // integral value (`4111111111111111.0`) as plain digits. Label, never rewrite.
-            let digits = canonical_number(number);
-            for redaction in mask_sensitive_text(&digits, false).redactions {
+            // Only payment cards can match bare digits. They may sit in any digit run of the
+            // number as written, which is what is forwarded (`0e+4111111111111111` keeps an
+            // exponent its canonical `0` drops), or only in its canonical spelling, which writes
+            // an integral value whole (`4.111111111111111e15`). Each run is scanned on its own
+            // line. Label, never rewrite.
+            let (spelled, canonical) = (number.to_string(), canonical_number(number));
+            let runs: Vec<&str> = [spelled.as_str(), canonical.as_str()]
+                .into_iter()
+                .flat_map(|text| text.split(|c: char| !c.is_ascii_digit()))
+                .filter(|run| !run.is_empty())
+                .collect();
+            for redaction in mask_sensitive_text(&runs.join("\n"), false).redactions {
                 observation.raise_confidentiality(redaction.kind.exposure_classification());
             }
         }
@@ -175,11 +183,11 @@ fn decode_base64_prefix(text: &str, max: usize) -> Option<(Vec<u8>, bool)> {
         buffer = (buffer << 6) | u32::from(sextet(b)?);
         bits += 6;
         if bits >= 8 {
-            bits -= 8;
-            out.push((buffer >> bits) as u8);
             if out.len() >= max {
                 break;
             }
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
         }
     }
     let truncated = out.len() < total;
@@ -313,6 +321,66 @@ mod tests {
         assert!(!text.contains("123-45-6789") && !text.contains("AKIA"));
         // Numbers are labelled, never rewritten.
         assert_eq!(value["card"], json!(4111111111111111u64));
+    }
+
+    #[test]
+    fn a_key_glued_to_a_masked_block_is_masked_too() {
+        let glued = "-----BEGIN RSA PRIVATE KEY----- MIIBOgIBAAJBAK -----END RSA PRIVATE KEY-----\
+                     AKIAIOSFODNN7EXAMPLE";
+        let mut value = json!({"text": glued});
+        let observation = inspect(&mut value, &audit());
+        assert_eq!(observation.masked, 2, "the block, then the key it exposed");
+        assert!(!observation.blocked);
+        assert!(!value["text"].as_str().unwrap().contains("AKIA"));
+        let again = inspect(&mut value.clone(), &audit());
+        assert_eq!(again.masked, 0, "settled text holds nothing more to mask");
+    }
+
+    #[test]
+    fn a_card_overlapping_a_token_keeps_the_token_classification() {
+        for config in [off(), audit()] {
+            let mut value = json!({"text": "Bearer 4111111111111111 102 2027"});
+            let observation = inspect(&mut value, &config);
+            assert_eq!(observation.label().confidentiality(), Restricted);
+        }
+    }
+
+    #[test]
+    fn a_card_in_any_digit_run_of_a_number_labels_it() {
+        let limits = crate::strict::JsonLimits::DEFAULT;
+        for spelled in [
+            "0e+4111111111111111",
+            "0e4111111111111111",
+            "0.4111111111111111",
+            "4.111111111111111e15",
+            "-4111111111111111.0",
+        ] {
+            let mut value = crate::strict::parse(spelled.as_bytes(), limits).unwrap();
+            let observation = inspect(&mut value, &off());
+            assert_eq!(
+                observation.label().confidentiality(),
+                Confidential,
+                "{spelled}"
+            );
+        }
+        for plain in ["0e+411111111", "1234567890123", "4111111111111112"] {
+            let mut value = crate::strict::parse(plain.as_bytes(), limits).unwrap();
+            assert_eq!(
+                inspect(&mut value, &off()).label().confidentiality(),
+                Public,
+                "{plain}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_zero_byte_prefix_decodes_nothing() {
+        assert_eq!(decode_base64_prefix("aGk=", 0), Some((Vec::new(), true)));
+        assert_eq!(decode_base64_prefix("aGk=", 1), Some((b"h".to_vec(), true)));
+        assert_eq!(
+            decode_base64_prefix("aGk=", 2),
+            Some((b"hi".to_vec(), false))
+        );
     }
 
     #[test]
