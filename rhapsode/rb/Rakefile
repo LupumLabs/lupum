@@ -1,0 +1,56 @@
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+require "rubygems/command"
+require "rubygems/ext"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+SUITES = FileList["test/test_*.rb"]
+RUN = ["-w", "-e", "ARGV.each { |suite| require File.expand_path(suite) }"].freeze
+
+def target
+  metadata, status = Open3.capture2("cargo", "metadata", "--no-deps", "--format-version=1")
+  status.success? or abort "cargo metadata failed"
+  JSON.parse(metadata).fetch("target_directory")
+end
+
+desc "Compile the extension with RubyGems' flags, incrementally"
+task :compile do
+  builder = Gem::Ext::CargoBuilder.new
+  report = ["--message-format=json-render-diagnostics"]
+  command = builder.cargo_command("Cargo.toml", target, report, "rhapsode_rb")
+  output, status = Open3.capture2(builder.build_env, *command)
+  status.success? or abort "cargo build failed"
+  # Cargo names the file, because a chosen target moves it.
+  artifact = output.lines.map { |line| JSON.parse(line) }
+                   .find { |message| message.dig("target", "name") == "rhapsode_rb" }
+  library = artifact.fetch("filenames").find { |path| path.end_with?(".#{RbConfig::CONFIG["SOEXT"]}") }
+  mkdir_p "#{target}/ruby"
+  cp_r library, "#{target}/ruby/rhapsode_rb.#{RbConfig::CONFIG["DLEXT"]}", remove_destination: true
+end
+
+desc "Test the working tree"
+task test: :compile do
+  ruby "-Ilib", "-I#{target}/ruby", *RUN, *SUITES
+end
+
+desc "Test the gem as installed, with no repository around it"
+task :package do
+  Dir.mktmpdir("rhapsode-gem-") do |scratch|
+    gem, home = "#{scratch}/rhapsode.gem", "#{scratch}/home"
+    sh "gem", "build", "--strict", "--output", gem, "rb/rhapsode.gemspec", chdir: ROOT
+    sh "gem", "install", "--local", "--no-document", "--install-dir", home, gem, chdir: scratch
+    # Keep the repository layout, so the suites find their shared fixtures.
+    [*SUITES.map { |suite| "rb/#{suite}" }, "rb/test/helper.rb",
+     "tests/fixtures/collections-v1.txt", "tests/fixtures/text-v1.txt"].each do |file|
+      mkdir_p File.dirname("#{scratch}/#{file}"), verbose: false
+      cp "#{ROOT}/#{file}", "#{scratch}/#{file}", verbose: false
+    end
+    env = { "GEM_HOME" => home, "RHAPSODE_GEM" => home }
+    sh env, RbConfig.ruby, *RUN, *SUITES, chdir: "#{scratch}/rb"
+  end
+end
+
+task default: :test

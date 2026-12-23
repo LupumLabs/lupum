@@ -1,0 +1,34 @@
+[package]
+name = "rhapsode-py"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "CPython bindings for replicated text, multi-value registers and observed sets"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+exclude = ["/dist", "/.venv*", "/target", "**/__pycache__", "*.so", "*.pyd"]
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+rhapsode = { path = "..", version = "0.2.0", default-features = false, features = ["std"] }
+rhapsody = { path = "../rhapsody", version = "0.2.0" }
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+overflow-checks = true
+panic = "unwind"
+
+[workspace]
+resolver = "3"

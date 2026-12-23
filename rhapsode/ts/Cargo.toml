@@ -1,0 +1,32 @@
+[package]
+name = "rhapsode-node"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Node-API bindings for Minerva replicated collections"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+rhapsode = { path = "..", version = "0.2.0", default-features = false, features = ["std"] }
+rhapsody = { path = "../rhapsody", version = "0.2.0" }
+neon = "1.1.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+overflow-checks = true
+panic = "unwind"
+
+[workspace]
+resolver = "3"

@@ -1,0 +1,33 @@
+[package]
+name = "rhapsode-rb"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Ruby bindings for replicated text, multi-value registers and observed sets"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+rhapsode = { path = "..", version = "0.2.0", default-features = false, features = ["std"] }
+rhapsody = { path = "../rhapsody", version = "0.2.0" }
+magnus = "0.9.4"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+overflow-checks = true
+panic = "unwind"
+
+[workspace]
+resolver = "3"

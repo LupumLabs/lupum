@@ -1,0 +1,13 @@
+/target/
+**/target/
+/py/dist/
+/py/.pytest_cache/
+/py/.ruff_cache/
+**/__pycache__/
+*.pyc
+/ts/dist/
+/ts/node_modules/
+/.helen/
+.DS_Store
+/ts/release/
+/rhapsode-*.gem

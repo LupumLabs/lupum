@@ -1,0 +1,44 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "rhapsode"
+dynamic = ["version"]
+description = "Replicated text, multi-value registers and observed sets"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+# The source archive puts the root crate's own licenses beside this file.
+license-files = ["licenses/LICENSE-MIT", "licenses/LICENSE-APACHE", "THIRD-PARTY-NOTICES.txt"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/LupumLabs/lupum"
+
+[tool.maturin]
+module-name = "rhapsode._native"
+python-source = "python"
+compatibility = "pypi"
+locked = true
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "README.md" },
+    { file = "licenses/*" },
+    { file = "THIRD-PARTY-NOTICES.txt" },
+    { file = "src/**/*.rs" },
+    { file = "python/**/*" },
+    { file = "../Cargo.toml" },
+    { file = "../src/**/*.rs" },
+    { file = "../rhapsody/Cargo.toml" },
+    { file = "../rhapsody/src/**/*.rs" },
+]

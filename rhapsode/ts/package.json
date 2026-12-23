@@ -1,0 +1,43 @@
+{
+  "name": "rhapsode",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Replicated text, multi-value registers and observed sets for Node.js",
+  "license": "(MIT OR Apache-2.0)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LupumLabs/lupum.git",
+    "directory": "rhapsode/ts"
+  },
+  "engines": { "node": ">=20.5.0" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/rhapsode.node",
+    "dist/target.json",
+    "dist/LICENSE-MIT",
+    "dist/LICENSE-APACHE",
+    "dist/THIRD-PARTY-NOTICES.txt",
+    "dist/COPYRIGHT-library.html"
+  ],
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "prepack": "tsc && node build.mjs --pack",
+    "test": "npm run build && node --test tests/text.test.mjs tests/collections.test.mjs tests/durable.test.mjs && npm run test:types",
+    "test:types": "tsc --strict --noEmit --target ES2022 --module NodeNext tests/consumer.mts tests/consumer.cts",
+    "test:pack": "node tests/pack.mjs",
+    "release": "node release.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  }
+}

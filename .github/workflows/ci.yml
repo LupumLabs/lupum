@@ -35,6 +35,32 @@ jobs:
       - name: Workspace tests
         run: cargo test --workspace
 
+  rhapsode:
+    name: Rhapsode (Clippy, Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rhapsode
+    env:
+      # The allocation suites take minutes without it.
+      CARGO_PROFILE_DEV_OPT_LEVEL: 2
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rhapsode
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked --workspace --all-features
+
   ruby:
     name: Ruby Gem (Minitest & Gemspec Build)
     runs-on: ubuntu-latest

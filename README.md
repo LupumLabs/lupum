@@ -107,6 +107,9 @@ infrastructure, and runtime building blocks:
   executable Rust code.
 - **Causal concurrency & logical frontends (`minerva/`, `issy/`, `or/`):**
   Logical clocks, causal delivery, CRDT primitives, and specification frontends.
+- **Replicated text and collections ([`rhapsode/`](rhapsode)):** A CRDT frontend
+  over `minerva` with Python, Node.js, and Ruby bindings, released on its own
+  schedule as its own Cargo workspace.
 - **Security operations, provenance & assurance (`will/`, `ledger/`):**
   Tooling for pinning source claims, enforcing capability boundaries, tracking
   evidence freshness, and auditing correspondence between specifications and

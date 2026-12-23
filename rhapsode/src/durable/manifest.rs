@@ -1,0 +1,198 @@
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+use core::fmt;
+use core::ops::Deref;
+
+use crate::{Change, Claim, DocumentId, Limits, Snapshot};
+
+use super::{HistoryError, ManifestError, codec, counter};
+
+pub(super) enum WriterManifest<'a> {
+    Borrowed(&'a Manifest),
+    Owned(Box<Manifest>),
+}
+
+impl Deref for WriterManifest<'_> {
+    type Target = Manifest;
+
+    fn deref(&self) -> &Manifest {
+        match self {
+            Self::Borrowed(manifest) => manifest,
+            Self::Owned(manifest) => manifest,
+        }
+    }
+}
+
+/// One charged base, fixed station assignments and a bounded retry journal.
+///
+/// Provision one manifest under a fresh document generation ID before signing
+/// any acceptance under that ID. All stations use this same allocation and base.
+#[derive(Clone)]
+pub struct Manifest {
+    pub(super) base: Snapshot,
+    pub(super) quotas: BTreeMap<u32, u32>,
+    pub(super) limits: Limits,
+    pub(super) operation_limit: u32,
+    pub(super) encoding: Vec<u8>,
+}
+
+impl fmt::Debug for Manifest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Manifest")
+            .field("base", &self.base)
+            .field("stations", &self.quotas.len())
+            .field("limits", &self.limits)
+            .field("operation_limit", &self.operation_limit)
+            .finish()
+    }
+}
+
+impl Manifest {
+    /// Maximum number of enrolled stations in a manifest.
+    pub const MAX_STATIONS: usize = 65_536;
+
+    /// Maximum number of retained local decisions per station.
+    pub const MAX_OPERATIONS: u32 = 1_000_000;
+
+    /// Allocates a new empty generation.
+    ///
+    /// See [`Self::new`] for bounds and errors.
+    pub fn empty(
+        document: DocumentId,
+        quotas: BTreeMap<u32, u32>,
+        limits: Limits,
+        operation_limit: u32,
+    ) -> Result<Self, ManifestError> {
+        Self::new(Snapshot::empty(document), quotas, limits, operation_limit)
+    }
+
+    /// Allocates additional identity capacity above a common charged base.
+    ///
+    /// All base stations must be enrolled, with a zero quota allowed. The
+    /// operation limit counts successful local decisions, including no-ops and
+    /// deletes. Decisions are retained for this generation's lifetime.
+    ///
+    /// The caller supplies the complete authenticated base for this generation.
+    /// # Errors
+    /// Refuses invalid roster or journal sizes, uncovered base stations, an
+    /// overcommitted cap, or a base that cannot be encoded.
+    pub fn new(
+        base: Snapshot,
+        quotas: BTreeMap<u32, u32>,
+        limits: Limits,
+        operation_limit: u32,
+    ) -> Result<Self, ManifestError> {
+        if quotas.is_empty() || quotas.len() > Self::MAX_STATIONS {
+            return Err(ManifestError::RosterSize);
+        }
+        if operation_limit > Self::MAX_OPERATIONS {
+            return Err(ManifestError::OperationLimit);
+        }
+        for row in base.sequence().woven().stations() {
+            if !quotas.contains_key(&row.station()) {
+                return Err(ManifestError::BaseStation(row.station()));
+            }
+        }
+        // The roster size bounds the sum, which can still exceed a 32-bit `usize`.
+        let allocated: u64 = quotas.values().copied().map(u64::from).sum();
+        let required = usize::try_from(allocated)
+            .unwrap_or(usize::MAX)
+            .saturating_add(base.sequence().skeleton_len());
+        let limit = limits.max_retained;
+        if required > limit {
+            return Err(ManifestError::Capacity { limit, required });
+        }
+        let encoding = codec::encode_manifest(&base, &quotas, limits, operation_limit)?;
+        Ok(Self {
+            base,
+            quotas,
+            limits,
+            operation_limit,
+            encoding,
+        })
+    }
+
+    /// Returns the fixed quota for an enrolled station.
+    #[must_use]
+    pub fn quota(&self, station: u32) -> Option<u32> {
+        self.quotas.get(&station).copied()
+    }
+
+    pub(super) fn base_counter(&self, station: u32) -> u32 {
+        u32::try_from(counter(&self.base, station)).expect("manifest bounds the base prefix")
+    }
+
+    pub(super) fn ceiling(&self, station: u32) -> Option<u32> {
+        self.quota(station)
+            .map(|quota| self.base_counter(station) + quota)
+    }
+
+    pub(super) fn validate(&self, snapshot: &Snapshot) -> Result<(), HistoryError> {
+        let rows = snapshot.sequence().woven().stations();
+        self.check_quotas(
+            snapshot.document(),
+            rows.map(|row| (row.station(), row.high_water())),
+        )?;
+        for dot in self.base.sequence().woven().dots() {
+            if snapshot.sequence().locus(dot) != self.base.sequence().locus(dot)
+                || snapshot
+                    .characters()
+                    .get(&dot)
+                    .is_some_and(|glyph| self.base.characters().get(&dot) != Some(glyph))
+            {
+                return Err(HistoryError::Base(dot));
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks the change's own elements. The base keeps characters that the
+    /// writer may since have removed, so admission cannot check those.
+    pub(super) fn validate_change(&self, change: &Change) -> Result<(), HistoryError> {
+        self.check_quotas(change.document(), change.frontiers())?;
+        for run in change.inserted() {
+            let end = counter(&self.base, run.span.first.station());
+            let based = run.elements().take_while(|(dot, ..)| dot.counter() <= end);
+            for (dot, locus, glyph) in based {
+                if self.base.sequence().locus(dot) != Some(locus)
+                    || glyph.is_some_and(|glyph| self.base.characters().get(&dot) != Some(&glyph))
+                {
+                    return Err(HistoryError::Base(dot));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate_claim(&self, claim: &Claim) -> Result<(), HistoryError> {
+        let rows = claim.held().iter();
+        self.check_quotas(
+            claim.document(),
+            rows.map(|(&station, &end)| (station, end)),
+        )
+    }
+
+    fn check_quotas(
+        &self,
+        document: DocumentId,
+        frontiers: impl IntoIterator<Item = (u32, u64)>,
+    ) -> Result<(), HistoryError> {
+        let expected = self.base.document();
+        if document != expected {
+            return Err(HistoryError::Document {
+                expected,
+                received: document,
+            });
+        }
+        for (station, end) in frontiers {
+            let ceiling = self
+                .ceiling(station)
+                .ok_or(HistoryError::Station(station))?;
+            if end > u64::from(ceiling) {
+                return Err(HistoryError::Quota { station, ceiling });
+            }
+        }
+        Ok(())
+    }
+}
