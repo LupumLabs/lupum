@@ -33,7 +33,7 @@ gem install lupum
 ```
 
 Core `#![no_std]` Rust crates (`wolves`, `beowulf`, `lupum-plugin`, `loup`, `lupe`,
-`lupo`, `loopem`, `hce`, `minerva`) and MCP firewalls (`wolfgang-mcp`,
+`lupo`, `loopem`, `hce`, `minerva`, `fora`) and MCP firewalls (`wolfgang-mcp`,
 `wolfgang-mcp-http`) are published on [crates.io](https://crates.io/users/LupumLabs).
 See [engine/README.md](engine/README.md), [engine/CHANGELOG.md](engine/CHANGELOG.md),
 and [engine/host/README.md](engine/host/README.md) for gateway CLI and SDK usage.
@@ -105,8 +105,9 @@ infrastructure, and runtime building blocks:
 - **Formal methods & proof bridges (`proofs/`):** Reusable Lean 4 libraries and
   extraction workflows connecting mathematical specifications directly to
   executable Rust code.
-- **Causal concurrency & logical frontends (`minerva/`, `issy/`, `or/`):**
-  Logical clocks, causal delivery, CRDT primitives, and specification frontends.
+- **Causal concurrency & logical frontends (`minerva/`, `fora/`, `issy/`, `or/`):**
+  Logical clocks, causal delivery, CRDT primitives, replicated mailboxes and
+  threads, and specification frontends.
 - **Security operations, provenance & assurance (`will/`, `ledger/`):**
   Tooling for pinning source claims, enforcing capability boundaries, tracking
   evidence freshness, and auditing correspondence between specifications and

@@ -1,0 +1,314 @@
+= fora: Design Record
+:toc: macro
+
+toc::[]
+
+== Boundary
+
+`fora` owns replicated message passing, thread and label organization, read-state tracking, and
+deterministic retrieval. It builds on published `minerva` (`Dot`, `DotSet`, `Kairos`, `LocalClock`).
+
+Transport, storage durability, authentication, field projection, archival storage, and higher-level
+governance remain outside the crate and belong to the host. `Entry` and `Page` expose plain borrowed
+references so hosts can project or serialize them using any format or query grammar.
+
+== Invariants
+
+One path, one lattice:: Every write has a causal identity (`Dot`) that moves monotonically through
+_unseen_, _live_, and _gone_. `Board::settle` is the sole mutation path and joins states pointwise.
+Local writes construct a `Delta` and settle it through the exact same path as remote deltas.
+Derived closure:: A label attached to a single message disappears once that message is retired.
+Every replica derives this removal locally without minting a new event. Because closure only removes
+entries and removal never revives them, it commutes with state joins.
+Order independence:: Admission of a record never depends on what other records happen to be held,
+aside from configured `Limits` ceilings and conflicting identities. Otherwise delivery order would
+become observable.
+Atomic refusal:: The exact additions and removals of a change are computed before committing. Only
+the secondary index is touched prior to the final check, and any failure rolls it back completely so
+a refused operation leaves the board unchanged.
+Cost follows live state:: Retired history is compressed into contiguous spans (`Runs`). A trillion
+retired dots preceding one surviving message still serialize as a single span and consume no extra
+memory.
+Replay is absorption:: Replaying a journal of deltas (created or absorbed by a station) over any
+snapshot taken at or after the journal started reproduces the exact live board. Entries already
+captured in the snapshot are idempotent no-ops, so the snapshot and journal share no sequence number
+and a crash between replacing the snapshot and replacing the journal is harmless.
+Canonical wire bytes:: Every value has a single canonical binary encoding, and decoders reject all
+non-canonical encodings.
+Whole snapshots:: Every snapshot terminates with a `0` sentinel byte (never a valid station ID)
+followed by an 8-byte integrity fingerprint (`Print`) over all preceding bytes. Without that trailer,
+a snapshot truncated cleanly between two spans would still parse as valid, silently dropping messages
+and causing a recovered station to mint colliding IDs. Because no valid snapshot is a prefix of
+another, any truncation is rejected. The 64-bit fingerprint detects any modification within a single
+8-byte word and all but roughly 1 in 2^64^ multi-word corruptions (it catches accidental corruption,
+not adversarial tampering).
+Read-only by type:: `Board` exposes no public mutators, and `Station` is intentionally not `Clone`.
+
+== Design Decisions
+
+*Time is an explicit argument.* `Station::send` and `Station::absorb` take the host's clock reading
+rather than querying an OS clock. The board persists its hybrid clock `horizon`, so even an emptied
+mailbox remembers how far logical time has advanced. Every `Delta` also carries a horizon: a retired
+message leaves no timestamp behind, yet peers learning of its retirement must still stamp later
+writes past it.
+
+*Single-threaded `&mut` ownership.* `Station` takes `&mut self` without internal locks. Hosts that
+share a station across tasks wrap it in their own synchronization primitive.
+
+*Retiring requires visibility.* `Station::retire` refuses unseen message IDs (`Refusal::Unknown`).
+Allowing blind retirement could destroy a message still in flight before any local reader saw it.
+
+*Beacons carry per-station survivor digests.* A causal context alone cannot tell whether a peer still
+holds a message that this replica already retired. Including a 64-bit content digest of live records
+per station solves both problems: converged replicas stay completely silent after one beacon, and
+identical IDs minted with different content surface immediately. If a beacon would exceed
+`max_frame_bytes`, it drops per-gap exceptions (sending gap-free floors only) and includes a `Print`
+of the full beacon: matching prints mean both boards agree on replicated state (beacons omit local
+`horizon` and `Limits`); otherwise the peer replies with everything above the omitted floor and
+sends its own beacon in return.
+
+*Read marks store complements.* A read mark records everything its writer had seen _except_ the
+messages still unread in that mailbox. Marking an entire mailbox read therefore costs one compact
+record regardless of mailbox size. Each newer mark subsumes the marks it replaces, so read state
+never regresses once both are delivered whole. If a repair splits across multiple frames, a message
+may briefly appear unread again, but unread mail is never hidden.
+
+*Lightweight unread inspection (`Glance` and `Unread::peek`).* Short-lived processes (such as CLI
+status hooks) that only need unread counts or body previews can use `Glance` over a snapshot and
+journal (or `Unread::peek` over a snapshot alone). Skipping secondary index construction avoids most
+of the restore work and avoids needing to know the writer's `Limits`. `Glance::recent` returns the
+leading raw bytes of the newest unread bodies up to a caller-supplied cap; decoding or sanitizing
+those bytes for display is left to the host.
+
+*`Glance` folds rather than joining.* For messages and read marks, `Station::recover` retires
+anything marked gone by any part and otherwise keeps the first record observed for an identity. Once
+a record is gone (whether explicitly retired or dropped via implicit message-label closure),
+sequential replay ignores later records for that dot. By contrast, `Delta::join` suppresses
+conflicts only for dots that are explicitly retired in one of the joined parts; if a message-level
+label disappeared only through implicit closure, joining its original claim with a colliding write
+still reports `Refusal::Conflict`. Because `Glance` performs a fast fold without full validation or
+limit checks, it can succeed on inputs that `Station::recover` would refuse.
+
+*Read the journal before the snapshot.* If a host compacts concurrently while a short-lived reader
+runs (replacing the snapshot and then replacing the journal with an empty file), reading the journal
+first guarantees no gap: at worst the reader combines older journal entries with the newer snapshot,
+and duplicate entries are harmless. Reading the snapshot first risks missing everything written
+between the old snapshot and the newly emptied journal. For the same reason, a journal file is
+append-only and never truncated in place: to reset it or discard a failed append, replace it
+atomically with a new file. Truncating in place could let a concurrent reader observe lost entries or
+a stitched mix of old and new entries with valid checksums.
+
+*Deltas are joinable.* `Delta::join` takes the maximum state per dot (`withheld < live < gone`),
+allowing hosts to persist a batch of local writes once and ship them together. Dropping 4,000
+adjacent labels collapses into a single frame under 40 bytes rather than 4,000 separate frames. By
+contrast, salvaged peer atoms absorbed sequentially via `Delta::atoms` must be journaled separately
+in absorption order: `Delta::join` itself can succeed while absorbing or replaying the joined delta
+returns `Refusal::Conflict`, because conflict checks run before implicit message-label closure
+drops an earlier label.
+
+*Payload ceilings are enforced at admission, not decode.* Rejecting an oversized message body inside
+`Frame::decode` would discard the entire frame and cause every subsequent beacon to retransmit the
+same undecodable frame forever. Instead, `Frame::decode` bounds total frame length via
+`max_frame_bytes`, `Station::absorb` enforces `max_payload_bytes`, and `Delta::atoms` lets the host
+salvage every other record in the frame. Likewise, a syntactically valid snapshot containing an
+oversized body returns `RestoreError::Refused` rather than `RestoreError::Decode`.
+
+*Journals store deltas as absorbed.* `Station::recover` replays the station's own persisted writes
+alongside peer deltas (whereas `Station::absorb` refuses deltas referencing this station's ID beyond
+its local high-water mark, while still allowing peers to repair a gap below that high-water mark).
+Each journal entry wraps one delta frame of unbounded length so one logical write is one atomic
+entry. Withheld claims in a journal entry never modify board state directly, so `Station::recover`
+ignores their record payloads while still scanning the identities they name to detect references
+beyond this station's high-water mark (rollback evidence).
+
+*Distinguishing crash truncation from corruption.* Hosts append and `fsync` journal entries one at a
+time before publishing frames, so a power cut can only leave the trailing entry incomplete, and no
+peer ever received that entry. `Journal::read` silently ignores a clean trailing truncation while
+reporting any malformed header or checksum mismatch as `DecodeError::DamagedJournal`, because
+skipping a damaged entry could let the station re-mint an ID that peers already hold. Each entry
+stores `length`, `!length` (bitwise complement), and a 64-bit FNV-1a checksum so a corrupted length
+field does not pass for a clean truncation (except under correlated bit flips affecting identical
+bits in both `length` and `!length`; see Known Limits).
+
+*Syncing directories and rewriting state on restart.* On Unix filesystems, a power cut can lose a
+newly created directory even after files inside it were synced, which could let a station re-enroll
+under an ID peers already know. Hosts must `fsync` every newly created directory's parent before
+publishing. Similarly, immediately after `Station::recover` on restart, hosts must write a fresh
+snapshot and empty journal before mutating or publishing: if a prior process failed to sync an
+existing file, a later `fsync` on the same file descriptor may not surface the earlier write error.
+
+*Reclamation policy belongs to the host.* Labels on threads or topics and read marks outlive the
+messages they cover and count against `Limits`. Replicas cannot safely infer when a thread or topic
+is permanently finished (a late reply can always arrive on a locally empty thread, so auto-dropping
+would violate monotonicity in <<seam>>). `Board::tagged_subjects` and `Board::readers` enumerate all
+live labels and read marks so a restarted host can sweep finished threads/topics and departed readers
+without maintaining a separate ledger.
+
+*Rollback detection.* `Station::absorb` and `Station::recover` compare surviving references to this
+station's ID (including inside replies, labels, and read marks) against the local high-water mark
+(`Board::seen().high_water_of(id)`). A missing local write *below* the high-water mark is a
+recoverable gap that a peer may legitimately fill, whereas a surviving counter *above* the
+high-water mark is evidence of possible rollback (or an unauthenticated peer naming arbitrary dots)
+and risks minting colliding identities. Those are refused with `Refusal::Unminted`, signaling the
+host to enroll under a fresh station ID without losing board data. Successful recovery cannot by
+itself establish journal completeness if complete trailing entries were lost with no surviving
+reference past the recovered high-water mark (see Known Limits).
+
+== Known Limits
+
+* **No built-in authentication.** Any peer whose frames are passed to `Station::absorb` can send
+  under any `Address`, retire any message, or reference arbitrary dots. Hosts must authenticate
+  frames before calling `absorb`.
+* **Clock skew ahead of peers.** A station whose clock jumped far ahead will have its deltas refused
+  (`Refusal::Ahead`) until peers' clocks catch up. Earlier live messages can still be salvaged via
+  `Delta::atoms`, whereas retirements in beacon replies carry the station's horizon and wait until
+  clocks catch up. Snapshots persist that horizon; a host that cannot wait may start an empty board
+  under a fresh ID, though previously refused messages stay in the old state and resending them may
+  produce duplicates.
+* **Rollback detection window.** `Refusal::Unminted` catches rollback while peers remain ahead of the
+  rolled-back station. Once the station mints past its lost writes, divergence is caught via
+  `Refusal::Conflict` only while the conflicting writes remain live.
+* **Whole-entry journal loss.** A journal missing complete trailing entries looks identical to a
+  shorter valid journal; only later writes from the same station (creating a visible gap) or peer
+  records referencing the lost dots can reveal the missing writes. Without either, the station could
+  re-mint the lost IDs.
+* **Non-atomic filesystem length extensions.** Some filesystems extend file length before flushing
+  data blocks. If power fails in between, the trailing entry may contain zeroed or stale bytes that
+  fail header or checksum verification. `Journal::read` treats this as `DamagedJournal` and refuses
+  startup rather than risking silent ID reuse, even though no published write was lost.
+* **Correlated bit flips.** Corruption that flips identical bits in both an entry's `length` field
+  and its bitwise complement `!length` could appear as a clean trailing truncation.
+* **Snapshot-only peeks.** `Unread::peek` inspects only a snapshot and therefore lags by whatever is
+  uncompacted in the journal. Use `Glance` when a journal is present.
+* **Mismatched `Limits` across replicas.** Replicas with tighter ceilings may refuse records that
+  peers admit until live state is retired or swept. Retiring never frees seen history: exceeding a
+  lower `max_stations` or `max_context_exceptions` across an unfillable gap requires restoring with a
+  higher ceiling.
+* **Exception buildup across gaps.** A frame arriving far past a missing dot can hit
+  `max_context_exceptions` until the next beacon repairs the gap in order. A refused write itself
+  creates a gap, so subsequent writes from that same station count against `max_context_exceptions`
+  until the refused write fits or is retired.
+* **Oversized peer frames.** A frame exceeding the receiver's `max_frame_bytes` fails in
+  `Frame::decode`, so none of its contents can be salvaged via `Delta::atoms`.
+* **Read-mark splitting under `Delta::atoms`.** Salvaging a refused delta atom by atom can separate a
+  replacement read mark from the retirement of the mark it replaced; if the new mark is refused,
+  covered messages temporarily appear unread until it fits.
+* **Permanent station IDs.** Seen station IDs are never forgotten; every station ID whose writes
+  have been observed permanently occupies one slot of `max_stations`.
+* **Concurrent unlabel vs. send.** Dropping a thread or topic label concurrently with a new message
+  to that thread or topic removes the label for the whole thread or topic, including the new message
+  once merged.
+* **Pacing mutual refusals.** Two boards that each refuse part of the other will continually disagree
+  on beacons. Hosts must pace beacon replies (for example, `examples/host` answers each peer at most
+  once per heartbeat).
+
+== Wire Format, Version 1
+
+The binary grammar is documented in `src/wire.rs`. Journal entry framing lives in `src/journal.rs`
+and is local to disk rather than part of the peer wire protocol. Both `Print` (`src/record.rs`) and
+the per-station digest mix (`src/causal.rs`) are exchanged between peers, so changing either requires
+a new frame version.
+
+A version 1 frame never emits a record kind or flag outside its grammar, because version 1 decoders
+reject unknown kinds or flags at the frame boundary. Any future protocol version communicating with a
+version 1 peer must encode unsupported records as `Withheld` claims. Until those records are retired,
+each creates a gap on the version 1 peer (counting subsequent writes from that station against
+`max_context_exceptions` and re-appearing in beacon replies).
+
+`tests/golden/v1.txt` freezes canonical vectors covering every valid construct and every refusal
+condition except sheer frame length, serving as a conformance suite for independent implementations.
+
+Version 1 is the wire format published in `0.1.0`. Prior to that first release (on 2026-12-22), two
+pre-release exceptions were made to `tests/golden/v1.txt` without bumping the version byte: five
+`snapshot` vectors gained the trailing `0` sentinel and 64-bit `Print` (peer frames were unchanged;
+any snapshot written by an earlier pre-release build lacks that trailer and is rejected by
+`wire::decode_snapshot`, so start a fresh station under a new station ID instead of restoring the
+old snapshot), and the `a body past the ceiling`
+vector kept its bytes while changing its verdict when payload-size enforcement moved from decode to
+admission.
+
+== Architectural Lessons Encoded as Regression Tests
+
+Several failure modes encountered in early prototypes are covered by permanent regression tests:
+
+. **Independent snapshot and datagram limits:** Snapshots must not share the UDP datagram ceiling
+  (`max_frame_bytes`), or a board larger than one datagram cannot be persisted.
+. **Multi-frame repair replies:** Anti-entropy responses larger than `max_frame_bytes` must split
+  into independent frames (`Delta::frames`) rather than failing to send.
+. **Visibility before retirement:** Retiring an unseen identity must be refused (`Refusal::Unknown`)
+  so an acknowledgment cannot silently drop a message still in flight.
+. **Run-encoded history:** One surviving old message beneath thousands of retired messages must
+  encode as compact runs, not individual dots, so repair stays within decode budgets.
+. **Persisted clock horizon:** Restoring an emptied board must preserve its hybrid clock `horizon` so
+  subsequent messages never sort before retired ones.
+
+== The Store Seam [[seam]]
+
+`src/causal.rs` is the only module in `fora` that performs causal state merging. It is isolated behind
+an internal seam so it can be replaced in the future by a general causal _domain_ (one shared causal
+context and dot-indexed store with sets, registers, and maps as views over it). Separate per-collection
+CRDTs do not suffice: a label can reference a message by dot, and a read mark is a set of dots, so all
+three record types require one shared identity space. A single context also distinguishes a retired
+message from one not yet delivered, yielding one beacon, one snapshot, and one atomic refusal path.
+
+Sharing a context does not couple record lifetimes: records may arrive in any order (including a
+label before its message), message labels die with their message while thread/topic labels persist,
+and read marks outlive the messages they cover.
+
+Requirements `fora` places on any causal domain implementation, together with the tests verifying
+each requirement:
+
+[cols="3,2"]
+|===
+| Requirement | Verification Test
+
+| *Transactional preview.* Compute exact additions and removals before committing without cloning the
+  store. Any refusal leaves state untouched.
+| `a_refusal_changes_nothing`
+
+| *Derived removal.* Between preview and commit, allow the caller to add further removals (and only
+  removals). Message-level label closure relies on this without minting a dot.
+| `a_label_wins_over_a_concurrent_removal_but_dies_with_its_message`
+
+| *Run-compressed history.* Retired history must cost contiguous runs on the wire and in memory; only
+  dots above a gap count individually against `max_context_exceptions`. Enumerating every retired dot
+  would blow past decode budgets whenever one old message survives under thousands of retired ones.
+| `one_old_survivor_does_not_make_repair_cost_its_history`
+
+| *Composable frames.* Large deltas must split into independent frames that are valid deltas on their
+  own; admitted frames commute in any order, while dropped frames or frames temporarily refused under
+  `Limits` are repaired through subsequent beacon anti-entropy.
+| `a_delta_splits_into_independent_parts`
+
+| *Per-station digests.* Maintain a live-record digest per station covering dots and canonical
+  contents so split deliveries and silent loss are detected in one round trip.
+| `one_round_trip_repairs_any_loss`
+
+| *Withheld claims.* Allow a delta to state that a dot is live without resending its payload; a
+  receiver lacking the payload learns nothing and retires nothing.
+| `an_answer_to_a_stale_beacon_buries_nothing`
+
+| *Bounded beacons.* When gaps overflow one frame, fall back to gap-free floors plus a whole-beacon
+  fingerprint so converged peers still stop in one message.
+| `a_crowded_beacon_is_owed_only_what_it_left_out`,
+  `a_beacon_with_too_many_gaps_still_fits_a_frame`
+
+| *Typed conflict detection.* Two distinct records under the same dot must yield a typed refusal
+  naming the colliding dot.
+| `a_twice_minted_identity_is_reported_on_every_path`
+|===
+
+Because derived removals mint no dot, replicas converge only if the closure rule depends solely on
+merged state and is monotonic (anything removed in one state stays removed in every later state).
+Message-label closure satisfies both: a label is dropped once its target message is seen and not
+live, and a retired message never returns. The preview must therefore reflect the post-merge state
+and accept dropping entries the delta was about to add.
+
+The merge semantics match `minerva`'s `Dotted<DotFun<_>>`, verified directly by
+`absorbing_is_minervas_causal_merge`. Any public domain API should enforce at the type level that a
+previewed change can only be committed to the exact store instance it was computed from (currently
+maintained internally by `Board::settle`).
+
+Record semantics, admission rules, label closure, secondary indexes, clock horizon tracking, delta
+joining, journal replay, `Glance` folding, and rollback-evidence scanning remain in `fora`. Delta
+joining, folding, and replay operate solely on deltas without requiring extra domain hooks.

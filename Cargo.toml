@@ -2,7 +2,7 @@
 # build Minerva; workspace membership introduces no library dependency.
 [workspace]
 resolver = "3"
-members = ["affect", "affectio", "affectus", "belle", "cubical", "engine/beowulf", "engine/loopem", "engine/loup", "engine/lupe", "engine/lupo", "engine/lupum-plugin", "engine/wolfgang-mcp", "engine/wolves", "hce", "helly", "horatio", "intuit", "intuitif", "issy", "issy-macros", "minerva", "minerva/bench", "or", "potentia", "rhapsody", "titania", "vav", "vave", "will"]
+members = ["affect", "affectio", "affectus", "belle", "cubical", "engine/beowulf", "engine/loopem", "engine/loup", "engine/lupe", "engine/lupo", "engine/lupum-plugin", "engine/wolfgang-mcp", "engine/wolves", "fora", "hce", "helly", "horatio", "intuit", "intuitif", "issy", "issy-macros", "minerva", "minerva/bench", "or", "potentia", "rhapsody", "titania", "vav", "vave", "will"]
 exclude = ["wills"]
 default-members = ["minerva"]
 
