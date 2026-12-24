@@ -1,5 +1,7 @@
-use crate::metis::{Anchor, Dotted, Locus};
+use crate::metis::dot::RawDot;
+use crate::metis::{Anchor, DotSet, Dotted, Locus, Rhapsody};
 
+use super::super::super::{check_store_visual_anchors, d};
 use super::super::{Seq, clock, delete, insert, woven};
 
 #[test]
@@ -94,4 +96,85 @@ fn test_visual_insert_top_rank_lands_immediately_after_the_caret() {
 
     // 'X' reads immediately after 'a' and before 't': "caXt", not "catX".
     assert_eq!(r.store().order(), [dot_c, dot_a, dot_x, dot_t]);
+}
+
+#[test]
+fn test_anchor_for_visual_insert_reads_a_long_shared_caret_chain() {
+    // Three writers insert at one caret, all in place, so one-slot fragments
+    // fill several levels of the order thread. Every third element is deleted
+    // before the next insertion, which still anchors on its tombstone.
+    let clk = clock(1);
+    let mut replica: Seq = Dotted::new();
+    let caret = insert(&mut replica, &clk, 1, None);
+    let mut expected = Anchor::After(caret.into());
+    for step in 0..300u32 {
+        let anchor = replica.store().anchor_for_visual_insert(Some(caret.into()));
+        assert_eq!(anchor, expected);
+        let dot = d(2 + step % 3, 1 + u64::from(step / 3));
+        let rank = clk.now(0u16);
+        replica.merge_from(&woven(dot, Locus { anchor, rank }));
+        if step % 3 == 0 {
+            let mut gone = DotSet::new();
+            let _ = gone.insert(dot);
+            replica.merge_from(&Dotted::from_context(gone));
+        }
+        expected = Anchor::Before(dot.into());
+    }
+    assert_eq!(replica.store().order_len(), 201);
+    check_store_visual_anchors(replica.store());
+}
+
+#[test]
+fn test_anchor_for_visual_insert_walks_a_region_the_thread_does_not_hold() {
+    // Unplaced elements hold no slot, so these carets take the chain walk:
+    // an unwoven anchor, its waiting children, a non-dot coordinate, a
+    // self-anchored element, and a cycle of two.
+    let clk = clock(1);
+    let mut store = Rhapsody::new();
+    let missing = d(1, 5);
+    let [waiting, ahead, behind] = [d(2, 1), d(3, 1), d(4, 1)];
+    let zero = RawDot::new(1, 0);
+    let [on_zero, own, left, right] = [d(5, 1), d(6, 1), d(7, 1), d(8, 1)];
+    for (dot, anchor) in [
+        (waiting, Anchor::After(missing.into())),
+        (ahead, Anchor::Before(waiting.into())),
+        (behind, Anchor::After(waiting.into())),
+        (on_zero, Anchor::After(zero)),
+        (own, Anchor::After(own.into())),
+        (left, Anchor::After(right.into())),
+        (right, Anchor::Before(left.into())),
+    ] {
+        let rank = clk.now(0u16);
+        assert!(store.weave(dot, Locus { anchor, rank }));
+        assert!(!store.is_reachable(dot));
+    }
+    for (caret, successor) in [
+        (RawDot::from(missing), ahead),
+        (waiting.into(), behind),
+        (zero, on_zero),
+        (own.into(), own),
+        (right.into(), right),
+    ] {
+        assert_eq!(
+            store.anchor_for_visual_insert(Some(caret)),
+            Anchor::Before(successor.into())
+        );
+    }
+    check_store_visual_anchors(&store);
+
+    // The missing anchor lands: the same carets now read the thread.
+    let rank = clk.now(0u16);
+    assert!(store.weave(
+        missing,
+        Locus {
+            anchor: Anchor::Origin,
+            rank
+        }
+    ));
+    assert!(store.is_reachable(ahead));
+    assert_eq!(
+        store.anchor_for_visual_insert(Some(missing.into())),
+        Anchor::Before(ahead.into())
+    );
+    check_store_visual_anchors(&store);
 }

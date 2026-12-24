@@ -1,18 +1,16 @@
 extern crate alloc;
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use super::{DotSet, StationDots};
+use super::{DotSet, RunSet, StationDots};
 
 mod error;
 mod pure;
-mod runs;
 
 pub use error::{HaveSetDecodeBudget, HaveSetDecodeError, HaveSetEncodeError};
 
 use pure::{HAVE_SET_WIRE_V1, PureDecodeError};
-use runs::{maximal_run_count, maximal_runs};
 
 // Lifecycle preflight reuses the codec's header width.
 pub use pure::HAVE_SET_WIRE_HEADER_LEN;
@@ -81,12 +79,17 @@ impl V1EncodePlan {
         let mut encoded_len = HAVE_SET_WIRE_HEADER_LEN;
         let mut exceptions = 0usize;
         for (&station, slot) in &dots.stations {
-            let runs = maximal_run_count(&slot.above);
+            let runs = slot.above.run_count();
             let _ = run_count_v1(station, runs)?;
             encoded_len = encoded_len
                 .saturating_add(HAVE_SET_STATION_LEN)
                 .saturating_add(runs.saturating_mul(HAVE_SET_RUN_LEN));
-            exceptions = exceptions.saturating_add(slot.above.len());
+            // A run can name more dots than `usize` counts, and a saturated
+            // budget would refuse the very frame it travels with.
+            exceptions = usize::try_from(slot.above.dots())
+                .ok()
+                .and_then(|dots| exceptions.checked_add(dots))
+                .ok_or(HaveSetEncodeError::TooManyExceptions { station })?;
         }
 
         Ok(Self {
@@ -137,11 +140,10 @@ const fn lift(error: PureDecodeError) -> HaveSetDecodeError {
 
 impl DotSet {
     /// Exact byte length of a successful [`encode_v1`](Self::encode_v1),
-    /// computed without allocating the frame or its canonical runs.
+    /// computed without allocating the frame.
     ///
     /// Embedding protocols use this to enforce their outer byte budget before
-    /// asking the canonical encoder to allocate. The walk is
-    /// `O(stations + exceptions)`.
+    /// asking the canonical encoder to allocate. The walk is `O(stations)`.
     ///
     /// # Errors
     ///
@@ -167,7 +169,9 @@ impl DotSet {
     /// # Errors
     ///
     /// Returns [`HaveSetEncodeError::TooManyStations`] or
-    /// [`HaveSetEncodeError::TooManyRuns`] when a v1 count is not representable.
+    /// [`HaveSetEncodeError::TooManyRuns`] when a v1 count is not representable,
+    /// and [`HaveSetEncodeError::TooManyExceptions`] when no
+    /// [`HaveSetDecodeBudget`] can state the exceptions.
     pub fn encode_v1(&self) -> Result<HaveSetFrameV1, HaveSetEncodeError> {
         let plan = V1EncodePlan::for_set(self)?;
         let mut out = Vec::with_capacity(plan.encoded_len);
@@ -176,12 +180,11 @@ impl DotSet {
         for (&station, slot) in &self.stations {
             out.extend_from_slice(&station.to_be_bytes());
             out.extend_from_slice(&slot.floor.to_be_bytes());
-            let runs = maximal_runs(&slot.above);
-            let run_count = run_count_v1(station, runs.len())?;
+            let run_count = run_count_v1(station, slot.above.run_count())?;
             out.extend_from_slice(&run_count.to_be_bytes());
-            for (start, len) in runs {
+            for (start, last) in slot.above.runs() {
                 out.extend_from_slice(&start.to_be_bytes());
-                out.extend_from_slice(&len.to_be_bytes());
+                out.extend_from_slice(&(last - start + 1).to_be_bytes());
             }
         }
         debug_assert_eq!(out.len(), plan.encoded_len);
@@ -265,7 +268,7 @@ impl DotSet {
     /// [`HaveSetDecodeError::ZeroLengthRun`],
     /// [`HaveSetDecodeError::NonMaximalRun`], and
     /// [`HaveSetDecodeError::RunOverflow`] for the canonical-form violations; and
-    /// [`HaveSetDecodeError::RunTooLong`] when the runs would materialize more dots
+    /// [`HaveSetDecodeError::RunTooLong`] when the runs name more dots
     /// than the input length justifies. Never panics on adversarial input.
     pub fn from_prefix(bytes: &[u8]) -> Result<(Self, &[u8]), HaveSetDecodeError> {
         Self::from_prefix_with_budget(bytes, HaveSetDecodeBudget::new(bytes.len()))
@@ -307,7 +310,7 @@ impl DotSet {
         for &(station, floor) in &decoded.stations {
             // The core emits each station's runs contiguously under its id,
             // in frame order, so a linear cursor partitions them exactly.
-            let mut above = BTreeSet::new();
+            let mut above = RunSet::new();
             while let Some(&(run_station, start, len)) = decoded.runs.get(next_run) {
                 if run_station != station {
                     break;
@@ -316,9 +319,7 @@ impl DotSet {
                 // `u64` ceiling; the total fallbacks keep this fold
                 // panic-free without leaning on the proof.
                 let last = start.checked_add(len.saturating_sub(1)).unwrap_or(start);
-                for dot in start..=last {
-                    let _ = above.insert(dot);
-                }
+                let _ = above.insert(start, last);
                 next_run += 1;
             }
             let _ = stations.insert(station, StationDots { floor, above });
@@ -333,7 +334,9 @@ impl DotSet {
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod encode_plan_tests {
-    use super::{HaveSetEncodeError, run_count_v1, station_count_v1};
+    use super::super::Dot;
+    use super::{DotSet, HaveSetEncodeError, run_count_v1, station_count_v1};
+    use crate::metis::VersionVector;
 
     #[test]
     fn v1_counts_accept_the_exact_limit() {
@@ -358,6 +361,33 @@ mod encode_plan_tests {
                 runs: first_too_many,
             })
         );
+    }
+
+    /// Two stations can hold more exceptions than any budget states. The frame
+    /// refuses; it never carries a budget that would reject it.
+    #[test]
+    fn v1_exceptions_are_exact_or_refused() {
+        let mut seen = VersionVector::new();
+        seen.observe(1, u64::MAX);
+        let mut dots = DotSet::from_cut(&seen);
+        assert!(dots.remove(Dot::from_parts(1, 1).unwrap()));
+        let frame = dots.encode_v1().unwrap();
+        assert_eq!(frame.required_budget().max_dots(), usize::MAX - 1);
+        assert_eq!(
+            DotSet::from_bytes_with_budget(frame.as_bytes(), frame.required_budget()).as_ref(),
+            Ok(&dots)
+        );
+
+        assert!(dots.insert(Dot::from_parts(2, 2).unwrap()));
+        assert_eq!(
+            dots.encode_v1().unwrap().required_budget().max_dots(),
+            usize::MAX
+        );
+        assert!(dots.insert(Dot::from_parts(2, 4).unwrap()));
+        let refused = HaveSetEncodeError::TooManyExceptions { station: 2 };
+        assert_eq!(dots.encode_v1(), Err(refused));
+        assert_eq!(dots.encoded_len(), Err(refused));
+        assert_eq!(dots.exceptions_len(), usize::MAX);
     }
 }
 

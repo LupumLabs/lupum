@@ -13,7 +13,7 @@ impl OrderThread {
     /// carrying the slot rather than at the end of its left neighbor,
     /// which is what the splice paths need to find the fragment a
     /// boundary opens.
-    fn leaf_at_slot_start(&self, position: usize) -> (u32, usize) {
+    pub(super) fn leaf_at_slot_start(&self, position: usize) -> (u32, usize) {
         debug_assert!(position < self.slot_len());
         let mut id = self.root;
         let mut remaining = position;

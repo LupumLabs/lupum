@@ -209,7 +209,10 @@ is a future CI leg, not a local one (this machine is Apple Silicon macOS).
   mint, compose, one `order()` read): arc 1 / C8, the studio's dominating
   cost before the S116 maintained index.
 | `rhapsody/prepend_session` | The S127 insert-before path: the Fugue
-  placement descent, exercised at the document start where it is deepest.
+  placement rule, exercised at the document start.
+| `rhapsody/shared_caret_session` | Two exchanging writers alternating at one
+  caret (1,250/2,500/5,000 rounds). Every insertion lengthens the caret's
+  `Before` chain, so time per round shows whether the seam read follows it.
 | `rhapsody/typing_at_size` | Per-keystroke write cost AT document size
   (4k/16k/64k, S181): a typist adopts a prebuilt document and types at the
   tail through the facade, so the swept rate exposes the composed write
@@ -394,7 +397,9 @@ is a future CI leg, not a local one (this machine is Apple Silicon macOS).
 | `rhapsody/condense` | Tombstone excision of a dead chain under a `Retired`
   claim: the GC arc.
 | `lattice/dotset_merge`, `dotset_intersect` | The have-set folds the
-  survivor law leans on (the S104 two-pointer walk's numbers).
+  survivor law leans on. `dotset_merge/1-hole-100000` and
+  `dotset_covers/1-hole-100000` take a long document after one deletion near
+  its start: one run, so expected nanoseconds.
 | `lattice/vv_difference` | The co-Heyting residual (PRD 0014), the
   anti-entropy owed-set read.
 | `lattice/delta_for` vs `delta_for_since` | The arc-2 pair: the floored

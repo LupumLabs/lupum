@@ -1,0 +1,9 @@
+<{"jsonrpc":"2.0","id":"s0","method":"roots/list","params":{"note":1}}
+<{"jsonrpc":"2.0","id":"s1","method":"roots/list","params":{"note":1}}
+<{"jsonrpc":"2.0","id":"s2","method":"roots/list","params":{"note":1}}
+<{"jsonrpc":"2.0","id":"s3","method":"roots/list","params":{"note":1}}
+<{"jsonrpc":"2.0","id":"s4","method":"roots/list","params":{"note":1}}
+<{"jsonrpc":"2.0","id":"s1","method":"roots/list"}
+>{"jsonrpc":"2.0","id":1,"result":{"roots":[]}}
+<{"jsonrpc":"2.0","id":"s9","method":"roots/list"}
+<{"jsonrpc":"2.0","id":"s9","method":"ping"}

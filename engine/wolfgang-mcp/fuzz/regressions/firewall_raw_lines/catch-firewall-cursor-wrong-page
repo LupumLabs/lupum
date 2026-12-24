@@ -1,0 +1,7 @@
+>{"jsonrpc":"2.0","id":1,"method":"resources/list"}
+<{"jsonrpc":"2.0","id":1,"result":{"resources":[],"nextCursor":"a"}}
+>{"jsonrpc":"2.0","id":1,"method":"resources/list"}
+<{"jsonrpc":"2.0","id":2,"result":{"resources":[],"nextCursor":"b"}}
+>{"jsonrpc":"2.0","id":3,"method":"resources/list","params":{"cursor":"wolfgang:0"}}
+>{"jsonrpc":"2.0","id":4,"method":"resources/list","params":{"cursor":"wolfgang:1"}}
+>{"jsonrpc":"2.0","id":5,"method":"resources/list","params":{"cursor":"wolfgang:2"}}

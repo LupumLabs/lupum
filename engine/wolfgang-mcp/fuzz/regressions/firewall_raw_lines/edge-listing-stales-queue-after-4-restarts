@@ -1,0 +1,11 @@
+>{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_note","arguments":{}}}
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}]}}
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
+<{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}]}}
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
+<{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}]}}
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
+<{"jsonrpc":"2.0","id":4,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}]}}
+>{"jsonrpc":"2.0","id":"l","method":"tools/list"}
+<[{"jsonrpc":"2.0","id":5,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}]}},{"jsonrpc":"2.0","id":6,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}],"nextCursor":"n"}}]

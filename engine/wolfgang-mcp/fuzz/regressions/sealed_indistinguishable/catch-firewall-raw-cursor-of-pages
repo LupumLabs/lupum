@@ -1,0 +1,1 @@
+f[{"jsonrpc":"2.0","id":1,"method":"resources/list"},{"jsonrpc":"2.0","id":2,"method":"prompts/list"}] E{"jsonrpc":"2.0","id":1,"result":{"resources":[],"nextCursor":"raw"}}C{"jsonrpc":"2.0","id":2,"result":{"prompts":[],"nextCursor":"raw"}}

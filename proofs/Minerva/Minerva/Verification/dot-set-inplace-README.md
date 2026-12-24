@@ -1,5 +1,8 @@
 # Generated in-place DotSet merge
 
+This models the source as of `ce8cfe73e`, with a `BTreeSet` of exceptions, as in
+minerva 0.3.14. The shipped `DotSet` holds runs, which nothing here covers yet.
+
 `Minerva.Verification.DotSetInplace` proves correspondence for the existing
 `DotSet::merge_from` body selected by the private owned extraction contact
 `dot_set_merge_from_extraction_root`. The contact calls that method and returns

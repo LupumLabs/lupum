@@ -3,6 +3,7 @@ extern crate alloc;
 use alloc::collections::BTreeSet;
 use proptest::prelude::*;
 
+use super::super::RunSet;
 use super::{Dot, DotSet, StationDots, StationIter};
 
 proptest! {
@@ -20,7 +21,7 @@ proptest! {
         let mut actual = set.dots();
         let mut prior = set.stations.iter().flat_map(|(&station, slot)| {
             (1..=slot.floor)
-                .chain(slot.above.iter().copied())
+                .chain(slot.above.counters())
                 .filter_map(move |counter| Dot::from_parts(station, counter).ok())
         });
         for dot in expected {
@@ -43,7 +44,7 @@ fn a_ceiling_prefix_is_lazy() {
         0,
         StationDots {
             floor: u64::MAX,
-            above: BTreeSet::new(),
+            above: RunSet::new(),
         },
     );
     let mut iter = set.dots();
@@ -54,11 +55,11 @@ fn a_ceiling_prefix_is_lazy() {
 
 #[test]
 fn a_prefix_finishes_at_the_counter_ceiling() {
-    let above = BTreeSet::new();
+    let above = RunSet::new();
     let mut iter = StationIter {
         station: u32::MAX,
         prefix: (u64::MAX - 1)..=u64::MAX,
-        above: above.iter(),
+        above: above.counters(),
     };
     for counter in [u64::MAX - 1, u64::MAX] {
         assert_eq!(

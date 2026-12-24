@@ -10,6 +10,8 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["mcp", "security", "information-flow", "agents", "firewall"]
 categories = ["command-line-utilities", "network-programming"]
+# Compiles the fuzz targets, which live outside the published crate.
+exclude = ["tests/fuzz_replay.rs"]
 
 [dependencies]
 beowulf = { path = "../beowulf", version = "0.1.3", features = ["serde"] }
@@ -24,11 +26,19 @@ wolves = { path = "../wolves", version = "0.1.3", features = ["serde"] }
 rustix = { version = "1.1", default-features = false, features = ["event", "fs", "net", "std"] }
 
 [dev-dependencies]
+arbitrary = { version = "1", features = ["derive"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
+
+[[test]]
+name = "fuzz_replay"
+harness = false
 
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"
+# `cfg(fuzzing)` exposes `fuzz_harness`, the private parsers the `fuzz/` targets drive. cargo-fuzz
+# sets it for the whole build. `cfg(test)` opens it too; the library others link never has it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [lints.clippy]
 all = "deny"

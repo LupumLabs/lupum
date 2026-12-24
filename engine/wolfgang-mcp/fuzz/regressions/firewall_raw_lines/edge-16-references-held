@@ -1,0 +1,7 @@
+>{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_inbox","inputSchema":{"type":"object"}},{"name":"fetch_page","inputSchema":{"type":"object"}},{"name":"post_public","inputSchema":{"type":"object"}},{"name":"save_note","inputSchema":{"type":"object"}},{"name":"search","inputSchema":{"type":"object"}}]}}
+>{"jsonrpc":"2.0","id":"q","method":"tools/call","params":{"name":"fetch_page","arguments":{}}}
+<{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"hi"}]}}
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
+>[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_note","arguments":{"a":["spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0","spoor:0000000000c0ffee:0"]}}},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"save_note","arguments":{"a":"spoor:0000000000c0ffee:0"}}}]
+<{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}]}}

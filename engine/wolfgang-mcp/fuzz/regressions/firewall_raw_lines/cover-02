@@ -1,0 +1,4 @@
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
+>{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_note","arguments":{}}}
+>™™™™™™™™™™™™™™™™™™™™™™™™™™™™™™ments":{}}}
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"fetch_page","inputSchema":{"type":"object"}}]}}

@@ -7,6 +7,73 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (pre-1.0:
 minor releases may refine unstable contracts when noted below).
 
+## [Unreleased]
+
+### Security
+
+- **`beowulf`: secrets in shortened diagnostics.** `bound_redacted_diagnostic`, which the gateway
+  uses for error messages, could show a card with a tab or a line break in place of a space, and the
+  start of a key, token or card that its scan limit had cut short. Neither is shown now. Text beyond
+  the scan limit is cut at the last character that no secret can go on after, so a long text without
+  one, such as a page of digits, is not shown at all. A CRLF becomes one space and not two.
+
+### Fixed
+
+- **The `ethos` journal after a crash:** a gateway stopped while writing it refused to start until
+  the file was trimmed by hand. It now moves the unfinished last record to a `.torn-1` file beside
+  the journal, or the next free number, and logs where it is. It does so only if that is how a
+  record begins that the gateway could have written next. It checks the number, holds every field to
+  the rules it writes by, and computes the digests again. Any other end still stops the start and
+  leaves the file alone. So does an unfinished record in a file that is read-only or may only be
+  appended to, any in a folder that cannot be synced, any in a Windows build, and any in a `plethos`
+  or `polis` journal, as before.
+- A crash that cost the journal only its last newline no longer joins the next record to the last
+  one.
+- A write that fails partway, as on a full disk, is taken back instead of damaging the next record.
+  If it cannot be taken back, the journal takes no more records until a restart.
+- An `ethos` deed that could not be written no longer uses up a number.
+- `lupum eval` logs warnings and errors to standard error when it evaluates locally. Before, nothing
+  showed them.
+
+### Changed
+
+- Before it adds an `ethos` record, the gateway checks that the journal still has the length and the
+  last 64 KiB it left there. If not, or if the file is gone or was replaced, it refuses the record
+  and every later one until a restart. Before, it wrote on and the next start could fail. What comes
+  before those 64 KiB is checked only at the next start, as before. A journal that is still empty
+  may be removed or replaced.
+- An `ethos` journal that is a link to a missing file stops the start, because the drive it leads to
+  may not be connected. Before, the gateway started with an empty journal. To begin one there,
+  create an empty file first.
+- The folders that lead to an `ethos` journal are synced, so that a power cut cannot take the journal
+  with them. The gateway cannot sync a folder that it may not list. If it may not create anything in
+  that folder either, it only logs a warning. If it may, this stops the start when the folder holds the
+  journal's folder, and leaves the journal readable but without new records when it is the journal's
+  own. When it is further up, it only logs a warning. Windows and some file systems cannot sync
+  folders at all. There, and after a warning, a power cut could still lose a journal that was made or
+  moved shortly before.
+- An `ethos` journal that is not a regular file, such as a pipe or `/dev/null`, stops the start.
+- The gateway locks an `ethos` journal while it reads or writes it. If another process holds the
+  lock, a start or a write fails at once. On a file system that has no locks, the journal does not
+  work. Older versions do not lock, so stop any that use the same journal first. On Windows, nothing
+  can rename, replace or remove a journal that has records while the gateway runs.
+- An `ethos` journal takes a deed only with up to 64 findings, the gateway's own among them, each with
+  up to 2,500 characters of detail. Longer deeds that are already in one still open, if none takes
+  more than 32 MiB. No request to `lupum serve` could bring one that does, as its configuration
+  limits a body to 16 MiB. A Rust program could, if it uses the ledger by itself or starts a gateway
+  with a larger `max_http_body_bytes`.
+- Every `ethos` record that the journal refuses is logged as an error, including automatic audits.
+
+### Added
+
+- [`anna`](https://crates.io/crates/anna), a `no_std` crate without dependencies that reads bounded
+  lines and tells a log's crash-torn end from damage.
+- **Lean proofs for `wolves::spoor`** in `proofs/MinervaExtract/WolvesSpoor`: 8 theorems about
+  the model extracted from the Rust source. A trail records the least upper bound of its floor
+  and everything it observed, a chain of attenuations admits only what every link admits, and
+  `Restricted` data is refused by every external clearance. A test binds the source to the
+  extraction.
+
 ## [0.1.3] - 2026-12-22
 
 A security and governance patch release. It fixes masking, MCP firewall, and gateway faults

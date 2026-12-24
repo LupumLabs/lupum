@@ -1,0 +1,3 @@
+<{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}  ›{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"fetch_page","inputSchema":{"type":"object"}},{"name":"read_inbox","inputSchema":{"type":"object"}}]}}  `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_inbox","task":{"ttl":50}}} W{"jsonrpc":"2.0","id":2,"result":{"task":{"taskId":"t2","status":"working","ttl":50}}} 
+o{"jsonrpc":"2.0","method":"notifications/tasks/status","params":{"taskId":"t2","status":"working","ttl":900}}  \{"jsonrpc":"2.0","id":3,"method":"tasks/get","params":{"taskId":"task:0000000000c0ffee:0"}} O{"jsonrpc":"2.0","id":3,"result":{"taskId":"t2","status":"working","ttl":900}} 
+

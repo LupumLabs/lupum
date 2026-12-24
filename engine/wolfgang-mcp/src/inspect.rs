@@ -267,6 +267,15 @@ fn record(findings: Vec<SecurityFinding>, action: SecurityAction, observation: &
     }
 }
 
+/// Private steps opened to [`crate::fuzz_harness`]; built only for fuzzing and tests.
+#[cfg(any(test, fuzzing))]
+pub(crate) mod fuzz_door {
+    /// The first `max` decoded bytes of strict, padded base64 `text`, and whether more followed.
+    pub fn decode_base64_prefix(text: &str, max: usize) -> Option<(Vec<u8>, bool)> {
+        super::decode_base64_prefix(text, max)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

@@ -10,11 +10,53 @@ would be a wire-and-ordering break and would be called out as such.
 
 ## [Unreleased]
 
+## [0.3.141] - 2026-12-24
+
+This release makes inserting at a shared caret and deleting from a long
+document cheaper. Nothing in the 0.3.14 public API is removed or changed, and
+the version 1 wire frames and the `Kairos` layout are the same byte for byte.
+
 ### Added
 
 - `metis::DotAgreement` finds the least dot carrying unequal values across
   borrowed `DotFun` stores. Independently checked batches can be combined
   without replaying their frames or cloning payloads.
+- `metis::DisplayPolicy` keeps chosen pairs of starting states from being told
+  apart by whether a key is shown. `DisplayPolicy::compile` takes the pairs and
+  up to 16 dots, and a `DisplayMonitor` for each copy then refuses a delivery
+  that would show a difference. The errors are `DisplayPolicyError` and
+  `DisplayRefusal`. It covers that one bit only, not timing or other output.
+- `HaveSetEncodeError::TooManyExceptions`: `DotSet::encode_v1` and
+  `encoded_len` refuse a set whose exceptions no `HaveSetDecodeBudget` can
+  count. Such a set was too large to build before.
+
+### Changed
+
+- `Rhapsody::anchor_for_visual_insert` and `Recension::anchor_for_visual_insert`
+  take logarithmic time at a placed caret instead of following every earlier
+  insertion at that caret, so two writers alternating at one caret no longer
+  cost quadratic time. The anchors returned are the same.
+- `Rhapsody::weave` looks at the last sibling before it runs a binary search for
+  the new element's place, so weaving many siblings one at a time in their
+  stored order takes less time. The order is the same.
+- `DotSet` stores its out-of-order dots as runs instead of one by one, so
+  deleting one dot from a long document no longer costs memory for every dot
+  after it. A set of 100,000 dots with one deleted near the start takes about
+  700 bytes instead of 2 MB. Merge, intersection, difference, coverage,
+  encoding, decoding and the store merge take time by run instead of by dot,
+  though `difference` still yields its dots one at a time.
+  Results, order and wire bytes are the same, and `exceptions_len` and the
+  decode budget still count dots. `Debug` text is the same too, except that
+  more than 1,024 out-of-order dots in a row are shown as a range, because a
+  small set can now hold almost every dot. Hashes of a `DotSet` differ from
+  those of 0.3.14, so do not compare them with stored ones. A set of isolated
+  dots, with no two adjacent, takes about 1.75 times the memory it did, and
+  checking a few such dots against a much larger set takes two to four times as
+  long. The runs are tested, not proved: the Lean theorems about `DotSet`, and
+  about what rests on it such as the `DotFun` merge, are of the storage before.
+- The package names its new repository, `https://github.com/LupumLabs/lupum`.
+  API docs name an architecture note instead of linking to it, as those notes
+  are not published.
 
 ## [0.3.14] - 2026-12-04
 
@@ -209,7 +251,7 @@ Versions 0.3.2 through 0.3.13 were not published.
   a print-only helper for preparing new, schema-checked claim records, and
   proof hygiene enforces axiom guards throughout the extracted envelope bridge.
 
-- proof interfaces distinguish raw signed dependencies from dependencies
+- Proof interfaces distinguish raw signed dependencies from dependencies
   of canonical unit updates, with an exact characterization of the behaviors
   certified by this normalization. A generated-code bridge certifies fixed-input
   version-vector merge under an explicit full-box representation contract, with
@@ -246,8 +288,7 @@ Versions 0.3.2 through 0.3.13 were not published.
   station that may retain its value may be lowered by another station;
   `refusal` names the pair and is the two-station carrier that forks;
   `is_monotone` is the stricter law of the jump discipline. Proved at the
-  generated code against `MinervaOrder.SignedEnvelope` (S834 and
-).
+  generated code against `MinervaOrder.SignedEnvelope` (S834).
 
 - The causal-closure witness `ClosedCut`: a `Cut` proven to be a down-set of
   one shared history, with the closed constructor set `bottom`,

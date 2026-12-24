@@ -29,6 +29,17 @@ typed range and invalid-size verification generated-model boundaries. Claim
 `TITANIA-CONSISTENCY-GENERATED-MODEL` governs its consistency verifier. For the current contacts, Charon reads the shipped
 source files directly. No copied or edited Rust shadow can drift from those
 inputs.
+
+The `DotSet` storage is ahead of its models. The station lanes (`Station`,
+`StationSummary`, `HaveSetAdapter`, `DotFun/CausalMerge`, `StructuralAdmission`,
+`EpochBasis`, `alma-replay` and what imports them) model the source as of
+`ce8cfe73e`, where `StationDots` holds its exceptions in a `BTreeSet` of counters,
+as in minerva 0.3.14.
+It now holds runs (`minerva/src/metis/dot_set/run_set.rs`), so their theorems, and
+the extraction checks pinned to those declarations, say nothing about the shipped
+storage until these lanes are extracted and proved again. Until then it is only
+tested, against sets of counters (`minerva/src/metis/tests/dot_set/oracle.rs`).
+
 Transfer of the theorems to Rust source semantics remains
 conditional on the trusted Charon/Aeneas translation, the recorded
 post-generation patches, and the adequacy of every external model.
@@ -180,6 +191,8 @@ actual record witness and returned scratch state, with exact prefix and frame la
 | `Retention/Refinement.lean`, `Retention.lean` | hand | Two-sided encoding, generated initialization and effect/update refinement, and reachable-history composition; seven exact axiom guards. See [the module boundary](Retention/mod.adoc). |
 | `LoupCampaign/Types.lean`, `LoupCampaign/Funs.lean` | generated | Unpatched pinned translation of the production `loup::campaign` transitions. `extraction.sha256` binds them to the Rust source; do not edit. See [the module boundary](LoupCampaign/mod.adoc). |
 | `LoupCampaign/Proofs.lean` | hand | Lock, latch, role, stall and debt laws of the governance transitions, with nineteen exact axiom guards. |
+| `WolvesSpoor/Types.lean`, `WolvesSpoor/Funs.lean` | generated | Unpatched pinned translation of the production `wolves::spoor` kernel, through `WolvesSpoor/root.rs`. `extraction.sha256` binds them to the Rust sources; do not edit. See [the module boundary](WolvesSpoor/mod.adoc). |
+| `WolvesSpoor/Proofs.lean` | hand | Flow order, join, clearance, attenuation-chain and trail-history laws of the information-flow kernel, with eight exact axiom guards. |
 | `Span/Types.lean`, `Span/Funs.lean` | generated | The extracted span algebra. Regenerate with `extract.sh`; do not edit. |
 | `Span/Model.lean` | hand | The `NonZeroModel` class the external signatures dispatch through. |
 | `Span/TypesExternal.lean` | hand | `NonZeroU64Inner` as the subtype of nonzero words; the one model instance. |

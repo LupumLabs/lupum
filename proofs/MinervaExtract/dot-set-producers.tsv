@@ -1,7 +1,7 @@
 src/metis/attest/views.rs::impl Cut::to_have_set	derived	Witness-preserving embedding through the admitted cut constructor; no raw vector enters publicly.
-src/metis/causal_store/store.rs::impl DotStore for DotSet::causal_merge	derived	Survivor fold composed from intersection, difference reads, and insertion.
+src/metis/causal_store/store.rs::impl DotStore for DotSet::causal_merge	derived	Survivor law composed from intersection, crate-private set difference, and in-place union.
 src/metis/causal_store/store.rs::impl DotStore for DotSet::causal_merge_from	store-mutation	Store-role survivor update; may remove held dots and is not a receipt-side producer.
-src/metis/causal_store/store.rs::impl DotStore for DotSet::novel_to	derived	Selection fold composed from empty construction, difference reads, and insertion.
+src/metis/causal_store/store.rs::impl DotStore for DotSet::novel_to	derived	Exactly the crate-private set difference against the context.
 src/metis/causal_store/store.rs::impl DotStore for DotSet::restrict	derived	Trait forwarding edge to the inherent roster restriction.
 src/metis/causal_store/store.rs::impl DotStore for DotSet::support	derived	Compact support clone of an existing DotSet.
 src/metis/causal_store/store.rs::trait DotStore::support	derived	Generic support fold composed from empty construction, dot enumeration, and insertion.
@@ -14,7 +14,9 @@ src/metis/dot_set/algebra.rs::fn dot_set_restrict_step_extraction_root	transport
 src/metis/dot_set/algebra.rs::impl DotSet::intersect	primitive	Public whole-set meet requiring direct source-linked provenance.
 src/metis/dot_set/algebra.rs::impl DotSet::merge	primitive	Public whole-set join requiring direct source-linked provenance.
 src/metis/dot_set/algebra.rs::impl DotSet::merge_from	store-mutation	Crate-private in-place union used by store internals; not an external introduction.
+src/metis/dot_set/algebra.rs::impl DotSet::remove_all	store-mutation	Crate-private bulk removal used by the survivor update; not a receipt-side producer.
 src/metis/dot_set/algebra.rs::impl DotSet::restrict	primitive	Public generic roster selection modeled on normal return by an exact finite iterator schedule.
+src/metis/dot_set/algebra.rs::impl DotSet::without	derived	Crate-private set difference; exactly the dots the public difference enumerates, built by runs.
 src/metis/dot_set/mod.rs::derive Clone::clone for DotSet	derived	Owned duplication preserves the source value exactly.
 src/metis/dot_set/mod.rs::derive Clone::clone_from for DotSet	derived	In-place owned duplication preserves the source value exactly.
 src/metis/dot_set/mod.rs::derive Default::default for DotSet	primitive	Source-free derived constructor requiring exact empty-state provenance.

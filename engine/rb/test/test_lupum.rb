@@ -22,39 +22,27 @@ class LupumGemTest < Minitest::Test
     assert_includes rule_ids, "exp.jndi_log4shell"
   end
 
-  def test_wolfgang_masks_cards_beside_other_digits
-    {
-      "4111 1111 1111 1111 12/27 123" => "[REDACTED:PAYMENT_CARD] 12/27 123",
-      "4111-1111-1111-1111 123" => "[REDACTED:PAYMENT_CARD] 123",
-      "3782 822463 10005 2027." => "[REDACTED:PAYMENT_CARD] 2027.",
-      "2223 0031 2200 3222 12/27" => "[REDACTED:PAYMENT_CARD] 12/27",
-      "1234 4111111111111111" => "1234 [REDACTED:PAYMENT_CARD]",
-      "4242 4242 4242 4242 5555 5555 5555 4444" =>
-        "[REDACTED:PAYMENT_CARD] [REDACTED:PAYMENT_CARD]",
-      "Charge 4111 1111 1111 1111." => "Charge [REDACTED:PAYMENT_CARD].",
-      # A shorter card inside a longer valid number does not cut the longer one's mask short.
-      "401 4222222222222" => "[REDACTED:PAYMENT_CARD]",
-      # Only 16-digit numbers are 2-series Mastercards.
-      "2027 2223 0031 2200 3222 2" => "2027 [REDACTED:PAYMENT_CARD] 2",
-      "2027 2223 0031 2200 5" => "2027 2223 0031 2200 5",
-      "caf\u00e9 4111 1111 1111 1111 12/27 \u2615" => "caf\u00e9 [REDACTED:PAYMENT_CARD] 12/27 \u2615",
-      "x4111111111111111 1" => "x4111111111111111 1"
-    }.each do |text, shown|
-      res = Lupum::Wolfgang.inspect_text(text)
-      assert_equal shown, res[:sanitized_text]
-      assert_equal shown.scan("PAYMENT_CARD").length, res[:redactions].length, text
+  # Where the gem still differs from beowulf, `gem` in the shared file has what it does.
+  def test_wolfgang_masks_the_texts_that_every_language_shares
+    shared = JSON.parse(File.read(File.expand_path("../../conformance/masking.json", __dir__)))
+    shared["groups"].each do |group|
+      group["cases"].each do |entry|
+        text = entry["text"].map { |piece| piece.is_a?(Hash) ? piece.values.first : piece }.join
+        pieces = entry.fetch("gem", entry["text"])
+        res = Lupum::Wolfgang.inspect_text(text, mask_emails: group.fetch("mask_emails", false))
+        shown = pieces.map { |piece| piece.is_a?(Hash) ? shared["placeholders"].fetch(piece.keys.first) : piece }
+        assert_equal shown.join, res[:sanitized_text], text
+        masked = pieces.grep(Hash).map { |piece| [piece.keys.first, piece.values.first.bytesize] }
+        assert_equal masked, res[:redactions].map { |r| r.values_at(:kind, :original_len) }, text
+        refute_equal entry["text"], entry["gem"], "the gem no longer differs: #{text}"
+      end
     end
-    lengths = Lupum::Wolfgang.inspect_text("4111111111111111 378282246310005")[:redactions]
-    assert_equal [16, 15], lengths.map { |r| r[:original_len] }
   end
 
-  def test_wolfgang_masks_a_whole_email_that_holds_a_card
+  def test_wolfgang_masks_beside_an_email
     {
-      "alice_4111-1111-1111-1111@example.com" => "[REDACTED:EMAIL]",
       "alice-4111-1111-1111-1111@example.com ok" => "[REDACTED:PAYMENT_CARD] ok",
-      "caf\u00e9-@example.com. 4111111111111111" => "caf\u00e9[REDACTED:EMAIL]. [REDACTED:PAYMENT_CARD]",
-      "4111111111111111@example.com@example.org" => "[REDACTED:PAYMENT_CARD]",
-      "bob@example.com 4111111111111111" => "[REDACTED:EMAIL] [REDACTED:PAYMENT_CARD]"
+      "caf\u00e9-@example.com. 4111111111111111" => "caf\u00e9[REDACTED:EMAIL]. [REDACTED:PAYMENT_CARD]"
     }.each do |text, shown|
       assert_equal shown, Lupum::Wolfgang.inspect_text(text, mask_emails: true)[:sanitized_text]
     end

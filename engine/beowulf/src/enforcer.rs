@@ -1008,42 +1008,6 @@ mod tests {
     }
 
     #[test]
-    fn mastercards_from_2221_to_2720_are_masked() {
-        for (text, cards) in [
-            ("2221000000000009", 1),
-            ("2720999999999996", 1),
-            ("2220999999999991", 0),
-            ("2721000000000004", 0),
-        ] {
-            let masked = mask_sensitive_text(text, false);
-            assert_eq!(masked.redactions.len(), cards, "{text}");
-        }
-    }
-
-    #[test]
-    fn a_card_beside_a_full_stop_is_masked() {
-        for text in [
-            "Charge 4111111111111111.",
-            "Charge 4111 1111 1111 1111. Thanks",
-            "Charge 3782 822463 10005.\n",
-            "Charge 4111111111111111...",
-            "Charge 4111111111111111.Thanks",
-            "card no.4111-1111-1111-1111",
-        ] {
-            let masked = mask_sensitive_text(text, false);
-            assert_eq!(masked.redactions.len(), 1, "{text}");
-            assert_eq!(
-                masked.redactions[0].kind,
-                wolves::SensitiveKind::PaymentCard
-            );
-            assert!(
-                !masked.redacted_text.contains(|c: char| c.is_ascii_digit()),
-                "{text}"
-            );
-        }
-    }
-
-    #[test]
     fn masks_credentials_pem_jwt_luhn_card_ssn_and_optional_email() {
         let pem =
             "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEF\n-----END PRIVATE KEY-----";

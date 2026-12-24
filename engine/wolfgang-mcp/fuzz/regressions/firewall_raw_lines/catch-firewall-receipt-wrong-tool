@@ -1,0 +1,4 @@
+>{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_inbox","inputSchema":{"type":"object"}},{"name":"save_note","inputSchema":{"type":"object"}}]}}
+>{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_inbox","arguments":{}}}
+<{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"hi"}]}}

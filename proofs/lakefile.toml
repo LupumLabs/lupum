@@ -1,6 +1,6 @@
 name = "Lupum"
 version = "0.1.0"
-defaultTargets = ["Lupum", "Minerva", "MinervaOrder", "MinervaProcess", "MinervaTransition", "MinervaPetri", "MinervaExperiments", "DcbpvMinusChallenge", "DcbpvPlusChallenge", "Desc", "Span", "Pure", "HaveSetAdapter", "HaveSetSession", "Hlc", "Producer", "Reader", "ReaderComposition", "DecodeVector", "ResultModel", "VersionVector", "DotFun", "Dot", "Influence", "Envelope", "Petri", "Ranked", "Station", "Scholia", "Fifo", "Ideal", "Epoch", "EpochBasis", "Titania", "GuardedRelease", "Retention", "ExactHistory", "EvidenceQuery", "NameWorld", "Adapter", "Affectus", "Cubical", "Potentia", "DependentPayload", "Kripke", "Intuit", "Intuitif", "BelleNamedFormula", "Helly", "Vav", "Issy", "SemanticBridge", "LoupCampaign"]
+defaultTargets = ["Lupum", "Minerva", "MinervaOrder", "MinervaProcess", "MinervaTransition", "MinervaPetri", "MinervaExperiments", "DcbpvMinusChallenge", "DcbpvPlusChallenge", "Desc", "Span", "Pure", "HaveSetAdapter", "HaveSetSession", "Hlc", "Producer", "Reader", "ReaderComposition", "DecodeVector", "ResultModel", "VersionVector", "DotFun", "Dot", "Influence", "Envelope", "Petri", "Ranked", "Station", "Scholia", "Fifo", "Ideal", "Epoch", "EpochBasis", "Titania", "GuardedRelease", "Retention", "ExactHistory", "EvidenceQuery", "NameWorld", "Adapter", "Affectus", "Cubical", "Potentia", "DependentPayload", "Kripke", "Intuit", "Intuitif", "BelleNamedFormula", "Helly", "Vav", "Issy", "SemanticBridge", "LoupCampaign", "WolvesSpoor"]
 
 [leanOptions]
 pp.unicode.fun = true
@@ -315,3 +315,8 @@ roots = ["StationSummary.Types", "StationSummary.Funs"]
 name = "LoupCampaign"
 srcDir = "MinervaExtract"
 roots = ["LoupCampaign.Types", "LoupCampaign.Funs", "LoupCampaign.Proofs"]
+
+[[lean_lib]]
+name = "WolvesSpoor"
+srcDir = "MinervaExtract"
+roots = ["WolvesSpoor.Types", "WolvesSpoor.Funs", "WolvesSpoor.Proofs"]

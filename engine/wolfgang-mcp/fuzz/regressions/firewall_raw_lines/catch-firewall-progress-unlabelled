@@ -1,0 +1,2 @@
+>{"jsonrpc":"2.0","id":1,"method":"resources/list","params":{"_meta":{"progressToken":"p"}}}
+<{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":1,"progress":1}}

@@ -5,6 +5,8 @@ pub mod daemon;
 pub mod den;
 pub mod firewall;
 pub mod frame;
+#[cfg(any(test, fuzzing))]
+pub mod fuzz_harness;
 pub mod inspect;
 pub mod ledger;
 pub mod pin;

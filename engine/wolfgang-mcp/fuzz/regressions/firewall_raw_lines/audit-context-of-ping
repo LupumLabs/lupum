@@ -1,0 +1,2 @@
+>{"jsonrpc":"2.0","id":"a","method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"elicitation":{}},"io.modelcontextprotocol/clientInfo":{"name":"x"}}}}
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}

@@ -93,7 +93,9 @@ A fresh clock mint alone need not outrank a concurrent sibling already held.
 
 The base is `After(a)` for a caret after `a`, otherwise `Origin`. If its
 bucket is empty, the base suffices. Otherwise the method finds the next
-in-order skeleton slot and returns `Before(successor)`. The sided choice
+in-order skeleton slot and returns `Before(successor)`. The order thread
+holds that slot for a placed caret; an unplaced caret has none, so the
+method descends the `Before` chain below it instead. The sided choice
 keeps a backward-typed run in its own subtree, preventing concurrent
 backward runs from interleaving under the placement protocol.
 See xref:../../../../docs/metis-rhapsody-anchoring.adoc[the insertion rule].

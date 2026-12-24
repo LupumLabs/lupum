@@ -1,8 +1,9 @@
 extern crate alloc;
 
-use alloc::collections::{btree_map, btree_set};
+use alloc::collections::btree_map;
 use core::ops::RangeInclusive;
 
+use super::run_set::Counters;
 use super::{Dot, DotSet, StationDots};
 
 #[cfg(test)]
@@ -17,7 +18,7 @@ pub struct DotSetIter<'a> {
 struct StationIter<'a> {
     station: u32,
     prefix: RangeInclusive<u64>,
-    above: btree_set::Iter<'a, u64>,
+    above: Counters<'a>,
 }
 
 impl<'a> DotSetIter<'a> {
@@ -40,7 +41,7 @@ impl Iterator for StationIter<'_> {
         }
         // Canonical exception rows never contain zero; retain filter semantics.
         while let Some(counter) = self.above.next() {
-            if let Ok(dot) = Dot::from_parts(self.station, *counter) {
+            if let Ok(dot) = Dot::from_parts(self.station, counter) {
                 return Some(dot);
             }
         }
@@ -52,7 +53,8 @@ impl Iterator for StationIter<'_> {
             .prefix
             .size_hint()
             .1
-            .and_then(|prefix| prefix.checked_add(self.above.len()));
+            .zip(self.above.size_hint().1)
+            .and_then(|(prefix, above)| prefix.checked_add(above));
         (0, upper)
     }
 }
@@ -72,7 +74,7 @@ impl Iterator for DotSetIter<'_> {
                     self.current = Some(StationIter {
                         station,
                         prefix: 1..=slot.floor,
-                        above: slot.above.iter(),
+                        above: slot.above.counters(),
                     });
                 }
                 None => return None,

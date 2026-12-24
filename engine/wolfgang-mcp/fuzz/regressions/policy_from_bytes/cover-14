@@ -1,0 +1,1 @@
+{"server":{"name":"mail","emits":{"confidentiality":"confidential","integrity":"untrusted"},"accepts":{"max_confidentiality":"confidential","min_integrity":"untrusted","reach":"local"}},"tools":{"send":{"accepts":{"max_confidentiality":"internal","min_integrity":"trusted","reach":"external","barred_sources":["web"]}},"fetc#achment":{"results":"seal","source":"web","emits":{}}}}

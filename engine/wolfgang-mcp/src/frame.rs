@@ -740,6 +740,27 @@ impl RpcErrorCode {
     }
 }
 
+/// Private steps opened to [`crate::fuzz_harness`]; built only for fuzzing and tests.
+#[cfg(any(test, fuzzing))]
+pub(crate) mod fuzz_door {
+    use super::RequestId;
+
+    /// Decodes a quoted JSON string as admission would.
+    pub fn decode_string(quoted: &[u8]) -> Option<String> {
+        super::decode_string(quoted)
+    }
+
+    /// The index of the quote closing the string opened at `start`.
+    pub fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
+        super::string_end(bytes, start)
+    }
+
+    /// The id after an `"id"` member name, as salvage reads it.
+    pub fn id_value(rest: &[u8]) -> Option<RequestId> {
+        super::id_value(rest)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;

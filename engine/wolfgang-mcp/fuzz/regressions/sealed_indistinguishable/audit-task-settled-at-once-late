@@ -1,0 +1,4 @@
+<{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}  ›{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"fetch_page","inputSchema":{"type":"object"}},{"name":"read_inbox","inputSchema":{"type":"object"}}]}}  
+`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"fetch_page","task":{"ttl":50}}} 1{"jsonrpc":"2.0","id":2,"result":{"content":[]}} 
+
+

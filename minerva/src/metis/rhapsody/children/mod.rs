@@ -272,6 +272,14 @@ impl ChildPlane {
     /// coordinate over).
     pub(super) fn insert(&mut self, plane: &IdentityPlane, anchor: Anchor, dot: Dot) {
         if let Some(bucket) = self.explicit.get_mut(&anchor) {
+            // The lowest rank comes last without a search.
+            if bucket
+                .last()
+                .is_some_and(|&last| sibling_cmp(plane, last, dot).is_lt())
+            {
+                bucket.push(dot);
+                return;
+            }
             let pos = bucket.partition_point(|&other| sibling_cmp(plane, other, dot).is_lt());
             bucket.insert(pos, dot);
             return;

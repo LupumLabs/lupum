@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use core::num::NonZeroU64;
 
 use super::{Cut, Dot, VersionVector};
@@ -8,6 +8,7 @@ use super::{Cut, Dot, VersionVector};
 mod algebra;
 mod iter;
 mod reads;
+mod run_set;
 mod station;
 mod wire;
 
@@ -15,6 +16,7 @@ pub(in crate::metis) use wire::{HAVE_SET_WIRE_HEADER_LEN, gap_free_encoded_len};
 pub use wire::{HaveSetDecodeBudget, HaveSetDecodeError, HaveSetEncodeError, HaveSetFrameV1};
 
 pub use iter::DotSetIter;
+use run_set::RunSet;
 use station::StationDots;
 
 /// The exact have-set: per station, exactly which *dots* (1-based event indexes)
@@ -62,9 +64,10 @@ use station::StationDots;
 ///
 /// In-order arrival keeps the out-of-order exceptions empty, so the structure
 /// costs what a bare counter costs until a source is mid-reorder. The
-/// exceptions then grow with every unfilled hole span, without bound. Bounding
-/// them is caller policy, watched through
-/// [`exceptions_len`](Self::exceptions_len).
+/// exceptions are stored as maximal runs, so memory grows with the number of
+/// unfilled hole spans and not with the dots between them. Neither is bounded
+/// here: bounding them is caller policy, watched through
+/// [`exceptions_len`](Self::exceptions_len), which counts dots.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DotSet {
     /// Per station, the received dots in compact form; a station with no dots
@@ -169,7 +172,7 @@ impl DotSet {
                 station,
                 StationDots {
                     floor: count,
-                    above: BTreeSet::new(),
+                    above: RunSet::new(),
                 },
             );
             stations
@@ -208,7 +211,7 @@ impl DotSet {
     /// Cost is the compact form's own: a run touching `floor + 1` extends
     /// the floor in one step and absorbs any exceptions it reaches (the
     /// in-order ingest shape, `O(log + absorbed)`), and a run parked above
-    /// a gap enters the exceptions as a range extension. A run whose end
+    /// a gap enters the exceptions as one run. A run whose end
     /// would pass the `u64::MAX` dot ceiling is truncated at the ceiling
     /// (the per-dot form can name no dot past it either).
     pub(crate) fn insert_run(&mut self, station: u32, first: NonZeroU64, len: u32) {
@@ -228,8 +231,8 @@ impl DotSet {
     /// survivor law shrinks a store in place
     /// (`causal_merge_from`, S182). Total and canonical-form-preserving: a
     /// mid-prefix removal retracts that station's floor and parks the rest of
-    /// the old prefix as exceptions (`O(floor - dot)` once, the compact form's
-    /// honest price), and a station emptied by removal drops its row.
+    /// the old prefix as one run, and a station emptied by removal drops its
+    /// row.
     pub(crate) fn remove(&mut self, dot: Dot) -> bool {
         self.remove_at(dot.station(), dot.counter_nonzero())
     }
@@ -240,7 +243,7 @@ impl DotSet {
             return false;
         };
         let removed = slot.remove(counter.get());
-        if slot.floor == 0 && slot.above.is_empty() {
+        if slot.is_empty() {
             let _ = self.stations.remove(&station);
         }
         removed
@@ -359,11 +362,12 @@ pub(super) fn dot_set_remove_extraction_root(mut dots: DotSet, dot: Dot) -> (Dot
 
 #[cfg(test)]
 mod removal_tests {
+    use alloc::collections::BTreeSet;
     use core::num::NonZeroU64;
 
     use proptest::prelude::*;
 
-    use super::{BTreeSet, Dot, DotSet, dot_set_remove_extraction_root};
+    use super::{Dot, DotSet, alloc, dot_set_remove_extraction_root};
 
     fn counter(value: u64) -> NonZeroU64 {
         NonZeroU64::new(value).expect("test counters are nonzero")
@@ -443,9 +447,7 @@ mod removal_tests {
 
             prop_assert_eq!(removed, expected_removed);
             prop_assert_eq!(actual, expected);
-            let no_empty_rows = after.stations.values().all(|row| {
-                row.floor != 0 || !row.above.is_empty()
-            });
+            let no_empty_rows = after.stations.values().all(|row| !row.is_empty());
             prop_assert!(no_empty_rows);
         }
     }

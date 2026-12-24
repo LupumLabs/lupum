@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 
 use crate::metis::{Anchor, Dot, DotSet, Locus, Metatheses, Metathesis, Retired, Rhapsody};
 
+use super::super::rhapsody::check_visual_anchors;
 use super::{Moves, Text, clock, d, locus_at, move_to, type_after};
 use crate::metis::dot::RawDot;
 
@@ -37,4 +38,14 @@ fn typed_chain(
         dots.push(dot);
     }
     dots
+}
+
+/// Checks a view of `text` against the chain walk over its effective loci.
+fn check_view_visual_anchors(text: &Rhapsody, view: &crate::metis::Recension) {
+    check_visual_anchors(
+        text.woven(),
+        |dot| view.locus(dot),
+        |anchor| view.children_of(anchor),
+        |after| view.anchor_for_visual_insert(after),
+    );
 }

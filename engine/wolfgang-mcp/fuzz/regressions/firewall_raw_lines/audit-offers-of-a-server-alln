@@ -1,0 +1,4 @@
+>{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}
+<{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":true,"x":1},"prompts":{"listChanged":true},"resources":{"listChanged":true,"subscribe":true},"completions":{"x":1},"logging":{},"tasks":{"list":{"x":1},"cancel":{},"requests":{"tools":{"call":{"x":1}},"x":{}}},"x":{}}}}
+>{"jsonrpc":"2.0","id":2,"method":"server/discover"}
+<{"jsonrpc":"2.0","id":2,"result":{"supportedVersions":["2025-06-18"],"capabilities":{"tools":{"listChanged":true,"x":1},"prompts":{"listChanged":true},"resources":{"listChanged":true,"subscribe":true},"completions":{"x":1},"logging":{},"tasks":{"list":{"x":1},"cancel":{},"requests":{"tools":{"call":{"x":1}},"x":{}}},"x":{}},"ttlMs":5000,"cacheScope":"public"}}

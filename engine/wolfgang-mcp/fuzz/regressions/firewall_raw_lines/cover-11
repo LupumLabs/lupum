@@ -1,0 +1,6 @@
+>{"jsonrpc":"2.0","id":"l","method":"tools/list"}
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"fetch_page","inputSchema":{"":"object"}},{"name":"save_note","inputSchema":{"type":"object"}}]}}
+>{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fetch_page","arguments":{}}}
+<{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ssn 123-45-6789"}]}}
+>{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"save_note","arguments":{"text":"spoor:0000000000c0ffee:0"}}}
+>{"jsonrpc":"2.0","id":4,"method":"tools/call","param,s":{"name":"save_note","arguments":{"text":"spoor:0000000000c0ffee:1"}}}

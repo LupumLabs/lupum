@@ -1,0 +1,171 @@
+[package]
+name = "wolfgang-mcp-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Its own workspace root, so the parent workspace never compiles it and `libfuzzer-sys` stays out
+# of wolfgang-mcp's dependency graph. The targets reach private parsers through
+# `wolfgang_mcp::fuzz_harness`, which exists only under the `--cfg fuzzing` cargo-fuzz sets; an
+# ordinary `cargo build` here fails to resolve it, deliberately.
+[workspace]
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+beowulf = { path = "../../beowulf" }
+libfuzzer-sys = "0.4"
+serde = "1"
+# The version the parent workspace locks, so campaigns fuzz what ships.
+serde_json = { version = "=1.0.151", features = ["arbitrary_precision"] }
+wolfgang-mcp = { path = ".." }
+wolves = { path = "../../wolves" }
+
+[[bin]]
+name = "bounded_line_chunking"
+path = "fuzz_targets/bounded_line_chunking.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "canon_numbers"
+path = "fuzz_targets/canon_numbers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "den_seal_tape"
+path = "fuzz_targets/den_seal_tape.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "firewall_raw_lines"
+path = "fuzz_targets/firewall_raw_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame_lexemes"
+path = "fuzz_targets/frame_lexemes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame_round_trip"
+path = "fuzz_targets/frame_round_trip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame_salvage_agreement"
+path = "fuzz_targets/frame_salvage_agreement.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame_salvage_model"
+path = "fuzz_targets/frame_salvage_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "inspect_content"
+path = "fuzz_targets/inspect_content.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ledger_catch_up"
+path = "fuzz_targets/ledger_catch_up.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "policy_from_bytes"
+path = "fuzz_targets/policy_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "policy_metamorphic"
+path = "fuzz_targets/policy_metamorphic.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "policy_model"
+path = "fuzz_targets/policy_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "receipt_log_tape"
+path = "fuzz_targets/receipt_log_tape.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "receipt_tail_grammar"
+path = "fuzz_targets/receipt_tail_grammar.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "roster_review_tape"
+path = "fuzz_targets/roster_review_tape.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "seal_ref_from_bytes"
+path = "fuzz_targets/seal_ref_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sealed_indistinguishable"
+path = "fuzz_targets/sealed_indistinguishable.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "strict_bytes"
+path = "fuzz_targets/strict_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "strict_spellings"
+path = "fuzz_targets/strict_spellings.rs"
+test = false
+doc = false
+bench = false
+
+# `tests/fuzz_replay.rs` compiles the targets without it, so each names it.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[profile.release]
+debug = 1

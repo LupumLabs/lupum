@@ -43,6 +43,16 @@ pub fn dotset_pair(stations: u32, per: u64) -> (DotSet, DotSet) {
     )
 }
 
+/// One station's document of `len` dots with the dot at `hole` deleted.
+#[must_use]
+pub fn punctured_dotset(len: u64, hole: u64) -> DotSet {
+    let mut set = DotSet::new();
+    for counter in (1..=len).filter(|&counter| counter != hole) {
+        let _ = set.insert(d(1, counter));
+    }
+    set
+}
+
 /// A [`VersionVector`] over `stations` stations whose counts cross between the
 /// two variants, so neither vector dominates the other and `difference` is
 /// non-trivial in both directions.

@@ -29,6 +29,9 @@ impl Rhapsody {
     pub(super) fn sibling_position(&self, bucket: &Bucket<'_>, dot: Dot) -> Option<usize> {
         match bucket {
             Bucket::Explicit(bucket) => {
+                if bucket.last() == Some(&dot) {
+                    return Some(bucket.len() - 1);
+                }
                 let pos = bucket
                     .partition_point(|&other| sibling_cmp(&self.skeleton, other, dot).is_lt());
                 (bucket.get(pos) == Some(&dot)).then_some(pos)
@@ -50,6 +53,9 @@ impl Rhapsody {
     /// The caret follows `after`, or precedes the document when it is `None`.
     /// A nonempty successor region is descended through its traversal-first
     /// before-chain so concurrent backward runs remain subtree-contiguous.
+    ///
+    /// `O(log n)` at the document start and after a placed element. After an
+    /// element outside the reachable order, linear in the chain descended.
     #[must_use]
     pub fn anchor_for_visual_insert(&self, after: Option<RawDot>) -> Anchor {
         let base = after.map_or(Anchor::Origin, Anchor::After);
@@ -60,6 +66,16 @@ impl Rhapsody {
         else {
             return base;
         };
+        // The caret's slot is followed by the region of `head`, whose first
+        // slot is the end of the before-chain, tombstones included.
+        let slot = after.map_or(Some(0), |caret| {
+            let (slot, _) = self.thread.position_of(Dot::try_from(caret).ok()?)?;
+            Some(slot + 1)
+        });
+        if let Some(successor) = slot.and_then(|slot| self.thread.slot_at(slot)) {
+            return Anchor::Before(successor.into());
+        }
+        // An unplaced caret holds no slot, and neither does its region.
         let mut successor = head;
         while let Some(next) = self
             .children

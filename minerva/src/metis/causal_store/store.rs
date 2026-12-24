@@ -203,69 +203,22 @@ impl DotStore for DotSet {
         // The survivor law, verbatim: kept by both, or held here and never
         // seen there, or held there and never seen here.
         let mut survivors = self.intersect(other);
-        for dot in self.difference(other_context) {
-            let _ = survivors.insert(dot);
-        }
-        for dot in other.difference(self_context) {
-            let _ = survivors.insert(dot);
-        }
+        survivors.merge_from(&self.without(other_context));
+        survivors.merge_from(&other.without(self_context));
         survivors
     }
 
     fn causal_merge_from(&mut self, self_context: &DotSet, other: &Self, other_context: &DotSet) {
+        // A held dot dies when the peer saw it and no longer holds it. The
+        // intersection costs the runs of the smaller of held support and
+        // incoming context, and those of the larger that they overlap.
         if !other.covers(other_context) {
-            // At most 2^32 rows each hold at most 2^64-1 dots; u128 also
-            // covers that total plus the physical representation budget.
-            let cardinality = |set: &Self| {
-                set.stations()
-                    .map(|station| u128::from(station.floor()))
-                    .sum::<u128>()
-                    + set.exceptions_len() as u128
-            };
-            // The held row count is an O(1) lower bound on physical size.
-            // Only enumerate a context whose logical size fits that bound;
-            // deciding this reads incoming rows, never all held rows.
-            let held_rows = self.station_count();
-            let small_context = other_context.station_count() <= held_rows
-                && cardinality(other_context) <= held_rows as u128;
-            if small_context {
-                let removed: alloc::vec::Vec<Dot> = other_context
-                    .difference(other)
-                    .filter(|&dot| self.contains(dot))
-                    .collect();
-                for dot in removed {
-                    let _ = self.remove(dot);
-                }
-            } else {
-                // Pair-wide history may contain MAX prefixes. Restrict it to
-                // compact held support before any per-dot removal walk.
-                let observed = self.intersect(other_context);
-                if !other.covers(&observed) {
-                    let removed = cardinality(&observed) - cardinality(&observed.intersect(other));
-                    let unseen = cardinality(self) - cardinality(&observed);
-                    let compact = held_rows as u128 + self.exceptions_len() as u128;
-                    if removed > unseen + compact {
-                        // A huge removed prefix can leave a tiny compact
-                        // intersection; rebuilding avoids expanding it first.
-                        let mut survivors = self.intersect(other);
-                        for dot in self.difference(other_context) {
-                            let _ = survivors.insert(dot);
-                        }
-                        *self = survivors;
-                    } else {
-                        let removed: alloc::vec::Vec<Dot> = observed.difference(other).collect();
-                        for dot in removed {
-                            let _ = self.remove(dot);
-                        }
-                    }
-                }
-            }
+            let dropped = self.intersect(other_context).without(other);
+            self.remove_all(&dropped);
         }
         // Read the original receiver context: a previously dropped foreign dot
         // cannot resurrect. This residual visits incoming support, not context.
-        for dot in other.difference(self_context) {
-            let _ = self.insert(dot);
-        }
+        self.merge_from(&other.without(self_context));
     }
 
     fn restrict(&self, roster: impl IntoIterator<Item = u32>) -> Self {
@@ -281,10 +234,6 @@ impl DotStore for DotSet {
 
     fn novel_to(&self, context: &DotSet) -> Self {
         // Exactly the held dots the peer's context has not seen.
-        let mut novel = Self::new();
-        for dot in self.difference(context) {
-            let _ = novel.insert(dot);
-        }
-        novel
+        self.without(context)
     }
 }

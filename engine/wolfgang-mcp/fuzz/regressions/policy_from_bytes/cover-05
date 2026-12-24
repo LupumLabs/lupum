@@ -1,0 +1,3 @@
+
+
+{"server":{"name":"s","emits":{"confidentiality":"public","integrity":"trusted"},"accepts":{"max_confidentiality":"public","min_integrity":"trusted","reach":"local"}},"sources":["s"],"floor":{"confidentiality":"public","integrity":"trusted","sources":[]},"grant":{"principal":"@p","capabilities":[],"max_egress_classification":"public","tool_policy":{"mode":{"mode":"deny_all"},"max_arg_bytes":1},"budget":{}},"tools":{"a":{}}}

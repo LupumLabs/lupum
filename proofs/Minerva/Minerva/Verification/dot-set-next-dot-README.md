@@ -1,5 +1,8 @@
 # Generated DotSet next-dot read
 
+This models the source as of `ce8cfe73e`, with a `BTreeSet` of exceptions, as in
+minerva 0.3.14. The shipped `DotSet` holds runs, which nothing here covers yet.
+
 `Minerva.Verification.DotSetNextDot` proves correspondence for the actual
 `DotSet::next_dot` body and the private consuming
 `reads::dot_set_next_dot_extraction_root`. The selector returns the unchanged

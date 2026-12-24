@@ -13,6 +13,13 @@ fuzz targets, Kani models, Creusot proofs, Miri runs, and mutation tests cover
 the applicable invariants. See [Kinds of evidence](../docs/assurance/evidence.typ)
 for what each kind quantifies over, and its limits.
 
+Since 0.3.141 a `DotSet` holds its out-of-order dots as runs. No Lean theorem
+covers that yet. Those about its stations, and about what rests on them, such as
+the causal merge of `DotFun`, are of the storage before, which held every such
+dot by itself. The runs are only tested, against sets of counters. The
+[notes on the extracted models](../proofs/MinervaExtract/README.md) name the
+lanes that have yet to be extracted and proved again.
+
 Technical documents use Typst. See [Writing these documents](../docs/authoring.typ)
 for the pinned compiler, local previews, and verification commands. Start with
 [the reader's guide](../docs/index.typ) and
@@ -38,7 +45,7 @@ Validate the archive independently on the minimum supported Rust toolchain:
 
 ```sh
 cargo +1.98.0 package --locked --target-dir target/release-package
-cd target/release-package/package/minerva-0.3.14
+cd target/release-package/package/minerva-0.3.141
 cargo +1.98.0 test --locked --all-features
 cargo +1.98.0 test --locked --no-default-features
 ```

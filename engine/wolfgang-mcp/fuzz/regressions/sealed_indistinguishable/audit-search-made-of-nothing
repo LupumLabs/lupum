@@ -1,0 +1,1 @@
+.{"jsonrpc":"2.0","id":1,"method":"tools/list"}_{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"search","inputSchema":{"type":"object"}}]}}b{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{},"task":{}}}-{"jsonrpc":"2.0","id":2,"result":{"task":7}} .{"jsonrpc":"2.0","id":1,"method":"tasks/list"}

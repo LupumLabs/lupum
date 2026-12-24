@@ -1,5 +1,8 @@
 # Actual DotFun causal merge
 
+This models the source as of `ce8cfe73e`, with a `BTreeSet` of exceptions, as in
+minerva 0.3.14. The shipped `DotSet` holds runs, which nothing here covers yet.
+
 `DotFunCausalMerge` proves literal equality of the two generated production
 `DotFun` merge Results, their normal canonical output, and its payload at every
 dot. A common dot keeps the left payload even when the inputs disagree. An

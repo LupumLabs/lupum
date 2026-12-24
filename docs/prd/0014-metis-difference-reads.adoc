@@ -75,8 +75,9 @@ be reached), the adjunction says so, and any span list is derivable from it besi
 the creditor the caller already holds. The have-set read returns a lazy iterator, not
 a `DotSet`, for a representation-honesty reason: owed sets are dense *above a base*
 (spans like `(b(s), a(s)]`), and the floor-plus-exceptions compact form is optimized
-for sets dense *from 1 upward* (receipt sets), so materializing an owed set in it can
-cost one exception per dot for what a single span names. The lazy enumeration is
+for sets dense *from 1 upward* (receipt sets), so materializing an owed set in it could
+cost one exception per dot for what a single span names (exceptions are stored as runs
+now, which removes that cost but not the public shape). The lazy enumeration is
 exact without owning a representation, and unlike `holes()` it cannot be inflated by
 an adversarially high dot: it yields only dots the debtor actually holds.
 

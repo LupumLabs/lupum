@@ -1,0 +1,99 @@
+= Module: MinervaExtract.WolvesSpoor
+:toc: macro
+
+Generated model and proofs for the `wolves::spoor` information-flow kernel.
+
+toc::[]
+
+== Purview
+
+`Types.lean` and `Funs.lean` are generated, unpatched, from
+`engine/wolves/src/spoor.rs` and the `DataClassification` it takes from
+`engine/wolves/src/capability.rs`. `Proofs.lean` is written by hand. Its theorems
+cover the flow order and its join, a clearance's ceiling, admission and
+attenuation, and the label a trail records.
+
+* `attenuation_chain` holds for a chain of any length, and the trail theorems for
+  any sequence of raises. `raiser_raises_trail` extends them to raises made
+  through a lent `Raiser`.
+* A trail's floor counts as part of its history. The recorded label is the least
+  upper bound of the floor and the observations, not of the observations alone:
+  a trail that starts at a `Restricted` floor and observes `Spoor::PRISTINE`
+  still records `Restricted`.
+* `restricted_never_leaves` needs a ceiling below `Restricted`, which every
+  `Reach::External` clearance has. A `Reach::Local` clearance may admit
+  `Restricted`.
+
+They hold for the generated model, conditional on the Charon and Aeneas
+translation. They say nothing about callers in `beowulf` or the gateway: not that
+a caller raises the trail for what it reads, labels it correctly, asks `admit`
+before an egress, or keeps the trail it was given. `FlowDenial::violations`, the
+`SourceSet` operations outside the call graph, equality, formatting and
+serialization are not modelled.
+
+== Invariants
+
+* `extraction.sha256` binds the two Rust sources and `root.rs` to both generated
+  files. The `wolves` test `spoor_extraction` fails when any of the five changes
+  alone.
+* Every public theorem carries an exact axiom guard. Helper lemmas are private.
+
+== Extraction root
+
+`root.rs` mounts both sources unmodified, with `spoor.rs` as the module `flow`.
+Under its own name the output does not elaborate. Aeneas writes the types as
+`spoor.Clearance`, and `FlowDenial`, `Trail::raise`, `Raiser::raise` and
+`Clearance::admit` have a field or parameter named `spoor`, so Lean reads the
+prefix as that variable. `wolves.flow` in the model is `wolves::spoor` in the
+crate.
+
+The flags below set the edition of the crate and the feature `alloc`. With them
+`rustc --print cfg` lists the same configuration as
+`cargo rustc -p wolves --lib --no-default-features --features alloc`; no `cfg`
+differs.
+
+== Regeneration
+
+The tools are Aeneas `daa85d7e89400fa978be83fedbc7e475a83f0889`, the revision
+pinned in `proofs/lakefile.toml`, and the Charon revision in its `charon-pin`,
+`340b1af4df92608d0911fc2ba26eef3fd3a30ab4` (0.1.232, `nightly-2026-06-01`).
+From the repository root, with `AENEAS_ROOT` set to that checkout and `out` to an
+empty directory:
+
+[source,sh]
+----
+"$AENEAS_ROOT/charon/bin/charon" rustc --preset=aeneas \
+  --start-from wolves::flow::_::flows_to \
+  --start-from wolves::flow::_::join \
+  --start-from wolves::flow::_::ceiling \
+  --start-from wolves::flow::_::attenuate \
+  --start-from wolves::flow::_::admit \
+  --start-from wolves::flow::_::new \
+  --start-from wolves::flow::_::current \
+  --start-from wolves::flow::_::raise \
+  --start-from wolves::flow::_::raiser \
+  --dest-file "$out/wolves_spoor.llbc" \
+  -- --crate-name wolves --crate-type lib --edition 2024 \
+  --cfg 'feature="alloc"' proofs/MinervaExtract/WolvesSpoor/root.rs
+"$AENEAS_ROOT/bin/aeneas" -backend lean -split-files -subdir WolvesSpoor \
+  -warnings-as-errors -abort-on-error -dest "$out" "$out/wolves_spoor.llbc"
+diff "$out/WolvesSpoor/Types.lean" proofs/MinervaExtract/WolvesSpoor/Types.lean
+diff "$out/WolvesSpoor/Funs.lean" proofs/MinervaExtract/WolvesSpoor/Funs.lean
+----
+
+Charon does not resolve the name of an inherent `impl` in a root, so `_` takes
+the method of that name from every `impl` in the module.
+
+To adopt an intended change, copy both generated files over the tracked ones,
+repair `Proofs.lean` until `(cd proofs && lake build WolvesSpoor)` passes, then
+refresh the binding:
+
+[source,sh]
+----
+shasum -a 256 engine/wolves/src/spoor.rs \
+  engine/wolves/src/capability.rs \
+  proofs/MinervaExtract/WolvesSpoor/root.rs \
+  proofs/MinervaExtract/WolvesSpoor/Types.lean \
+  proofs/MinervaExtract/WolvesSpoor/Funs.lean \
+  > proofs/MinervaExtract/WolvesSpoor/extraction.sha256
+----

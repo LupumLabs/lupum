@@ -1793,6 +1793,69 @@ impl Capture {
     }
 }
 
+/// Private steps opened to [`crate::fuzz_harness`]; built only for fuzzing and tests.
+#[cfg(any(test, fuzzing))]
+pub(crate) mod fuzz_door {
+    use std::{
+        fs::File,
+        io::{self, BufRead},
+        path::Path,
+    };
+
+    use serde_json::Value;
+
+    use super::{Line, ReceiptLog};
+    use crate::canon::Digest;
+
+    /// Bytes kept from a refused line.
+    pub const OVERSIZED_HEAD: usize = super::OVERSIZED_HEAD;
+
+    /// What one [`read_bounded_line`] call returned.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub enum BoundedLine {
+        /// A line within the limit, without its `\n` (and, if terminated, one trailing `\r`).
+        Bytes(Vec<u8>),
+        /// The head kept from a line over the limit.
+        TooLong(Vec<u8>),
+        /// End of input, or a read error.
+        Eof,
+    }
+
+    /// The next line of `reader`, refusing lines over `max` bytes.
+    pub fn read_bounded_line<R: BufRead>(reader: &mut R, max: usize) -> BoundedLine {
+        match super::read_bounded_line(reader, max) {
+            Line::Bytes(bytes) => BoundedLine::Bytes(bytes),
+            Line::TooLong(head) => BoundedLine::TooLong(head),
+            Line::Eof => BoundedLine::Eof,
+        }
+    }
+
+    /// Whether `torn` could be all a writer got out of a record.
+    pub fn could_start_record(torn: &[u8]) -> bool {
+        super::could_start_record(torn)
+    }
+
+    /// The length of the JSON number at `bytes[0]`: `None` if cut off, `Err` if malformed.
+    pub fn number_length(bytes: &[u8]) -> Option<Result<usize, ()>> {
+        super::number_length(bytes)
+    }
+
+    /// The length of the JSON string at `bytes[0] == b'"'`, quotes included.
+    pub fn string_length(bytes: &[u8]) -> Option<Result<usize, ()>> {
+        super::string_length(bytes)
+    }
+
+    /// Verifies the log's end, cuts a torn tail, and returns the chain value.
+    pub fn settle_tail(file: &mut File) -> io::Result<Digest> {
+        super::settle_tail(file)
+    }
+
+    /// One writer's whole append, lock included.
+    pub fn append_receipt(path: &Path, receipt: &Value) -> io::Result<()> {
+        ReceiptLog::open(path)?.append(receipt)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

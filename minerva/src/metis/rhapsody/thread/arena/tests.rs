@@ -33,6 +33,7 @@ fn assert_agrees_with_slot_model(thread: &OrderThread, model: &[(Dot, bool)]) {
         assert_eq!(thread.order_at(k), Some(dot), "selection agrees");
     }
     assert_eq!(thread.order_at(visible.len()), None, "out of range refuses");
+    assert_eq!(thread.slot_at(model.len()), None, "out of range refuses");
     let mut visible_before = 0usize;
     for (slot, &(dot, seen)) in model.iter().enumerate() {
         assert_eq!(
@@ -40,6 +41,7 @@ fn assert_agrees_with_slot_model(thread: &OrderThread, model: &[(Dot, bool)]) {
             Some((slot, visible_before)),
             "positions agree"
         );
+        assert_eq!(thread.slot_at(slot), Some(dot), "slot selection agrees");
         if seen {
             visible_before += 1;
         }

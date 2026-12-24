@@ -184,11 +184,14 @@ async fn run_cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+/// What `RUST_LOG` asks for, or `default`.
+fn log_filter(default: &str) -> EnvFilter {
+    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default))
+}
+
 async fn run_gateway() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("lupum=info")),
-        )
+        .with_env_filter(log_filter("lupum=info"))
         .init();
 
     let bind_addr: SocketAddr = std::env::var("LUPUM_BIND")
@@ -475,9 +478,7 @@ async fn run_proxy_cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>
     }
 
     tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("lupum=info")),
-        )
+        .with_env_filter(log_filter("lupum=info"))
         .init();
 
     let bind_addr: SocketAddr = parsed
@@ -1006,6 +1007,12 @@ async fn run_eval_cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>>
         print!("{EVAL_USAGE}");
         return Ok(());
     }
+
+    // Standard output is for the report alone.
+    tracing_subscriber::fmt()
+        .with_env_filter(log_filter("lupum=warn"))
+        .with_writer(std::io::stderr)
+        .init();
 
     let report = execute_eval_report(&parsed).await?;
     if let Some(out_path) = &parsed.out_path {

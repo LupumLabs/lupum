@@ -1,5 +1,9 @@
 # Bounded absorption executions
 
+These modules model StationDots as of ce8cfe73e, with a BTreeSet of exceptions,
+as in minerva 0.3.14. The shipped one holds runs and absorbs whole runs, which
+nothing here covers yet.
+
 FiniteExecution proves maintained_finite_normal for the actual generated
 StationDots.absorb_loop.body. The premise is the existing Station.Absorbable:
 exceptional counters exceed the floor and the entry list is ordered. The theorem

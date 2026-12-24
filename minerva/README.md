@@ -9,11 +9,11 @@ reclamation and membership policy stay with the caller.
 
 ```toml
 [dependencies]
-minerva = "0.3.14"
+minerva = "0.3.141"
 ```
 
 For targets without `std`, use
-`minerva = { version = "0.3.14", default-features = false }`. The core is
+`minerva = { version = "0.3.141", default-features = false }`. The core is
 `no_std` and needs `alloc`.
 
 | Feature | Effect |
@@ -95,8 +95,10 @@ The crate uses only safe Rust and has `#![forbid(unsafe_code)]`. Property
 tests, fuzz targets, Kani models, Creusot proofs, Miri runs and mutation tests
 cover the applicable invariants. Selected operations are translated to Lean
 with Charon and Aeneas, and the Lean development states and proves them against
-their mathematical definitions, for example the `DotFun` merges in
-`MinervaExtract.DotFun`.
+their mathematical definitions, for example the `VersionVector` merge in
+`MinervaExtract.VersionVector`. The runs that a `DotSet` holds since 0.3.141 are
+tested, not proved: the Lean theorems about `DotSet`, and about what rests on
+it, are of the storage before.
 The package includes the runtime tests and their fixtures; in the unpacked
 crate, `cargo test --all-features` and `cargo test --no-default-features` run
 them. The

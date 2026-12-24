@@ -58,10 +58,7 @@ impl<S: DotStore> Dotted<S> {
     /// the store keeps one.
     fn frame_delta(&self, store: S) -> Self {
         let held = self.store.support();
-        let mut context = DotSet::new();
-        for dot in self.context.difference(&held) {
-            let _ = context.insert(dot);
-        }
+        let mut context = self.context.without(&held);
         for dot in store.dots() {
             let _ = context.insert(dot);
         }
@@ -88,9 +85,7 @@ impl<S: DotStore> Dotted<S> {
         // reconstruct that full context regardless of the selected floor.
         let mut context = peer.to_have_set().intersect(&self.context);
         // Include every removal.
-        for dot in self.context.difference(&held) {
-            let _ = context.insert(dot);
-        }
+        context.merge_from(&self.context.without(&held));
         // Include survivor coverage without marking a retained dot as removed.
         for dot in store.dots() {
             let _ = context.insert(dot);

@@ -3,7 +3,7 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 use super::super::support::{dot, vv};
-use crate::metis::{Cut, Dot, DotSet};
+use crate::metis::{Cut, Dot, DotSet, DotStore};
 
 #[test]
 fn test_next_dot_mints_one_past_the_high_water() {
@@ -200,4 +200,33 @@ fn test_floor_never_crosses_a_receipt_hole() {
     let holes: Vec<_> = have.holes().collect();
     assert_eq!(holes, [dot(2, 2)]);
     assert!(floor.get(2) < 2);
+}
+
+/// Set operations cost runs, not dots: two stations holding almost every
+/// counter, each with its own holes, would never finish by dot.
+#[test]
+fn test_set_operations_never_walk_a_run() {
+    let full = DotSet::from_cut(&vv(&[(1, u64::MAX)]));
+    let punctured = |holes: &[u64]| {
+        let mut have = full.clone();
+        for &hole in holes {
+            assert!(have.remove(dot(1, hole)));
+        }
+        have
+    };
+    let (mine, yours) = (punctured(&[2, 900]), punctured(&[3, 900]));
+    assert_eq!(mine.merge(&yours), punctured(&[900]));
+    assert_eq!(mine.intersect(&yours), punctured(&[2, 3, 900]));
+    assert!(full.covers(&mine));
+    assert!(!mine.covers(&yours));
+    assert!(mine.difference(&yours).eq([dot(1, 3)]));
+    assert!(full.difference(&mine).eq([dot(1, 2), dot(1, 900)]));
+    assert_eq!(mine.hole_count(), 2);
+
+    // The peer saw everything and dropped its holes; so does the merge.
+    let mut folded = mine.clone();
+    folded.causal_merge_from(&full, &yours, &full);
+    assert_eq!(folded, punctured(&[2, 3, 900]));
+    assert_eq!(mine.causal_merge(&full, &yours, &full), folded);
+    assert!(full.novel_to(&mine).dots().eq([dot(1, 2), dot(1, 900)]));
 }

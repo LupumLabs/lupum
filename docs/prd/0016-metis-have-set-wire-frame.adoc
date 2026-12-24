@@ -16,9 +16,16 @@ canonical-form-validating, bounded-allocation decode obligations; chartered
 work, gated on that consumer." PRD 0014's open questions sharpened the shape (a
 run-length view is the natural batch unit for the owed set) and repeated the
 gate: "beside S84's frame if the runs ever travel." The two open questions on
-per-station reads (`holes_for(station)` and an `O(stations)` `hole_count()`)
+per-station reads (`holes_for(station)` and a `hole_count()` that enumerates no gap)
 have stood since PRD 0012's own open-questions section as the additive
 first-contact accessors a repair loop wants.
+
+[NOTE]
+====
+The in-memory exceptions are now maximal runs too, so decoding no longer expands
+a run and encoding no longer compresses. The frame, its canonical form and the
+dot budget are unchanged: the budget counts dots, which consumers bound.
+====
 
 The frame is not a naive dump. A have-set's in-memory form is floor-plus-sparse-exceptions,
 optimized for sets dense from `1` upward (receipt sets); the exceptions are
@@ -73,10 +80,11 @@ Allocation is bounded by the input length, never by a declared count. The
 station and run counts are checked against the remaining buffer before each
 fixed-width record is read (in `u64`, so the length computation cannot overflow
 `usize` on a 32-bit target). The run length is the extra untrusted count this
-frame carries over the vector's: decode expands each run into its dots, so a
-compact run's `len` is charged against a whole-frame *dot budget*. The secure
-standalone default sets that budget to the input length and refuses
-(`RunTooLong`) a frame that would materialize more dots than its bytes justify.
+frame carries over the vector's. Decode stores a run as a run, so its `len`
+costs no memory, but a consumer that walks the exceptions pays for every dot. A
+compact run's `len` is therefore charged against a whole-frame *dot budget*. The
+secure standalone default sets that budget to the input length and refuses
+(`RunTooLong`) a frame that would hold more exception dots than it has bytes.
 An embedding protocol with its own validated resource ceiling supplies a
 `HaveSetDecodeBudget` to `from_bytes_with_budget` or
 `from_prefix_with_budget`. The newtype counts expanded exception dots, not
@@ -88,7 +96,8 @@ without making decode an unbounded decompression.
 `DotSet::encode_v1` returns an opaque `HaveSetFrameV1` only after the station
 count and every canonical maximal-run count fit their v1 `u32` fields. Refusal
 is typed as `HaveSetEncodeError::TooManyStations` or `TooManyRuns`; no success
-path saturates a declared count. The frame pairs its canonical bytes with the
+path saturates a declared count. A set whose exceptions no `usize` budget can
+count is refused as `TooManyExceptions`. The frame pairs its canonical bytes with the
 exact `HaveSetDecodeBudget` derived from the held in-memory value. This metadata
 is trusted local capability state, not a wire field. Consequently every
 successful frame round-trips under `from_bytes_with_budget(frame.as_bytes(),
@@ -101,8 +110,8 @@ the stronger byte-derived budget and may refuse a dense honest frame.
 below that station's high water, ascending, lazy, allocation-free, and equal to
 the whole-set `holes()` filtered to that station. `hole_count()` is the
 repair-debt norm, the total missing dots below the high water across all
-stations, equal to `holes().count()` but computed in `O(stations + exceptions)`
-arithmetic without enumerating a single gap: per station the high water minus
+stations, equal to `holes().count()` but computed without enumerating a single
+gap, for one logarithmic lookup per station: per station the high water minus
 the floor is the span above the prefix, and the parked exceptions partition
 that span into holes and held dots, so the holes are their difference. Both are
 saturating, so an adversarially high dot inflates the true count rather than
@@ -136,8 +145,8 @@ overflowing the read.
       on adversarial input. | Implemented (public budget S242)
 | R6 | `holes_for(station)` equals the whole-set `holes()` filtered to that
       station: same dots, same ascending order, lazy and allocation-free. | Implemented
-| R7 | `hole_count()` equals `holes().count()`, computed in
-      `O(stations + exceptions)` without enumerating a gap, saturating. | Implemented
+| R7 | `hole_count()` equals `holes().count()`, computed
+      without enumerating a gap, for one logarithmic lookup per station, saturating. | Implemented
 | R8 | Totality and no policy: every read is total and panic-free; the frame
       carries no capacity bound, no transport, no session object; what a dot
       *means* stays the caller's (the standing vector-meaning hazard). | Fixed (constraint)
@@ -191,11 +200,12 @@ Rejection rather than normalization:: A decoder could accept a non-maximal or
   trust boundary instead of surfacing them. The vector frame's decode rejects
   the same way (zero counters, unsorted stations), and this frame inherits that
   doctrine; the shaped proptests pin each rejection to its exact variant.
-Floor-plus-exceptions in memory, runs on the wire:: The in-memory form stays
-  floor-plus-sparse-exceptions (PRD 0012's choice, optimized for receipt sets);
-  only the wire form is run-length. Kept: a future frame could choose intervals
-  independently of the in-memory form, exactly as PRD 0012 reserved, and this
-  PRD exercises that independence (the encoder compresses, the decoder expands).
+Floor-plus-exceptions in memory, runs on the wire:: When this frame was designed,
+  the in-memory form was floor-plus-sparse-exceptions (PRD 0012's choice,
+  optimized for receipt sets) and only the wire form was run-length: the encoder
+  compressed, the decoder expanded. PRD 0012 had reserved that independence, and
+  it has since been used the other way around: the exceptions became runs in
+  memory too, and the frame did not change.
 A shared error with the vector frame:: The have-set decode could reuse the
   vector's `DecodeError`. Rejected: the run structure has its own canonical-form
   rules (maximality, run overflow, the dot budget) with no vector analogue, so

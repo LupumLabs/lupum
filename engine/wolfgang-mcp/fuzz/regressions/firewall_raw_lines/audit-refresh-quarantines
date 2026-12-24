@@ -1,0 +1,3 @@
+>[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_note","arguments":{}}},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"Wolfgang.x","arguments":{}}}]
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}},{"name":"Wolfgang.x","inputSchema":{"type":"object"}},{"name":"bad name","inputSchema":{"type":"object"}}]}}
+>[{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"Wolfgang.x","arguments":{}}},{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"bad name","arguments":{}}}]

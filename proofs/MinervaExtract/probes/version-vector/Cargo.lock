@@ -12,7 +12,7 @@ version = "0.2.0"
 
 [[package]]
 name = "minerva"
-version = "0.3.14"
+version = "0.3.141"
 dependencies = [
  "issy",
  "portable-atomic",

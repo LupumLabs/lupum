@@ -1,0 +1,6 @@
+# Their exact bytes are recorded in an `extraction.sha256`, which a test checks.
+/engine/loup/src/campaign.rs text eol=lf
+/engine/wolves/src/capability.rs text eol=lf
+/engine/wolves/src/spoor.rs text eol=lf
+/proofs/MinervaExtract/LoupCampaign/** text eol=lf
+/proofs/MinervaExtract/WolvesSpoor/** text eol=lf

@@ -1395,12 +1395,12 @@ provenance = "S346 / R-92"
 id = "station-remove-ceiling-guard"
 subsystem = "metis::dot_set"
 file = "minerva/src/metis/dot_set/station.rs"
-find = """        if dot < self.floor {
-            self.above.extend((dot + 1)..=self.floor);
-        }"""
-replace = """        self.above.extend((dot + 1)..=self.floor);"""
+find = """            if last < floor {
+                let _ = self.above.insert(last + 1, floor);
+            }"""
+replace = """            let _ = self.above.insert(last + 1, floor);"""
 killer_scope = "metis::tests::dot_set::properties::exact::test_a_ceiling_removal_parks_no_range_past_the_ceiling"
-rationale = "The survivor law can retract a u64::MAX floor; the unguarded range start computes u64::MAX + 1 (a checked-build panic, an unbounded parked range otherwise)."
+rationale = "The survivor law can retract a u64::MAX floor; the unguarded run start computes u64::MAX + 1 (a checked-build panic, a run from the non-dot zero otherwise)."
 provenance = "S349 / release-surface review round 3"
 
 [[mutant]]

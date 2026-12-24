@@ -499,6 +499,8 @@ station uses the canonical representation:
 where every exception > floor + 1
 ----
 
+The exceptions are stored as maximal runs, so memory and the set operations
+cost the number of runs, not of dots; `exceptions_len` still counts dots.
 Filling the next hole absorbs the newly contiguous suffix. `merge` is set
 union. The invariant makes equality independent of insertion history.
 The important reads are:
@@ -522,10 +524,11 @@ public set has no capacity-enforcing insertion variant.
 
 `encode_v1` returns a `HaveSetFrameV1` containing canonical bytes and their
 semantic decode budget. Runs compact consecutive exceptions, so small
-frames can describe many dots. Decoding charges expanded runs against
+frames can describe many dots. Decoding charges the dots of each run against
 `HaveSetDecodeBudget`; standalone decoding derives its allowance from input
 length. Embedding codecs can supply a justified budget through the explicit
-budgeted decoders. Encode refuses unrepresentable v1 counts. See
+budgeted decoders. Encode refuses unrepresentable v1 counts, and exceptions
+that no budget can count. See
 xref:../../../docs/prd/0016-metis-have-set-wire-frame.adoc[the frame contract].
 
 What the set records is application-defined: receipt, application, or

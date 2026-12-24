@@ -69,7 +69,8 @@ The representation is the standard compact form (`pinax` R9 calls it "the standa
 compact dotted version vector"): per station, the floor plus a sparse exceptions set of
 dots received above it, with insertion folding the prefix forward whenever the next dot
 arrives. In-order arrival keeps the exceptions empty, so the structure costs what a bare
-counter costs until a source is actually mid-reorder.
+counter costs until a source is actually mid-reorder. The exceptions are held as maximal
+runs, since a store-role removal low in a long prefix parks everything above it.
 
 == The basis: 1-based dots, meaning caller-owned
 
@@ -174,8 +175,8 @@ A `Horizon`-style newtype over `VersionVector`:: A marker type asserting "this v
   knowledge; both repos' newtypes mark bases, not proofs.)
 Run-length interval list instead of floor-plus-exceptions:: Semantically equivalent, and
   the natural *wire* shape. Rejected for the in-memory form: the chosen form makes the
-  steady state (empty exceptions) structurally obvious and the absorb step a set removal
-  loop; a future frame can still choose intervals independently.
+  steady state (empty exceptions) structurally obvious; a future frame can still choose
+  intervals independently. The exceptions above the floor have since become such a list.
 
 == Invariants and their tests
 
@@ -227,5 +228,5 @@ Tests live in `minerva/src/metis/tests/dot_set/` (examples and properties), all 
   xref:0016-metis-have-set-wire-frame.adoc[PRD 0016] (S98), the additive accessor R7
   anticipated (equal to `holes()` filtered to that station, lazy and allocation-free).
 * *A `hole_count()` scalar: shipped as PRD 0016.* The repair-debt norm (total missing dots)
-  landed alongside, computed in `O(stations + exceptions)` without enumerating a gap and
+  landed alongside, computed for one logarithmic lookup per station without enumerating a gap and
   saturating at the `u64` ceiling.

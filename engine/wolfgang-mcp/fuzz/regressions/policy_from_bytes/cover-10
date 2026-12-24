@@ -1,0 +1,1 @@
+{"server":["s",["public","trusted"],["public","trusted","local",[]],"sha256:00000000000000000000000000000000000000000000000000000000000000ff"],"sources":[],"grant":{"principal":"pc","tool_policy":{"mode":{"tools":["a"],"mode":"allow_list"},"max_arg_bytes":1},"budget":{"max_cost_micro_usd":1,"max_tokens":2,"max_tool_calls":3}},"inspection":{"max_en_bytes":4096}}

@@ -1,10 +1,12 @@
 extern crate alloc;
 
 use crate::kairos::{Clock, TickCounter};
-use crate::metis::{Dotted, Locus, Rhapsody};
+use crate::metis::{Anchor, DotSet, DotStore, Dotted, Locus, Retired, Rhapsody};
 use proptest::prelude::*;
 
-use super::super::{REPLICAS, Seq, arb_ops, run};
+use super::super::super::{check_store_visual_anchors, d};
+use super::super::{REPLICAS, Seq, arb_ops, arb_ops_with_paste, run};
+use super::walk::enrich_with_sided_edits;
 
 proptest! {
     /// C7: a visual insert round-trips through `order()` for arbitrary weave
@@ -56,5 +58,59 @@ proptest! {
                 prop_assert_eq!(idx, a_idx + 1, "the insert reads immediately after the caret element");
             }
         }
+    }
+
+    /// The anchor read off the order thread is the `Before`-chain descent at
+    /// every caret, on every path that maintains the thread: the pure merge's
+    /// rebuild, the in-place fold, stranding and repair, and excision. Few
+    /// caret positions make the sided edits pile into deep chains.
+    #[test]
+    fn prop_visual_insert_anchor_agrees_with_the_chain_walk(
+        ops in arb_ops_with_paste(),
+        edits in prop::collection::vec((0usize..3, any::<bool>()), 0..12),
+    ) {
+        let (live, mut record) = run(&ops);
+        for replica in &live {
+            check_store_visual_anchors(replica.store());
+        }
+        let seq = enrich_with_sided_edits(&live, &mut record, &edits);
+        check_store_visual_anchors(seq.store());
+        for mut replica in live {
+            replica.merge_from(&seq);
+            check_store_visual_anchors(replica.store());
+        }
+
+        // Dropping one station strands whatever hangs on its dots; folding the
+        // whole back repairs the stranded regions in place.
+        let stations = 1..=u32::try_from(REPLICAS + 1).unwrap();
+        for dropped in stations.clone() {
+            let kept = stations.clone().filter(|&station| station != dropped);
+            let mut partial = Dotted::from_store(seq.store().restrict(kept));
+            check_store_visual_anchors(partial.store());
+            partial.merge_from(&seq);
+            check_store_visual_anchors(partial.store());
+        }
+
+        // Excision, then late arrivals still anchored on excised dots.
+        let mut retired = DotSet::new();
+        for &dot in &record.expelled {
+            let _ = retired.insert(dot);
+        }
+        let mut condensed = seq.store().clone();
+        let _ = condensed.condense(&Retired::trust(retired));
+        check_store_visual_anchors(&condensed);
+        let clk = Clock::with_default_config(TickCounter::new(), 9).unwrap();
+        for (&gone, counter) in record.expelled.iter().zip((1..).step_by(2)) {
+            let (late, ahead) = (d(9, counter), d(9, counter + 1));
+            for (dot, anchor) in [
+                (late, Anchor::After(gone.into())),
+                (ahead, Anchor::Before(late.into())),
+            ] {
+                let rank = clk.now(0u16);
+                let woven = condensed.weave(dot, Locus { anchor, rank });
+                prop_assert!(woven);
+            }
+        }
+        check_store_visual_anchors(&condensed);
     }
 }

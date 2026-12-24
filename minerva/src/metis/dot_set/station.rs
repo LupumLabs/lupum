@@ -1,79 +1,77 @@
-extern crate alloc;
-
-use alloc::collections::BTreeSet;
 use core::num::NonZeroU64;
 
+use super::run_set::{Cursor, RunSet};
+
 /// One station's received dots, compactly: the gap-free prefix `1..=floor` plus
-/// the exceptions received above it.
+/// the runs received above it.
 ///
 /// Private to the dot-set module tree. The codec reads the compact form
-/// directly to emit maximal runs, and rebuilds it from a decoded frame.
+/// directly to emit its runs, and rebuilds it from a decoded frame.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct StationDots {
     /// The greatest `n` such that every dot `1..=n` has been received.
     pub(super) floor: u64,
     /// Dots received out of order, all `> floor + 1` (a dot at `floor + 1` is
     /// absorbed into the floor immediately, so the form is canonical).
-    pub(super) above: BTreeSet<u64>,
+    pub(super) above: RunSet,
 }
 
 impl StationDots {
+    /// Whether no dot has been received; canonical form keeps no such row.
+    pub(super) fn is_empty(&self) -> bool {
+        self.floor == 0 && self.above.is_empty()
+    }
+
     /// Whether `dot` has been received: inside the prefix or among the
     /// exceptions.
     pub(super) fn contains(&self, dot: u64) -> bool {
-        dot <= self.floor || self.above.contains(&dot)
+        dot <= self.floor || self.above.contains(dot)
     }
 
-    /// Whether this station's dots contain every dot the `other` station holds,
-    /// computed on the floors and exception runs without enumerating a dot.
+    /// The maximal runs of received dots, ascending: the prefix, then the
+    /// exceptions.
+    pub(super) fn runs(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
+        (self.floor > 0)
+            .then_some((1, self.floor))
+            .into_iter()
+            .chain(self.above.runs())
+    }
+
+    /// A cursor over [`runs`](Self::runs).
+    fn cursor(&self) -> Cursor<'_> {
+        self.above
+            .cursor((self.floor > 0).then_some((1, self.floor)))
+    }
+
+    /// The missing dots below the high water, ascending.
+    pub(super) fn holes(&self) -> impl Iterator<Item = u64> + '_ {
+        let mut held = self.floor;
+        self.above
+            .runs()
+            .flat_map(move |(first, last)| core::mem::replace(&mut held, last) + 1..first)
+    }
+
+    /// Whether this station's dots contain every dot the `other` station holds.
     ///
-    /// `other`'s dots are its prefix `1..=other.floor` and its parked
-    /// exceptions. The prefix is covered iff either `other.floor <= self.floor`
-    /// (self's own prefix already spans it) or every dot of the tail
-    /// `self.floor+1 ..= other.floor` sits in self's exceptions, which is a
-    /// range *count* against `above` rather than a per-dot probe. Each of
-    /// `other`'s exceptions must then lie at or below self's floor or among
-    /// self's exceptions.
+    /// Both forms are maximal, so the prefix must fit the prefix here, where
+    /// `floor + 1` is missing, and each run of `other` must lie inside one run
+    /// here: one lookup per run, whatever its length.
     pub(super) fn covers(&self, other: &Self) -> bool {
-        // The prefix tail self must fill from its exceptions to cover other's
-        // deeper floor. When other's floor is the shallower one the tail is
-        // empty and the prefix is covered outright.
-        if other.floor > self.floor {
-            let tail_len = other.floor - self.floor;
-            // Every dot in `(self.floor, other.floor]` must be a self exception;
-            // count them by range instead of enumerating the span. `above` holds
-            // only dots `> floor`, so the lower bound is `self.floor + 1`.
-            let filled = self
+        other.floor <= self.floor
+            && other
                 .above
-                .range(self.floor.saturating_add(1)..=other.floor)
-                .count();
-            if u64::try_from(filled).unwrap_or(u64::MAX) != tail_len {
-                return false;
-            }
-        }
-        // Other's exceptions all lie strictly above other's floor, hence strictly
-        // above the shared prefix; each must be held by self directly.
-        other.above.iter().all(|&dot| self.contains(dot))
+                .runs()
+                .all(|(first, last)| last <= self.floor || self.above.holds(first, last))
     }
 
     /// The greatest received dot: the last exception, or the floor when none.
     pub(super) fn high_water(&self) -> u64 {
-        self.above.last().copied().unwrap_or(self.floor)
+        self.above.last().unwrap_or(self.floor)
     }
 
     /// Records one dot, returning whether it was absent.
     pub(super) fn insert(&mut self, dot: NonZeroU64) -> bool {
-        let counter = dot.get();
-        if self.contains(counter) {
-            return false;
-        }
-        if counter == self.floor.saturating_add(1) {
-            self.floor = counter;
-            self.absorb();
-        } else {
-            let _ = self.above.insert(counter);
-        }
-        true
+        self.insert_span(dot.get(), dot.get())
     }
 
     /// Records a contiguous run, truncating it at the counter ceiling.
@@ -85,136 +83,136 @@ impl StationDots {
         // Nonzero length keeps the inclusive bounds ordered; saturation
         // truncates the run at the counter ceiling.
         let last = start.saturating_add(u64::from(len) - 1);
-        if start <= self.floor.saturating_add(1) {
-            if last > self.floor {
-                self.floor = last;
-                // A saturating split point at the ceiling would retain
-                // `u64::MAX` above an equal floor.
-                match self.floor.checked_add(1) {
-                    Some(next) => self.above = self.above.split_off(&next),
-                    None => self.above.clear(),
-                }
-                self.absorb();
-            }
-        } else {
-            self.above.extend(start..=last);
-        }
+        let _ = self.insert_span(start, last);
     }
 
-    /// Folds any newly contiguous exceptions into the floor, restoring the
+    /// Records every dot in `first..=last`, a nonempty span with `first >= 1`,
+    /// returning whether one was absent.
+    ///
+    /// The one place a dot enters the compact form: a span that reaches
+    /// `floor + 1` raises the floor and absorbs, any other parks.
+    fn insert_span(&mut self, first: u64, last: u64) -> bool {
+        if first > self.floor.saturating_add(1) {
+            return self.above.insert(first, last);
+        }
+        let raises = last > self.floor;
+        if raises {
+            self.floor = last;
+            self.absorb();
+        }
+        raises
+    }
+
+    /// Folds the exceptions the floor covers or touches into it, restoring the
     /// canonical (maximally absorbed) form.
     pub(super) fn absorb(&mut self) {
-        while self.floor < u64::MAX && self.above.remove(&(self.floor + 1)) {
-            self.floor += 1;
-        }
+        self.floor = self.above.absorb_into(self.floor);
     }
 
     /// Removes one dot, returning whether it was held. The *store-role* write
     /// (the survivor law shrinks a presence store); the receipt-role have-set
     /// stays grow-only, which is why this is not public.
-    ///
-    /// Removing an exception is an `O(log)` set removal. Removing a dot at or
-    /// below the floor retracts the floor to `dot - 1` and parks the rest of
-    /// the old prefix (`dot + 1 ..= floor`) as exceptions: `O(floor - dot)`
-    /// once, the compact form's honest price for a mid-prefix removal (the
-    /// pure survivor rebuild pays the same shape on *every* fold instead).
-    /// Canonical form is preserved: every parked dot is `> floor + 1` after
-    /// the retraction, and absorption cannot apply (the removed dot's slot is
-    /// the gap).
     pub(super) fn remove(&mut self, dot: u64) -> bool {
-        if dot > self.floor {
-            return self.above.remove(&dot);
+        let held = dot != 0 && self.contains(dot);
+        if held {
+            self.remove_span(dot, dot);
         }
-        if dot == 0 || self.floor == 0 {
-            return false;
-        }
-        // Guarded so the parked range never computes `u64::MAX + 1`: at
-        // `dot == floor` the range is empty, and at the ceiling the
-        // unguarded `dot + 1` would overflow (wrap to an unbounded extend
-        // in release). The `absorb` guard's mirror.
-        if dot < self.floor {
-            self.above.extend((dot + 1)..=self.floor);
-        }
-        self.floor = dot - 1;
-        true
+        held
     }
 
-    /// The union of two stations' dots: the larger prefix plus every exception
-    /// it does not already cover, re-absorbed.
-    pub(super) fn merge(&self, other: &Self) -> Self {
-        let floor = self.floor.max(other.floor);
-        let mut above = BTreeSet::new();
-        for &dot in &self.above {
-            if dot > floor {
-                let _ = above.insert(dot);
-            }
-        }
-        for &dot in &other.above {
-            if dot > floor {
-                let _ = above.insert(dot);
-            }
-        }
-        let mut merged = Self { floor, above };
-        merged.absorb();
-        merged
-    }
-
-    /// The intersection of two stations' dots: dots held by both, re-absorbed.
+    /// Removes every held dot in `first..=last`, a nonempty span with
+    /// `first >= 1`.
     ///
-    /// The shared floor is the meet of the two floors (every dot at or below it
-    /// is on both sides). A dot strictly above it survives iff both stations
-    /// hold it, which splits into two disjoint, individually sorted sources:
-    /// the exceptions both sides park (a linear merge of the two sorted `above`
-    /// sets), and the *cross* dots one side parks inside the other's deeper
-    /// prefix (`floor < dot <= peer.floor`, a prefix range of that side's
-    /// `above`). A cross dot lies at or below the peer's floor while a
-    /// both-parked dot lies strictly above it, so the two sources never overlap.
-    /// Directly inserting both walks avoids the full-size temporary vector used
-    /// by `BTreeSet::from_iter`. Split out of
-    /// [`DotSet::intersect`](crate::metis::DotSet::intersect) so the causal
-    /// kernel can reuse the meet on a single station without materializing a
-    /// whole `DotSet`.
+    /// A removal at or below the floor retracts the floor to `first - 1` and
+    /// parks the rest of the old prefix as one run, so it costs a lookup and
+    /// not the length of the prefix. Canonical form is preserved: `first` is
+    /// missing, so nothing above it can be absorbed.
+    pub(super) fn remove_span(&mut self, first: u64, last: u64) {
+        let floor = self.floor;
+        if last > floor {
+            self.above.remove(first, last);
+        }
+        if first <= floor {
+            self.floor = first - 1;
+            // Guarded so the parked run never computes `u64::MAX + 1`.
+            if last < floor {
+                let _ = self.above.insert(last + 1, floor);
+            }
+        }
+    }
+
+    /// The union in place: the longer prefix plus every run of either side it
+    /// does not already cover, absorbed. One edit per run of `other`.
+    pub(super) fn merge_from(&mut self, other: &Self) {
+        for (first, last) in other.runs() {
+            let _ = self.insert_span(first, last);
+        }
+    }
+
+    /// The intersection of two stations' dots: dots held by both.
+    ///
+    /// Each side skips to where the other can next hold a dot, so runs that the
+    /// other does not reach cost nothing. Prefixes are runs here, which covers
+    /// the *cross* dots one side parks inside the other's deeper prefix. Split
+    /// out of [`DotSet::intersect`](crate::metis::DotSet::intersect) so the
+    /// causal kernel can reuse the meet on a single station without
+    /// materializing a whole `DotSet`.
     pub(super) fn intersect(&self, other: &Self) -> Self {
-        let floor = self.floor.min(other.floor);
-        // The in-order-receipt common case: neither side parks an exception, so
-        // the meet is the bare floor with nothing above and no absorb pass. This
-        // skips the intersection-and-range iterator setup, which is pure overhead
-        // when both `above` sets are empty (the deep-floor hot path).
+        // In-order receipt on both sides, the common case, skips the walk.
         if self.above.is_empty() && other.above.is_empty() {
             return Self {
-                floor,
-                above: BTreeSet::new(),
+                floor: self.floor.min(other.floor),
+                above: RunSet::new(),
             };
         }
-        // At most one side sits below the other's floor, so at most one carries
-        // *cross* dots: exceptions it parks inside the peer's deeper prefix
-        // (`floor < dot <= peer.floor`). Only the side whose floor equals the
-        // meet can have them, and only when the peer's floor is strictly deeper;
-        // otherwise the range is empty. `range` panics on an inverted bound, so
-        // the guard is load-bearing, not decorative.
-        let mut above = BTreeSet::new();
-        for &dot in self.above.intersection(&other.above) {
-            let _ = above.insert(dot);
+        let (mut mine, mut theirs) = (self.cursor(), other.cursor());
+        let mut common = Self::default();
+        let mut next = Some(1);
+        while let Some(from) = next
+            && let Some((start, end)) = mine.seek(from)
+            && let Some((their_start, their_end)) = theirs.seek(from)
+        {
+            let (first, last) = (start.max(their_start), end.min(their_end));
+            next = if first <= last {
+                let _ = common.insert_span(first, last);
+                last.checked_add(1)
+            } else {
+                Some(first)
+            };
         }
-        // The shallower side contributes its exceptions inside the deeper
-        // prefix. Keeping each borrow inside its ordering branch makes the
-        // ownership boundary explicit; equal floors contribute none.
-        match self.floor.cmp(&other.floor) {
-            core::cmp::Ordering::Less => {
-                for &dot in self.above.range(floor.saturating_add(1)..=other.floor) {
-                    let _ = above.insert(dot);
-                }
-            }
-            core::cmp::Ordering::Greater => {
-                for &dot in other.above.range(floor.saturating_add(1)..=self.floor) {
-                    let _ = above.insert(dot);
-                }
-            }
-            core::cmp::Ordering::Equal => {}
-        }
-        let mut common = Self { floor, above };
-        common.absorb();
         common
+    }
+
+    /// The maximal runs of dots held here and missing from `other`, ascending.
+    pub(super) fn owed<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = (u64, u64)> + 'a {
+        let (mut mine, mut theirs) = (self.cursor(), other.cursor());
+        let mut next = Some(1);
+        core::iter::from_fn(move || {
+            loop {
+                let from = next?;
+                let (start, last) = mine.seek(from)?;
+                let first = start.max(from);
+                let end = match theirs.seek(first) {
+                    Some((held, held_end)) if held <= first => {
+                        next = held_end.checked_add(1);
+                        continue;
+                    }
+                    Some((held, _)) => last.min(held - 1),
+                    None => last,
+                };
+                next = end.checked_add(1);
+                return Some((first, end));
+            }
+        })
+    }
+
+    /// The dots held here and missing from `other`.
+    pub(super) fn without(&self, other: &Self) -> Self {
+        let mut rest = Self::default();
+        for (first, last) in self.owed(other) {
+            let _ = rest.insert_span(first, last);
+        }
+        rest
     }
 }
 
@@ -260,10 +258,11 @@ pub(super) fn station_dots_remove_extraction_root(
 #[allow(dead_code)]
 #[allow(clippy::needless_pass_by_value)]
 pub(super) fn station_dots_merge_extraction_root(
-    left: StationDots,
+    mut left: StationDots,
     right: StationDots,
 ) -> StationDots {
-    left.merge(&right)
+    left.merge_from(&right);
+    left
 }
 
 #[allow(dead_code)]
@@ -277,31 +276,67 @@ pub(super) fn station_dots_intersect_extraction_root(
 
 #[cfg(test)]
 mod tests {
+    extern crate alloc;
+
     use super::{
-        BTreeSet, NonZeroU64, StationDots, station_dots_absorb_extraction_root,
+        NonZeroU64, RunSet, StationDots, station_dots_absorb_extraction_root,
         station_dots_insert_extraction_root, station_dots_insert_run_extraction_root,
         station_dots_remove_extraction_root,
     };
+    use alloc::collections::BTreeSet;
     use proptest::prelude::*;
 
     fn denotation(station: &StationDots) -> BTreeSet<u64> {
         (1..=station.floor)
-            .chain(station.above.iter().copied())
+            .chain(station.above.counters())
             .collect()
+    }
+
+    /// A station of up to 150 runs, near each other or far apart.
+    fn arb_station() -> impl Strategy<Value = StationDots> {
+        let run = (prop_oneof![9 => 1u64..5, 1 => 1u64..400], 1u32..4);
+        (0u64..200, prop::collection::vec(run, 0..150)).prop_map(|(floor, runs)| {
+            let mut station = StationDots {
+                floor,
+                above: RunSet::new(),
+            };
+            let mut next = floor;
+            for (gap, len) in runs {
+                next += gap;
+                station.insert_run(NonZeroU64::new(next).unwrap(), len);
+                next += u64::from(len);
+            }
+            station
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn walking_two_stations_matches_their_dots(a in arb_station(), b in arb_station()) {
+            let (in_a, in_b) = (denotation(&a), denotation(&b));
+            let common = a.intersect(&b);
+            prop_assert_eq!(&common, &b.intersect(&a));
+            prop_assert_eq!(denotation(&common), &in_a & &in_b);
+            let rest = a.without(&b);
+            prop_assert_eq!(denotation(&rest), &in_a - &in_b);
+            prop_assert!(a.owed(&b).eq(rest.runs()));
+            let holes: BTreeSet<u64> = (1..=a.high_water()).filter(|dot| !in_a.contains(dot)).collect();
+            prop_assert!(a.holes().eq(holes));
+        }
     }
 
     #[test]
     fn absorb_preserves_dots_and_stops_at_the_first_gap() {
         let before = StationDots {
             floor: 1,
-            above: BTreeSet::from([2, 3, 5]),
+            above: RunSet::from([2, 3, 5]),
         };
         let expected = denotation(&before);
 
         let after = station_dots_absorb_extraction_root(before);
 
         assert_eq!(after.floor, 3);
-        assert_eq!(after.above, BTreeSet::from([5]));
+        assert_eq!(after.above, RunSet::from([5]));
         assert_eq!(denotation(&after), expected);
     }
 
@@ -309,7 +344,7 @@ mod tests {
     fn insertion_fills_a_gap_and_absorbs_the_contiguous_exception_run() {
         let before = StationDots {
             floor: 1,
-            above: BTreeSet::from([3, 4, 7]),
+            above: RunSet::from([3, 4, 7]),
         };
 
         let (after, inserted) =
@@ -317,14 +352,14 @@ mod tests {
 
         assert!(inserted);
         assert_eq!(after.floor, 4);
-        assert_eq!(after.above, BTreeSet::from([7]));
+        assert_eq!(after.above, RunSet::from([7]));
     }
 
     #[test]
     fn insertion_refuses_prefix_and_exception_duplicates_without_change() {
         let before = StationDots {
             floor: 2,
-            above: BTreeSet::from([5]),
+            above: RunSet::from([5]),
         };
 
         for duplicate in [2, 5] {
@@ -341,7 +376,7 @@ mod tests {
     fn zero_length_run_is_unchanged() {
         let before = StationDots {
             floor: 2,
-            above: BTreeSet::from([5]),
+            above: RunSet::from([5]),
         };
 
         let after =
@@ -354,14 +389,14 @@ mod tests {
     fn removal_retracts_a_prefix_and_parks_its_survivors() {
         let before = StationDots {
             floor: 5,
-            above: BTreeSet::from([8]),
+            above: RunSet::from([8]),
         };
 
         let (after, removed) = station_dots_remove_extraction_root(before, 3);
 
         assert!(removed);
         assert_eq!(after.floor, 2);
-        assert_eq!(after.above, BTreeSet::from([4, 5, 8]));
+        assert_eq!(after.above, RunSet::from([4, 5, 8]));
         assert_eq!(denotation(&after), BTreeSet::from([1, 2, 4, 5, 8]));
     }
 
@@ -369,7 +404,7 @@ mod tests {
     fn removal_of_zero_or_a_missing_counter_is_unchanged() {
         let before = StationDots {
             floor: 2,
-            above: BTreeSet::from([5]),
+            above: RunSet::from([5]),
         };
 
         for missing in [0, 4] {
@@ -383,7 +418,7 @@ mod tests {
     fn removal_at_the_counter_ceiling_parks_no_overflowing_range() {
         let before = StationDots {
             floor: u64::MAX,
-            above: BTreeSet::new(),
+            above: RunSet::new(),
         };
 
         let (after, removed) = station_dots_remove_extraction_root(before, u64::MAX);
@@ -408,8 +443,8 @@ mod tests {
             let old_floor = before.floor;
 
             let after = station_dots_absorb_extraction_root(before);
-            let canonical = after.above.iter().all(|counter| {
-                after.floor.checked_add(1).is_none_or(|next| *counter > next)
+            let canonical = after.above.counters().all(|counter| {
+                after.floor.checked_add(1).is_none_or(|next| counter > next)
             });
 
             prop_assert!(old_floor <= after.floor);
@@ -442,8 +477,8 @@ mod tests {
 
             prop_assert_eq!(inserted, was_absent);
             prop_assert_eq!(denotation(&after), expected);
-            let canonical = after.above.iter().all(|counter| {
-                after.floor.checked_add(1).is_none_or(|next| *counter > next)
+            let canonical = after.above.counters().all(|counter| {
+                after.floor.checked_add(1).is_none_or(|next| counter > next)
             });
             prop_assert!(canonical);
             prop_assert!(!inserted_again);
@@ -500,8 +535,8 @@ mod tests {
             let was_present = expected.remove(&dot);
 
             let (after, removed) = station_dots_remove_extraction_root(before, dot);
-            let canonical = after.above.iter().all(|counter| {
-                after.floor.checked_add(1).is_none_or(|next| *counter > next)
+            let canonical = after.above.counters().all(|counter| {
+                after.floor.checked_add(1).is_none_or(|next| counter > next)
             });
 
             prop_assert_eq!(removed, was_present);

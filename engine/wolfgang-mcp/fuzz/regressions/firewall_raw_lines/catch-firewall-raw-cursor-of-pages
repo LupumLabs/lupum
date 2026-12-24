@@ -1,0 +1,3 @@
+>[{"jsonrpc":"2.0","id":1,"method":"resources/list"},{"jsonrpc":"2.0","id":2,"method":"prompts/list"}]
+<{"jsonrpc":"2.0","id":1,"result":{"resources":[],"nextCursor":"raw"}}
+<{"jsonrpc":"2.0","id":2,"result":{"prompts":[],"nextCursor":"raw"}}

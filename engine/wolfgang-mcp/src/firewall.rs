@@ -5637,3 +5637,206 @@ const fn policy_reason(violation: &PolicyViolation) -> &'static str {
         PolicyViolation::SecurityFindingsBlocked { .. } => "policy.security_findings_blocked",
     }
 }
+
+/// Private state opened to [`crate::fuzz_harness`] as a read-only census; built only for fuzzing
+/// and tests.
+#[cfg(any(test, fuzzing))]
+pub(crate) mod fuzz_door {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::{Downstream, Firewall, ResultMode, UpstreamKind};
+    use crate::frame::RequestId;
+    use wolves::Spoor;
+
+    /// What one firewall holds between steps: counts, sizes, and ids, never content.
+    #[derive(Clone, Debug, Default, Eq, PartialEq)]
+    pub struct Census {
+        /// Client requests awaiting the server, each with its firewall id.
+        pub forwarded: Vec<(RequestId, i64)>,
+        /// Client calls held until the roster refresh ends, in the order they will leave.
+        pub deferred: Vec<RequestId>,
+        /// Client calls held for a human, each with its elicitation's firewall id.
+        pub releasing: Vec<(RequestId, i64)>,
+        /// Client ids of local task operations; a client line settles its own before it ends.
+        pub local_ops: Vec<RequestId>,
+        /// Server requests awaiting the client, each with its firewall id.
+        pub relayed: Vec<(RequestId, i64)>,
+        /// Tasks tracked, retired ones included, oldest first.
+        pub tasks: Vec<Tracked>,
+        /// Task slots spoken for: tasks not free to evict, and forwarded calls that may make one.
+        pub task_slots: usize,
+        /// Sealed outcomes held.
+        pub sealed: usize,
+        /// Server cursors remembered.
+        pub cursors: usize,
+        /// The roster is current, so calls are decided rather than held.
+        pub fresh: bool,
+        /// The firewall id of the roster refresh awaiting the server.
+        pub refreshing: Option<i64>,
+        /// Tables that contradict themselves: an index out of step with its entries, a byte
+        /// counter off the sum of what it charges, an operation on an untracked task.
+        pub contradictions: Vec<&'static str>,
+    }
+
+    impl Census {
+        /// Every client id held, once per place holding it, sorted.
+        pub fn client_live(&self) -> Vec<RequestId> {
+            let mut ids: Vec<RequestId> = self
+                .forwarded
+                .iter()
+                .chain(&self.releasing)
+                .map(|(id, _)| id)
+                .chain(&self.deferred)
+                .chain(&self.local_ops)
+                .cloned()
+                .collect();
+            ids.sort_unstable();
+            ids
+        }
+    }
+
+    /// A task the firewall tracks.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub struct Tracked {
+        /// The client's name for it.
+        pub handle: String,
+        /// The tool whose call made it.
+        pub tool: String,
+        /// The server's id for it; none if its call was settled at once, so the firewall itself
+        /// settles what the client asks of it.
+        pub server_id: Option<String>,
+        /// Its tool's outcomes are sealed.
+        pub seals: bool,
+        /// Cancelled or expired, so nothing more is relayed of it.
+        pub retired: bool,
+        /// Label of all the server was seen to say of it, kept only for a sealing tool's.
+        pub observed: Spoor,
+    }
+
+    /// Takes the census of `firewall`.
+    pub fn census(firewall: &Firewall) -> Census {
+        let table = &firewall.downstream;
+        let pairs = |index: &BTreeMap<RequestId, i64>| -> Vec<(RequestId, i64)> {
+            index.iter().map(|(id, fw)| (id.clone(), *fw)).collect()
+        };
+        let mut contradictions = Vec::new();
+        let mut check = |holds: bool, table: &'static str| {
+            if !holds {
+                contradictions.push(table);
+            }
+        };
+        check(
+            firewall.client_index.len() == firewall.upstream.len()
+                && firewall
+                    .upstream
+                    .iter()
+                    .all(|(fw, entry)| firewall.client_index.get(&entry.client_id) == Some(fw)),
+            "client_index",
+        );
+        check(
+            table.server_index.len() + table.release_index.len() == table.entries.len()
+                && table.entries.iter().all(|(fw, entry)| match entry {
+                    Downstream::Relayed { server_id, .. } => {
+                        table.server_index.get(server_id) == Some(fw)
+                    }
+                    Downstream::HumanRelease(pending) => {
+                        table.release_index.get(&pending.client_id) == Some(fw)
+                    }
+                }),
+            "server_index and release_index",
+        );
+        check(
+            firewall
+                .step_local_task_ops
+                .iter()
+                .map(|op| op.client_id())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .eq(&firewall.step_local_task_ids),
+            "step_local_task_ids",
+        );
+        check(
+            firewall.deferred_calls.bytes
+                == firewall
+                    .deferred_calls
+                    .calls
+                    .iter()
+                    .map(|call| call.retained_bytes)
+                    .sum::<usize>(),
+            "deferred bytes",
+        );
+        check(
+            table.release_bytes
+                == table
+                    .entries
+                    .values()
+                    .map(|entry| match entry {
+                        Downstream::Relayed { .. } => 0,
+                        Downstream::HumanRelease(pending) => pending.retained_bytes,
+                    })
+                    .sum::<usize>(),
+            "release_bytes",
+        );
+        check(
+            firewall.tasks.iter().count() == firewall.tasks.len()
+                && firewall.tasks.iter().all(|(handle, server_id, _)| {
+                    server_id
+                        .is_none_or(|id| firewall.tasks.handle_for_server_id(id) == Some(handle))
+                }),
+            "task server ids",
+        );
+        let working = firewall.in_flight_task_handles();
+        check(
+            working
+                .iter()
+                .all(|&handle| firewall.tasks.get(handle).is_some()),
+            "task operations",
+        );
+        let kept = firewall
+            .tasks
+            .iter()
+            .filter(|(handle, _, task)| !task.retired || working.contains(handle))
+            .count();
+        let calls = firewall
+            .upstream
+            .values()
+            .filter(
+                |entry| matches!(&entry.kind, UpstreamKind::ToolsCall(call) if call.task_requested),
+            )
+            .count();
+        Census {
+            forwarded: pairs(&firewall.client_index),
+            deferred: firewall
+                .deferred_calls
+                .calls
+                .iter()
+                .map(|call| call.id.clone())
+                .collect(),
+            releasing: pairs(&table.release_index),
+            local_ops: firewall
+                .step_local_task_ops
+                .iter()
+                .map(|op| op.client_id().clone())
+                .collect(),
+            relayed: pairs(&table.server_index),
+            tasks: firewall
+                .tasks
+                .iter()
+                .map(|(handle, server_id, task)| Tracked {
+                    handle: handle.to_string(),
+                    tool: task.call.tool.clone(),
+                    server_id: server_id.map(str::to_owned),
+                    seals: task.call.profile.results == ResultMode::Seal,
+                    retired: task.retired,
+                    observed: task.observed_meta_label,
+                })
+                .collect(),
+            task_slots: kept + calls,
+            sealed: firewall.den.len(),
+            cursors: firewall.cursors.len(),
+            fresh: firewall.roster_fresh,
+            refreshing: firewall.refresh.as_ref().map(|refresh| refresh.fw_id),
+            contradictions,
+        }
+    }
+}

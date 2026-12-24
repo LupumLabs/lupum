@@ -1,6 +1,12 @@
 use core::num::NonZeroU64;
 
-use super::{Dot, DotSet, DotSetIter, DotSetStation};
+use super::{Dot, DotSet, DotSetIter, DotSetStation, RunSet, StationDots};
+
+/// The row of a station that holds no dot.
+static NOTHING: StationDots = StationDots {
+    floor: 0,
+    above: RunSet::new(),
+};
 
 impl DotSet {
     /// Number of nonempty station rows.
@@ -32,13 +38,13 @@ impl DotSet {
     /// `(station, page-of-64)`, each with its `u64` bit mask (bit `k` is
     /// dot `page * 64 + k`), in ascending page order with no zero masks.
     ///
-    /// Computed off the compact form directly, `O(pages + exceptions)`
-    /// and never a per-dot walk of the prefix: a page fully inside the
+    /// Computed off the compact form directly, `O(pages + runs)`
+    /// and never a per-dot walk: a page fully inside the
     /// floor is one all-ones word (page zero minus the non-dot bit), the
-    /// floor's partial page is one shift, and the parked exceptions fold
-    /// into their pages as bits. Adjacent rows may share a key where the
-    /// floor's partial page meets its first exceptions (and between
-    /// exceptions sharing a page); the consumer coalesces them, so the
+    /// floor's partial page is one shift, and each parked run is one mask
+    /// per page it reaches. Adjacent rows may share a key where the
+    /// floor's partial page meets its first run (and between
+    /// runs sharing a page); the consumer coalesces them, so the
     /// walk stays lazy and allocation-free. The rhapsody's paged
     /// possession realization (`rhapsody/possession/mod.rs`) builds from this walk;
     /// it is not a public read because the page width is that realization's
@@ -67,13 +73,19 @@ impl DotSet {
                     (page, if page == 0 { mask & !1 } else { mask })
                 })
                 .filter(|&(_, mask)| mask != 0);
-            // The parked exceptions, grouped into their pages: all lie
+            // The parked runs, cut at their page boundaries: all lie
             // strictly above `floor + 1`, so their pages are at or past
             // the floor's partial page; a shared boundary page merges in
             // the coalescing scan below.
-            let exception_pages = slot.above.iter().map(|&dot| (dot / 64, 1u64 << (dot % 64)));
+            let exception_pages = slot.above.runs().flat_map(|(first, last)| {
+                (first / 64..=last / 64).map(move |page| {
+                    let from = first.max(page * 64) % 64;
+                    let to = last.min(page * 64 + 63) % 64;
+                    (page, (!0u64 << from) & (!0u64 >> (63 - to)))
+                })
+            });
             // Both streams ascend within the station; rows may repeat a
-            // page at the floor/exception boundary and between exceptions
+            // page at the floor/exception boundary and between runs
             // sharing a page, and the consumer coalesces equal-adjacent
             // keys (the walk itself stays lazy and allocation-free, the
             // house posture for these reads).
@@ -93,14 +105,7 @@ impl DotSet {
     /// materializing this read should bound its own take.
     pub fn holes(&self) -> impl Iterator<Item = Dot> + '_ {
         self.stations.iter().flat_map(|(&station, slot)| {
-            slot.above
-                .iter()
-                .scan(slot.floor.saturating_add(1), |expected, &dot| {
-                    let gap = *expected..dot;
-                    *expected = dot.saturating_add(1);
-                    Some(gap)
-                })
-                .flatten()
+            slot.holes()
                 // A hole lies strictly above the floor, so it starts at
                 // `floor + 1 >= 1`: the counter is nonzero by construction
                 // and the filter drops nothing (ruling R-91).
@@ -137,22 +142,11 @@ impl DotSet {
     /// stations.
     pub fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = Dot> + 'a {
         self.stations.iter().flat_map(move |(&station, slot)| {
-            let peer = other.stations.get(&station);
-            let peer_floor = peer.map_or(0, |dots| dots.floor);
-            // `peer` is a `Copy` capture, so the closure is `Copy` and serves
-            // both halves of the chain.
-            let owed = move |dot: &u64| !peer.is_some_and(|dots| dots.contains(*dot));
-            let prefix = (peer_floor < slot.floor)
-                .then(|| peer_floor.saturating_add(1)..=slot.floor)
-                .into_iter()
-                .flatten()
-                .filter(owed);
-            let parked = slot.above.iter().copied().filter(owed);
-            // Both legs yield held counters, which are one-based: the prefix
-            // starts at `peer_floor + 1 >= 1` and an exception is strictly
-            // above its floor, so the filter drops nothing (ruling R-91).
-            prefix
-                .chain(parked)
+            let peer = other.stations.get(&station).unwrap_or(&NOTHING);
+            // Held counters are one-based, so the filter drops nothing
+            // (ruling R-91).
+            slot.owed(peer)
+                .flat_map(|(first, last)| first..=last)
                 .filter_map(move |counter| Dot::from_parts(station, counter).ok())
         })
     }
@@ -162,9 +156,9 @@ impl DotSet {
     ///
     /// The coverage predicate the kernel and delta reads need without paying
     /// [`difference`](Self::difference)'s per-dot enumeration: it decides each
-    /// station on the floors and exception runs alone (a range count for the
-    /// prefix tail, a membership probe per exception), so a deep gap-free
-    /// prefix costs `O(stations + exceptions)` rather than its cardinality.
+    /// station on the floors and exception runs alone (one lookup per run of
+    /// `other`), so neither a deep gap-free prefix nor a long parked run costs
+    /// its cardinality.
     ///
     /// The law it stands on, pinned by property test:
     /// `a.covers(b) == b.difference(a).next().is_none()`. A station `other`
@@ -186,8 +180,9 @@ impl DotSet {
     ///
     /// The observability read for the type's one unbounded axis: in-order
     /// receipt holds it at `0`, and a caller bounding reorder exposure watches
-    /// it the way it watches `pending_len`. Memory is `O(stations +
-    /// exceptions)`.
+    /// it the way it watches `pending_len`. It counts dots, not the runs that
+    /// store them, so it bounds memory from above. Saturates at
+    /// [`usize::MAX`].
     #[must_use]
     #[expect(
         clippy::for_kv_map,
@@ -196,7 +191,8 @@ impl DotSet {
     pub fn exceptions_len(&self) -> usize {
         let mut count = 0usize;
         for (_, slot) in &self.stations {
-            count = count.saturating_add(slot.above.len());
+            let dots = usize::try_from(slot.above.dots()).unwrap_or(usize::MAX);
+            count = count.saturating_add(dots);
         }
         count
     }
@@ -208,14 +204,15 @@ impl DotSet {
     /// an ordered dot index combine it with [`floor`](Self::floor): range-query
     /// each floor, then probe these exceptions exactly, avoiding a scan up to a
     /// potentially adversarial high water. The walk is allocation-free and
-    /// yields exactly [`exceptions_len`](Self::exceptions_len) dots.
+    /// yields exactly [`exceptions_len`](Self::exceptions_len) dots, or more
+    /// where that has saturated.
     pub fn exceptions(&self) -> impl Iterator<Item = Dot> + '_ {
         self.stations.iter().flat_map(|(&station, slot)| {
             // An exception is parked strictly above its station's floor, so
             // its counter is nonzero and the filter drops nothing (R-91).
             slot.above
-                .iter()
-                .filter_map(move |&counter| Dot::from_parts(station, counter).ok())
+                .counters()
+                .filter_map(move |counter| Dot::from_parts(station, counter).ok())
         })
     }
 
@@ -268,24 +265,18 @@ impl DotSet {
     /// inflatable by an adversarially high dot, so a materializing caller should
     /// bound its own take.
     pub fn holes_for(&self, station: u32) -> impl Iterator<Item = u64> + '_ {
-        self.stations.get(&station).into_iter().flat_map(|slot| {
-            slot.above
-                .iter()
-                .scan(slot.floor.saturating_add(1), |expected, &dot| {
-                    let gap = *expected..dot;
-                    *expected = dot.saturating_add(1);
-                    Some(gap)
-                })
-                .flatten()
-        })
+        self.stations
+            .get(&station)
+            .into_iter()
+            .flat_map(StationDots::holes)
     }
 
     /// The *hole count*: the total number of missing dots below the high water
     /// across all stations.
     ///
     /// The repair-debt norm (PRD 0012's third open question, additive under R7),
-    /// equal to `holes().count()` but computed in `O(stations + exceptions)`
-    /// arithmetic without enumerating a single gap: per station the high water
+    /// equal to `holes().count()` but computed without enumerating a single
+    /// gap, for one logarithmic lookup per station: per station the high water
     /// minus the floor is the span above the prefix, and the parked exceptions
     /// are the dots in that span already held, so the holes are their difference.
     /// Saturating at the [`u64`] ceiling like the rest of the crate; an
@@ -298,8 +289,7 @@ impl DotSet {
             // dot in it is either a hole or a parked exception, and the two
             // partition the span, so holes = span - exceptions.
             let span = slot.high_water().saturating_sub(slot.floor);
-            let held = u64::try_from(slot.above.len()).unwrap_or(u64::MAX);
-            total.saturating_add(span.saturating_sub(held))
+            total.saturating_add(span.saturating_sub(slot.above.dots()))
         })
     }
 
@@ -352,8 +342,7 @@ pub(super) fn dot_set_station_summary_extraction_root(
 mod structural_reader_controls {
     extern crate alloc;
     use super::*;
-    use crate::metis::dot_set::station::StationDots;
-    use alloc::collections::{BTreeMap, BTreeSet};
+    use alloc::collections::BTreeMap;
 
     #[test]
     fn structural_reader_matches_original_fold_through_gap_closure() {
@@ -362,10 +351,9 @@ mod structural_reader_controls {
             for counter in [3, 9, 1, 2, 8, 7, 6, 5, 4, u64::MAX] {
                 let _ = context.insert(Dot::new(station, NonZeroU64::new(counter).unwrap()));
                 let before = context.clone();
-                let previous = context
-                    .stations
-                    .values()
-                    .fold(0usize, |count, row| count.saturating_add(row.above.len()));
+                let previous = context.stations.values().fold(0usize, |count, row| {
+                    count.saturating_add(row.above.counters().count())
+                });
                 assert_eq!(context.exceptions_len(), previous);
                 assert_eq!(context.station_count(), context.stations.len());
                 assert_eq!(context, before);
@@ -381,14 +369,14 @@ mod structural_reader_controls {
                     3,
                     StationDots {
                         floor: u64::MAX,
-                        above: BTreeSet::new(),
+                        above: RunSet::new(),
                     },
                 ),
                 (
                     7,
                     StationDots {
                         floor: 0,
-                        above: BTreeSet::from([2, u64::MAX]),
+                        above: RunSet::from([2, u64::MAX]),
                     },
                 ),
             ]),

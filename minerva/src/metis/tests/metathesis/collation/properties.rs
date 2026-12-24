@@ -162,6 +162,7 @@ proptest! {
                 view.collate(text.state().store(), moves.state().store());
                 let eager = text.state().store().recension(moves.state().store());
                 view.check_collation(&eager);
+                check_view_visual_anchors(text.state().store(), view);
             }
         }
         for (view, (text, moves)) in maintained.iter_mut().zip(&fleet) {
@@ -253,6 +254,7 @@ proptest! {
             }
             view.collate(&text, &record);
             view.check_collation(&text.recension(&record));
+            check_view_visual_anchors(&text, &view);
         }
     }
 }

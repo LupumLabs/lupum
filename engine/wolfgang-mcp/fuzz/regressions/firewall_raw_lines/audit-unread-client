@@ -1,0 +1,14 @@
+<{"jsonrpc":"2.0","id":"s","method":"roots/list"}
+<{"jsonrpc":"2.0","id":"t","method":"roots/list"}
+>{"jsonrpc":"2.0","id":1,"method":"ping"}
+~{"jsonrpc":"2.0","id":"u"
+~{"jsonrpc":"2.0","id":7
+>[1,{"id":1,"result":{}},{"id":9},{"method":7,"id":"m"},{}]
+>{"jsonrpc":"2.0","id":2,"result":{},"x":1,"x":2}
+~{"jsonrpc":"2.0","id":2
+~{"jsonrpc":"2.0","id":1
+~{"jsonrpc":"2.0"
+>[
+>
+>[]
+>7

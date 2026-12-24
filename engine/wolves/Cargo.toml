@@ -10,6 +10,8 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["policy", "security", "capabilities", "no-std", "fail-closed"]
 categories = ["no-std", "algorithms", "authentication"]
+# Reads the Lean extraction, which lives outside the published crate.
+exclude = ["tests/spoor_extraction.rs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -24,6 +26,7 @@ serde = { version = "1", default-features = false, features = ["derive", "alloc"
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+sha2 = "0.10"
 
 [lints.rust]
 unsafe_code = "forbid"

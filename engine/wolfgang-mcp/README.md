@@ -247,6 +247,22 @@ print("ok, ends at sha256:" + head.hex())
 The hash chain is unkeyed, so it cannot detect records truncated from the end or an entire log
 rewritten from scratch. Record the final `chain` digest externally to catch those.
 
+## Fuzzing
+
+In the repository, `fuzz/` holds libFuzzer targets. Each asserts properties, not just the
+absence of panics: agreement with serde_json, canonical round trips, exact refusal reasons, and
+verdicts predicted by a model of the input. The crate is its own workspace, so `libfuzzer-sys`
+never enters this crate's dependency graph. Targets reach private parsers through
+`fuzz_harness`, which exists only under the `--cfg fuzzing` that cargo-fuzz sets, and in this
+crate's tests. There, `cargo test` replays `fuzz/regressions/` through the same checks on stable
+Rust: inputs that failed before a fix (`fixed-*`, `past-*`), that catch a planted bug
+(`catch-*`), or that reach the most code (`cover-*`).
+
+```sh
+cd engine/wolfgang-mcp/fuzz
+cargo +nightly fuzz run strict_bytes -- -max_len=4096
+```
+
 ## Limits
 
 - The firewall can only label traffic it observes. Other inputs to the model belong in `floor` or

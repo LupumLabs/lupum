@@ -150,6 +150,10 @@ impossible external preconditions. The separate Aeneas lane now selects the
 production `DotSet::from_prefix_with_budget` adapter and relates every returned
 result to the exact decoder origin, concrete map/set fold, budget, tail, and
 public error lift. It does not use a handwritten adapter or rewrite production.
+All of that is of the source as of `ce8cfe73e`, with the `DotSet` of minerva
+0.3.14. `DotSet` has since moved its out-of-order dots to runs, which are
+tested and not yet proved: see
+link:MinervaExtract/README.md[the notes on the extracted models].
 The remaining obligations in PRD 0023's open questions for the
 snapshot core (the ascending merged order, the maximal-chain factoring
 law, the bijection through an encoder core); the shaped property tests in

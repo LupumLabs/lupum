@@ -1,0 +1,4 @@
+>{"jsonrpc":"2.0","id":"b","method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-06-18","io.modelcontextprotocol/clientCapabilities":{"elicitation":{}},"io.modelcontextprotocol/clientInfo":{"name":"x"}}}}
+>{"jsonrpc":"2.0","id":"a","method":"ping","params":{"_meta":{"io.modelcontextprotocol/clientInfo":1}}}
+<{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
+<{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"save_note","inputSchema":{"type":"object"}}],"nextCursor":"n"}}

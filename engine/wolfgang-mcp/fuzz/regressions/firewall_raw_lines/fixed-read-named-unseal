@@ -1,0 +1,2 @@
+>{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"name":"wolfgang_unseal","uri":"u","arguments":{"ref":"spoor:0000000000c0ffee:0"}}}
+<{"jsonrpc":"2.0","id":1,"result":{"contents":[]}}

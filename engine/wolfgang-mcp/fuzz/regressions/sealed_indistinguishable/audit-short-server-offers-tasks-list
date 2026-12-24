@@ -1,0 +1,1 @@
+X{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}g{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tasks":{"list":{}}}}}4{"jsonrpc":"2.0","id":2,"method":"server/discover"} k{"jsonrpc":"2.0","id":2,"result":{"supportedVersions":["2025-06-18"],"capabilities":{"tasks":{"list":{}}}}}

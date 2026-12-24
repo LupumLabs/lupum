@@ -18,11 +18,18 @@ pub enum HaveSetEncodeError {
         /// Number of canonical maximal runs at the station.
         runs: usize,
     },
+    /// The set holds more exception dots than a [`HaveSetDecodeBudget`] counts,
+    /// so no budget could admit the frame.
+    #[error("DotSet exceptions through station {station} exceed any decode budget")]
+    TooManyExceptions {
+        /// Station at which the running total stopped fitting.
+        station: u32,
+    },
 }
 
-/// Maximum exception dots a have-set decoder may materialize.
+/// Maximum exception dots a have-set decoder may admit.
 ///
-/// The budget counts dots expanded from wire runs, not floor-covered dots,
+/// The budget counts the dots wire runs name, not floor-covered dots,
 /// stations, runs, or bytes. Zero is valid for a frame with no exceptions.
 /// Keeping the unit in the type prevents an embedding protocol from silently
 /// substituting its byte or station bound.
@@ -30,13 +37,13 @@ pub enum HaveSetEncodeError {
 pub struct HaveSetDecodeBudget(usize);
 
 impl HaveSetDecodeBudget {
-    /// Builds a budget allowing at most `max_dots` expanded exception dots.
+    /// Builds a budget allowing at most `max_dots` exception dots.
     #[must_use]
     pub const fn new(max_dots: usize) -> Self {
         Self(max_dots)
     }
 
-    /// Maximum exception dots the decoder may materialize.
+    /// Maximum exception dots the decoder may admit.
     #[must_use]
     pub const fn max_dots(self) -> usize {
         self.0
@@ -111,7 +118,7 @@ pub enum HaveSetDecodeError {
         /// The run's declared length.
         len: u64,
     },
-    /// The frame's runs would materialize more exception dots than the selected
+    /// The frame's runs name more exception dots than the selected
     /// decode budget permits. The standalone decoder uses `bytes.len()`; an
     /// embedding protocol may supply a tighter or larger validated bound through
     /// [`HaveSetDecodeBudget`].

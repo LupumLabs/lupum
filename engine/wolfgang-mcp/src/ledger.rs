@@ -240,6 +240,40 @@ impl Ledger {
     }
 }
 
+/// Private steps opened to [`crate::fuzz_harness`]; built only for fuzzing and tests.
+#[cfg(any(test, fuzzing))]
+pub(crate) mod fuzz_door {
+    use std::{io::BufRead, path::PathBuf};
+
+    use super::{CatchUp, Ledger, LedgerError};
+    use crate::{canon::Digest, policy::SourceRegistry};
+
+    /// A view at offset 0 with a zero head and no file behind it: only [`read_from`] may run
+    /// on it.
+    pub fn detached() -> Ledger {
+        Ledger {
+            path: PathBuf::new(),
+            lock_path: PathBuf::new(),
+            offset: 0,
+            head: Digest::ZERO,
+        }
+    }
+
+    /// Verifies `reader` as every byte after the ledger's offset.
+    pub fn read_from<R: BufRead>(
+        ledger: &mut Ledger,
+        reader: R,
+        registry: &SourceRegistry,
+    ) -> Result<CatchUp, LedgerError> {
+        ledger.read_from(reader, registry)
+    }
+
+    /// Bytes verified so far, and the digest of the last line verified.
+    pub fn cursor(ledger: &Ledger) -> (u64, Digest) {
+        (ledger.offset, ledger.head)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};

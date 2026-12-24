@@ -201,3 +201,27 @@ impl Slots<'_> {
         }
     }
 }
+
+// Kept below `Slots`: the EpochBasis extraction cites the lines above.
+impl OrderThread {
+    /// Returns the dot at slot `position`, tombstones included.
+    pub(in crate::metis::rhapsody) fn slot_at(&self, position: usize) -> Option<Dot> {
+        if position >= self.slot_len() {
+            return None;
+        }
+        let (leaf, mut offset) = self.leaf_at_slot_start(position);
+        let NodeKind::Leaf(frags) = &self.nodes[leaf as usize].kind else {
+            unreachable!("slot descent returns leaves only");
+        };
+        for frag in frags {
+            if offset < frag.slots() {
+                return Some(Dot::new(
+                    frag.station,
+                    frag.base.saturating_add(offset as u64),
+                ));
+            }
+            offset -= frag.slots();
+        }
+        unreachable!("leaf aggregates bound the scan");
+    }
+}

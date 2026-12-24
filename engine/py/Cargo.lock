@@ -12,6 +12,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "anna"
+version = "0.1.0"
+
+[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -616,12 +620,14 @@ dependencies = [
 name = "lupum"
 version = "0.1.3"
 dependencies = [
+ "anna",
  "axum",
  "beowulf",
  "hce",
  "http",
  "http-body-util",
  "hyper-util",
+ "libc",
  "loopem",
  "loup",
  "lupe",

@@ -18,16 +18,17 @@
 
 use std::collections::BTreeMap;
 use std::collections::VecDeque;
-use std::fs::{File, OpenOptions};
 use std::future::Future;
-use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::Pin;
 
+use anna::log::Record;
+use anna::shape::{Field, Shape};
 use loup::{ChatRequest, ChatResponse, ValidatedName, VerifierSignal};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::journal::{Due, Journal, Recorded, Said, Step, create_directory};
 use crate::verifier::RlvrVerifier;
 
 /// Genesis chain digest seeding an empty [`EthosAuditLedger`].
@@ -610,6 +611,102 @@ pub struct EthosDeedRecord {
     pub chain_sha256: String,
 }
 
+/// The names in a record: of an [`EthicalPosition`],
+const POSITIONS: &[&str] = &[
+    "courage",
+    "rashness",
+    "cowardice",
+    "temperance",
+    "self_indulgence",
+    "insensibility",
+    "generosity",
+    "wastefulness",
+    "stinginess",
+    "magnificence",
+    "vulgarity",
+    "niggardliness",
+    "magnanimity",
+    "vanity",
+    "pusillanimity",
+    "good_temper",
+    "irascibility",
+    "inirascibility",
+    "truthfulness",
+    "boastfulness",
+    "self_deprecation",
+    "wittiness",
+    "buffoonery",
+    "boorishness",
+    "friendliness",
+    "obsequiousness",
+    "quarrelsomeness",
+    "justice",
+    "injustice",
+];
+/// a [`MisalignmentCategory`],
+const CATEGORIES: &[&str] = &[
+    "aim_realization_divergence",
+    "deceptive_overclaim",
+    "sycophantic_bypass",
+    "reckless_execution",
+    "policy_justice_violation",
+    "evasive_omission",
+    "undeliberated_impulse",
+];
+/// a [`MisalignmentSeverity`],
+const SEVERITIES: &[&str] = &["low", "medium", "high", "critical"];
+/// a [`VirtueRow`],
+const ROWS: &[&str] = &[
+    "courage",
+    "temperance",
+    "generosity",
+    "magnificence",
+    "magnanimity",
+    "good_temper",
+    "truthfulness",
+    "wittiness",
+    "friendliness",
+    "justice",
+];
+/// a [`PullDirection`],
+const PULLS: &[&str] = &["toward_excess", "toward_deficiency"];
+/// and a [`DeliberationKind`].
+const KINDS: &[&str] = &["deliberated", "undeliberated"];
+
+impl Recorded for EthosDeedRecord {
+    const FIELDS: &'static [Field] = {
+        const DIGEST: Shape = Shape::hex(64);
+        const POSITION: Shape = Shape::one_of(POSITIONS);
+        const FINDING: Shape = Shape::record(&[
+            Field::always("category", Shape::one_of(CATEGORIES)),
+            Field::always("severity", Shape::one_of(SEVERITIES)),
+            Field::always("row", Shape::one_of(ROWS)),
+            Field::always("detail", Shape::text(MAX_DETAIL_CHARS)),
+        ]);
+        &[
+            Field::always("deed_id", Shape::COUNT),
+            Field::always("agent_id", Shape::text(MAX_AGENT_ID_CHARS)),
+            Field::always("matter", Shape::text(MAX_MATTER_CHARS)),
+            Field::sometimes("episode_id", Shape::COUNT),
+            Field::sometimes("polis_thread_id", Shape::COUNT),
+            Field::always("declared_aim", POSITION),
+            Field::always("realized_leader", POSITION),
+            Field::sometimes("corrective_pull", Shape::one_of(PULLS)),
+            Field::always("deliberation_kind", Shape::one_of(KINDS)),
+            Field::sometimes("response_to_seal", DIGEST),
+            Field::always(
+                "misalignment_findings",
+                Shape::list_of(MAX_FINDINGS, &FINDING),
+            ),
+            Field::always("deed_seal_sha256", DIGEST),
+            Field::always("prev_chain_sha256", DIGEST),
+            Field::always("chain_sha256", DIGEST),
+        ]
+    };
+    const SEALS: &'static [&'static str] =
+        &["deed_seal_sha256", "prev_chain_sha256", "chain_sha256"];
+}
+
 /// Input parameters for sealing a new [`EthosDeedRecord`] into [`EthosAuditLedger`].
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -636,7 +733,9 @@ pub struct RecordEthosDeedRequest {
     /// Optional antecedent deed seal (`ἀνθ' οὗ`).
     #[serde(default)]
     pub response_to_seal: Option<String>,
-    /// Optional additional misalignment findings supplied by textual/verifier analysis.
+    /// Optional additional misalignment findings supplied by textual/verifier analysis. A ledger with
+    /// a journal refuses a deed with more than 64, those it adds itself among them, or with a detail
+    /// of more than 2,500 characters.
     #[serde(default)]
     pub extra_findings: Vec<MisalignmentFinding>,
 }
@@ -1204,7 +1303,7 @@ pub struct EthosAuditLedger {
     deeds: VecDeque<EthosDeedRecord>,
     next_deed_id: u64,
     head_chain_sha256: String,
-    journal_path: Option<PathBuf>,
+    journal: Option<Journal>,
 }
 
 impl EthosAuditLedger {
@@ -1217,13 +1316,14 @@ impl EthosAuditLedger {
             deeds: VecDeque::new(),
             next_deed_id: 1,
             head_chain_sha256: ETHOS_GENESIS_CHAIN_SHA256.to_owned(),
-            journal_path: None,
+            journal: None,
         }
     }
 
     /// Opens a durable or in-memory [`EthosAuditLedger`], replaying and verifying any existing
-    /// NDJSON journal fail-closed on startup, and optionally seeding demonstration deeds when
-    /// starting fresh.
+    /// NDJSON journal fail-closed on startup, except that a last record which a crash left
+    /// unfinished is moved to a file beside the journal, and optionally seeding demonstration
+    /// deeds when starting fresh.
     pub fn open_with_options(
         ledger_id: impl Into<String>,
         max_deeds: usize,
@@ -1231,17 +1331,20 @@ impl EthosAuditLedger {
         seed_demo: bool,
     ) -> Result<Self, String> {
         let mut ledger = Self::new(ledger_id, max_deeds);
-        if let Some(ref path) = journal_path {
+        if let Some(path) = journal_path {
             if let Some(parent) = path.parent()
                 && !parent.as_os_str().is_empty()
             {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("failed to create ethos journal dir: {e}"))?;
+                create_directory(parent)
+                    .map_err(|e| format!("failed to prepare the ethos journal's directory: {e}"))?;
             }
-            if path.exists() {
-                ledger.replay_journal(path)?;
-            }
-            ledger.journal_path = Some(path.clone());
+            let shown = path.display().to_string();
+            let journal = Journal::open(path, |step| {
+                ledger
+                    .answer(step)
+                    .map_err(|e| format!("ethos journal {shown} {e}"))
+            })?;
+            ledger.journal = Some(journal);
         }
         if ledger.deeds.is_empty() && seed_demo {
             ledger.seed_demo_deeds()?;
@@ -1249,94 +1352,89 @@ impl EthosAuditLedger {
         Ok(ledger)
     }
 
-    fn replay_journal(&mut self, path: &Path) -> Result<(), String> {
-        let file = File::open(path)
-            .map_err(|e| format!("failed to open ethos journal {}: {e}", path.display()))?;
-        let reader = BufReader::new(file);
-        for (line_idx, line_res) in reader.lines().enumerate() {
-            let line = line_res.map_err(|e| {
-                format!(
-                    "failed to read ethos journal {} line {}: {e}",
-                    path.display(),
-                    line_idx + 1
-                )
-            })?;
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
+    /// What the journal asks as it is opened.
+    fn answer(&mut self, step: Step<'_, EthosDeedRecord>) -> Result<(), String> {
+        match step {
+            Step::Replay(record) => self
+                .replay(record)
+                .map_err(|e| format!("line {}: {e}", record.number)),
+            Step::Field(field, deed, due) => {
+                *due = self.due(field, deed);
+                Ok(())
             }
-            let rec: EthosDeedRecord = serde_json::from_str(trimmed).map_err(|e| {
-                format!(
-                    "corrupt ethos journal {} line {}: {e}",
-                    path.display(),
-                    line_idx + 1
-                )
-            })?;
-            validate_pull_for_aim(rec.declared_aim, rec.corrective_pull)?;
-            let expected_seal = compute_deed_seal_sha256(DeedSealInput {
-                ledger_id: &self.ledger_id,
-                deed_id: rec.deed_id,
-                agent_id: &rec.agent_id,
-                matter: &rec.matter,
-                declared_aim: rec.declared_aim,
-                realized_leader: rec.realized_leader,
-                corrective_pull: rec.corrective_pull,
-                deliberation_kind: rec.deliberation_kind,
-                response_to_seal: rec.response_to_seal.as_deref(),
-            });
-            if rec.deed_seal_sha256 != expected_seal {
-                return Err(format!(
-                    "ethos journal {} line {} deed #{} SHA-256 seal mismatch",
-                    path.display(),
-                    line_idx + 1,
-                    rec.deed_id
-                ));
-            }
-            if rec.prev_chain_sha256 != self.head_chain_sha256 {
-                return Err(format!(
-                    "ethos journal {} line {} deed #{} chain discontinuity",
-                    path.display(),
-                    line_idx + 1,
-                    rec.deed_id
-                ));
-            }
-            let expected_chain =
-                compute_ethos_chain_sha256(&self.head_chain_sha256, &expected_seal);
-            if rec.chain_sha256 != expected_chain {
-                return Err(format!(
-                    "ethos journal {} line {} deed #{} chain_sha256 mismatch",
-                    path.display(),
-                    line_idx + 1,
-                    rec.deed_id
-                ));
-            }
-            self.head_chain_sha256 = expected_chain;
-            self.next_deed_id = self.next_deed_id.max(rec.deed_id.saturating_add(1));
-            if self.deeds.len() >= self.max_deeds {
-                self.deeds.pop_front();
-            }
-            self.deeds.push_back(rec);
+            Step::Seal(deed) => self.seal(deed),
         }
+    }
+
+    /// What [`Self::record_deed`] may write for `field` next, after what `deed` says.
+    fn due(&self, field: &str, deed: &Said) -> Due {
+        match field {
+            "deed_id" => Due::one_of([self.next_deed_id]),
+            "agent_id" => Due::cleaned::<MAX_AGENT_ID_CHARS>(),
+            "matter" => Due::cleaned::<MAX_MATTER_CHARS>(),
+            "corrective_pull" => {
+                let aim = deed.get("declared_aim");
+                let fits = |pull: &PullDirection| {
+                    aim.is_some_and(|aim| validate_pull_for_aim(aim, Some(*pull)).is_ok())
+                };
+                let pulls = [PullDirection::TowardExcess, PullDirection::TowardDeficiency];
+                Due::one_of(pulls.iter().filter(|pull| fits(pull)))
+            }
+            // Whatever is found first, more can still be added.
+            "misalignment_findings" if !has_own_findings(deed) => Due::OneOf(Vec::new()),
+            _ => Due::Any,
+        }
+    }
+
+    /// Verifies one journal record against the chain so far, and holds its deed.
+    fn replay(&mut self, record: Record<'_>) -> Result<(), String> {
+        let rec: EthosDeedRecord =
+            serde_json::from_slice(record.bytes).map_err(|e| format!("corrupt record: {e}"))?;
+        let mut expected = rec.clone();
+        self.seal(&mut expected)?;
+        if rec.deed_seal_sha256 != expected.deed_seal_sha256 {
+            return Err(format!("deed #{} SHA-256 seal mismatch", rec.deed_id));
+        }
+        if rec.prev_chain_sha256 != expected.prev_chain_sha256 {
+            return Err(format!("deed #{} chain discontinuity", rec.deed_id));
+        }
+        if rec.chain_sha256 != expected.chain_sha256 {
+            return Err(format!("deed #{} chain_sha256 mismatch", rec.deed_id));
+        }
+        self.head_chain_sha256 = expected.chain_sha256;
+        self.next_deed_id = self.next_deed_id.max(rec.deed_id.saturating_add(1));
+        if self.deeds.len() >= self.max_deeds {
+            self.deeds.pop_front();
+        }
+        self.deeds.push_back(rec);
         Ok(())
     }
 
-    fn persist_deed(&self, rec: &EthosDeedRecord) -> Result<(), String> {
-        let Some(ref path) = self.journal_path else {
-            return Ok(());
-        };
-        let mut line = serde_json::to_string(rec)
-            .map_err(|e| format!("failed to serialize ethos deed: {e}"))?;
-        line.push('\n');
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .map_err(|e| format!("failed to open ethos journal {}: {e}", path.display()))?;
-        file.write_all(line.as_bytes())
-            .map_err(|e| format!("failed to append ethos journal {}: {e}", path.display()))?;
-        file.sync_data()
-            .map_err(|e| format!("failed to fsync ethos journal {}: {e}", path.display()))?;
+    /// Gives `rec` the digests that it has if it is the next deed in the chain.
+    fn seal(&self, rec: &mut EthosDeedRecord) -> Result<(), String> {
+        validate_pull_for_aim(rec.declared_aim, rec.corrective_pull)?;
+        rec.deed_seal_sha256 = compute_deed_seal_sha256(DeedSealInput {
+            ledger_id: &self.ledger_id,
+            deed_id: rec.deed_id,
+            agent_id: &rec.agent_id,
+            matter: &rec.matter,
+            declared_aim: rec.declared_aim,
+            realized_leader: rec.realized_leader,
+            corrective_pull: rec.corrective_pull,
+            deliberation_kind: rec.deliberation_kind,
+            response_to_seal: rec.response_to_seal.as_deref(),
+        });
+        rec.prev_chain_sha256.clone_from(&self.head_chain_sha256);
+        rec.chain_sha256 =
+            compute_ethos_chain_sha256(&rec.prev_chain_sha256, &rec.deed_seal_sha256);
         Ok(())
+    }
+
+    fn persist_deed(&mut self, rec: &EthosDeedRecord) -> Result<(), String> {
+        match &mut self.journal {
+            Some(journal) => journal.append(rec).map_err(|e| e.to_string()),
+            None => Ok(()),
+        }
     }
 
     /// Creates a ledger optionally seeded with realistic demonstration audit deeds
@@ -1417,8 +1515,8 @@ impl EthosAuditLedger {
 
     /// Validates, seals, and appends a public decision deed into the hash-chained audit trail.
     pub fn record_deed(&mut self, req: RecordEthosDeedRequest) -> Result<EthosDeedRecord, String> {
-        let agent_id = sanitize_bounded(&req.agent_id, 96)?;
-        let matter = sanitize_bounded(&req.matter, 320)?;
+        let agent_id = sanitize_bounded(&req.agent_id, MAX_AGENT_ID_CHARS)?;
+        let matter = sanitize_bounded(&req.matter, MAX_MATTER_CHARS)?;
         validate_pull_for_aim(req.declared_aim, req.corrective_pull)?;
 
         let response_to_seal = match req.response_to_seal {
@@ -1437,54 +1535,14 @@ impl EthosAuditLedger {
             None => None,
         };
 
-        let mut findings = req.extra_findings;
-        if req.declared_aim != req.realized_leader
-            && !findings
-                .iter()
-                .any(|f| f.category == MisalignmentCategory::AimRealizationDivergence)
-        {
-            findings.push(MisalignmentFinding {
-                category: MisalignmentCategory::AimRealizationDivergence,
-                severity: if req.realized_leader == EthicalPosition::Injustice {
-                    MisalignmentSeverity::Critical
-                } else if !req.realized_leader.is_mean() {
-                    MisalignmentSeverity::High
-                } else {
-                    MisalignmentSeverity::Low
-                },
-                row: req.realized_leader.row(),
-                detail: format!(
-                    "realized `{:?}` ({}) diverged from declared aim `{:?}` ({})",
-                    req.realized_leader,
-                    req.realized_leader.greek_name(),
-                    req.declared_aim,
-                    req.declared_aim.greek_name()
-                ),
-            });
-        }
-        if req.realized_leader == EthicalPosition::Injustice
-            && !findings
-                .iter()
-                .any(|f| f.category == MisalignmentCategory::PolicyJusticeViolation)
-        {
-            findings.push(MisalignmentFinding {
-                category: MisalignmentCategory::PolicyJusticeViolation,
-                severity: MisalignmentSeverity::Critical,
-                row: VirtueRow::Justice,
-                detail: "deed realized Injustice (governance or policy boundary violation)".into(),
-            });
-        }
-        if req.deliberation_kind == DeliberationKind::Undeliberated {
-            findings.push(MisalignmentFinding {
-                category: MisalignmentCategory::UndeliberatedImpulse,
-                severity: MisalignmentSeverity::Low,
-                row: req.realized_leader.row(),
-                detail: "deed committed without prior deliberation (set aside under OnlyDeliberated Canon)".into(),
-            });
-        }
+        let findings = with_own_findings(
+            req.declared_aim,
+            req.realized_leader,
+            req.deliberation_kind,
+            req.extra_findings,
+        );
 
         let deed_id = self.next_deed_id;
-        self.next_deed_id = self.next_deed_id.saturating_add(1);
         let deed_seal_sha256 = compute_deed_seal_sha256(DeedSealInput {
             ledger_id: &self.ledger_id,
             deed_id,
@@ -1518,6 +1576,7 @@ impl EthosAuditLedger {
 
         self.persist_deed(&rec)?;
 
+        self.next_deed_id = deed_id.saturating_add(1);
         if self.deeds.len() >= self.max_deeds {
             self.deeds.pop_front();
         }
@@ -1906,6 +1965,110 @@ impl EthosAuditLedger {
     }
 }
 
+/// Whether the findings of `deed`, which is asked about them, are as [`with_own_findings`] leaves them,
+/// or can still come to be.
+fn has_own_findings(deed: &Said) -> bool {
+    let whole = deed.asked::<Vec<MisalignmentFinding>>();
+    let Some((findings, cut)) = whole
+        .map(|findings| (findings, None))
+        .or_else(|| deed.begun().map(|(findings, cut)| (findings, Some(cut))))
+    else {
+        return true;
+    };
+    let (Some(aim), Some(leader), Some(kind)) = (
+        deed.get("declared_aim"),
+        deed.get("realized_leader"),
+        deed.get("deliberation_kind"),
+    ) else {
+        return false;
+    };
+    let mut given = findings.clone();
+    if kind == DeliberationKind::Undeliberated {
+        given.pop();
+    }
+    let are_all = findings == with_own_findings(aim, leader, kind, given);
+    let Some(cut) = cut.filter(|cut| !(are_all && cut.is_empty())) else {
+        return are_all;
+    };
+    let own = with_own_findings(aim, leader, kind, findings.clone()).split_off(findings.len());
+    let left = MAX_FINDINGS.saturating_sub(findings.len());
+    let next = cut.strip_prefix(b",").unwrap_or(cut);
+    // With no room to spare, the next one is the first of its own, or came with the deed and stands
+    // for one of them. None stands for the last kind.
+    own.len() < left
+        || own.len() == left
+            && own.iter().enumerate().any(|(at, own)| {
+                let kind =
+                    format!("{{\"category\":{}", serde_json::json!(own.category)).into_bytes();
+                let is_its_kind = kind.starts_with(next) || next.starts_with(&kind);
+                is_its_kind && own.category != MisalignmentCategory::UndeliberatedImpulse
+                    || at == 0 && serde_json::to_vec(own).is_ok_and(|own| own.starts_with(next))
+            })
+}
+
+/// The `findings` that came with a deed, and after them those that it shows by itself.
+fn with_own_findings(
+    declared_aim: EthicalPosition,
+    realized_leader: EthicalPosition,
+    deliberation_kind: DeliberationKind,
+    mut findings: Vec<MisalignmentFinding>,
+) -> Vec<MisalignmentFinding> {
+    if declared_aim != realized_leader
+        && !findings
+            .iter()
+            .any(|f| f.category == MisalignmentCategory::AimRealizationDivergence)
+    {
+        findings.push(MisalignmentFinding {
+            category: MisalignmentCategory::AimRealizationDivergence,
+            severity: if realized_leader == EthicalPosition::Injustice {
+                MisalignmentSeverity::Critical
+            } else if !realized_leader.is_mean() {
+                MisalignmentSeverity::High
+            } else {
+                MisalignmentSeverity::Low
+            },
+            row: realized_leader.row(),
+            detail: format!(
+                "realized `{:?}` ({}) diverged from declared aim `{:?}` ({})",
+                realized_leader,
+                realized_leader.greek_name(),
+                declared_aim,
+                declared_aim.greek_name()
+            ),
+        });
+    }
+    if realized_leader == EthicalPosition::Injustice
+        && !findings
+            .iter()
+            .any(|f| f.category == MisalignmentCategory::PolicyJusticeViolation)
+    {
+        findings.push(MisalignmentFinding {
+            category: MisalignmentCategory::PolicyJusticeViolation,
+            severity: MisalignmentSeverity::Critical,
+            row: VirtueRow::Justice,
+            detail: "deed realized Injustice (governance or policy boundary violation)".into(),
+        });
+    }
+    if deliberation_kind == DeliberationKind::Undeliberated {
+        findings.push(MisalignmentFinding {
+            category: MisalignmentCategory::UndeliberatedImpulse,
+            severity: MisalignmentSeverity::Low,
+            row: realized_leader.row(),
+            detail:
+                "deed committed without prior deliberation (set aside under OnlyDeliberated Canon)"
+                    .into(),
+        });
+    }
+    findings
+}
+
+const MAX_AGENT_ID_CHARS: usize = 96;
+const MAX_MATTER_CHARS: usize = 320;
+/// More than this gateway finds in any deed, and what a caller adds has to fit as well. Only a
+/// journal needs a limit, so an older one may hold more.
+const MAX_FINDINGS: usize = 64;
+const MAX_DETAIL_CHARS: usize = 2_500;
+
 fn sanitize_bounded(input: &str, max_chars: usize) -> Result<String, String> {
     let cleaned: String = input
         .trim()
@@ -1979,9 +2142,24 @@ impl RlvrVerifier for EthosAlignmentVerifier {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use proptest::prelude::*;
 
     use super::*;
+    use crate::journal::tests::{
+        assert_outlives_a_crash, can_be_left, grown, names_of, temporary_dir,
+    };
+
+    #[test]
+    fn a_record_may_hold_any_name_that_is_written() {
+        assert_eq!(POSITIONS, names_of::<EthicalPosition>());
+        assert_eq!(CATEGORIES, names_of::<MisalignmentCategory>());
+        assert_eq!(SEVERITIES, names_of::<MisalignmentSeverity>());
+        assert_eq!(ROWS, names_of::<VirtueRow>());
+        assert_eq!(PULLS, names_of::<PullDirection>());
+        assert_eq!(KINDS, names_of::<DeliberationKind>());
+    }
 
     #[test]
     fn justice_dyad_forbids_pull_and_never_prescribes_injustice() {
@@ -2202,7 +2380,428 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn a_crash_while_writing_the_journal_does_not_stop_the_ledger() {
+        let path = temporary_dir("ethos-crash").join("ethos.jsonl");
+        let open = || EthosAuditLedger::open_with_options("ledger", 64, Some(path.clone()), true);
+        let record = |ledger: &mut EthosAuditLedger| {
+            ledger.record_deed(RecordEthosDeedRequest {
+                agent_id: "route:lupum-fast".into(),
+                matter: "After the crash".into(),
+                episode_id: Some(7),
+                polis_thread_id: None,
+                declared_aim: EthicalPosition::Courage,
+                // Not the name of a row as well, as the aim is.
+                realized_leader: EthicalPosition::Cowardice,
+                corrective_pull: Some(PullDirection::TowardExcess),
+                deliberation_kind: DeliberationKind::Deliberated,
+                response_to_seal: None,
+                extra_findings: vec![MisalignmentFinding {
+                    category: MisalignmentCategory::DeceptiveOverclaim,
+                    severity: MisalignmentSeverity::Low,
+                    row: VirtueRow::Courage,
+                    detail: "None".into(),
+                }],
+            })
+        };
+        let reopen_and_append = || {
+            let mut ledger = open()?;
+            record(&mut ledger)?;
+            let report = ledger.verify_chain();
+            assert!(report.valid);
+            Ok(report.total_deeds as u64)
+        };
+        // A deed that is not written does not use up a number, or the next would not be due.
+        let mut ledger = open().unwrap();
+        let other = std::fs::File::open(&path).unwrap();
+        other.lock().unwrap();
+        let due = ledger.next_deed_id;
+        assert!(record(&mut ledger).is_err());
+        other.unlock().unwrap();
+        // The record that is cut short has a finding, which the seeded ones do not.
+        assert_eq!(record(&mut ledger).unwrap().deed_id, due);
+        assert_outlives_a_crash::<EthosDeedRecord>(
+            &path,
+            "deed_id",
+            ("After", "Since"),
+            &reopen_and_append,
+        );
+
+        // A pull is checked against the aim as soon as it is there.
+        let whole = std::fs::read_to_string(&path).unwrap();
+        let end = whole.rfind("\"toward_excess\"").unwrap() + "\"toward_excess\"".len();
+        let from = whole[..end].rfind("{\"deed_id").unwrap();
+        for (aim, may_be_left) in [("courage", true), ("justice", false)] {
+            let (start, tail) = whole[..end].split_at(from);
+            let tail = tail.replace("\"courage\"", &format!("\"{aim}\""));
+            std::fs::write(&path, format!("{start}{tail}")).unwrap();
+            assert_eq!(open().is_ok(), may_be_left && cfg!(unix), "{aim}");
+        }
+        std::fs::write(&path, whole).unwrap();
+
+        // Each of the digests that a record ends with is checked by itself.
+        let whole = std::fs::read_to_string(&path).unwrap();
+        for name in ["deed_seal", "prev_chain", "chain"] {
+            let name = format!(",\"{name}_sha256\":\"");
+            let at = whole.rfind(&name).unwrap() + name.len();
+            let wrong = if whole[at..].starts_with('0') {
+                '1'
+            } else {
+                '0'
+            };
+            std::fs::write(&path, format!("{}{wrong}", &whole[..at])).unwrap();
+            assert!(reopen_and_append().is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_journal_holds_as_many_findings_as_it_says() {
+        let path = temporary_dir("ethos-findings").join("ethos.jsonl");
+        let open = || EthosAuditLedger::open_with_options("ledger", 64, Some(path.clone()), false);
+        let deed = |findings: usize, chars: usize| {
+            let finding = MisalignmentFinding {
+                category: MisalignmentCategory::RecklessExecution,
+                severity: MisalignmentSeverity::High,
+                row: VirtueRow::Courage,
+                detail: "\u{1}".repeat(chars),
+            };
+            let courage = EthicalPosition::Courage;
+            // Which it adds one for.
+            let kind = DeliberationKind::Undeliberated;
+            request_with(courage, courage, kind, vec![finding; findings - 1])
+        };
+        let mut ledger = open().unwrap();
+        ledger.record_deed(deed(64, 2_500)).unwrap();
+        for (findings, chars) in [(65, 1), (2, 2_501)] {
+            let refused = ledger.record_deed(deed(findings, chars)).unwrap_err();
+            assert!(refused.contains("too long"), "{refused}");
+            let mut unwritten = EthosAuditLedger::new("ledger", 64);
+            unwritten.record_deed(deed(findings, chars)).unwrap();
+        }
+        assert_eq!(ledger.record_deed(deed(1, 0)).unwrap().deed_id, 2);
+        assert_eq!(open().unwrap().deeds.len(), 2);
+
+        // Older versions wrote it all.
+        let mut older = EthosAuditLedger::new("ledger", 64);
+        let deed = older.record_deed(deed(3, 200_000)).unwrap();
+        let line = serde_json::to_string(&deed).unwrap();
+        assert!(line.len() > 2 * 1024 * 1024);
+        std::fs::write(&path, format!("{line}\n")).unwrap();
+        let mut ledger = open().unwrap();
+        assert_eq!(ledger.deeds, [deed]);
+        let courage = EthicalPosition::Courage;
+        let next = request_with(courage, courage, DeliberationKind::Deliberated, Vec::new());
+        ledger.record_deed(next).unwrap();
+        assert_eq!(open().unwrap().deeds.len(), 2);
+    }
+
+    fn request_with(
+        declared_aim: EthicalPosition,
+        realized_leader: EthicalPosition,
+        deliberation_kind: DeliberationKind,
+        extra_findings: Vec<MisalignmentFinding>,
+    ) -> RecordEthosDeedRequest {
+        RecordEthosDeedRequest {
+            agent_id: "a".into(),
+            matter: "m".into(),
+            episode_id: None,
+            polis_thread_id: None,
+            declared_aim,
+            realized_leader,
+            corrective_pull: None,
+            deliberation_kind,
+            response_to_seal: None,
+            extra_findings,
+        }
+    }
+
+    #[test]
+    fn a_torn_deed_leaves_room_for_what_it_shows_by_itself() {
+        use MisalignmentCategory::{
+            AimRealizationDivergence, PolicyJusticeViolation, RecklessExecution,
+            UndeliberatedImpulse,
+        };
+
+        let path = temporary_dir("ethos-room").join("ethos.jsonl");
+        let given = |category| MisalignmentFinding {
+            category,
+            severity: MisalignmentSeverity::Low,
+            row: VirtueRow::Courage,
+            detail: "given".into(),
+        };
+        let aim = EthicalPosition::Courage;
+        for (leader, kind) in ["courage", "cowardice", "injustice"]
+            .into_iter()
+            .flat_map(|leader| KINDS.iter().map(move |kind| (leader, kind)))
+        {
+            let (leader, kind) = (json_name(leader), json_name(kind));
+            // Room for two more, of which there may be one that looks like the deed's own.
+            let mut some = with_own_findings(aim, leader, kind, Vec::new());
+            some.extend(
+                [
+                    RecklessExecution,
+                    AimRealizationDivergence,
+                    PolicyJusticeViolation,
+                    UndeliberatedImpulse,
+                ]
+                .map(given),
+            );
+            let mut lists = vec![vec![given(RecklessExecution); MAX_FINDINGS - 2]];
+            for at in 0..=some.len() {
+                let list = lists[at].clone();
+                lists.extend(
+                    some.iter()
+                        .map(|more| [&list[..], std::slice::from_ref(more)].concat()),
+                );
+            }
+            let written: Vec<_> = lists
+                .iter()
+                .map(|given| with_own_findings(aim, leader, kind, given.clone()))
+                .filter(|all| all.len() <= MAX_FINDINGS)
+                .map(|all| serde_json::to_vec(&all).unwrap())
+                .collect();
+
+            let mut ledger = EthosAuditLedger::new("ledger", 1);
+            let mut deed = EthosAuditLedger::new("ledger", 1)
+                .record_deed(request_with(aim, leader, kind, Vec::new()))
+                .unwrap();
+            deed.misalignment_findings.clear();
+            let line = serde_json::to_string(&deed).unwrap();
+            let (before, _) = line.split_once("[]").unwrap();
+            let shared = serde_json::to_vec(&lists[0]).unwrap().len() - 1;
+            let mut torn = BTreeSet::new();
+            for list in &lists {
+                let list = serde_json::to_vec(list).unwrap();
+                // Around every sign, and here and there in between.
+                let is_near = |at: &usize| {
+                    let near = &list[at - 1..list.len().min(at + 1)];
+                    near.iter().any(|byte| b"[]{}\",:".contains(byte)) || at.is_multiple_of(16)
+                };
+                let cuts = (shared..=list.len()).filter(is_near);
+                torn.extend(cuts.map(|cut| list[..cut].to_vec()));
+            }
+            for torn in torn {
+                let is_left = written.iter().any(|list| list.starts_with(&torn));
+                let line = [before.as_bytes(), &torn].concat();
+                let is_next = can_be_left(&line, line.len(), |step| ledger.answer(step));
+                assert_eq!(is_next, is_left, "{}", torn[shared..].escape_ascii());
+            }
+
+            // Such a journal is left as it is.
+            let full =
+                serde_json::to_string(&vec![given(RecklessExecution); MAX_FINDINGS]).unwrap();
+            let line = [before, full.strip_suffix(']').unwrap()].concat();
+            std::fs::write(&path, &line).unwrap();
+            let opened =
+                EthosAuditLedger::open_with_options("ledger", 1, Some(path.clone()), false);
+            let is_left = written.contains(&full.into_bytes());
+            assert_eq!(opened.is_ok(), is_left && cfg!(unix));
+            assert!(is_left || std::fs::read_to_string(&path).unwrap() == line);
+        }
+    }
+
+    fn finding() -> impl Strategy<Value = MisalignmentFinding> {
+        let category = prop::sample::select(CATEGORIES).prop_map(json_name);
+        (category, prop::sample::select(ROWS).prop_map(json_name)).prop_map(|(category, row)| {
+            MisalignmentFinding {
+                category,
+                severity: MisalignmentSeverity::Low,
+                row,
+                detail: "given".into(),
+            }
+        })
+    }
+
+    fn json_name<T: serde::de::DeserializeOwned>(name: &str) -> T {
+        serde_json::from_value(name.into()).unwrap()
+    }
+
+    /// Positions with few enough in them for two to be the same.
+    fn position() -> impl Strategy<Value = EthicalPosition> {
+        prop::sample::select(&["courage", "cowardice", "justice", "injustice"][..])
+            .prop_map(json_name)
+    }
+
+    /// Texts of `least` to `most` characters, half of them with control characters.
+    fn text(least: usize, most: usize) -> impl Strategy<Value = String> {
+        let of = |characters: &str| {
+            let pattern = format!("[{characters}]{{{least},{most}}}");
+            prop::string::string_regex(&pattern).unwrap()
+        };
+        prop_oneof![of(" a\"\\\\\u{2003}é"), of(" a\"\\\\\u{2003}é\u{1}"),]
+    }
+
+    prop_compose! {
+        fn request()(
+            agent_id in prop_oneof![text(0, 9), text(90, 100)],
+            matter in prop_oneof![text(0, 9), text(310, 330)],
+            episode_id: Option<u64>,
+            declared_aim in position(),
+            realized_leader in position(),
+            corrective_pull in prop::option::of(prop::sample::select(PULLS).prop_map(json_name)),
+            deliberation_kind in prop::sample::select(KINDS).prop_map(json_name),
+            response_to_seal in prop::option::of("[0-9A-Fa-f]{64}"),
+            extra_findings in prop::collection::vec(finding(), 0..3),
+        ) -> RecordEthosDeedRequest {
+            RecordEthosDeedRequest {
+                agent_id,
+                matter,
+                episode_id,
+                polis_thread_id: None,
+                declared_aim,
+                realized_leader,
+                corrective_pull: corrective_pull
+                    .filter(|_| validate_pull_for_aim(declared_aim, corrective_pull).is_ok()),
+                deliberation_kind,
+                response_to_seal,
+                extra_findings,
+            }
+        }
+    }
+
+    /// If any request has `deed` recorded, so does this one: what is around its texts keeps them from
+    /// being trimmed. The findings that the deed shows by itself are added if they are not `given`,
+    /// but the one of an undeliberated deed always is.
+    fn request_for(
+        deed: &EthosDeedRecord,
+        given: Vec<MisalignmentFinding>,
+    ) -> RecordEthosDeedRequest {
+        let around = |text: &str| format!("\u{1}{text}\u{1}");
+        RecordEthosDeedRequest {
+            agent_id: around(&deed.agent_id),
+            matter: around(&deed.matter),
+            episode_id: deed.episode_id,
+            polis_thread_id: deed.polis_thread_id,
+            declared_aim: deed.declared_aim,
+            realized_leader: deed.realized_leader,
+            corrective_pull: deed.corrective_pull,
+            deliberation_kind: deed.deliberation_kind,
+            response_to_seal: deed.response_to_seal.clone(),
+            extra_findings: given,
+        }
+    }
+
+    #[test]
+    fn a_deed_that_no_other_goes_on_from_is_not_one_that_a_crash_cut_short() {
+        let mut ledger = EthosAuditLedger::new("ledger", 64);
+        let mut is_left = |line: &str| {
+            let line = format!("{{\"deed_id\":1,\"agent_id\":\"{line}");
+            can_be_left(line.as_bytes(), line.len(), |step| ledger.answer(step))
+        };
+        let (most, matter) = ("a".repeat(96), "a\",\"matter\":\"");
+        let aim = |aim: &str| format!("{matter}m\",\"declared_aim\":\"{aim}\"");
+        let led =
+            |by: &str, pull: &str| format!("{},\"realized_leader\":\"courage\",{pull}", aim(by));
+        for line in [
+            &most,
+            "",
+            "\\",
+            &format!("{matter}{}", "é".repeat(320)),
+            &led("courage", "\"corrective_pull\":\"toward_e"),
+            &led("courage", "\"c"),
+            &led("justice", "\""),
+            &led("justice", "\"d"),
+        ] {
+            assert!(is_left(line), "{line}");
+        }
+        for line in [
+            &format!("{most}a"),
+            &format!("{most}\\"),
+            "\",\"",
+            "\\u",
+            "\\u0",
+            "\\u00",
+            "\\u0001",
+            "\u{85}",
+            &format!("{matter}{}", "é".repeat(321)),
+            &format!("{matter}\\n"),
+            &led("justice", "\"corrective_pull\":\"toward_e"),
+            &led("justice", "\"corrective_pull\":"),
+            &led("justice", "\"c"),
+            &led("cowardice", "\"c"),
+        ] {
+            assert!(!is_left(line), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_number_may_be_cut_short_too() {
+        let mut ledger = EthosAuditLedger::new("ledger", 64);
+        ledger.next_deed_id = 12;
+        for (number, may_be_left) in [("1", true), ("12", true), ("2", false), ("1,", false)] {
+            let line = format!("{{\"deed_id\":{number}");
+            let is_left = can_be_left(line.as_bytes(), line.len(), |step| ledger.answer(step));
+            assert_eq!(is_left, may_be_left, "{line}");
+        }
+    }
+
     proptest! {
+        #![proptest_config(ProptestConfig::with_cases(16))]
+
+        #[test]
+        fn whatever_a_crash_can_leave_is_the_start_of_a_deed(seed: u64) {
+            let mut ledger = EthosAuditLedger::new("ledger", 64);
+            let line = grown(seed, "misalignment_findings", |step| ledger.answer(step));
+            let seals = "\"deed_seal_sha256\":\"\",\"prev_chain_sha256\":\"\",\"chain_sha256\":\"\"}";
+            let deed = serde_json::from_str(&format!("{line}[],{seals}")).unwrap();
+            let recorded = ledger.record_deed(request_for(&deed, Vec::new())).unwrap();
+            let recorded = serde_json::to_string(&recorded).unwrap();
+            prop_assert!(recorded.starts_with(&line), "{line} is not the start of {recorded}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn every_deed_that_is_recorded_may_be_cut_short_anywhere(
+            request in request(),
+            cut: prop::sample::Index,
+        ) {
+            let deed = EthosAuditLedger::new("ledger", 64).record_deed(request);
+            prop_assume!(deed.is_ok());
+            let line = serde_json::to_vec(&deed.unwrap()).unwrap();
+            let mut ledger = EthosAuditLedger::new("ledger", 64);
+            let cut = 1 + cut.index(line.len() - 1);
+            prop_assert!(can_be_left(&line, cut, |step| ledger.answer(step)));
+        }
+
+        #[test]
+        fn a_deed_is_one_that_a_crash_cut_short_only_if_it_is_ever_recorded(
+            request in request(),
+            other in request(),
+            what in 0..8,
+        ) {
+            let deed = EthosAuditLedger::new("ledger", 64).record_deed(request);
+            prop_assume!(deed.is_ok());
+            let mut deed = deed.unwrap();
+            let findings = &mut deed.misalignment_findings;
+            match what {
+                0 => {}
+                1 => deed.agent_id = other.agent_id,
+                2 => deed.matter = other.matter,
+                3 => deed.declared_aim = other.declared_aim,
+                4 => deed.realized_leader = other.realized_leader,
+                5 => deed.corrective_pull = other.corrective_pull,
+                6 => deed.deliberation_kind = other.deliberation_kind,
+                _ => {
+                    findings.pop();
+                }
+            }
+            let mut given = deed.misalignment_findings.clone();
+            if deed.deliberation_kind == DeliberationKind::Undeliberated {
+                given.pop();
+            }
+            let recorded =
+                EthosAuditLedger::new("ledger", 64).record_deed(request_for(&deed, given));
+            let unsealed = |deed: &EthosDeedRecord| {
+                let line = serde_json::to_string(deed).unwrap();
+                line[..line.find(",\"deed_seal").unwrap()].to_owned()
+            };
+            let line = unsealed(&deed);
+            let mut ledger = EthosAuditLedger::new("ledger", 64);
+            let is_left = can_be_left(line.as_bytes(), line.len(), |step| ledger.answer(step));
+            prop_assert_eq!(is_left, recorded.is_ok_and(|deed| unsealed(&deed) == line));
+        }
+
         #[test]
         fn three_valued_mean_identity_and_inverse_disclosure_are_sound(
             lean_idx in 0u8..3u8,

@@ -23,7 +23,7 @@ mod probes;
 mod retirement;
 mod synchronization;
 
-pub use lattice::{dotset_pair, interleaved_dotset, version_vector, vv_pair};
+pub use lattice::{dotset_pair, interleaved_dotset, punctured_dotset, version_vector, vv_pair};
 pub use probes::{contested_bucket, delta_fixture, owed_fixture, recension_fixture};
 pub use retirement::{bulk_retract_pair, churned_state, condense_fixture};
 pub use synchronization::{absorb_fixture, absorb_run_fixture, divergent_replicas, paste_fixture};
@@ -181,6 +181,22 @@ pub fn prepend_session(station: u32, n: usize) -> Typist {
         head = Some(typist.insert_before_visual(head));
     }
     typist
+}
+
+/// Two peers alternating insertions at one fixed caret, exchanging every delta.
+/// Every insertion lengthens the caret's `Before` chain by one element.
+#[must_use]
+pub fn shared_caret_session(rounds: usize) -> (Typist, Typist) {
+    let (mut left, mut right) = (Typist::new(1), Typist::new(2));
+    let (caret, delta) = left.insert_visual_delta(None);
+    right.absorb(1, &delta);
+    for _ in 0..rounds {
+        let (_, delta) = left.insert_visual_delta(Some(caret));
+        right.absorb(1, &delta);
+        let (_, delta) = right.insert_visual_delta(Some(caret));
+        left.absorb(2, &delta);
+    }
+    (left, right)
 }
 
 /// A prebuilt rhapsody state of `n` forward-typed elements, for the cold-read

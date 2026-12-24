@@ -4,11 +4,11 @@
 //! consecutive dots, 16 bytes on the wire) and the shape the `StationDots`
 //! floor and exception runs already are without naming it. Stating that unit
 //! once, on a type whose every operation is heap-free scalar arithmetic over
-//! fixed-width values, gives the run arithmetic that today lives inline in
-//! `dot_set/wire.rs` and `StationDots::intersect` one audited home and, per
-//! ruling R-9 as written, lets the span algebra be discharged *totally* by Kani
-//! rather than sampled (the Kani harnesses in the sibling `proofs` module;
-//! the proptest twins sit at the foot of this file, in the S86 idiom).
+//! fixed-width values, gives that arithmetic one audited home (not yet used by
+//! `dot_set/run_set.rs`, whose own is only tested) and, per ruling R-9, lets
+//! the span algebra be discharged *totally* by Kani rather than sampled (the
+//! Kani harnesses in the sibling `proofs` module; the proptest twins sit at the
+//! foot of this file, in the S86 idiom).
 //!
 //! This slice ships the substrate as `pub(crate)`: the public `Dot` rename
 //! rides the 0.2.0 boundary (facade contract C11), and `Span` sits under the
@@ -46,8 +46,8 @@ mod proofs;
 ///
 /// A per-station canonical span list (sorted, disjoint, non-abutting) is the
 /// form the have-set wire frame and the `StationDots` floor-plus-exceptions
-/// representation both already hold; [`coalesce`](Self::coalesce) is the fold
-/// that maintains it and [`split_at`](Self::split_at) its inverse. The algebra
+/// representation both already hold; [`coalesce`](Self::coalesce) is a fold
+/// that yields it and [`split_at`](Self::split_at) its inverse. The algebra
 /// is a partial commutative monoid per station: coalesce is commutative, and
 /// associative where every intermediate pair is defined.
 ///

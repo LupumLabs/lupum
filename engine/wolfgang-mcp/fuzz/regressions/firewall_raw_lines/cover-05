@@ -1,0 +1,5 @@
+#strict
+>{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"progressToken":7,"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_inbox","inputSchema":{"type":"object"}},{"name":"searchfetch_page","inputSchema":{"type":"object"}},{"name":"save_PLE"}]}}
+>{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"mail://1"}}
+!

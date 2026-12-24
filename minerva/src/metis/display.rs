@@ -10,6 +10,7 @@ use super::{Dot, DotSet, Dotted};
 
 /// Failure to compile a finite display policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum DisplayPolicyError {
     /// The domain exceeds the representation's dot limit.
     #[error("display domain exceeds the dot limit")]
@@ -32,6 +33,7 @@ pub enum DisplayPolicyError {
 
 /// A refusal leaves the monitor at its previous cut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum DisplayRefusal {
     /// The proposal's context mentions a dot outside the domain.
     #[error("proposal outside the display domain")]

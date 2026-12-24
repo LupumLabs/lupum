@@ -1,0 +1,161 @@
+{
+  "about": [
+    "What every Lupum masker does with the same texts, for the tests of all four languages.",
+    "A text is a list of pieces. A piece that is masked names its kind.",
+    "Python and Node.js mask with beowulf. The Ruby gem has its own masker: where it still differs, `gem` has what it does, so a gap that is closed or a new one fails its test."
+  ],
+  "placeholders": {
+    "private_key_pem": "[REDACTED:PRIVATE_KEY]",
+    "api_key": "[REDACTED:API_KEY]",
+    "jwt": "[REDACTED:JWT]",
+    "bearer_token": "[REDACTED:BEARER_TOKEN]",
+    "us_ssn": "[REDACTED:US_SSN]",
+    "payment_card": "[REDACTED:PAYMENT_CARD]",
+    "email": "[REDACTED:EMAIL]"
+  },
+  "groups": [
+    {
+      "about": "Cards, however they are printed, and what is beside them.",
+      "cases": [
+        {"text": ["Charge ", {"payment_card": "4111111111111111"}, "."]},
+        {"text": ["Charge ", {"payment_card": "4111 1111 1111 1111"}, ". Thanks"]},
+        {"text": ["Charge ", {"payment_card": "4111-1111-1111-1111"}, "..."]},
+        {"text": ["Charge ", {"payment_card": "4111111111111111"}, ".Thanks"]},
+        {"text": ["card no.", {"payment_card": "4111-1111-1111-1111"}]},
+        {"text": ["Charge ", {"payment_card": "3782 822463 10005"}, ".\n"]},
+        {"text": [{"payment_card": "3056 930902 5904"}]},
+        {"text": [{"payment_card": "4222222222222"}]},
+        {"text": [{"payment_card": "4111 1111 1111 1111"}, " 2027"]},
+        {"text": [{"payment_card": "4111 1111 1111 1111"}, " 12/27 123"]},
+        {"text": [{"payment_card": "4111-1111-1111-1111"}, " 123"]},
+        {"text": [{"payment_card": "4111-1111-1111-1111"}, "-9"]},
+        {"text": [{"payment_card": "3782 822463 10005"}, " 2027."]},
+        {"text": ["1234 ", {"payment_card": "4111111111111111"}]},
+        {"text": [{"payment_card": "4242 4242 4242 4242"}, " ", {"payment_card": "5555 5555 5555 4444"}]},
+        {"text": [{"payment_card": "3782 822463 10005"}, " ", {"payment_card": "4242 4242 4242 4242"}], "gem": [{"payment_card": "3782 822463 10005 4242 4242 4242 4242"}]},
+        {"text": [{"payment_card": "401 4222222222222"}]},
+        {"text": [{"payment_card": "4111111111111111"}, " ", {"payment_card": "378282246310005"}]},
+        {"text": ["café ", {"payment_card": "4111 1111 1111 1111"}, " 12/27 ☕"]},
+        {"text": ["v2 ", {"payment_card": "41111111 11111111"}]},
+        {"text": ["1.5 ", {"payment_card": "4111 1111 1111 1111"}]},
+        {"text": ["12345678901234567890 ", {"payment_card": "41111111 11111111"}]},
+        {"text": [{"payment_card": "41111111 11111111"}, " 12345678901234567890"]}
+      ]
+    },
+    {
+      "about": "Mastercards from 2221 to 2720.",
+      "cases": [
+        {"text": [{"payment_card": "2221000000000009"}]},
+        {"text": [{"payment_card": "2720999999999996"}]},
+        {"text": ["2220999999999991"], "gem": [{"payment_card": "2220999999999991"}]},
+        {"text": ["2721000000000004"], "gem": [{"payment_card": "2721000000000004"}]},
+        {"text": [{"payment_card": "2223 0031 2200 3222"}, " 12/27"]},
+        {"text": ["2027 ", {"payment_card": "2223 0031 2200 3222"}, " 2"]},
+        {"text": ["2027 2223 0031 2200 5"]}
+      ]
+    },
+    {
+      "about": "What is not a card. An oddly grouped one counts only as a whole run of digits.",
+      "cases": [
+        {"text": ["41111111 11111111 9"]},
+        {"text": ["x4111111111111111 1"]},
+        {"text": ["94111111111111111"]},
+        {"text": ["4111111111111111.5"], "gem": [{"payment_card": "4111111111111111"}, ".5"]},
+        {"text": ["1.4111111111111111"], "gem": ["1.", {"payment_card": "4111111111111111"}]},
+        {"text": ["4111 1111 1111 11112"]},
+        {"text": ["4111-1111-1111-1112"]},
+        {"text": ["4111  1111  1111  1111"]}
+      ]
+    },
+    {
+      "about": "Social Security numbers.",
+      "cases": [
+        {"text": ["ssn ", {"us_ssn": "123-45-6789"}, "."]},
+        {"text": ["000-12-3456"], "gem": [{"us_ssn": "000-12-3456"}]},
+        {"text": ["123-45-67890"]},
+        {"text": [{"us_ssn": "123-45-6789"}, " ", {"payment_card": "4111111111111111"}]},
+        {"text": [{"payment_card": "4111111111111111"}, " ", {"us_ssn": "102-45-6789"}], "gem": [{"us_ssn": "4111111111111111 102-45-6789"}]},
+        {"text": ["123-45-", {"payment_card": "4111-1111-1111-1111"}], "gem": [{"us_ssn": "123-45-4111-1111-1111-1111"}]}
+      ]
+    },
+    {
+      "about": "API keys.",
+      "cases": [
+        {"text": ["Use ", {"api_key": "sk-proj-abcdefghijklmnopqrstuvwxyz"}, ". Also ", {"api_key": "AKIAABCDEFGHIJKLMNOP"}, "."]},
+        {"text": [{"api_key": "sk-abcdefghijklmnopqrstuvwxyz"}]},
+        {"text": [{"api_key": "sk-ant-abcdefghijklmnopqrstuvwxyz"}]},
+        {"text": [{"api_key": "ghp_abcdefghijklmnopqrstuvwxyz"}]},
+        {"text": [{"api_key": "gho_abcdefghijklmnopqrstuvwxyz"}]},
+        {"text": [{"api_key": "ghu_abcdefghijklmnopqrstuvwxyz"}], "gem": ["ghu_abcdefghijklmnopqrstuvwxyz"]},
+        {"text": [{"api_key": "ghs_abcdefghijklmnopqrstuvwxyz"}], "gem": ["ghs_abcdefghijklmnopqrstuvwxyz"]},
+        {"text": [{"api_key": "ghr_abcdefghijklmnopqrstuvwxyz"}], "gem": ["ghr_abcdefghijklmnopqrstuvwxyz"]},
+        {"text": [{"api_key": "github_pat_abcdefghijklmnopqrstuvwxyz"}], "gem": ["github_pat_abcdefghijklmnopqrstuvwxyz"]},
+        {"text": [{"api_key": "xoxb-abcdefghijklmnopqrstuvwxyz"}]},
+        {"text": [{"api_key": "xoxp-abcdefghijklmnopqrstuvwxyz"}]},
+        {"text": [{"api_key": "xoxa-abcdefghijklmnopqrstuvwxyz"}], "gem": ["xoxa-abcdefghijklmnopqrstuvwxyz"]},
+        {"text": [{"api_key": "AIzaabcdefghijklmnopqrstuvwxyz012345678"}], "gem": ["AIzaabcdefghijklmnopqrstuvwxyz012345678"]},
+        {"text": [{"api_key": "ASIAABCDEFGHIJKLMNOP"}], "gem": ["ASIAABCDEFGHIJKLMNOP"]},
+        {"text": ["sk-short"]},
+        {"text": ["ghp_abcdefghijkl"], "gem": [{"api_key": "ghp_abcdefghijkl"}]},
+        {"text": ["task-abcdefghijklmnopqrstuvwxyz"]},
+        {"text": ["x_ghp_abcdefghijklmnopqrstuvwxyz"]}
+      ]
+    },
+    {
+      "about": "Login tokens.",
+      "cases": [
+        {"text": ["My token is ", {"jwt": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJub2JvZHkifQ.abcdefghijklmnopqrstuvwxyz"}, ". Thanks"]},
+        {"text": ["{\"jwt\":\"", {"jwt": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJub2JvZHkifQ.abcdefghijklmnopqrstuvwxyz"}, "\"}"]},
+        {"text": ["eyJhbG.eyJzdWIiOiJub2JvZHkifQ.abcdefghijklmnopqrstuvwxyz"]},
+        {"text": ["Authorization: Bearer ", {"bearer_token": "abcdefghijklmnop"}]},
+        {"text": ["authorization: bearer ", {"bearer_token": "abcdefghijklmnop"}], "gem": ["authorization: bearer abcdefghijklmnop"]},
+        {"text": ["AUTHORIZATION: BEARER ", {"bearer_token": "abcdefghijklmnop"}], "gem": ["AUTHORIZATION: BEARER abcdefghijklmnop"]},
+        {"text": ["Bearer abcdefghijklmno"]},
+        {"text": ["Bearer  ", {"bearer_token": "abcdefghijklmnop"}, " ", {"payment_card": "4111111111111111"}, " 1"]},
+        {"text": ["Bearer ", {"bearer_token": "4111111111111111"}, " 12/27"]},
+        {"text": ["Bearer ", {"bearer_token": "abcdefgh.123-45-6789.abcdefgh"}]},
+        {"text": ["Bearer ", {"bearer_token": "abcdefghijklmnop."}], "gem": ["Bearer ", {"bearer_token": "abcdefghijklmnop"}, "."]},
+        {"text": ["Bearer ", {"bearer_token": "abcdefghijklmnop=="}], "gem": ["Bearer ", {"bearer_token": "abcdefghijklmnop"}, "=="]}
+      ]
+    },
+    {
+      "about": "Private keys, also ones that are cut off.",
+      "cases": [
+        {"text": [{"private_key_pem": "-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----"}, " after"]},
+        {"text": [{"private_key_pem": "-----BEGIN RSA PRIVATE KEY----- MIIabc"}]},
+        {"text": ["-----BEGIN PUBLIC KEY-----\nMIIabc\n-----END PUBLIC KEY-----"]},
+        {"text": ["x ", {"private_key_pem": "-----BEGIN RSA PRIVATE KEY----- MII -----END RSA PRIVATE KEY-----"}, {"api_key": "AKIAABCDEFGHIJKLMNOP"}, " ", {"us_ssn": "123-45-6789"}]},
+        {"text": [{"api_key": "ghp_abcdefghijklmnopqrstuvwxyz-----BEGIN PRIVATE KEY----- MIIabc"}], "gem": [{"private_key_pem": "ghp_abcdefghijklmnopqrstuvwxyz-----BEGIN PRIVATE KEY----- MIIabc"}]},
+        {"text": [{"private_key_pem": "-----BEGIN PRIVATE KEY-----é-----END PRIVATE KEY-----"}, " ", {"payment_card": "41111111 11111111"}, "."]}
+      ]
+    },
+    {
+      "about": "Nothing to mask.",
+      "cases": [
+        {"text": []},
+        {"text": ["mail bob@example.com"]},
+        {"text": ["[REDACTED:API_KEY] stays"]}
+      ]
+    },
+    {
+      "about": "A known gap: the second token should be masked too.",
+      "cases": [
+        {"text": [{"jwt": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJub2JvZHkifQ.abcdefghijklmnopqrstuvwxyz"}, ".eyJhbGciOiJub25lIn0.eyJzdWIiOiJub2JvZHkifQ.abcdefghijklmnopqrstuvwxyz"], "gem": [{"jwt": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJub2JvZHkifQ.abcdefghijklmnopqrstuvwxyz"}, ".", {"jwt": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJub2JvZHkifQ.abcdefghijklmnopqrstuvwxyz"}]}
+      ]
+    },
+    {
+      "about": "Emails, masked only on request.",
+      "mask_emails": true,
+      "cases": [
+        {"text": ["mail ", {"email": "bob@example.com"}, "."]},
+        {"text": [{"email": "first.last+tag@sub.example.co.uk"}]},
+        {"text": [{"email": "bob@example.com"}, " ", {"payment_card": "4111111111111111"}]},
+        {"text": [{"payment_card": "alice_4111-1111-1111-1111@example.com"}], "gem": [{"email": "alice_4111-1111-1111-1111@example.com"}]},
+        {"text": [{"payment_card": "4111111111111111@example.com@example.org"}]},
+        {"text": [{"email": "a@b.com@c.com"}]},
+        {"text": ["bob@localhost"]},
+        {"text": ["café@example.com"]}
+      ]
+    }
+  ]
+}

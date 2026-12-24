@@ -1,0 +1,6 @@
+>{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+<{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_inbox","inputSchema":{"type":"object"}},{"name":"fetch_page","inputSchema":{"type":"object"}},{"name":"post_public","inputSchema":{"type":"object"}},{"name":"save_note","inputSchema":{"type":"object"}},{"name":"search","inputSchema":{"type":"object"}}]}}
+>{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_inbox","arguments":{"123-45-6789":1,"234-56-7890":2}}}
+>{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"u","x":{"123-45-6789":1,"234-56-7890":2}}}
+<{"jsonrpc":"2.0","id":"s","method":"roots/list"}
+>{"jsonrpc":"2.0","id":2,"result":{"roots":[{"123-45-6789":1,"234-56-7890":2}]}}

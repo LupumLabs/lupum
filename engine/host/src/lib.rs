@@ -28,6 +28,7 @@ pub mod eval;
 pub mod fabric;
 pub mod finance;
 pub mod helena;
+mod journal;
 pub mod kalos;
 pub mod marcellus;
 pub mod mary;

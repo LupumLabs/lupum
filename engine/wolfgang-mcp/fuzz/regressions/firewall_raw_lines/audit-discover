@@ -1,0 +1,6 @@
+>{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"x":1}}
+<{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2025-06-18","1",7],"instructions":"x","capabilities":{"tools":{}}}}
+>{"jsonrpc":"2.0","id":1,"method":"server/discover"}
+<{"jsonrpc":"2.0","id":2,"result":{"supportedVersions":["1"]}}
+>{"jsonrpc":"2.0","id":1,"method":"server/discover"}
+<{"jsonrpc":"2.0","id":3,"error":{"code":-1,"message":"no"}}

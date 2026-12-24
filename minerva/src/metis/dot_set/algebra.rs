@@ -47,14 +47,9 @@ impl DotSet {
     /// the floors.
     #[must_use]
     pub fn merge(&self, other: &Self) -> Self {
-        let mut stations = self.stations.clone();
-        for (&station, slot) in &other.stations {
-            let merged = stations
-                .get(&station)
-                .map_or_else(|| slot.clone(), |mine| mine.merge(slot));
-            let _ = stations.insert(station, merged);
-        }
-        Self { stations }
+        let mut merged = self.clone();
+        merged.merge_from(other);
+        merged
     }
 
     /// The union in place: observationally identical to
@@ -62,7 +57,7 @@ impl DotSet {
     /// (the [`clone_from`](Clone::clone_from) shape, S182).
     ///
     /// The knowledge-fold half of the in-place causal merge: the pair's
-    /// context coordinate grows by exactly `other`'s stations, so a
+    /// context coordinate grows by exactly `other`'s runs, so a
     /// delta-sized fold costs the delta, not the document. Grow-only like
     /// [`merge`](Self::merge); `pub(crate)` because no consumer has asked for
     /// the in-place form (each half of a symmetry faces its license alone).
@@ -73,8 +68,7 @@ impl DotSet {
                     let _ = vacant.insert(slot.clone());
                 }
                 alloc::collections::btree_map::Entry::Occupied(mut occupied) => {
-                    let merged = occupied.get().merge(slot);
-                    let _ = occupied.insert(merged);
+                    occupied.get_mut().merge_from(slot);
                 }
             }
         }
@@ -99,17 +93,58 @@ impl DotSet {
     /// re-absorbed.
     #[must_use]
     pub fn intersect(&self, other: &Self) -> Self {
+        // The side with fewer rows leads, so a delta never walks a whole store.
+        let (few, many) = if self.stations.len() <= other.stations.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
         let mut stations = BTreeMap::new();
-        for (&station, slot) in &self.stations {
-            let Some(peer) = other.stations.get(&station) else {
+        for (&station, slot) in &few.stations {
+            let Some(peer) = many.stations.get(&station) else {
                 continue;
             };
             let common = slot.intersect(peer);
-            if common.floor > 0 || !common.above.is_empty() {
+            if !common.is_empty() {
                 let _ = stations.insert(station, common);
             }
         }
         Self { stations }
+    }
+
+    /// The held dots `other` lacks, as a set.
+    ///
+    /// Exactly the dots [`difference`](Self::difference) enumerates, built by
+    /// runs: `O(log)` per run on either side, whatever the runs hold.
+    #[must_use]
+    pub(crate) fn without(&self, other: &Self) -> Self {
+        let mut stations = BTreeMap::new();
+        for (&station, slot) in &self.stations {
+            let rest = other
+                .stations
+                .get(&station)
+                .map_or_else(|| slot.clone(), |peer| slot.without(peer));
+            if !rest.is_empty() {
+                let _ = stations.insert(station, rest);
+            }
+        }
+        Self { stations }
+    }
+
+    /// Removes every dot `dropped` holds, one edit per run of `dropped`: the
+    /// bulk form of [`remove`](Self::remove), under the same store-role charter.
+    pub(crate) fn remove_all(&mut self, dropped: &Self) {
+        for (&station, runs) in &dropped.stations {
+            let Some(slot) = self.stations.get_mut(&station) else {
+                continue;
+            };
+            for (first, last) in runs.runs() {
+                slot.remove_span(first, last);
+            }
+            if slot.is_empty() {
+                let _ = self.stations.remove(&station);
+            }
+        }
     }
 }
 

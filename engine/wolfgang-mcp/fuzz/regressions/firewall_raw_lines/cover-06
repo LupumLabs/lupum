@@ -1,0 +1,3 @@
+>{"jqonrpc":"2.0",}},"clienpc":"2.0":"tools/d":"tools/capage"}]}}
+>{"jsonrpc":"2.0","id":"b","method":"tools/call","params":{"name":"save_note","arguments":{"text":"spoor:00000000c00pffee:0"}}}
+>{"j

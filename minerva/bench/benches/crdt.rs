@@ -16,7 +16,8 @@ use minerva::metis::{Anchor, Composer, Dot, Locus, Metatheses, Metathesis, RawDo
 use minerva_bench::{
     Typist, absorb_fixture, absorb_run_fixture, bulk_retract_pair, churned_state, condense_fixture,
     contested_bucket, delta_fixture, divergent_replicas, dotset_pair, owed_fixture, paste_fixture,
-    prepend_session, recension_fixture, typing_session_rendered, vv_pair, woven_state,
+    prepend_session, punctured_dotset, recension_fixture, shared_caret_session,
+    typing_session_rendered, vv_pair, woven_state,
 };
 
 /// An identity literal for the deterministic fixtures; every counter a bench
@@ -71,6 +72,19 @@ fn bench_prepend_session(group: &mut BenchmarkGroup<'_, WallTime>) {
             (typist, order)
         });
     });
+}
+
+/// Shared-caret pressure: one iteration alternates two exchanging writers at one
+/// caret for `rounds` rounds. Linear growth across the sweep is the claim, since
+/// a seam read that follows the `Before` chain quadruples per doubling. Flat.
+fn bench_shared_caret_session(group: &mut BenchmarkGroup<'_, WallTime>) {
+    group.sampling_mode(SamplingMode::Flat);
+    for rounds in [1_250usize, 2_500, 5_000] {
+        group.throughput(Throughput::Elements(2 * rounds as u64));
+        group.bench_function(format!("shared_caret_session/{rounds}"), |b| {
+            b.iter_with_large_drop(|| shared_caret_session(black_box(rounds)));
+        });
+    }
 }
 
 /// Local paste cost through the shipped composer flow. Setup adopts either an
@@ -1090,6 +1104,20 @@ fn bench_dotset_intersect(group: &mut BenchmarkGroup<'_, WallTime>) {
     });
 }
 
+/// Two copies of a 100,000-dot document, each with its own deletion near the
+/// start: almost every dot is an exception, in one run.
+fn bench_dotset_punctured(group: &mut BenchmarkGroup<'_, WallTime>) {
+    group.throughput(Throughput::Elements(1));
+    let (a, b_set) = (punctured_dotset(100_000, 2), punctured_dotset(100_000, 3));
+    let union = a.merge(&b_set);
+    group.bench_function("dotset_merge/1-hole-100000", |b| {
+        b.iter_with_large_drop(|| black_box(black_box(&a).merge(black_box(&b_set))));
+    });
+    group.bench_function("dotset_covers/1-hole-100000", |b| {
+        b.iter(|| black_box(&union).covers(black_box(&b_set)));
+    });
+}
+
 /// Version-vector difference: two prebuilt 64-station vectors, the co-Heyting
 /// residual.
 fn bench_vv_difference(group: &mut BenchmarkGroup<'_, WallTime>) {
@@ -1121,6 +1149,7 @@ fn rhapsody(c: &mut Criterion) {
     let mut group = c.benchmark_group("rhapsody");
     bench_typing_session(&mut group);
     bench_prepend_session(&mut group);
+    bench_shared_caret_session(&mut group);
     bench_paste_local(&mut group);
     bench_paste_local_run(&mut group);
     bench_paste_absorb(&mut group);
@@ -1159,6 +1188,7 @@ fn lattice(c: &mut Criterion) {
     let mut group = c.benchmark_group("lattice");
     bench_dotset_merge(&mut group);
     bench_dotset_intersect(&mut group);
+    bench_dotset_punctured(&mut group);
     bench_vv_difference(&mut group);
     bench_delta_pair(&mut group);
     group.finish();

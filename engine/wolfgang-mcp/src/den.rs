@@ -228,6 +228,17 @@ impl Den {
     }
 }
 
+/// Private steps opened to [`crate::fuzz_harness`]; built only for fuzzing and tests.
+#[cfg(any(test, fuzzing))]
+pub(crate) mod fuzz_door {
+    use super::Entry;
+
+    /// Bytes the den charges `entry` against its allowance.
+    pub fn entry_bytes(entry: &Entry) -> usize {
+        entry.bytes()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
