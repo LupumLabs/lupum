@@ -130,6 +130,17 @@ Every change, claim and snapshot shows its parts and can be made from them again
 - **Two checks of a bare `Domain`.** Registers, sets and maps make them for you. If a change names an event of your own station past `seen().latest(station)`, your writer has resumed from older state, so look for that before you commit. And an exact claim gives the number of live records of each station and a 64-bit sum over them: replicas that have retired different records do not notice it if both agree, and a peer can forge that.
 - **Bounds on size.** Limits count the entries kept, not the bytes of keys and values, nor what an incoming change holds. Bound both where you decode. History is never forgotten: each station takes room for good, and each gap until it is filled.
 
+## Formal Verification
+
+The underlying `minerva` causal primitives carry Kani harnesses (including
+[`minerva/src/metis/rhapsody/wire/snapshot/proofs.rs`](https://github.com/LupumLabs/lupum/blob/main/minerva/src/metis/rhapsody/wire/snapshot/proofs.rs)
+and [`minerva/src/metis/rhapsody/refound/mod.rs`](https://github.com/LupumLabs/lupum/blob/main/minerva/src/metis/rhapsody/refound/mod.rs)),
+dual-homed Creusot cores documented in
+[`proofs/README.adoc`](https://github.com/LupumLabs/lupum/blob/main/proofs/README.adoc),
+and Lean 4 / Charon-Aeneas proof libraries under
+[`proofs/Minerva/`](https://github.com/LupumLabs/lupum/tree/main/proofs/Minerva)
+and [`proofs/MinervaExtract/`](https://github.com/LupumLabs/lupum/blob/main/proofs/MinervaExtract/README.md).
+
 The crate is `#![no_std]` with `alloc`, `#![forbid(unsafe_code)]` and synchronous. It requires Rust 1.98 or later and 64-bit atomics.
 
 Licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

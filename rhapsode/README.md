@@ -331,5 +331,6 @@ What the library does not do, and what it needs from you:
 - API reference: [docs.rs/rhapsode](https://docs.rs/rhapsode)
 - The engine of registers, sets, maps and records, without frames or files: [`rhapsody`](https://docs.rs/rhapsody)
 - Repository: [LupumLabs/lupum](https://github.com/LupumLabs/lupum), under `rhapsode/`
+- Formal proofs for the underlying `minerva` / `rhapsody` causal cores: [`proofs/README.adoc`](https://github.com/LupumLabs/lupum/blob/main/proofs/README.adoc) and [`proofs/MinervaExtract/README.md`](https://github.com/LupumLabs/lupum/blob/main/proofs/MinervaExtract/README.md)
 - Wire format: [`WIRE.md`](https://docs.rs/crate/rhapsode/0.3/source/WIRE.md), also in the crate
 - Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://opensource.org/licenses/LICENSE-2.0), at your option.
