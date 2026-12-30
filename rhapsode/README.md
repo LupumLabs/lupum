@@ -297,11 +297,12 @@ A frame names its type and kind, and ends in a CRC-32. There is one format, and 
 
 ## Runnable Examples
 
-Two self-contained examples ship with the crate:
+Two self-contained examples ship with the crate (run inside `rhapsode/` from a
+monorepo checkout, or directly inside a crate checkout):
 
 ```sh
-cargo run --example sync_hub
-cargo run --features std --example durable_recovery
+(cd rhapsode && cargo run -p rhapsode --example sync_hub)
+(cd rhapsode && cargo run -p rhapsode --features std --example durable_recovery)
 ```
 
 - `examples/sync_hub.rs`: multiplexes `Text`, `ObservedMap`, and `ObservedSet` over one queue with `peek()`, repairs dropped/reordered frames via `Premature` -> `claim()` -> `changes_since()`, and handles `WriterBehind`.
