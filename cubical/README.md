@@ -12,7 +12,7 @@ marked boxes. A box with `K` axes has positions `0..=extent[i]` on axis `i`.
 A table of marks holds one Boolean per vertex in mixed radix order, axis 0
 least significant; a vertex is legal when it is inside the box and marked.
 This is a vector system `VSys (Fin K)` of
-[`Minerva.Process.Cubes`](../proofs/Minerva/Minerva/Process/Cubes/README.md)
+[`Minerva.Process.Cubes`](https://github.com/LupumLabs/lupum/blob/main/proofs/Minerva/Minerva/Process/Cubes/README.md)
 whose legal set lies in the box. A set of axes is a `u32` mask.
 
 | Function | Meaning | Lean name |
@@ -58,7 +58,7 @@ tests per vertex. That is fine to about six axes.
 ## What is proved, and where
 
 The Lean theory in
-[`proofs/Minerva/Minerva/Process/Cubes/`](../proofs/Minerva/Minerva/Process/Cubes/README.md)
+[`proofs/Minerva/Minerva/Process/Cubes/`](https://github.com/LupumLabs/lupum/blob/main/proofs/Minerva/Minerva/Process/Cubes/README.md)
 is machine-checked. It proves, about the mathematical definitions, that a
 table of the count recursion counts the run classes under the top-filling
 axiom when every pair graph is chordal
@@ -68,7 +68,7 @@ three threads under the top-filling axiom alone
 
 The code is proved through its unpatched translation to Lean with the pinned
 Charon and Aeneas toolchain; the proofs are in
-[`proofs/MinervaExtract/Cubical/`](../proofs/MinervaExtract/Cubical/README.md).
+[`proofs/MinervaExtract/Cubical/`](https://github.com/LupumLabs/lupum/blob/main/proofs/MinervaExtract/Cubical/README.md).
 The translation itself is assumed, not proved. About the translated functions,
 against the vector system of the marked box:
 

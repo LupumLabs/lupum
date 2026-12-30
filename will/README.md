@@ -22,5 +22,5 @@ supervision) on top of `will`.
 
 Dual-licensed under either of:
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT License ([LICENSE-MIT](LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/LupumLabs/lupum/blob/main/will/LICENSE-APACHE))
+- MIT License ([LICENSE-MIT](https://github.com/LupumLabs/lupum/blob/main/will/LICENSE-MIT))

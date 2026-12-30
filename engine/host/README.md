@@ -16,7 +16,7 @@ For Rust consumers, select the `gateway` feature on the local `maximus` dependen
 import `maximus::LupumBuilder`. The CLI name, configuration, storage and versioned HTTP
 paths retain the 0.1.x gateway contract. To keep the published gateway and standalone
 plugin trait, pin both `lupum` and `lupum-plugin` to `=0.1.3`. See the
-[Rust migration notes](../CHANGELOG.md#breaking-rust-migration-for-014).
+[Rust migration notes](https://github.com/LupumLabs/lupum/blob/main/engine/CHANGELOG.md#breaking-rust-migration-for-014).
 
 ## Quickstart
 

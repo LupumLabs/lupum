@@ -9,10 +9,10 @@ Its compiler-facing role can support Vav and prover backends without replacing
 Aeneas's existing borrowing translation. Each interpretation states its scope;
 recognition alone does not establish a semantic theorem.
 
-The [runtime-region repair custody record](verification/aeneas-runtime-regions.adoc)
-and [reproduction recipe](verification/runtime-regions-reproduction.adoc) retain
+The [runtime-region repair custody record](https://github.com/LupumLabs/lupum/blob/main/horatio/verification/aeneas-runtime-regions.adoc)
+and [reproduction recipe](https://github.com/LupumLabs/lupum/blob/main/horatio/verification/runtime-regions-reproduction.adoc) retain
 one earlier compiler repair and its checked replay. The
-[recorded evidence](verification/runtime-regions-reproduction.json) describes that
+[recorded evidence](https://github.com/LupumLabs/lupum/blob/main/horatio/verification/runtime-regions-reproduction.json) describes that
 patch-specific run; it does not select the current consumer compiler pin.
 
 ## Invariants
@@ -183,7 +183,7 @@ proofs/MinervaExtract/native-proof-tooling.sh intuitif operational --help
 ```
 
 Detailed replay commands and the explicit fresh-capture/portability controls are
-documented in [the extraction README](../proofs/MinervaExtract/README.md).
+documented in [the extraction README](https://github.com/LupumLabs/lupum/blob/main/proofs/MinervaExtract/README.md).
 
 ## Command line
 
@@ -600,7 +600,7 @@ same.
 `audit-prepared-native` reads the LLBC produced by pinned Desc extraction before
 Aeneas erases native operation details. It compares four complete bodies:
 `Reservations::events`, `reservation_result`, `fill_cumulative`, and `append_copy`.
-The [reviewed snapshot](source-snapshots/desc-native.json) also fixes the full
+The [reviewed snapshot](https://github.com/LupumLabs/lupum/blob/main/horatio/source-snapshots/desc-native.json) also fixes the full
 declaration roster, signatures, type representations, and trait method bindings.
 This binds call numbers and field indices to their declaration context. Changes
 to that roster require review even if they occur outside the four bodies.
