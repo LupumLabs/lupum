@@ -1,0 +1,6 @@
+/target/
+.cargo/
+.claude/
+**/.helen/*
+!/.helen/threat-model.md
+.DS_Store

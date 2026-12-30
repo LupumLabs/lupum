@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 members = ["affect", "affectio", "affectus", "anna", "belle", "cubical", "engine/beowulf", "engine/loopem", "engine/loup", "engine/lupe", "engine/lupo", "engine/lupum-plugin", "engine/wolfgang-mcp", "engine/wolves", "hce", "helly", "horatio", "intuit", "intuitif", "issy", "issy-macros", "minerva", "minerva/bench", "or", "potentia", "titania", "vav", "vave", "will"]
-exclude = ["engine/wolves/py", "engine/wolves/py/stack", "rhapsode", "wills"]
+exclude = ["fora", "engine/wolves/py", "engine/wolves/py/stack", "rhapsode", "wills"]
 default-members = ["minerva"]
 
 # Profiles are honored only at the workspace root, so the bench crate's

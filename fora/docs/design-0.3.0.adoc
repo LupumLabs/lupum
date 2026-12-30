@@ -1,0 +1,462 @@
+= fora 0.3.0: Proposed Design RFC
+:toc: macro
+
+toc::[]
+
+== Status and Scope
+
+This document is a design proposal for post-0.2.0 work in `fora`. Nothing described here is
+implemented on `dev` yet, and nothing here alters today's wire format (`tests/samples.txt`) or
+public API.
+
+*Prerequisite baseline:* `dev` currently depends on `rhapsode` and still carries the pre-0.2.0
+`Unread` (owned, no lifetime) and `Glance` (`causal::fold` into a `BTreeMap`, `unread`/`recent`
+methods). Every proposal below targets the pending 0.2.0 release baseline (`rhapsody` causal store,
+`Batch`, `Save`/`Saving`/`Saved`, borrowed `Unread<'a>`, streaming snapshot-only `Glance`, and
+`Glance::unread_newest`) as a prerequisite once 0.2.0 lands on `dev`, while preserving every
+invariant in `docs/design.adoc`:
+
+* Core `fora` remains `#![no_std]` with `alloc`, `#![forbid(unsafe_code)]`, and
+  `#![deny(missing_docs)]`. It performs no I/O, clock reads, randomness, or cryptography.
+* `src/causal.rs` remains the sole module that merges causal state.
+* Save-before-send, atomic refusal before state mutation, deterministic ordering, and canonical
+  wire bytes remain unchanged.
+* New public API stays concrete and minimal; new types or traits are added only when they enforce
+  an invariant or capability boundary.
+
+=== Compatibility Split
+
+Four items require no wire change and can ship additively in `0.2.x` (or alongside `0.3.0`). Only
+Item 4 changes wire bytes and belongs strictly to `0.3.0`.
+
+[cols="1,3,2,1",options="header"]
+|===
+| Item | Direction | Wire change | Target
+| 1 | Richer `Absorbed` delta effects | None (additive fields on `#[non_exhaustive]`) | `0.2.x`
+| 2 | Expanded streaming `Glance` readers | None (additive methods on `Glance`) | `0.2.x`
+| 3 | One-call metadata `sweep` on `Station` and `Batch` | None (additive methods) | `0.2.x`
+| 4 | `Beacon` whole-board digest + `BoardId` on `Frame` | Yes (new kinds, updated `tests/samples.txt`) | `0.3.0`
+| 5 | `fora-store` persistence crate + `fora-wasm` bindings | None (separate companion crates) | `0.2.x`
+|===
+
+== 1. Richer `Absorbed` Delta Effects (No Wire Change)
+
+`Absorbed` today reports only `arrived: Vec<MessageId>` and `retired: Vec<MessageId>`. Because
+label and read-mark changes leave both empty, reactive hosts (daemons, UI watchers, mail
+projectors) must re-scan every mailbox, topic, or reader after each `Station::absorb`.
+
+Extend the existing `#[non_exhaustive] pub struct Absorbed` with three sorted, deduplicated fields
+and zero new public types:
+
+[source,rust]
+----
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Absorbed {
+    pub arrived: Vec<MessageId>,
+    pub retired: Vec<MessageId>,
+    /// Mailboxes whose live messages or read marks changed.
+    pub mailboxes: Vec<Address>,
+    /// Topics of arrived or retired messages, or of added or retired topic labels.
+    pub topics: Vec<Topic>,
+    /// Readers whose read marks were added or retired.
+    pub readers: Vec<Address>,
+}
+----
+
+* **Exact semantics:** `mailboxes` collects `message.to` for arrived/retired messages and
+  `mark.mailbox` for added/retired `ReadMark`s. `topics` collects `message.topic` for
+  arrived/retired messages and `topic` for added/retired `Subject::Topic` tags (changes to
+  `Subject::Message` or `Subject::Thread` tags are not listed here). `readers` collects
+  `mark.reader` for added/retired `ReadMark`s; a host tracking unread state for `(reader, mailbox)`
+  wakes when `mailboxes` contains `mailbox` or `readers` contains `reader`, so a reader with no
+  prior mark still wakes on new mail via `mailboxes`.
+* **Cost and determinism:** Populated in `Board::absorb` from `settled.added()` and
+  `settled.removed()` after `settle` succeeds (refused deltas allocate no `Absorbed` effect
+  vectors; existing preview and index-check allocations remain unchanged). Work is
+  O(|added| + |removed|) plus sorting affected keys; `Address` and `Topic` wrap `Arc<str>`, so
+  cloning bumps refcounts without copying strings. Sorting and deduplicating keeps `Absorbed`
+  deterministic regardless of map order.
+
+== 2. Expanded Zero-Boot `Glance` Streaming Readers (No Wire Change)
+
+Building on the pending 0.2.0 streaming `Glance<'a>` baseline (where snapshot-only `Glance::new`
+allocates zero heap and `Glance::unread_newest` bounds hostile 4 MiB snapshot peak to 2.4 MiB, or
+0.0 MiB with no read marks), callers needing a per-mailbox unread summary for one reader, or unread
+inspection scoped to one topic or thread, still have to scan repeatedly or materialize a full
+`Vec<Unread<'a>>`. (On current `dev`, adopting the 0.2.0 borrowed `Unread<'a>` and streaming
+`Glance` representation is a prerequisite for these additive methods.)
+
+Add concrete streaming methods directly on `Glance<'a>` rather than inventing a second query
+builder type:
+
+[source,rust]
+----
+impl<'a> Glance<'a> {
+    #[must_use]
+    pub fn unread_counts(&self, reader: &Address) -> BTreeMap<Address, NonZeroUsize>;
+
+    #[must_use]
+    pub fn unread_in_topic(&self, reader: &Address, mailbox: &Address, topic: &Topic) -> Vec<Unread<'a>>;
+
+    #[must_use]
+    pub fn unread_newest_in_topic(
+        &self, reader: &Address, mailbox: &Address, topic: &Topic,
+    ) -> Option<(NonZeroUsize, Unread<'a>)>;
+
+    #[must_use]
+    pub fn unread_in_thread(&self, reader: &Address, mailbox: &Address, thread: ThreadId) -> Vec<Unread<'a>>;
+
+    #[must_use]
+    pub fn unread_newest_in_thread(
+        &self, reader: &Address, mailbox: &Address, thread: ThreadId,
+    ) -> Option<(NonZeroUsize, Unread<'a>)>;
+}
+----
+
+* **Topic and thread filtering without an index:** Every validated message slice carries `to`,
+  `topic`, and an optional `reply` (`thread`, `parent`). Root messages (`reply == None`) have
+  `ThreadId(MessageId(dot))`; replies carry `ThreadId` verbatim. One internal zero-allocation wire
+  filter feeds the existing `probe` / `Vec<Dot>` + `Vec<u64>` bitset paths:
+  * **Newest-only methods** (`unread_newest_in_topic`, `unread_newest_in_thread`): total heap on
+    hostile 4 MiB snapshots stays at or below `Glance::unread_newest` (2.4 MiB worst case; 0.0 MiB
+    when no read marks apply).
+  * **List-returning methods** (`unread_in_topic`, `unread_in_thread`): auxiliary read-mark
+    filtering stays within the same 2.4 MiB bound (0.0 MiB with no marks), while the returned
+    `Vec<Unread<'a>>` scales linearly with matching unread records (up to ~27 MiB on a 4 MiB
+    snapshot where all ~155k minimum-size messages match the filter).
+* **Bounded `unread_counts`:**
+  1. Pass 1 borrows `&'a str` mailbox slices from the validated snapshot/journal to count messages
+     per mailbox in `BTreeMap<&'a str, usize>` and collect mailboxes with any `ReadMark` for
+     `reader` in `BTreeSet<&'a str>`.
+  2. Mailboxes without read marks for `reader` finalize immediately with zero candidate `Dot`
+     allocations.
+  3. Only mailboxes with read marks for `reader` populate parallel exact-capacity `Vec<Dot>` (16 B
+     per candidate) and `Vec<u32>` (dense mailbox index, 4 B per candidate) plus a `Vec<u64>`
+     bitset. One pass over read marks for `reader` sets bit `idx` only when `mailbox_idx[idx]`
+     matches that mark's mailbox, so a hostile read mark for mailbox B naming a dot from mailbox A
+     never marks mailbox A's message read.
+  4. Only non-zero entries convert into `BTreeMap<Address, NonZeroUsize>`, making zero-count
+     entries unrepresentable.
+  5. Honest 4 MiB hostile bound: a 4 MiB snapshot holds at most ~155k minimum-size messages. If an
+     attacker assigns every message a distinct unread mailbox, `BTreeMap<Address, NonZeroUsize>`
+     allocates up to ~12 to 15 MiB (~3.5x file size); for bounded real mailbox counts, peak heap
+     stays under 3 MiB.
+* **Equivalence and caveats:** Results match `Board::query` on every recoverable snapshot and
+  journal. Callers must still read the journal before the snapshot and enforce file-size caps;
+  `Glance` performs no `Limits` or conflict checks.
+
+== 3. One-Call Metadata Sweep Ergonomics (No Wire Change)
+
+Thread labels, topic labels, and read marks outlive the messages they cover and count toward
+`Limits::max_total_labels` and `Limits::max_read_marks`. Today hosts must clone tuples out of
+`Board::tagged_subjects` and `Board::readers` to drop the borrow and loop over `unlabel` and
+`forget_read` one by one (directly on `Station`, or inside a `Batch` on the pending 0.2.0
+baseline).
+
+`fora` cannot auto-expire locally empty threads, topics, or read marks: a locally empty subject may
+be awaiting in-flight peer messages, and expiring it locally would violate order independence and
+destroy peers' metadata. Policy therefore stays with the host, via one atomic method on both
+`Station` and `Batch<'_>`:
+
+[source,rust]
+----
+impl Station {
+    /// Retires labels matching `retire_label` and read marks matching `retire_read` in one atomic
+    /// change, returning the count of distinct causal records retired.
+    pub fn sweep(
+        &mut self,
+        retire_label: impl FnMut(&Board, &Address, &Subject, &Label) -> bool,
+        retire_read: impl FnMut(&Board, &Address, &Address) -> bool,
+    ) -> Result<usize, Refusal>;
+}
+----
+
+`Batch<'_>::sweep` and `fora_store::Store::sweep` expose the same signature. Passing `&Board`
+into both predicates lets host policies inspect live counts (`Board::mailbox_len`,
+`Board::topic_len`, `Board::unread_count`) or run queries without pre-collecting names or hitting
+borrow-checker conflicts.
+
+* **Single causal removal, zero name clones:** Collects only matching supporting `Dot`s directly
+  from `self.board` (including all concurrent duplicate supports for matched labels and read marks)
+  and submits one `self.remove(gone)` call.
+* **Atomic without board copy:** `Station::sweep` avoids `Station::batch`'s board clone while
+  committing atomically; `Batch::sweep` composes reclamation with sends or retirements in one unit.
+* **Bounds and persistence:** Removal crosses no `Limits` ceiling and never alters `Limits`.
+  Retired dots enter `Unsaved` and ship only after `save()` and `Saving::done()`. Returns the exact
+  reduction in `Board::label_count() + Board::read_mark_count()`, or `0` on a no-op (leaving
+  `Station::saved()` unchanged).
+
+== 4. Fleet-Scale 0.3.0 Wire Polish (Wire-Changing, `0.3.0` Only)
+
+Both changes below alter wire bytes. Per `docs/design.adoc`, `VERSION` stays `1` during `0.x`, and
+incompatible format changes assign fresh frame `kind` tags so 0.2.x and 0.3.0 decoders refuse each
+other cleanly with `DecodeError::Kind`. Both require blessing `tests/samples.txt` and documenting
+the cutover in `CHANGELOG.md`.
+
+=== 4.1 O(1) Whole-Board Digest Short-Circuit in `Beacon`
+
+On a converged fleet with historical gaps, `Causal::owed` and `Causal::is_behind` currently walk
+all seen runs and live records (`Causal::parts`) for every received beacon to verify every row.
+
+Maintain an incremental, order-independent digest in `Causal` using plain fields (no interior
+mutability, preserving `Send + Sync` on `Board`):
+
+* `seen_runs_digest: u128`: wrapping sum of a domain-separated 128-bit mix of
+  `(station, first, last)` over every canonical run in `seen`.
+* `live_digest: u128`: wrapping sum of a domain-separated 128-bit mix of
+  `(dot, sealed.fingerprint())` over every live record.
+* **Incremental maintenance on `commit()`:** Added/removed live records update `live_digest` in
+  O(1) each. Walking `change.learned().runs()` in ascending order, each learned run inspects its
+  left/right neighbors in `seen` (O(log R) per learned run, chaining runs bridged by existing spans
+  so no neighbor is subtracted twice), subtracts merged neighbors, and adds the new canonical run.
+* **Beacon header and O(1) short-circuit:** Prefix `Beacon` with
+  `run_count (varint) | live_count (varint) | whole_digest (16)`, where
+  `whole_digest = seen_runs_digest.wrapping_add(live_digest)`. Both `Causal::owed` and
+  `Causal::is_behind` compare `(run_count, live_count, whole_digest)` first and return
+  `Delta::empty(self.board_id)` / `false` in O(1) on match, even when peers use different
+  `max_frame_bytes`.
+  Beacons still carry their rows so diverging peers compute the owed delta immediately, with
+  delivery subject to existing `Delta::frames_from` frame-budgeting and retry rules.
+* **Honest collision limit and contradiction fallback:** Like row prints, `whole_digest` is
+  non-cryptographic. Under uniform 128-bit mixing, accidental false matches of the whole-board
+  shortcut alone have probability ~2^-128^ conditional on distinct mixer inputs (for example,
+  differing seen runs or non-colliding records). Because `live_digest` mixes each record's existing
+  64-bit `Fingerprint`, two distinct records at the same dot that collide in their 64-bit record
+  fingerprint produce identical mixer inputs; that existing 64-bit record-fingerprint limit
+  (`docs/design.adoc`, Known Limits) is inherited, and row-level fallback still uses 64-bit row
+  prints. A whole-board header mismatch is a contradiction only when the full row walk finds
+  complete agreement: zero novel local spans (`owed` empty), zero uncovered peer listed runs
+  (`self.seen().covers(peer.listed())`), and every row returning `Rest::Same`. Where the row walk
+  establishes agreement on shared state (such as a strictly ahead local board answering an empty
+  peer beacon or listed rows with only novel local spans), `is_behind` remains `false` and `owed`
+  sends only `novel`; differing unlisted rows retain existing conservative lag (`is_behind == true`)
+  and full-row retransmission. Only on a true contradiction does `is_behind` return `true` and `owed`
+  fall back to sending full board state rather than silently suppressing repair. Chosen-text
+  adversarial collisions remain out of scope (peer authentication belongs to the host).
+
+=== 4.2 Explicit `BoardId` Domain Separation on `Frame` and Snapshots
+
+Today frames carry `"fora" | VERSION | kind` with no board identifier, so multi-board hosts sharing
+a socket or storage root can accidentally cross-feed frames or snapshots unless they tag an
+external envelope. Introduce an opaque 16-byte value type provisioned by the host (zero randomness
+inside `fora`):
+
+[source,rust]
+----
+/// Opaque 16-byte identifier separating distinct boards on wire and disk.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct BoardId([u8; 16]);
+----
+
+Wire layout with fresh 0.3.0 frame kinds (`5 = delta`, `6 = snapshot`, `7 = beacon`):
+
+[source,text]
+----
+frame    := "fora" version kind board_id(16) body
+beacon   := run_count live_count whole_digest(16) count run{count} row*
+----
+
+* **End-to-end typed enforcement (wire and in-memory):**
+  * `Station::new`, `Station::recover`, `Board::restore`, `Glance::new`, and `Frame::decode` all
+    take `board_id: BoardId` and reject mismatches with
+    `DecodeError::WrongBoard { expected, actual }`. Journal entries are delta frames, so recovery
+    and `Glance` check every entry's `board_id` too.
+  * Every `Delta` and `Beacon` retains its `board_id: BoardId` (`Default` is replaced by
+    `Delta::empty(board_id)`; `Saving::done`, `Saved::beacon`, `Saved::owed`, `Frame::decode`, and
+    `Delta::atoms` all set or propagate `board_id`, and `Delta::frames`/`frames_from`/
+    `Beacon::encode` stamp `self.board_id` into the frame header).
+  * Consuming APIs reject cross-board values with `Refusal::WrongBoard { expected, actual }`:
+    `Station::absorb`, `Delta::join(board_id, parts)` (which returns `Delta::empty(board_id)` on an
+    empty iterator and rejects any mismatched part), `Saved::owed`, and `Board::is_behind` all
+    verify `board_id`, so a host cannot decode against board A and apply to board B.
+* **Damage precedence:** For snapshots, verify the trailing 8-byte integrity fingerprint before
+  comparing `board_id` (after magic, version, and kind). A corrupted byte in `board_id` therefore
+  reports `DecodeError::DamagedSnapshot` (`is_damage() == true`), whereas an intact snapshot from
+  another board reports `DecodeError::WrongBoard` (`is_damage() == false`) and is not quarantined.
+* **Multi-board dispatch:** `Frame::board_id(bytes: &[u8]) -> Result<BoardId, DecodeError>` reads
+  the fixed header without decoding the body so routers can select the target `Station`.
+* **Overhead check (all `src/wire.rs` compile-time assertions still hold):**
+  * `HEADER`: `6 -> 22` (+16); `RECORD_OVERHEAD`: `68 -> 84` (+16); `MESSAGE_OVERHEAD`:
+    `322 -> 338` (+16).
+  * Read-mark fixed overhead: `84 + 1 + 2 * 65 + 10 = 225 <= 256` bytes.
+  * `BEACON_OVERHEAD + ROW`: `22 + (10 + 10 + 16) + 10 + 33 = 101 <= 338` (`MESSAGE_OVERHEAD`).
+* **Trust boundary:** `BoardId` prevents accidental misrouting and file mix-ups. It is **not**
+  cryptographic authentication; hosts must still authenticate peer frames before `Station::absorb`.
+
+== 5. Reusable Host Persistence (`fora-store`) and `wasm32` Bindings (No Wire Change)
+
+`examples/host/host.rs` implements a crash-safe two-file store: exclusive lockfile, parent-dir
+`fsync` on creation, stage-write-fsync-rename-dirsync replacement, tracked journal append offset
+(ignoring crash debris), snapshot compaction fallback (`station.entry()` falling back to
+`station.snapshot()` on `dev`, or `Station::save()` + `Saving::into_snapshot()` on the pending
+0.2.0 baseline), and lock-free concurrent `Glance` reads (`journal` before `board` under a byte
+cap).
+
+Extracting this into a thin companion crate (`fora-store`) is preferred over a `std` feature on
+`fora`: it keeps `fora` 100% `#![no_std]` + `alloc` with zero platform `fs` code, no feature-flag
+matrix, and no risk of ambient I/O leaking into the core crate.
+
+[source,rust]
+----
+pub struct Store { station: Station, /* dir, lock file, tracked lengths, compaction floor */ }
+
+impl Store {
+    pub fn create(dir: &Path, id: NonZeroU32, limits: &Limits) -> Result<Self, StoreError>;
+    pub fn open(dir: &Path, id: NonZeroU32, max_bytes: u64, limits: &Limits) -> Result<Self, StoreError>;
+    pub fn id(&self) -> NonZeroU32;
+    pub fn board(&self) -> &Board;
+    pub fn saved(&self) -> Option<Saved<'_>>;
+    pub fn batch(&mut self) -> Batch<'_>;
+    pub fn absorb(&mut self, now: u64, delta: &Delta) -> Result<Absorbed, Refusal>;
+    pub fn save(&mut self) -> Result<Delta, StoreError>;
+    pub fn glance<T>(dir: &Path, max_bytes: u64, f: impl FnOnce(&Glance<'_>) -> T) -> Result<T, StoreError>;
+}
+----
+
+* **Bound ownership enforces save-before-send:** `Store` owns its `Station` privately and never
+  hands out `&mut Station`, so callers cannot swap stations between two stores, persist station B
+  into store A's journal, or call `Saving::done` without syncing to disk. Local writes go through
+  `batch()`, remote deltas through `absorb()`, and durability through `save(&mut self)`.
+* `StoreError` distinguishes `Io(io::Error)`, `Locked`, `TooLarge { file, max_bytes }`,
+  `Restore(RestoreError)`, `Decode(DecodeError)`, and `Limits(LimitsError)`, forwarding
+  `is_damage()`.
+* `fora-store` owns local durability only; transport, peer authentication, and replay run-numbers
+  remain with the host. In 0.3.0, `create`, `open`, and `glance` thread `board_id: BoardId`.
+* `examples/host/host.rs` shrinks to a consumer of `fora-store` plus UDP/Ed25519 transport, and
+  `examples/host/crash.rs`'s power-cut simulator tests `fora-store` directly.
+* **Optional `wasm32` bindings (`fora-wasm`):** Core `fora` already builds cleanly and
+  bit-identically on `wasm32-unknown-unknown`. Browser/JS bindings belong in a separate thin
+  `wasm-bindgen` companion crate exposing `Station` and `Glance` with explicit `u64`/`BigInt`
+  timestamps and `Uint8Array` buffers, leaving OPFS/IndexedDB storage and WebSocket/WebRTC
+  transport to the JS host.
+
+== 6. Rollout and Verification Plan
+
+. **Phase 1 (`0.2.x`, zero wire change):** Land Items 1, 2, and 3 as separate Helen-gated slices on
+  `fora` with `tests/samples.txt` unchanged; publish `fora-store` (and optionally `fora-wasm`) as
+  companion crates depending on published `fora` from crates.io.
+. **Phase 2 (`0.3.0`, wire change):** Land Item 4 (`Beacon` whole-board digest + `BoardId`), assign
+  fresh 0.3.0 kinds, bless `tests/samples.txt`, update `docs/design.adoc`, and document cutover in
+  `CHANGELOG.md`.
+. **Verification required per item:**
+  * Proptest laws (`tests/laws.rs`): `Absorbed` vs full pre/post `Board` diffs; `Glance`
+    `unread_counts` and topic/thread methods vs `Board::query`; `sweep` vs manual `Batch`
+    unlabel/forget_read; incremental `whole_digest` vs full-board recomputation across arbitrary
+    adds, retirements, and run merges, plus beacon tests covering empty-peer, listed-row, and
+    differing unlisted-row asymmetric cases so the contradiction fallback fires only on genuine row
+    collisions, plus non-default `BoardId` tests for the digest shortcut and empty `Delta::join`.
+  * Counting-allocator 4 MiB hostile-input checks on all new `Glance` and `Beacon` decode paths.
+  * Simulated power-cut crash suite for `fora-store` (including compile-fail tests proving two
+    `Store`s cannot swap or cross-save stations) and native-vs-`wasm32` differential checks.
+
+== 7. Interactive Host Primitives (F10 through F15)
+
+All six additions below preserve `#![no_std]` + `alloc` in `fora` and `fora-auth`,
+`#![forbid(unsafe_code)]` across library crates, zero new external dependencies, and explicit host
+timestamps with zero ambient clocks.
+
+=== F10: Atomic Self-Superseding Status Slots
+
+`Station::supersede`, `Batch::supersede`, and `Store::supersede` retire `prior: MessageId` and send
+`replacement: Draft` in a single atomic causal write (`Board::write`), emitting one `Delta` without
+cloning the board or consuming an extra mailbox slot:
+
+[source,rust]
+----
+impl Station {
+    pub fn supersede(&mut self, now: u64, prior: MessageId, replacement: Draft) -> Result<Sent, Refusal>;
+}
+----
+
+* **Semantics and failure modes:** If `prior` is live, it is retired atomically alongside minting
+  the replacement (including dropping `Subject::Message(prior)` labels and checking `Limits` on the
+  post-retirement net counts, so superseding inside a full mailbox succeeds). If `prior` is already
+  retired, `supersede` is idempotent and sends `replacement` alone. If `prior` has never been seen
+  (or names a live non-message record), `supersede` fails closed with `Refusal::Unknown(prior)`
+  without mutating state or consuming a dot.
+* **Auth boundary:** Under `fora_auth::PeerPolicy::direct` (`can_retire_others == false`), a peer
+  may supersede its own prior dot (`prior.station() == peer`) and is rejected fail-closed with
+  `AuthError::UnauthorizedRetire` when attempting to supersede another station's dot.
+
+=== F11: Incremental `Absorbed` Delivery and Bounded Reverse Topic Tail (`Glance::topic_tail`)
+
+* `Absorbed` already exposes newly live `arrived: Vec<MessageId>` and `retired: Vec<MessageId>` in
+  ascending identity order so real-time panes can append or remove entries in O(1) via
+  `Board::message(id)` without rescanning a topic. Atomic `supersede` deltas deliver both the new
+  `arrived` ID and retired `prior` ID in one `Absorbed` result.
+* `Glance::topic_tail(&self, topic: &Topic, limit: usize) -> Vec<Unread<'a>>` returns up to `limit`
+  newest live messages on `topic` across all mailboxes (regardless of read state), ordered newest
+  first, matching `board.query(Query::all().topic(topic).newest_first()).take(limit)`.
+* **Bounded memory:** `topic_tail` maintains a min-heap of at most `limit` wire slices (`0 B` when
+  `limit == 0`, ~3 KiB peak on a hostile 4 MiB snapshot for `limit == 50`), decoding only the final
+  `<= limit` entries. `#[non_exhaustive] Unread<'a>` gains `pub to: Address` (plus F13 `kind` and
+  `reply`) so cross-mailbox tails carry complete header metadata while borrowing `body: &'a [u8]`.
+
+=== F12: Zero-Allocation Change-Probe Cache (`fora_store::GlanceProbe` / `Store::glance_if_changed`)
+
+`GlanceProbe::new(dir, board_id, max_bytes)` caches pre-joined paths (`dir`, `journal`, `board`)
+and the last observed `(dev, ino, len, mtime_sec, mtime_nsec, ctime_sec, ctime_nsec)` metadata
+stamps for `(journal, board)`.
+
+[source,rust]
+----
+impl Store {
+    pub fn glance_if_changed<T>(
+        probe: &mut GlanceProbe,
+        inspect: impl FnOnce(&Glance<'_>) -> T,
+    ) -> Result<Option<T>, StoreError>;
+}
+----
+
+* **Idle cost:** Every poll checks `symlink_metadata` on `dir`, `journal`, and `board` (in strict
+  journal-before-board order) with zero heap allocations (`0 B`) and returns `Ok(None)` when stamps
+  match. Symlinks or non-regular files fail closed immediately with `StoreError::UnsafePath` and
+  clear the cached stamp.
+* **Fail-safe reload:** On change or first poll, `fstat` is captured on each opened `File` handle
+  **before** `read_to_end` (strict journal-before-board order) and stored in `probe` only after
+  `Journal::read` and `Glance::new` succeed. A concurrent append or compaction during read leaves
+  the cached stamp strictly older than disk so the next poll reloads, and any transient error leaves
+  the cache unpoisoned. Soundness relies on `Store`'s write contract: journal appends strictly grow
+  `len`, and snapshot/journal replacements rotate `ino` via atomic rename (external in-place
+  same-length overwrites within one coarse mtime tick are outside the `Store` write contract).
+
+=== F13: Immutable `kind: u16` Tag and Reply Helpers (Unreleased 0.3.0 Wire Format)
+
+* `Draft` and `Message` keep `body` opaque (`Vec<u8>` / `Box<[u8]>`) and keep `reply: Option<Reply>`
+  as the single canonical reply representation (avoiding duplicate reply fields). Ergonomic helpers:
+  `Message::in_reply_to(&self) -> Option<MessageId>`, `Board::reply_to(&self, parent: MessageId) -> Option<Reply>`,
+  and `Draft::new(to, from, topic, body)` with `.with_kind(u16)` and `.with_reply(Reply)`.
+* `Draft`, `Message`, and `Unread<'a>` carry immutable `pub kind: u16` (default `0`). On the
+  unreleased 0.3.0 wire format (kinds `5`/`6`/`7`), `kind` is encoded immediately after `topic` as a
+  canonical varint (`u16::try_from(var)?`, 1 byte for `0..=127`, at most 3 bytes; `MESSAGE_OVERHEAD`
+  grows `338 -> 341`). `tests/samples.txt` is re-blessed on `feat/fora-030`; `release/0.2.0` stays
+  untouched. `Delta::messages()` exposes `Message.kind` directly for `fora-auth` preflight.
+
+=== F14: Topic-Prefix and Kind Scoping in `fora-auth::PeerPolicy`
+
+`PeerPolicy` adds two orthogonal, fail-closed allowlists with zero coupling to any external policy
+crate:
+
+[source,rust]
+----
+pub enum AllowedTopicPrefixes { Any, Only(BTreeSet<String>) }
+pub enum AllowedKinds { Any, Only(BTreeSet<u16>) }
+----
+
+* Enforced fail-closed across every message (`message.topic`, `message.kind`) and every topic label
+  (`Subject::Topic(topic)`) in a decoded `Delta` (both direct and relayed claims), returning
+  `AuthError::UnauthorizedTopic { peer, topic }` or `AuthError::UnauthorizedKind { peer, kind }`.
+* `PeerPolicy::allow_all()` and `PeerPolicy::direct(...)` default both allowlists to `Any`, with
+  builder methods `.with_topic_prefixes(...)` and `.with_kinds(...)`.
+* Envelope-level rejections (malformed header, `TooLarge`, zero seq, unknown peer, replay, bad
+  signature) continue to allocate `0 B` heap and leave `ReplayWindow` untouched.
+
+=== F15: End-to-End Verification
+
+`examples/authenticated_mesh` exercises all six primitives together: atomic self-superseding
+heartbeats + cross-station supersede refusal, `Board::reply_to` / `Message::in_reply_to` review
+threading, topic-prefix and kind-scoped `PeerPolicy` blocking local-only topics/kinds from an
+external peer, `Absorbed.arrived`/`retired`, `Glance::topic_tail`, and `Store::glance_if_changed`.
+Full verification covers Linux workspace + `examples/host` via `halina-run`, `wasm32-unknown-unknown`
+release builds on `fora` and `fora-auth`, and 4 MiB counting-allocator checks.
