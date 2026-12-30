@@ -20,9 +20,18 @@ use pyo3::{
     prelude::*,
     pyclass::boolean_struct::True,
     sync::PyOnceLock,
-    types::{PyBool, PyBoolMethods, PyDict, PyFloat, PyInt, PyList, PySequence, PyString},
+    types::{
+        PyBool, PyBoolMethods, PyByteArray, PyBytes, PyDict, PyFloat, PyInt, PyList, PySequence,
+        PyString,
+    },
 };
 use tokio::runtime::Runtime;
+
+/// Hard upper bound on items materialized by [`map_sequence`].
+const MAX_SEQUENCE_ITEMS: usize = 65_536;
+
+/// Hard upper bound on total JSON nodes visited in one [`py_to_json`] call.
+const MAX_JSON_NODES: usize = 65_536;
 
 macro_rules! define_int_extractors {
     ($($fn_name:ident => $ty:ty),* $(,)?) => {$(
@@ -73,7 +82,8 @@ pub(crate) fn extract_bool(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<bool>
         .is_true())
 }
 
-/// Maps every item of a Python sequence. `str` is rejected: it is a sequence of itself.
+/// Maps every item of a Python sequence lazily with a bounded item cap.
+/// `str`, `bytes`, and `bytearray` are rejected.
 ///
 /// `expected` completes the sentence "`{name}` must be a sequence of ...".
 pub(crate) fn map_sequence<'py, T>(
@@ -82,16 +92,24 @@ pub(crate) fn map_sequence<'py, T>(
     expected: &str,
     mut item: impl FnMut(&Bound<'py, PyAny>) -> PyResult<T>,
 ) -> PyResult<Vec<T>> {
-    if obj.is_instance_of::<PyString>() {
+    if obj.is_instance_of::<PyString>()
+        || obj.is_instance_of::<PyBytes>()
+        || obj.is_instance_of::<PyByteArray>()
+    {
         return Err(PyTypeError::new_err(format!(
-            "{name} must be a sequence of {expected}, not str"
+            "{name} must be a sequence of {expected}, not str or bytes"
         )));
     }
     let seq = obj
         .cast::<PySequence>()
         .map_err(|_| PyTypeError::new_err(format!("{name} must be a sequence of {expected}")))?;
-    let mut out = Vec::with_capacity(seq.len()?);
+    let mut out = Vec::new();
     for value in seq.try_iter()? {
+        if out.len() >= MAX_SEQUENCE_ITEMS {
+            return Err(PyValueError::new_err(format!(
+                "{name} exceeds maximum sequence length ({MAX_SEQUENCE_ITEMS})"
+            )));
+        }
         out.push(item(&value?)?);
     }
     Ok(out)
@@ -308,21 +326,29 @@ pub(crate) fn json_to_py(py: Python<'_>, val: &serde_json::Value) -> PyResult<Py
 }
 
 /// Converts a native Python object (`dict`, `list`, `tuple`, `str`, `int`, `float`, `bool`, `None`)
-/// into a [`serde_json::Value`] (bounded to nesting depth 16).
+/// into a [`serde_json::Value`] (bounded to nesting depth 16 and total node budget).
 pub(crate) fn py_to_json(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<serde_json::Value> {
-    py_to_json_depth(obj, name, 0)
+    let mut budget = MAX_JSON_NODES;
+    py_to_json_depth(obj, name, 0, &mut budget)
 }
 
 fn py_to_json_depth(
     obj: &Bound<'_, PyAny>,
     name: &str,
     depth: usize,
+    budget: &mut usize,
 ) -> PyResult<serde_json::Value> {
     if depth > 16 {
         return Err(PyValueError::new_err(format!(
             "{name} exceeds maximum nesting depth (16)"
         )));
     }
+    if *budget == 0 {
+        return Err(PyValueError::new_err(format!(
+            "{name} exceeds maximum JSON node budget ({MAX_JSON_NODES})"
+        )));
+    }
+    *budget -= 1;
     if obj.is_none() {
         return Ok(serde_json::Value::Null);
     }
@@ -352,22 +378,25 @@ fn py_to_json_depth(
     if obj.is_instance_of::<PyString>() {
         return Ok(serde_json::Value::String(obj.extract::<String>()?));
     }
+    if obj.is_instance_of::<PyBytes>() || obj.is_instance_of::<PyByteArray>() {
+        return Err(PyTypeError::new_err(format!(
+            "{name} contains bytes or bytearray, which is not valid JSON"
+        )));
+    }
     if let Ok(dict) = obj.cast::<PyDict>() {
-        let mut map = serde_json::Map::with_capacity(dict.len());
+        let mut map = serde_json::Map::with_capacity(dict.len().min(*budget));
         for (k, v) in dict.iter() {
             let key: String = k
                 .extract()
                 .map_err(|_| PyTypeError::new_err(format!("{name} dict keys must be str")))?;
-            map.insert(key, py_to_json_depth(&v, name, depth + 1)?);
+            map.insert(key, py_to_json_depth(&v, name, depth + 1, budget)?);
         }
         return Ok(serde_json::Value::Object(map));
     }
     if let Ok(seq) = obj.cast::<PySequence>() {
-        let len = seq.len()?;
-        let mut out = Vec::with_capacity(len);
-        for i in 0..len {
-            let item = seq.get_item(i)?;
-            out.push(py_to_json_depth(&item, name, depth + 1)?);
+        let mut out = Vec::new();
+        for item in seq.try_iter()? {
+            out.push(py_to_json_depth(&item?, name, depth + 1, budget)?);
         }
         return Ok(serde_json::Value::Array(out));
     }
