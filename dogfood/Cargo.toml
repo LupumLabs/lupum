@@ -1,0 +1,31 @@
+[package]
+name = "dogfood"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Deterministic fault injection, planted bugs that show your checks can fail, and evidence on whether one implementation may replace another"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io/"
+documentation = "https://docs.rs/dogfood"
+readme = "README.md"
+keywords = ["testing", "fault-injection", "simulation", "differential-testing", "no-std"]
+categories = ["development-tools::testing", "no-std", "simulation"]
+exclude = ["/tests/licence.rs"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["alloc"]
+alloc = []
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
