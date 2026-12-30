@@ -39,7 +39,7 @@ jobs:
 
       - name: Clippy
         run: |
-          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo clippy --manifest-path engine/components/Cargo.toml --locked --workspace --all-targets --all-features -- -D warnings
           cargo clippy --manifest-path engine/host/Cargo.toml --locked --all-targets --all-features -- -D warnings
           cargo clippy --manifest-path engine/lupi/Cargo.toml --locked --all-targets -- -D warnings
@@ -48,14 +48,14 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: |
-          cargo doc --workspace --no-deps
+          cargo doc --locked --workspace --no-deps
           cargo doc --manifest-path engine/components/Cargo.toml --locked --workspace --no-deps --all-features
           cargo doc --manifest-path engine/host/Cargo.toml --locked --no-deps --all-features
           cargo doc --manifest-path engine/lupi/Cargo.toml --locked --no-deps
 
       - name: Workspace tests
         run: |
-          cargo test --workspace
+          cargo test --locked --workspace
           cargo test --manifest-path engine/components/Cargo.toml --locked --workspace --all-features
           cargo test --manifest-path engine/host/Cargo.toml --locked --all-features
           cargo test --manifest-path engine/lupi/Cargo.toml --locked
