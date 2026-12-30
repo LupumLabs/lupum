@@ -12,9 +12,14 @@ Gem::Specification.new do |spec|
                      "Backed by Rust and compiled on installation."
   spec.authors = ["Lupum"]
   spec.email = ["hello@lupum.io"]
-  spec.homepage = "https://github.com/LupumLabs/lupum"
+  spec.homepage = "https://lupum.io"
   spec.licenses = %w[MIT Apache-2.0]
-  spec.metadata = { "rubygems_mfa_required" => "true", "source_code_uri" => spec.homepage }
+  spec.metadata = {
+    "rubygems_mfa_required" => "true",
+    "homepage_uri" => "https://lupum.io",
+    "source_code_uri" => "https://github.com/LupumLabs/lupum",
+    "documentation_uri" => "https://lupum.io/docs/"
+  }
   spec.required_ruby_version = ">= 4.0"
   spec.requirements = ["Rust 1.98 or newer with Cargo", "libclang"]
 

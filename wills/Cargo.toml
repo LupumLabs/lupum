@@ -6,6 +6,7 @@ rust-version = "1.98"
 description = "Claims, evidence, and staleness for pinned projects: which claims a component relies on, what checks each claim, and what must run again when a pin moves"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io"
 readme = "README.md"
 keywords = ["formal-methods", "verification", "provenance", "lean", "kani"]
 categories = ["development-tools"]

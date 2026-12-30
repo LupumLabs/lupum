@@ -23,6 +23,7 @@ classifiers = [
 wolves = "wolves.__main__:main"
 
 [project.urls]
+Homepage = "https://lupum.io"
 Repository = "https://github.com/LupumLabs/lupum"
 
 [tool.maturin]

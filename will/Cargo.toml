@@ -7,6 +7,7 @@ rust-version = "1.98"
 description = "No-std session controller and wire communication interfaces for wdaemon and the Marcellus ecosystem"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io"
 readme = "README.md"
 keywords = ["no-std", "ipc", "session", "protocol", "marcellus"]
 categories = ["no-std", "network-programming", "development-tools"]

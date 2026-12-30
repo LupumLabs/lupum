@@ -1,0 +1,212 @@
+name: Release Python Wheels (PyPI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to build
+        required: true
+        type: choice
+        options:
+          - lupum
+          - wolves
+          - rhapsode
+      publish:
+        description: Upload to PyPI (requires protected pypi environment)
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+      - 'wolves-v*'
+      - 'rhapsode-v*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  MATURIN_VERSION: "1.16.0"
+
+jobs:
+  resolve:
+    name: Resolve package directory
+    runs-on: ubuntu-24.04
+    outputs:
+      pkg: ${{ steps.pick.outputs.pkg }}
+      dir: ${{ steps.pick.outputs.dir }}
+      import_name: ${{ steps.pick.outputs.import_name }}
+      should_publish: ${{ steps.pick.outputs.should_publish }}
+    steps:
+      - id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            PKG="${{ inputs.package }}"
+            PUB="${{ inputs.publish }}"
+          else
+            REF="${{ github.ref_name }}"
+            PUB="true"
+            case "$REF" in
+              wolves-v*)   PKG="wolves" ;;
+              rhapsode-v*) PKG="rhapsode" ;;
+              v*)          PKG="lupum" ;;
+              *)           echo "Unhandled tag: $REF" >&2; exit 1 ;;
+            esac
+          fi
+          case "$PKG" in
+            lupum)    DIR="engine/py";        IMP="lupum" ;;
+            wolves)   DIR="engine/wolves/py"; IMP="wolves" ;;
+            rhapsode) DIR="rhapsode/py";      IMP="rhapsode" ;;
+            *)        echo "Unknown package: $PKG" >&2; exit 1 ;;
+          esac
+          echo "pkg=$PKG" >> "$GITHUB_OUTPUT"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "import_name=$IMP" >> "$GITHUB_OUTPUT"
+          echo "should_publish=$PUB" >> "$GITHUB_OUTPUT"
+
+  wheels:
+    name: Wheel (${{ needs.resolve.outputs.pkg }} / ${{ matrix.label }})
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            manylinux: "2_28"
+            smoke: true
+          - label: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            manylinux: "2_28"
+            smoke: true
+          - label: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+            manylinux: ""
+            smoke: true
+          - label: macos-x64
+            os: macos-14
+            target: x86_64-apple-darwin
+            manylinux: ""
+            smoke: false
+          - label: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            manylinux: ""
+            smoke: true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ needs.resolve.outputs.dir }}
+
+      - name: Build abi3 wheel (Linux manylinux_2_28)
+        if: matrix.manylinux != ''
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: ${{ needs.resolve.outputs.dir }}
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          args: --release --locked --out dist
+
+      - name: Build abi3 wheel (macOS / Windows)
+        if: matrix.manylinux == ''
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: ${{ needs.resolve.outputs.dir }}
+          target: ${{ matrix.target }}
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          args: --release --locked --out dist
+
+      - name: Smoke-test built wheel
+        if: matrix.smoke
+        shell: bash
+        working-directory: ${{ needs.resolve.outputs.dir }}
+        run: |
+          python -m venv .smoke-venv
+          if [ -x .smoke-venv/bin/python ]; then
+            PY=.smoke-venv/bin/python
+          else
+            PY=.smoke-venv/Scripts/python.exe
+          fi
+          "$PY" -m pip install --no-index --find-links dist "${{ needs.resolve.outputs.pkg }}"
+          "$PY" -c "import ${{ needs.resolve.outputs.import_name }} as m; print(m.__file__)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ needs.resolve.outputs.pkg }}-${{ matrix.label }}
+          path: ${{ needs.resolve.outputs.dir }}/dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: Source distribution (${{ needs.resolve.outputs.pkg }})
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist
+        working-directory: ${{ needs.resolve.outputs.dir }}
+        run: |
+          python -m pip install "maturin==${MATURIN_VERSION}"
+          maturin sdist --out dist
+          ls -lh dist/*.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist-${{ needs.resolve.outputs.pkg }}
+          path: ${{ needs.resolve.outputs.dir }}/dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Verify bundle & publish to PyPI
+    needs: [resolve, wheels, sdist]
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/${{ needs.resolve.outputs.pkg }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Enforce 5 wheels + 1 sdist completeness gate
+        run: |
+          ls -lh dist
+          WHL_COUNT=$(find dist -maxdepth 1 -name '*.whl' | wc -l)
+          SDIST_COUNT=$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)
+          echo "wheels=$WHL_COUNT sdist=$SDIST_COUNT"
+          test "$WHL_COUNT" -eq 5
+          test "$SDIST_COUNT" -eq 1
+
+      - name: Publish to PyPI (OIDC Trusted Publishing)
+        if: needs.resolve.outputs.should_publish == 'true'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          verify-metadata: true

@@ -7,6 +7,7 @@ rust-version = "1.98"
 description = "Bounded certificates for finite compatibility constraints"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io"
 readme = "README.md"
 keywords = ["helly", "combinatorics", "verification", "no-std"]
 categories = ["mathematics", "no-std", "no-std::no-alloc"]
