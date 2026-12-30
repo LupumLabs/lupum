@@ -22,10 +22,21 @@ impl<T: TryFrom<u128>> TryConvert for Int<T> {
     fn try_convert(value: Value) -> Result<Self, Error> {
         let ruby = Ruby::get_with(value);
         let integer = Integer::from_value(value).ok_or_else(|| expected(&ruby, "Integer"))?;
-        // Magnus reads a bignum by its decimal digits, so bound their number first.
-        let huge =
-            RBignum::from_value(value).is_some() && integer > self::integer(&ruby, u128::MAX);
-        (!huge)
+        // Magnus reads a bignum by its decimal digits, so reject negative or
+        // oversized bignums inside `rb_protect` before calling `to_u128`.
+        let out_of_range = if RBignum::from_value(value).is_some() {
+            let zero = protected_u64(&ruby, 0)?;
+            let max = self::integer(&ruby, u128::MAX)?;
+            let mut bounded_out = false;
+            protect(|| {
+                bounded_out = integer < zero || integer > max;
+                ruby.qnil().as_raw()
+            })?;
+            bounded_out
+        } else {
+            false
+        };
+        (!out_of_range)
             .then(|| integer.to_u128().ok())
             .flatten()
             .and_then(|number| T::try_from(number).ok())
@@ -95,14 +106,19 @@ pub(crate) fn define_scope(class: RClass) -> Result<(), Error> {
     class.define_private_method("check", method!(check, 0))
 }
 
-/// An Integer from native arithmetic. `integer_from_u128` would call
-/// `Kernel#Integer`, and panic if that raised.
-pub(crate) fn integer(ruby: &Ruby, number: u128) -> Integer {
-    let word = |bits: u128| ruby.integer_from_u64(bits as u64);
-    match number >> 64 {
-        0 => word(number),
-        high => word(high) * (word(u64::MAX.into()) + word(1)) + word(number),
-    }
+/// An Integer from native arithmetic inside `rb_protect` so Bignum OOM unwinds cleanly.
+pub(crate) fn integer(ruby: &Ruby, number: u128) -> Result<Integer, Error> {
+    let mut out = None;
+    protect(|| {
+        let word = |bits: u128| ruby.integer_from_u64(bits as u64);
+        let int = match number >> 64 {
+            0 => word(number),
+            high => word(high) * (word(u64::MAX.into()) + word(1)) + word(number),
+        };
+        out = Some(int);
+        int.as_raw()
+    })?;
+    Ok(out.expect("protected closure returned"))
 }
 
 /// Converts a `u64` to a Ruby `Integer` inside `rb_protect` so Bignum OOM unwinds cleanly.

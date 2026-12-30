@@ -53,10 +53,14 @@ class TestText < Minitest::Test
   end
 
   def test_arguments_out_of_range_are_refused
-    [-1, 1 << 128].each { |id| assert_raises(RangeError) { Rhapsode::Text.new(id, exclusive_station: 1) } }
-    [-1, 1 << 32].each { |id| assert_raises(RangeError) { text(exclusive_station: id) } }
+    [-1, -(1 << 100_000), -(10**200_000), 1 << 128].each do |id|
+      assert_raises(RangeError) { Rhapsode::Text.new(id, exclusive_station: 1) }
+    end
+    [-1, -(1 << 100_000), 1 << 32].each { |id| assert_raises(RangeError) { text(exclusive_station: id) } }
     assert_raises(RangeError) { text(max_retained: Rhapsode::Text::MAX_RETAINED + 1) }
     assert_raises(RangeError) { text.insert(-1, "x") }
+    assert_raises(RangeError) { text.slice(-(1 << 100_000), 0) }
+    assert_raises(RangeError) { text.slice(-(10**200_000), 0) }
     assert_raises(Rhapsode::Error) { text.changes_since("\0" * 28_000_035) }
     assert_raises(ArgumentError) { text.changes_since("\0" * 28_000_036) }
     assert_raises(ArgumentError) { Rhapsode::Text.new(1) }

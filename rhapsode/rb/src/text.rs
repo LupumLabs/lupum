@@ -66,7 +66,7 @@ impl Text {
         })
     }
 
-    fn document(ruby: &Ruby, this: &Self) -> Integer {
+    fn document(ruby: &Ruby, this: &Self) -> Result<Integer, Error> {
         let DocumentId(document) = this.owner.borrow().document();
         convert::integer(ruby, document)
     }
