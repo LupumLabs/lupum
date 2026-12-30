@@ -116,7 +116,7 @@ jobs:
         run: |
           ls -lh artifacts
           test "$(find artifacts -maxdepth 1 -name '*.node' | wc -l)" -eq 5
-          npx napi create-npm-dir
+          npx napi create-npm-dirs
           npx napi artifacts -d artifacts
           node -e '
             const fs = require("fs");
@@ -139,7 +139,7 @@ jobs:
             for dir in npm/*; do
               (cd "$dir" && npm publish --provenance --access public)
             done
-            npm publish --provenance --access public
+            npm publish --provenance --access public --ignore-scripts
           else
             for dir in npm/*; do
               (cd "$dir" && npm pack --dry-run)

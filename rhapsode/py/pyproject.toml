@@ -20,6 +20,7 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://lupum.io"
 Repository = "https://github.com/LupumLabs/lupum"
 
 [tool.maturin]
