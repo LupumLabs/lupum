@@ -695,7 +695,7 @@ impl ServicePipeline {
         })
     }
 
-    /// Reviews a unified diff through `lupum::review` (`wolfgang` + `ethos` + structural hunk checks):
+    /// Reviews a unified diff through `maximus::review` (`wolfgang` + `ethos` + structural hunk checks):
     /// - `RequireRiskAcceptance` emits Helena's non-warning `UserInteractionNeeded` chime;
     /// - `Block` seals an Ethos `Injustice` audit deed and emits a conflict alert.
     pub fn review_patch(

@@ -177,7 +177,7 @@ pub enum ChaosScenario {
     ProviderOutageFailover,
     /// Simulates local cache eviction and verifies Cloudflare R2 digest-verified backfill.
     R2CacheColdBackfill,
-    /// Cuts primary RDMA cluster link and verifies `lupum::fabric` reroutes cleanly.
+    /// Cuts primary RDMA cluster link and verifies `maximus::fabric` reroutes cleanly.
     RdmaLinkCutReroute,
     /// Injects a lost hardware ACK on an Atlantic coastal station and verifies `in_doubt` fencing.
     StationInDoubtGuard,

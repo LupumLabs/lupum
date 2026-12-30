@@ -885,6 +885,8 @@ test("policy versions above Number.MAX_SAFE_INTEGER round-trip losslessly across
   // Gateway-wide callback admission capacity is shared across plugins and retained while a
   // timed-out callback is still executing on the JS thread.
   const { Worker } = await import("node:worker_threads");
+  const holding = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  let releasedByBurst = false;
   let slowCalls = 0;
   let fastCalls = 0;
   gw.registerPlugin(
@@ -893,13 +895,15 @@ test("policy versions above Number.MAX_SAFE_INTEGER round-trip losslessly across
       version: "0.1.2",
       license: "mit_or_apache2",
       operations: ["hold"],
-      callbackTimeoutMs: 40,
+      callbackTimeoutMs: 200,
     },
     () => {
       slowCalls += 1;
-      const until = Date.now() + 200;
-      while (Date.now() < until) {
-        // Hold the JS thread past slow-a's 40ms timeout while still executing.
+      // The worker releases us after observing the first response to the burst.
+      // The timeout only bounds a failed test, independent of scheduler speed.
+      if (Atomics.compareExchange(holding, 0, 0, 1) === 0) {
+        const wake = Atomics.wait(holding, 0, 1, 7000);
+        releasedByBurst = wake !== "timed-out" && Atomics.load(holding, 0) === 2;
       }
       return '{"plugin":"a"}';
     },
@@ -910,7 +914,7 @@ test("policy versions above Number.MAX_SAFE_INTEGER round-trip losslessly across
       version: "0.1.2",
       license: "mit_or_apache2",
       operations: ["ping"],
-      callbackTimeoutMs: 5000,
+      callbackTimeoutMs: 10000,
     },
     () => {
       fastCalls += 1;
@@ -923,8 +927,13 @@ test("policy versions above Number.MAX_SAFE_INTEGER round-trip losslessly across
       const worker = new Worker(
         `
         const { parentPort, workerData } = require("node:worker_threads");
+        function release(state) {
+          Atomics.store(workerData.holding, 0, state);
+          Atomics.notify(workerData.holding, 0);
+        }
         async function post(path, op) {
           const resp = await fetch(workerData.url + path, {
+            signal: AbortSignal.timeout(12000),
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ operation: op, payload: {} }),
@@ -933,26 +942,43 @@ test("policy versions above Number.MAX_SAFE_INTEGER round-trip losslessly across
         }
         (async () => {
           const slowRes = await post("/v1/plugins/lupum.ops:slow-a/invoke", "hold");
-          // slow-a timed out at 40ms while still running on the main thread; fire 16 concurrent
-          // fast-b calls immediately so at least one must hit the shared 16-permit ceiling.
-          const burst = await Promise.all(
-            Array.from({ length: 16 }, () => post("/v1/plugins/lupum.ops:fast-b/invoke", "ping")),
+          if (Atomics.load(workerData.holding, 0) !== 1) {
+            throw new Error("slow callback was not running at timeout");
+          }
+          const pending = Array.from({ length: 16 }, () =>
+            post("/v1/plugins/lupum.ops:fast-b/invoke", "ping"),
           );
+          const first = await Promise.race(pending);
+          release(2);
+          const burst = await Promise.all(pending);
           const recovery = await Promise.all(
             Array.from({ length: 16 }, () => post("/v1/plugins/lupum.ops:fast-b/invoke", "ping")),
           );
-          parentPort.postMessage({ slowRes, burst, recovery });
+          parentPort.postMessage({ slowRes, first, burst, recovery });
         })().catch((err) => {
+          release(-1);
           parentPort.postMessage({ error: String(err) });
         });
         `,
-        { eval: true, workerData: { url: server.url } },
+        { eval: true, workerData: { url: server.url, holding } },
       );
-      worker.on("message", resolve);
-      worker.on("error", reject);
+      let result;
+      worker.once("message", (message) => {
+        result = message;
+      });
+      worker.once("error", reject);
+      worker.once("exit", (code) => {
+        if (code !== 0 || result === undefined) {
+          reject(new Error(`callback worker did not finish cleanly (exit ${code})`));
+        } else {
+          resolve(result);
+        }
+      });
     });
     assert.equal(workerOutcome.error, undefined);
-    assert.notEqual(workerOutcome.slowRes.status, 200);
+    assert.equal(workerOutcome.slowRes.status, 503);
+    assert.equal(workerOutcome.first.status, 503);
+    assert.equal(releasedByBurst, true);
     assert.equal(slowCalls, 1);
     const burstOk = workerOutcome.burst.filter((r) => r.status === 200).length;
     const burstRejected = workerOutcome.burst.filter((r) => r.status !== 200).length;

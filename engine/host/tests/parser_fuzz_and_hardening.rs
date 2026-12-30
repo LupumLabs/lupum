@@ -3,8 +3,8 @@
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use lupum::verifier::{find_forbidden_lean_command, find_forbidden_lean_token};
-use lupum::{
+use maximus::verifier::{find_forbidden_lean_command, find_forbidden_lean_token};
+use maximus::{
     GatewayConfig, PlethosConfig, PlethosObjectStore, R2Client, SbomRequest, ServicePipeline,
     TabularAnalyzeRequest, analyze_media_bytes, analyze_tabular, build_router, generate_sbom,
 };

@@ -11,11 +11,11 @@ use std::sync::{
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use lupum::wolves::{
+use maximus::wolves::{
     BudgetCeiling, Capability, CapabilitySet, DEFAULT_MAX_TOOL_ARG_BYTES, PolicyGrant, PrincipalId,
     SecurityAction, ToolAccessMode, ToolPolicy,
 };
-use lupum::{
+use maximus::{
     Clearance, Integrity, PolicyDataClassification, Reach, ServicePipeline, SourceId, SourceSet,
     Spoor, ToolDefinition, ToolFuture, ToolHandler, ToolSpoorProfile, WolfgangConfig, build_router,
     handle_mcp_json, review_unified_patch,

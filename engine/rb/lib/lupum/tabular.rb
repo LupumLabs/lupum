@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "digest"
+require "set"
 
 module Lupum
   # Bounded CSV ETL profiler, SQL-style group-by aggregator, and SHA-256 PII
@@ -16,7 +17,9 @@ module Lupum
       raise Lupum::Error, "csv exceeds #{MAX_BYTES} bytes" if csv_text.bytesize > MAX_BYTES
 
       load_csv
-      rows = CSV.parse(csv_text)
+      # Spreadsheets put a byte order mark before the first name.
+      marked = csv_text.byteslice(0, 3).b == "\xEF\xBB\xBF".b
+      rows = CSV.parse(marked ? csv_text.byteslice(3..-1) : csv_text)
       raise Lupum::Error, "csv must include a header row" if rows.empty?
 
       headers = rows.first.map { |h| h.to_s.strip }
@@ -33,15 +36,44 @@ module Lupum
                   data_rows
                 end
 
-      columns = headers.each_with_index.map { |name, idx| profile_column(name, matched.map { |r| r[idx].to_s.strip }) }
+      # An empty name asks for the column that has none, if there is one.
+      # Each name is read once and copied at once, as a list may give it only once, or in a text that it
+      # uses again. `nil` in a list is a column without a name.
+      names = []
+      list = anonymize_columns.respond_to?(:each) ? anonymize_columns : Array(anonymize_columns || nil)
+      list.each { |c| names << c.to_s.strip }
+      # The header of a column without a name can be a blank line.
+      if headers.empty? && !names.empty?
+        raise Lupum::Error, "the first line is blank, so no column can be anonymized"
+      end
+
+      known = headers.to_set
+      names_found = names.reject { |c| c.empty? && !known.include?(c) }
+      anon_set = names_found.to_set
+      # With a name misspelt, the values would be shown as they are.
+      raise Lupum::Error, "a column of anonymize_columns was not found" unless anon_set.subset?(known)
+
+      # Out of step with the header, a value could be shown under another name.
+      odd = !names.empty? && data_rows.index { |r| !r.empty? && r.length != headers.length }
+      raise Lupum::Error, "row #{odd + 1} does not fit the header, so no column can be anonymized" if odd
+
+      metric = (metric_column || "").to_s.strip
+      raise Lupum::Error, "metric_column is to be anonymized" if !metric.empty? && anon_set.include?(metric)
+
+      prefix = "#{salt}:"
+      pseudonym = ->(val) { "anon_#{Digest::SHA256.hexdigest("#{prefix}#{val}")[0, 12]}" }
+      columns = headers.each_with_index.map do |name, idx|
+        profile_column(name, matched.map { |r| r[idx].to_s.strip }, anonymized: anon_set.include?(name))
+      end
 
       groups = []
-      if group_by && !group_by.to_s.strip.empty?
-        g_idx = headers.index(group_by.to_s.strip)
-        raise Lupum::Error, "unknown group_by column `#{group_by}`" unless g_idx
+      group = (group_by || "").to_s.strip
+      unless group.empty?
+        g_idx = headers.index(group)
+        raise Lupum::Error, "unknown group_by column `#{group}`" unless g_idx
 
-        m_idx = metric_column && !metric_column.to_s.strip.empty? ? headers.index(metric_column.to_s.strip) : nil
-        raise Lupum::Error, "unknown metric_column `#{metric_column}`" if metric_column && !metric_column.to_s.strip.empty? && !m_idx
+        m_idx = headers.index(metric) unless metric.empty?
+        raise Lupum::Error, "unknown metric_column `#{metric}`" if !metric.empty? && !m_idx
 
         buckets = Hash.new { |h, k| h[k] = [] }
         matched.each { |r| buckets[r[g_idx].to_s.strip] << r }
@@ -60,16 +92,22 @@ module Lupum
           end
           entry
         end
+
+        # Only now, as two values can have the same pseudonym, and in a new order, as that of the values
+        # would tell of them.
+        if anon_set.include?(group)
+          groups.each { |g| g[:group_key] = pseudonym.call(g[:group_key]) unless g[:group_key].empty? }
+          groups.sort_by! { |g| g[:group_key] }
+        end
       end
 
-      anon_set = Array(anonymize_columns).map { |c| c.to_s.strip }.reject(&:empty?)
-      anon_indices = anon_set.map { |c| headers.index(c) }.compact
       preview_csv = CSV.generate do |out|
         out << headers
         matched.first(10).each do |row|
           out << row.each_with_index.map do |val, idx|
-            if anon_indices.include?(idx) && !val.to_s.strip.empty?
-              "anon_#{Digest::SHA256.hexdigest("#{salt}:#{val.to_s.strip}")[0, 12]}"
+            if val && anon_set.include?(headers[idx])
+              cell = val.to_s.strip
+              cell.empty? ? cell : pseudonym.call(cell)
             else
               val
             end
@@ -82,7 +120,7 @@ module Lupum
         matched_rows: matched.length,
         columns: columns,
         groups: groups,
-        anonymized_columns: anon_set,
+        anonymized_columns: names_found,
         anonymized_preview_csv: preview_csv,
         dataset_sha256: Digest::SHA256.hexdigest(csv_text)
       }
@@ -99,10 +137,12 @@ module Lupum
     end
     private_class_method :load_csv
 
-    def profile_column(name, values)
+    def profile_column(name, values, anonymized: false)
       non_null = values.reject(&:empty?)
       null_count = values.length - non_null.length
-      inferred = infer_type(non_null)
+      # A pseudonym is a text. No function judges a hidden value: Ruby prints numbers that are out of range
+      # in warnings, and with `$DEBUG` the text of every error.
+      inferred = anonymized && !non_null.empty? ? "string" : infer_type(non_null)
       prof = {
         name: name,
         inferred_type: inferred,

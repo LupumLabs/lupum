@@ -3172,13 +3172,16 @@ impl Gateway {
             )
         })?;
         let (tx, rx) = oneshot::channel::<()>();
-        let router = build_router(self.pipeline.clone());
+        let pipeline = self.pipeline.clone();
+        let router = build_router(pipeline.clone());
         let join_handle = tokio::spawn(async move {
             axum::serve(listener, router)
                 .with_graceful_shutdown(async move {
                     let _ = rx.await;
                 })
-                .await
+                .await?;
+            pipeline.finish_r2_changes().await;
+            Ok(())
         });
         Ok(GatewayServer {
             address: local_addr,

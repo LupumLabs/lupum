@@ -14,7 +14,7 @@ use common::{FixedReplyProvider, json_body};
 #[allow(unused_imports)]
 use loup::{ChatRequest, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
 #[allow(unused_imports)]
-use lupum::*;
+use maximus::*;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 #[allow(unused_imports)]

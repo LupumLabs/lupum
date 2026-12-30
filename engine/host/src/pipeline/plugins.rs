@@ -1,4 +1,4 @@
-//! Capability-gated [`lupum_plugin::PluginRegistry`] integration for [`ServicePipeline`].
+//! Capability-gated [`crate::lupum_plugin::PluginRegistry`] integration for [`ServicePipeline`].
 //!
 //! Host defaults enforce least privilege, lock-free execution, and license separation:
 //! - [`LicensePolicy::permissive_only`] admits MIT/Apache-2.0 plugins unless the host
@@ -23,11 +23,11 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
-use beowulf::PolicyEnforcer;
-use lupum_plugin::{
+use crate::lupum_plugin::{
     CapabilityPlugin, LicensePolicy, OperationName, PluginError, PluginExecutionError, PluginId,
     PluginManifest, PluginOutput, PluginRegistry, RegistrationHandle,
 };
+use beowulf::PolicyEnforcer;
 use wolves::{
     BudgetCeiling, Capability, CapabilitySet, DEFAULT_MAX_TOOL_ARG_BYTES, DataClassification,
     PolicyGrant, PrincipalId, ToolAccessMode, ToolPolicy, WolfgangConfig,

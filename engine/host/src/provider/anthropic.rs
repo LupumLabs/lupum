@@ -213,7 +213,6 @@ impl AnthropicUsageAccumulator {
         let output = read_opt_u64("output_tokens");
         let cache_create = read_opt_u64("cache_creation_input_tokens");
         let cache_read = read_opt_u64("cache_read_input_tokens");
-        drop(read_opt_u64);
 
         if let Some(i) = input {
             if let Some(prev) = self.input_tokens

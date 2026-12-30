@@ -10,7 +10,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use loup::{Epoch, LeaseGeneration, LeaseToken, PartitionStorage, SessionId, Tick};
-use lupum::{
+use maximus::{
     CapabilityPlugin, FilePartitionStorage, LicensePolicy, LupumBuilder, OperationName,
     PLUGIN_ABI_VERSION, PluginError, PluginExecutionError, PluginId, PluginInvocationPermit,
     PluginInvokeRequest, PluginLicense, PluginManifest, PluginVersion, PolicyDataClassification,
@@ -27,7 +27,7 @@ struct EchoOrFaultPlugin {
     forced_error: Option<PluginExecutionError>,
 }
 
-impl CapabilityPlugin for EchoOrFaultPlugin {
+impl maximus::lupum_plugin::CapabilityPlugin for EchoOrFaultPlugin {
     fn invoke(&self, permit: PluginInvocationPermit) -> Result<String, PluginExecutionError> {
         let call = permit.consume_for(&self.registration)?;
         self.invocations.fetch_add(1, Ordering::Relaxed);

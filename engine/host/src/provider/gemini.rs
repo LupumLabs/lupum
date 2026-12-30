@@ -222,7 +222,6 @@ impl GeminiUsageAccumulator {
         let thoughts = read_opt_u64("thoughtsTokenCount");
         let cached = read_opt_u64("cachedContentTokenCount");
         let total = read_opt_u64("totalTokenCount");
-        drop(read_opt_u64);
 
         if let Some(p) = prompt {
             if let Some(prev) = self.prompt_tokens

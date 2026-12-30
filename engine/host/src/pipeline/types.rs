@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::lupum_plugin::LicensePolicy;
 use hce::WorkBudget;
 use loopem::{AutopilotConfig, AutopilotError, AutopilotState, TurnRouteError};
 use loup::{
@@ -13,7 +14,6 @@ use loup::{
 };
 use lupe::ExecutorError;
 use lupo::{GroupAdvantageReport, OptimizerConfig, OptimizerError, PolicyUpdateProposal};
-use lupum_plugin::LicensePolicy;
 use serde::{Deserialize, Serialize};
 
 use super::circuit::{CircuitBreakerConfig, CircuitState};

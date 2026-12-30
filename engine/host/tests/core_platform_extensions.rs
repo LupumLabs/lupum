@@ -19,7 +19,7 @@ use loup::{
     ChatRequest, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, SessionId, ValidatedName,
 };
 use lupo::OptimizerConfig;
-use lupum::{
+use maximus::{
     AgentHaltReason, AnthropicConfig, AnthropicProvider, AutopilotRunRequest, CircuitBreakerConfig,
     DeterministicLocalProvider, FilePartitionStorage, GatewayConfig, GeminiConfig, GeminiProvider,
     MemoryPartitionStorage, ModelProvider, NonEmptyResponseVerifier, ProviderError,
@@ -492,7 +492,7 @@ impl ModelProvider for SlowFailProvider {
         &'a self,
         target: &'a RouteTarget,
         _request: &'a ChatRequest,
-    ) -> lupum::provider::ProviderFuture<'a, loup::ChatResponse> {
+    ) -> maximus::provider::ProviderFuture<'a, loup::ChatResponse> {
         Box::pin(async move {
             tokio::time::sleep(Duration::from_millis(80)).await;
             Ok(loup::ChatResponse {
@@ -513,11 +513,11 @@ impl ModelProvider for SlowFailProvider {
         &'a self,
         target: &'a RouteTarget,
         request: &'a ChatRequest,
-        _options: &'a lupum::provider::CompletionOptions,
-    ) -> lupum::provider::ProviderFuture<'a, lupum::provider::ProviderCompletion> {
+        _options: &'a maximus::provider::CompletionOptions,
+    ) -> maximus::provider::ProviderFuture<'a, maximus::provider::ProviderCompletion> {
         Box::pin(async move {
             let response = self.complete(target, request).await?;
-            Ok(lupum::provider::ProviderCompletion {
+            Ok(maximus::provider::ProviderCompletion {
                 response,
                 tool_calls: Vec::new(),
                 finish_reason: "stop".to_owned(),
@@ -534,7 +534,7 @@ async fn autopilot_cooperative_cancel_endpoint_halts_active_session_cleanly() {
     let mut providers = ProviderRegistry::new();
     providers.register(Arc::new(SlowFailProvider));
     let mut verifiers = VerifierRegistry::new();
-    verifiers.register(Arc::new(lupum::ContainsTokenVerifier::new(
+    verifiers.register(Arc::new(maximus::ContainsTokenVerifier::new(
         ValidatedName::new("must-contain-qed").unwrap(),
         "QED",
     )));
@@ -601,9 +601,9 @@ async fn autopilot_cooperative_cancel_endpoint_halts_active_session_cleanly() {
 #[tokio::test]
 async fn fluent_rust_builders_inline_verifiers_and_rollouts_work_end_to_end() {
     // 1. Starter config template round-trips through JSON and validates optimizer/work budget specs.
-    let template = lupum::GatewayFileConfig::example_template();
+    let template = maximus::GatewayFileConfig::example_template();
     let serialized = serde_json::to_vec(&template).unwrap();
-    let parsed = lupum::GatewayFileConfig::from_json_slice(&serialized).unwrap();
+    let parsed = maximus::GatewayFileConfig::from_json_slice(&serialized).unwrap();
     assert_eq!(parsed.routes.len(), 2);
     assert_eq!(parsed.optimizer.min_total_samples, 4);
     assert_eq!(parsed.per_request_work_budget.read_words, 65_536);
@@ -1182,7 +1182,7 @@ async fn multi_provider_tool_calling_structured_output_rlvr_and_wolfgang_guard_w
             "Evaluate math",
             json!({"type": "object", "properties": {"expr": {"type": "string"}, "precision": {"type": "integer"}}}),
         )
-        .tool_choice(lupum::ToolChoice::Required)
+        .tool_choice(maximus::ToolChoice::Required)
         .verify_tool_call("calc", ["expr", "precision"])
         .send()
         .await
@@ -1271,7 +1271,7 @@ async fn live_upstream_sse_token_streaming_works_across_openai_anthropic_and_gem
     );
     let (gem_addr, gem_srv) = spawn_mock_server(gem_app).await;
 
-    let oai = lupum::OpenAiCompatibleProvider::try_new(lupum::OpenAiCompatibleConfig {
+    let oai = maximus::OpenAiCompatibleProvider::try_new(maximus::OpenAiCompatibleConfig {
         name: ValidatedName::new("openai").unwrap(),
         endpoint_uri: format!("http://{oai_addr}/v1/chat/completions")
             .parse()
@@ -1536,7 +1536,7 @@ async fn sandboxed_tool_using_agent_runtime_executes_builtin_and_custom_tools_wi
     );
     let (oai_addr, oai_srv) = spawn_mock_server(mock_oai).await;
 
-    let local_oai = lupum::OpenAiCompatibleProvider::try_new(lupum::OpenAiCompatibleConfig {
+    let local_oai = maximus::OpenAiCompatibleProvider::try_new(maximus::OpenAiCompatibleConfig {
         name: ValidatedName::new("oai").unwrap(),
         endpoint_uri: format!("http://{oai_addr}/v1/chat/completions")
             .parse()
@@ -1546,7 +1546,7 @@ async fn sandboxed_tool_using_agent_runtime_executes_builtin_and_custom_tools_wi
         max_response_bytes: 1024 * 1024,
     })
     .unwrap()
-    .with_reach(lupum::Reach::Local);
+    .with_reach(maximus::Reach::Local);
     let pipeline = ServicePipeline::builder()
         .provider(Arc::new(local_oai))
         .route("agent-route", "oai", "gpt-agent")
@@ -1677,7 +1677,7 @@ impl ModelProvider for CountingTransientFailProvider {
         &'a self,
         _target: &'a RouteTarget,
         _request: &'a ChatRequest,
-    ) -> lupum::provider::ProviderFuture<'a, loup::ChatResponse> {
+    ) -> maximus::provider::ProviderFuture<'a, loup::ChatResponse> {
         let calls = Arc::clone(&self.calls);
         let name = self.name.clone();
         Box::pin(async move {
@@ -1842,7 +1842,8 @@ async fn composable_verify_rules_eval_harness_and_mcp_bridge_work_end_to_end() {
         }
     });
     let parsed =
-        lupum::GatewayFileConfig::from_json_slice(&serde_json::to_vec(&cfg_json).unwrap()).unwrap();
+        maximus::GatewayFileConfig::from_json_slice(&serde_json::to_vec(&cfg_json).unwrap())
+            .unwrap();
     let pipeline = parsed.build_pipeline().unwrap();
     pipeline.register_tool(Arc::new(SecretEchoTool));
     let app = build_router(pipeline.clone());
@@ -1941,21 +1942,23 @@ async fn composable_verify_rules_eval_harness_and_mcp_bridge_work_end_to_end() {
         .case(
             "k1",
             "hello",
-            vec![lupum::VerifyRule::Inline(lupum::InlineVerifierSpec::Any {
-                id: None,
-                rules: vec![
-                    lupum::InlineVerifierSpec::Contains {
-                        id: None,
-                        substring: "42".into(),
-                        case_sensitive: true,
-                    },
-                    lupum::InlineVerifierSpec::Contains {
-                        id: None,
-                        substring: "missing".into(),
-                        case_sensitive: true,
-                    },
-                ],
-            })],
+            vec![maximus::VerifyRule::Inline(
+                maximus::InlineVerifierSpec::Any {
+                    id: None,
+                    rules: vec![
+                        maximus::InlineVerifierSpec::Contains {
+                            id: None,
+                            substring: "42".into(),
+                            case_sensitive: true,
+                        },
+                        maximus::InlineVerifierSpec::Contains {
+                            id: None,
+                            substring: "missing".into(),
+                            case_sensitive: true,
+                        },
+                    ],
+                },
+            )],
         )
         .run()
         .await
@@ -1980,7 +1983,7 @@ async fn composable_verify_rules_eval_harness_and_mcp_bridge_work_end_to_end() {
     let init_json = json_body(init_resp).await;
     assert_eq!(
         init_json["result"]["protocolVersion"],
-        lupum::MCP_PROTOCOL_VERSION
+        maximus::MCP_PROTOCOL_VERSION
     );
     assert_eq!(init_json["result"]["serverInfo"]["name"], "lupum");
 

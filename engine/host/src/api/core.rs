@@ -270,7 +270,7 @@ fn attach_spoor_headers(resp: &mut Response, trail: &crate::tools::AgentSpoorSna
     }
 }
 
-fn single_ascii_header<'a>(
+pub(super) fn single_ascii_header<'a>(
     headers: &'a HeaderMap,
     name: &'static str,
 ) -> Result<Option<&'a str>, ApiError> {

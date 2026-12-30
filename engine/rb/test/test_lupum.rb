@@ -6,6 +6,7 @@ require "rbconfig"
 require "pp"
 require "timeout"
 require "socket"
+require "stringio"
 require_relative "../lib/lupum"
 
 class LupumGemTest < Minitest::Test
@@ -173,6 +174,109 @@ class LupumGemTest < Minitest::Test
     assert_equal 2, rep[:groups].length
     refute_includes rep[:anonymized_preview_csv], "alice@acme.example"
     assert_includes rep[:anonymized_preview_csv], "anon_"
+  end
+
+  def test_an_anonymized_value_is_shown_nowhere
+    ids = %w[48151623 10815421 99263170]
+    csv = "id,city\n#{ids[0]},ulm\n#{ids[1]},rom\n#{ids[2]},ulm\n"
+    %w[id city].each do |group_by|
+      rep = Lupum::Tabular.analyze_csv(csv, group_by: group_by, anonymize_columns: ["id"])
+      ids.each { |id| refute_includes rep.inspect, id }
+    end
+    # Neither does the order of the groups tell which is which.
+    keys = Lupum::Tabular.analyze_csv(csv, group_by: "id", anonymize_columns: ["id"])[:groups].map { |g| g[:group_key] }
+    assert_equal keys.sort, keys
+    assert_equal 3, keys.grep(/\Aanon_/).length
+
+    # Not even what follows from the values, which other columns still have.
+    extremes = ->(names) { Lupum::Tabular.analyze_csv(csv, anonymize_columns: names)[:columns][0].keys & %i[min max mean] }
+    assert_equal [[], %i[min max mean]], [extremes.call(["id"]), extremes.call([])]
+
+    # The errors do not repeat what was given, which can be of any length.
+    long = "x\n" * 9_999
+    error = assert_raises(Lupum::Error) { Lupum::Tabular.analyze_csv(csv, anonymize_columns: ["idd", long]) }
+    assert_equal "a column of anonymize_columns was not found", error.message
+    ["city", nil].each do |group_by|
+      assert_raises(Lupum::Error) do
+        Lupum::Tabular.analyze_csv(csv, group_by: group_by, metric_column: "id", anonymize_columns: ["id"])
+      end
+    end
+
+    # Ruby prints numbers that are out of range in warnings, and with $DEBUG the text of every error.
+    ["492719687537e9999", "492719687537e9999x", "1.1_0_1e1_0_0_1", "0x1fp9999", "1e-99999", "7" * 999,
+     "alice@example.test", "true"].each do |value|
+      rep = nil
+      printed = capture_io do
+        verbose, debug, $VERBOSE, $DEBUG = $VERBOSE, $DEBUG, true, true
+        rep = Lupum::Tabular.analyze_csv("id,city\n#{value},ulm\n", group_by: "id", anonymize_columns: ["id"])
+      ensure
+        $VERBOSE, $DEBUG = verbose, debug
+      end
+      value.chars.each_cons(4) { |part| refute_includes printed.join + rep.inspect, part.join }
+      assert_equal "string", rep[:columns][0][:inferred_type]
+    end
+    # Without a value there is nothing to hide, and not even its spaces are shown.
+    rep = Lupum::Tabular.analyze_csv("id,city\n\" \t \n\",ulm\n", anonymize_columns: ["id"])
+    assert_equal ["empty", "id,city\n\"\",ulm\n"], [rep[:columns][0][:inferred_type], rep[:anonymized_preview_csv]]
+
+    rep = Lupum::Tabular.analyze_csv("id,city\n,ulm\n", anonymize_columns: ["id"])
+    assert_equal "id,city\n,ulm\n", rep[:anonymized_preview_csv]
+
+    # With the mark that spreadsheets put first.
+    { "" => "", "id" => "id" }.each do |header, name|
+      rep = Lupum::Tabular.analyze_csv("\uFEFF#{header},city\n48151623,ulm\n", anonymize_columns: [name])
+      ids.each { |id| refute_includes rep.inspect, id }
+    end
+
+    # A list that gives its names once, a name that is no text, and one that is the word for off.
+    rep = Lupum::Tabular.analyze_csv(csv, anonymize_columns: StringIO.new("id\n").each_line)
+    ids.each { |id| refute_includes rep.inspect, id }
+    reused = Enumerator.new { |list| %w[id city].each_with_object(+"") { |name, text| list << text.replace(name) } }
+    rep = Lupum::Tabular.analyze_csv(csv, anonymize_columns: reused)
+    ids.each { |id| refute_includes rep.inspect, id }
+    assert_equal %w[id city], rep[:anonymized_columns]
+    assert_equal ["id"], Lupum::Tabular.analyze_csv(csv, anonymize_columns: "id")[:anonymized_columns]
+    assert_raises(Lupum::Error) { Lupum::Tabular.analyze_csv("city,\nulm,Doe, John\n", anonymize_columns: [nil]) }
+    rep = Lupum::Tabular.analyze_csv("false,\n48151623,10815421\n", anonymize_columns: [false, nil])
+    ids.each { |id| refute_includes rep.inspect, id }
+
+    # Off is off, and no column of that name.
+    off = { group_by: false, metric_column: false, anonymize_columns: false }
+    ["a,b\n1,2\n", "false,b\n1,2\n"].each do |plain|
+      rep = Lupum::Tabular.analyze_csv(plain, **off)
+      assert_equal [[], []], rep.values_at(:groups, :anonymized_columns)
+    end
+
+    # Every column of the name, and in the groups as in the preview.
+    rep = Lupum::Tabular.analyze_csv("id,id\n48151623,10815421\n", group_by: "id", anonymize_columns: ["id"])
+    ids.each { |id| refute_includes rep.inspect, id }
+    assert_includes rep[:anonymized_preview_csv], rep[:groups][0][:group_key]
+
+    # What was checked is what is used, even if a name is another one each time.
+    names = %w[city id id id id]
+    fickle = Object.new
+    fickle.define_singleton_method(:to_s) { names.shift }
+    rep = Lupum::Tabular.analyze_csv(csv, group_by: "city", metric_column: fickle, anonymize_columns: ["id"])
+    assert_equal [[:group_key, :count]], rep[:groups].map(&:keys).uniq
+
+    # A comma that is not quoted moves what follows it to another column.
+    split = "name,city\nDoe, John,ulm\n"
+    assert_raises(Lupum::Error) { Lupum::Tabular.analyze_csv(split, anonymize_columns: ["name"]) }
+    assert_equal 1, Lupum::Tabular.analyze_csv(split)[:total_rows]
+    old_mac = Lupum::Tabular.analyze_csv("name,city\rJohn,ulm\rJohn,rom", anonymize_columns: ["name"])
+    refute_includes old_mac.inspect, "John"
+    quoted = Lupum::Tabular.analyze_csv("name,city\n\"Doe, John\",ulm\n\n", anonymize_columns: ["name"])
+    refute_match(/Doe|John/, quoted.inspect)
+
+    # A column without a name has an empty one, which without such a column asks for nothing.
+    rep = Lupum::Tabular.analyze_csv(csv.sub("id", ""), anonymize_columns: [" "])
+    ids.each { |id| refute_includes rep.inspect, id }
+    assert_equal [], Lupum::Tabular.analyze_csv(csv, anonymize_columns: [""])[:anonymized_columns]
+    # If that is the only one, its header is a blank line.
+    assert_raises(Lupum::Error) { Lupum::Tabular.analyze_csv("\nAlice\nBob\n", anonymize_columns: [""]) }
+    spaces = Lupum::Tabular.analyze_csv(" \nAlice\nBob\n", anonymize_columns: [""])
+    refute_match(/Alice|Bob/, spaces.inspect)
+    assert_equal 2, Lupum::Tabular.analyze_csv("\nAlice\nBob\n")[:total_rows]
   end
 
   # What Bundler does on Ruby 3.4 and later when the Gemfile does not name csv.

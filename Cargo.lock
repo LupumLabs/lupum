@@ -514,13 +514,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "lupum-plugin"
-version = "0.1.3"
+name = "lupum"
+version = "0.1.4"
 dependencies = [
  "beowulf",
+ "lupo",
  "proptest",
  "serde",
+ "serde_json",
  "wolves",
+]
+
+[[package]]
+name = "lupum-plugin"
+version = "0.1.4"
+dependencies = [
+ "lupum",
+ "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

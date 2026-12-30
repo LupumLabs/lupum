@@ -11,17 +11,17 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use lupum::loup::{
+use maximus::loup::{
     ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, Role, RouteTarget,
     RoutingPolicy, SessionId, TokenUsage, ValidatedName, VerifierSignal,
 };
-use lupum::provider::{
+use maximus::provider::{
     CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
     StreamDelta, ToolCall,
 };
-use lupum::storage::FilePartitionStorage;
-use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
-use lupum::{
+use maximus::storage::FilePartitionStorage;
+use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+use maximus::{
     GatewayConfig, Integrity, MemoryPartitionStorage, PipelineError, PolicyDataClassification,
     PolisCharterPolicy, PolisConfig, Reach, RolloutCohortRequest, ServicePipeline, SourceId,
     SourceSet, Spoor, WolfgangConfig, build_router,
@@ -1512,8 +1512,8 @@ async fn masked_deduplicated_replay_preserves_pre_masking_spoor_in_memory_and_af
     // 3. Historical v1 WAL frame lacking the `spoor` provenance field must fail closed
     //    conservatively to `(restricted, untrusted)` on deduplicated replay after recovery.
     {
-        use lupum::loup::{DurableLogRecord, Offset, PartitionId, RecordKind, RequestId, Tick};
-        use lupum::storage::AsyncPartitionStorage;
+        use maximus::loup::{DurableLogRecord, Offset, PartitionId, RecordKind, RequestId, Tick};
+        use maximus::storage::AsyncPartitionStorage;
         let hist_wal = MemoryPartitionStorage::new(Epoch(1), 65_536);
         let hist_payload = json!({
             "format": "lupum.episode.v1",
@@ -2039,7 +2039,7 @@ async fn cross_endpoint_agent_and_polis_inquiry_replays_preserve_or_fail_closed_
     assert_eq!(open_resp.status(), StatusCode::OK);
     let tid = json_body(open_resp).await["thread_id"].as_u64().unwrap();
     let dispatch = pipeline
-        .polis_dispatch_inquiry(lupum::PolisInquiryDispatchRequest {
+        .polis_dispatch_inquiry(maximus::PolisInquiryDispatchRequest {
             thread_id: tid,
             author: "ops".to_owned(),
             inquiry_number: 1,
@@ -2165,7 +2165,7 @@ async fn unicode_escaped_tool_envelope_text_is_classified_on_fresh_and_replayed_
 
 #[tokio::test]
 async fn spoor_observability_streams_denials_episodes_metrics_and_openapi_across_surfaces() {
-    use lupum::PipelineEvent;
+    use maximus::PipelineEvent;
 
     let ext_calls = Arc::new(AtomicUsize::new(0));
     let local_calls = Arc::new(AtomicUsize::new(0));
@@ -2759,7 +2759,7 @@ async fn rollout_response_preserves_committed_spoor_when_retention_evicts_earlie
 
 #[tokio::test]
 async fn agent_tool_budget_rejection_does_not_increment_spoor_flow_denials() {
-    use lupum::PipelineEvent;
+    use maximus::PipelineEvent;
 
     struct ToolCallProvider {
         name: ValidatedName,
@@ -3056,10 +3056,10 @@ async fn public_episode_spoor_provenance_apis_preserve_atomic_snapshots() {
     let mut back_pages = Vec::new();
     let mut before_cursor = None;
     loop {
-        let page = pipeline.query_episodes_with_spoor(&lupum::EpisodeQuery {
+        let page = pipeline.query_episodes_with_spoor(&maximus::EpisodeQuery {
             limit: Some(2),
             before_episode_id: before_cursor,
-            ..lupum::EpisodeQuery::default()
+            ..maximus::EpisodeQuery::default()
         });
         back_pages.push(
             page.episodes
@@ -3085,10 +3085,10 @@ async fn public_episode_spoor_provenance_apis_preserve_atomic_snapshots() {
     let mut fwd_pages = Vec::new();
     let mut after_cursor = Some(0);
     loop {
-        let page = pipeline.query_episodes_with_spoor(&lupum::EpisodeQuery {
+        let page = pipeline.query_episodes_with_spoor(&maximus::EpisodeQuery {
             limit: Some(2),
             after_episode_id: after_cursor,
-            ..lupum::EpisodeQuery::default()
+            ..maximus::EpisodeQuery::default()
         });
         fwd_pages.push(
             page.episodes
@@ -3266,7 +3266,7 @@ async fn eval_suite_enforces_spoor_preflight_per_case_floors_and_cryptographic_p
         .unwrap()
         .unwrap()
     {
-        lupum::PipelineEvent::SpoorFlowDenied {
+        maximus::PipelineEvent::SpoorFlowDenied {
             surface,
             spoor_trail,
             ..

@@ -1,21 +1,26 @@
-//! Clean-room stateful Okapi BM25 full-text search and RAG retrieval index for
-//! `lupum` (`MIT OR Apache-2.0`).
+//! In-memory Okapi BM25 search, with document ids breaking ties.
 //!
-//! Architectural invariants:
-//! - **Deterministic ranking:** Exact Okapi BM25 (`k1 = 1.2`, `b = 0.75`) with
-//!   Lucene-style non-negative IDF and deterministic tie-breaking on document `id`.
-//! - **Defense-in-depth on ingest:** Every indexed document passes through
-//!   `lupum::wolfgang` (`WolfgangConfig::audit_preset`) so leaked API keys,
-//!   tokens, PEM keys, cards, or SSNs are masked before entering the search corpus.
-//! - **Bounded memory:** Enforces hard caps on document count, document byte size,
-//!   and returned result count.
+//! [`Index`] and [`Query`] build fresh masked corpora per request. A query
+//! retains only the top results for selection. The gateway uses its own
+//! long-lived [`SearchEngine`] for incremental indexing and eviction.
 
-use std::collections::{BTreeMap, BTreeSet};
+mod component;
+pub use component::{
+    Document, Focus, Index, IndexRequest, IndexSummary, Query, QueryRequest, Ranking, ResultSet,
+    ScoredDocument, SearchError,
+};
 
+use alloc::{
+    borrow::ToOwned,
+    collections::{BTreeMap, BTreeSet},
+    format,
+    string::String,
+    vec::Vec,
+};
+use beowulf::WolfgangInspector;
+use lupum::wolves::WolfgangConfig;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-
-use crate::wolfgang::{WolfgangConfig, WolfgangInspector};
 
 /// Maximum documents retained in the in-memory BM25 search index.
 pub const MAX_SEARCH_DOCS: usize = 256;
@@ -51,7 +56,7 @@ pub struct SearchDocument {
     pub token_count: usize,
 }
 
-/// Request body for `POST /api/v1/search/index`.
+/// Request body for `POST /v1/search/index`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SearchIndexRequest {
     /// Unique document identifier (1..=96 chars, `[a-zA-Z0-9._-]`).
@@ -82,7 +87,7 @@ pub struct SearchIndexOutcome {
     pub body_sha256: String,
 }
 
-/// Request body for `POST /api/v1/search/query`.
+/// Request body for `POST /v1/search/query`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SearchQueryRequest {
     /// Natural-language or keyword search query.
@@ -110,7 +115,7 @@ pub struct TermIdf {
     pub idf: f64,
 }
 
-/// One ranked search hit returned by `POST /api/v1/search/query`.
+/// One ranked search hit returned by `POST /v1/search/query`.
 #[derive(Clone, Debug, Serialize)]
 pub struct SearchHit {
     /// Document identifier.
@@ -129,7 +134,7 @@ pub struct SearchHit {
     pub body_sha256: String,
 }
 
-/// Complete response returned by `POST /api/v1/search/query`.
+/// Complete response returned by `POST /v1/search/query`.
 #[derive(Clone, Debug, Serialize)]
 pub struct SearchQueryResponse {
     /// Original query string.
@@ -149,7 +154,7 @@ pub struct SearchQueryResponse {
     pub corpus_sha256: String,
 }
 
-/// Aggregate snapshot returned by `GET /api/v1/search/stats`.
+/// Aggregate snapshot returned by `GET /v1/search/stats`.
 #[derive(Clone, Debug, Serialize)]
 pub struct SearchStatsSnapshot {
     /// Total indexed documents.
@@ -316,14 +321,10 @@ impl SearchEngine {
             ));
         }
 
-        let (redacted_body, redaction_count) =
-            match WolfgangInspector::new(WolfgangConfig::audit_preset()) {
-                Ok(inspector) => {
-                    let (redacted, report) = inspector.inspect_text(&req.body);
-                    (redacted, report.redactions.len())
-                }
-                Err(_) => (req.body.clone(), 0),
-            };
+        let inspector = WolfgangInspector::new(WolfgangConfig::audit_preset())
+            .map_err(|_| "search masking configuration is invalid")?;
+        let (redacted_body, report) = inspector.inspect_text(&req.body);
+        let redaction_count = report.redactions.len();
 
         let tags: Vec<String> = req
             .tags
@@ -472,7 +473,7 @@ impl SearchEngine {
             let idf = if n == 0 {
                 0.0
             } else {
-                (1.0 + ((n as f64 - df as f64 + 0.5) / (df as f64 + 0.5))).ln()
+                libm::log(1.0 + ((n as f64 - df as f64 + 0.5) / (df as f64 + 0.5)))
             };
             let idf_rounded = round4(idf);
             idf_map.insert(term.as_str(), idf);
@@ -614,7 +615,7 @@ fn tokenize(text: &str) -> Vec<String> {
             cur.push(ch.to_ascii_lowercase());
         } else if !cur.is_empty() {
             if cur.len() >= 2 && !is_stopword(&cur) {
-                out.push(std::mem::take(&mut cur));
+                out.push(core::mem::take(&mut cur));
             } else {
                 cur.clear();
             }
@@ -670,7 +671,7 @@ fn build_snippet(body: &str, matched_terms: &[String]) -> String {
 }
 
 fn round4(v: f64) -> f64 {
-    (v * 10_000.0).round() / 10_000.0
+    libm::round(v * 10_000.0) / 10_000.0
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -692,6 +693,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
 
     #[test]
     fn builtin_corpus_ranks_r2_storage_first_for_r2_query() {

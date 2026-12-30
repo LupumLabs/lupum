@@ -13,11 +13,11 @@ use hce::WorkBudget;
 #[allow(unused_imports)]
 use http_body_util::BodyExt;
 #[allow(unused_imports)]
-use lupum::api::{REQUEST_ID_HEADER, build_router};
+use maximus::api::{REQUEST_ID_HEADER, build_router};
 #[allow(unused_imports)]
-use lupum::pipeline::{GatewayConfig, ServicePipeline};
+use maximus::pipeline::{GatewayConfig, ServicePipeline};
 #[allow(unused_imports)]
-use lupum::wolfgang::WolfgangConfig;
+use maximus::wolfgang::WolfgangConfig;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 #[allow(unused_imports)]
@@ -27,15 +27,15 @@ use tower::ServiceExt;
 async fn autopilot_release_mixed_circuits_finance_warn_and_s3_payload_limits() {
     use std::sync::Arc;
 
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName,
     };
-    use lupum::pipeline::CircuitBreakerConfig;
-    use lupum::provider::{
+    use maximus::pipeline::CircuitBreakerConfig;
+    use maximus::provider::{
         DeterministicLocalProvider, ModelProvider, ProviderError, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
 
     // 1. Autopilot unknown route_hint fails with 400 AND cleanly releases session for immediate reuse.
     let app = build_router(ServicePipeline::with_local_defaults(GatewayConfig::default()).unwrap());
@@ -279,13 +279,13 @@ async fn autopilot_billing_certainty_later_turn_halts_and_rollout_etag() {
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName, VerifierSignal,
     };
-    use lupum::pipeline::{GatewayConfig, PipelineEvent, ServicePipeline};
-    use lupum::provider::{
+    use maximus::pipeline::{GatewayConfig, PipelineEvent, ServicePipeline};
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
-    use lupum::wolfgang::{MAX_BOUNDED_SECURITY_REDACTIONS, WolfgangConfig};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+    use maximus::wolfgang::{MAX_BOUNDED_SECURITY_REDACTIONS, WolfgangConfig};
 
     // 1a. Ordinary autopilot turn with unmeasured usage MUST use SpendBasis::Estimated
     //     (entering awaiting_billing_settlement) instead of releasing the reservation for turn 2.
@@ -524,10 +524,12 @@ async fn autopilot_billing_certainty_later_turn_halts_and_rollout_etag() {
     let two_turn_storage =
         MemoryPartitionStorage::new(Epoch(0), two_turn_cfg.partition.max_record_bytes);
     let mut two_turn_providers = ProviderRegistry::new();
-    two_turn_providers.register(Arc::new(lupum::provider::DeterministicLocalProvider::new(
-        ValidatedName::new("local").unwrap(),
-        "two-turn",
-    )));
+    two_turn_providers.register(Arc::new(
+        maximus::provider::DeterministicLocalProvider::new(
+            ValidatedName::new("local").unwrap(),
+            "two-turn",
+        ),
+    ));
     let mut two_turn_verifiers = VerifierRegistry::new();
     two_turn_verifiers.register(Arc::new(AlwaysFailVerifier(
         ValidatedName::new("always-fail").unwrap(),
@@ -624,10 +626,12 @@ async fn autopilot_billing_certainty_later_turn_halts_and_rollout_etag() {
     };
     let wg_storage = MemoryPartitionStorage::new(Epoch(0), wg_cfg.partition.max_record_bytes);
     let mut wg_providers = ProviderRegistry::new();
-    wg_providers.register(Arc::new(lupum::provider::DeterministicLocalProvider::new(
-        ValidatedName::new("local").unwrap(),
-        "wg",
-    )));
+    wg_providers.register(Arc::new(
+        maximus::provider::DeterministicLocalProvider::new(
+            ValidatedName::new("local").unwrap(),
+            "wg",
+        ),
+    ));
     let wg_policy = RoutingPolicy {
         version: PolicyVersion(1),
         targets: vec![RouteTarget {
@@ -834,12 +838,12 @@ async fn autopilot_drop_safety_storage_failure_capacity_and_u128_reconciliation(
         RecoverySnapshot, RouteTarget, RoutingPolicy, SessionId, StorageError, Tick, TokenUsage,
         ValidatedName, VerifierSignal, WorkspaceVersion,
     };
-    use lupum::pipeline::{GatewayConfig, ServicePipeline};
-    use lupum::provider::{
+    use maximus::pipeline::{GatewayConfig, ServicePipeline};
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
 
     // 1. Aborting/dropping `run_autopilot` mid-await retains the kernel via AutopilotKernelGuard
     //    so reconciliation recovers and releases the session instead of wedging it forever.
@@ -921,7 +925,9 @@ async fn autopilot_drop_safety_storage_failure_capacity_and_u128_reconciliation(
         should_pause: Arc::clone(&abort_should_pause),
     }));
     let mut ab_verifiers = VerifierRegistry::new();
-    ab_verifiers.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    ab_verifiers.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let ab_policy = RoutingPolicy {
         version: PolicyVersion(1),
         targets: vec![RouteTarget {
@@ -1164,7 +1170,9 @@ async fn autopilot_drop_safety_storage_failure_capacity_and_u128_reconciliation(
         measured: Arc::clone(&flip_measured),
     }));
     let mut st_verifiers = VerifierRegistry::new();
-    st_verifiers.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    st_verifiers.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let st_policy = RoutingPolicy {
         version: PolicyVersion(1),
         targets: vec![RouteTarget {
@@ -1629,17 +1637,17 @@ async fn autopilot_atomic_ids_storage_aborts_wolfgang_resume_and_promotion_etag(
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use tokio::sync::Notify;
 
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, ChatResponse, DurableLogRecord, Epoch, LeaseToken, Offset, PolicyVersion,
         RecoverySnapshot, RouteTarget, RoutingPolicy, SessionId, StorageError, Tick, TokenUsage,
         ValidatedName, VerifierSignal, WorkspaceVersion,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
-    use lupum::{GatewayConfig, ServicePipeline, WolfgangConfig};
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+    use maximus::{GatewayConfig, ServicePipeline, WolfgangConfig};
 
     // 1. Atomic request ID allocation after 2^63 + concurrent callers + multi-sample rollouts.
     let hi_pipeline = ServicePipeline::with_local_defaults(GatewayConfig::default()).unwrap();
@@ -1845,12 +1853,16 @@ async fn autopilot_atomic_ids_storage_aborts_wolfgang_resume_and_promotion_etag(
         release_append: Arc::clone(&release_append),
     });
     let mut susp_providers = ProviderRegistry::new();
-    susp_providers.register(Arc::new(lupum::provider::DeterministicLocalProvider::new(
-        ValidatedName::new("local").unwrap(),
-        "susp-local",
-    )));
+    susp_providers.register(Arc::new(
+        maximus::provider::DeterministicLocalProvider::new(
+            ValidatedName::new("local").unwrap(),
+            "susp-local",
+        ),
+    ));
     let mut susp_verifiers = VerifierRegistry::new();
-    susp_verifiers.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    susp_verifiers.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let susp_policy = RoutingPolicy {
         version: PolicyVersion(1),
         targets: vec![RouteTarget {
@@ -1978,8 +1990,8 @@ async fn autopilot_atomic_ids_storage_aborts_wolfgang_resume_and_promotion_etag(
         fn name(&self) -> &str {
             "cap-prov"
         }
-        fn reach(&self) -> lupum::Reach {
-            lupum::Reach::Local
+        fn reach(&self) -> maximus::Reach {
+            maximus::Reach::Local
         }
         fn complete<'a>(
             &'a self,
@@ -2034,7 +2046,9 @@ async fn autopilot_atomic_ids_storage_aborts_wolfgang_resume_and_promotion_etag(
         seen_prompt: Arc::clone(&seen_prompt),
     }));
     let mut wg_verifiers = VerifierRegistry::new();
-    wg_verifiers.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    wg_verifiers.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let wg_policy = RoutingPolicy {
         version: PolicyVersion(1),
         targets: vec![RouteTarget {
@@ -2791,19 +2805,19 @@ async fn autopilot_indeterminate_retry_cohort_snapshot_and_provisional_ownership
         RecoverySnapshot, RequestId, Role, RouteTarget, RoutingPolicy, SessionId, StorageError,
         Tick, ValidatedName, WorkspaceVersion,
     };
-    use lupum::api::build_router;
-    use lupum::eval::{EvalCase, EvalSuiteRequest};
-    use lupum::pipeline::{
+    use maximus::api::build_router;
+    use maximus::eval::{EvalCase, EvalSuiteRequest};
+    use maximus::pipeline::{
         AutopilotRunRequest, GatewayConfig, PolicyConflictStage, RolloutCohortRequest, RoutePatch,
         ServicePipeline,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderError, ProviderFuture,
         ProviderRegistry,
     };
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
-    use lupum::wolfgang::WolfgangConfig;
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::wolfgang::WolfgangConfig;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use tokio::sync::Notify;
@@ -3132,7 +3146,7 @@ async fn autopilot_indeterminate_retry_cohort_snapshot_and_provisional_ownership
         assert!(
             matches!(
                 hijack_err,
-                lupum::pipeline::PipelineError::DuplicateInFlight { .. }
+                maximus::pipeline::PipelineError::DuplicateInFlight { .. }
             ),
             "explicit writer must not steal queued provisional RequestId(2): {hijack_err:?}"
         );
@@ -3154,7 +3168,7 @@ async fn autopilot_indeterminate_retry_cohort_snapshot_and_provisional_ownership
         release.notify_one();
         let rollout_err = rollout_task.await.unwrap().unwrap_err();
         match rollout_err {
-            lupum::pipeline::PipelineError::PolicyVersionConflict {
+            maximus::pipeline::PipelineError::PolicyVersionConflict {
                 expected: 1,
                 current: 2,
                 stage: PolicyConflictStage::PostExecutionPromotion,
@@ -3233,7 +3247,7 @@ async fn autopilot_indeterminate_retry_cohort_snapshot_and_provisional_ownership
         release.notify_one();
         let eval_err = eval_task.await.unwrap().unwrap_err();
         match eval_err {
-            lupum::pipeline::PipelineError::PolicyVersionConflict {
+            maximus::pipeline::PipelineError::PolicyVersionConflict {
                 expected: 3,
                 current: 4,
                 stage: PolicyConflictStage::PostExecutionPromotion,
@@ -3627,7 +3641,7 @@ async fn autopilot_indeterminate_retry_cohort_snapshot_and_provisional_ownership
             .unwrap_err();
         assert!(matches!(
             err,
-            lupum::pipeline::PipelineError::SecurityBlocked(_)
+            maximus::pipeline::PipelineError::SecurityBlocked(_)
         ));
         assert_eq!(provider_calls.load(Ordering::SeqCst), 0);
         let deeds_after = pipeline.ethos_list_deeds(None, 100);
@@ -3650,14 +3664,14 @@ async fn autopilot_commit_duplicate_recovery_handoff_and_provisional_lease_insta
         PolicyVersion, RecoverySnapshot, RequestId, Role, RouteTarget, RoutingPolicy, SessionId,
         StorageError, Tick, TokenUsage, ValidatedName, WorkspaceVersion,
     };
-    use lupum::api::build_router;
-    use lupum::pipeline::{AutopilotRunRequest, GatewayConfig, PipelineError, ServicePipeline};
-    use lupum::provider::{
+    use maximus::api::build_router;
+    use maximus::pipeline::{AutopilotRunRequest, GatewayConfig, PipelineError, ServicePipeline};
+    use maximus::provider::{
         CompletionOptions, DeterministicLocalProvider, ModelProvider, ProviderCompletion,
         ProviderError, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use tokio::sync::Notify;
@@ -4497,16 +4511,16 @@ async fn autopilot_durable_attempt_binding_verifier_redaction_and_zero_dispatch_
         PolicyVersion, RecoverySnapshot, RequestId, Role, RouteTarget, RoutingPolicy, SessionId,
         StorageError, Tick, TokenUsage, ValidatedName, VerifierSignal, WorkspaceVersion,
     };
-    use lupum::eval::{EvalCase, EvalMessage, EvalSuiteRequest};
-    use lupum::pipeline::{AutopilotRunRequest, PipelineError, RolloutCohortRequest, RoutePatch};
-    use lupum::provider::{
+    use maximus::eval::{EvalCase, EvalMessage, EvalSuiteRequest};
+    use maximus::pipeline::{AutopilotRunRequest, PipelineError, RolloutCohortRequest, RoutePatch};
+    use maximus::provider::{
         CompletionOptions, DeterministicLocalProvider, ModelProvider, ProviderCompletion,
         ProviderError, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::{
+    use maximus::storage::{
         AsyncPartitionStorage, FilePartitionStorage, MemoryPartitionStorage, StorageFuture,
     };
-    use lupum::verifier::{
+    use maximus::verifier::{
         NonEmptyResponseVerifier, RlvrVerifier, VerifierFuture, VerifierRegistry,
     };
     use std::sync::{
@@ -5399,13 +5413,13 @@ async fn autopilot_partial_run_accounting_unresolved_cancel_and_contiguous_recov
         PolicyVersion, RecoverySnapshot, RequestId, Role, RouteTarget, RoutingPolicy, SessionId,
         StorageError, Tick, TokenUsage, ValidatedName, WorkspaceVersion,
     };
-    use lupum::pipeline::{AutopilotRunRequest, PipelineError, RoutePatch};
-    use lupum::provider::{
+    use maximus::pipeline::{AutopilotRunRequest, PipelineError, RoutePatch};
+    use maximus::provider::{
         CompletionOptions, DeterministicLocalProvider, ModelProvider, ProviderCompletion,
         ProviderError, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, AtomicU32, Ordering},
@@ -5840,7 +5854,7 @@ async fn autopilot_partial_run_accounting_unresolved_cancel_and_contiguous_recov
             calls: AtomicU32::new(0),
         }));
         let mut verifiers = VerifierRegistry::new();
-        verifiers.register(Arc::new(lupum::verifier::ContainsTokenVerifier::new(
+        verifiers.register(Arc::new(maximus::verifier::ContainsTokenVerifier::new(
             ValidatedName::new("must-contain-ok").unwrap(),
             "DONE-NEVER-EMITTED",
         )));
@@ -6432,14 +6446,14 @@ async fn autopilot_later_turn_billing_failures_and_pre_dispatch_constraints() {
         PolicyVersion, RecoverySnapshot, RequestId, Role, RouteTarget, RoutingPolicy, SessionId,
         StorageError, Tick, TokenUsage, ValidatedName, WorkspaceVersion,
     };
-    use lupum::pipeline::AutopilotRunRequest;
-    use lupum::provider::{
+    use maximus::pipeline::AutopilotRunRequest;
+    use maximus::provider::{
         CompletionOptions, DeterministicLocalProvider, ModelProvider, OpenAiCompatibleConfig,
         OpenAiCompatibleProvider, ProviderCompletion, ProviderError, ProviderFuture,
         ProviderRegistry, ToolCall,
     };
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::{ContainsTokenVerifier, NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::{ContainsTokenVerifier, NonEmptyResponseVerifier, VerifierRegistry};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, AtomicU32, Ordering},
@@ -7254,13 +7268,13 @@ async fn autopilot_redacts_resume_error_and_settles_connection_refusal_as_no_spe
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, DeterministicLocalProvider, ModelProvider, OpenAiCompatibleConfig,
         OpenAiCompatibleProvider, ProviderCompletion, ProviderError, ProviderFuture,
         ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -7319,7 +7333,9 @@ async fn autopilot_redacts_resume_error_and_settles_connection_refusal_as_no_spe
     let mut cfg = GatewayConfig::default();
     cfg.partition.max_dedup_sessions = 1; // Pending billing capacity == 1!
     let mut verifiers = VerifierRegistry::default();
-    verifiers.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    verifiers.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let pipeline = ServicePipeline::open_memory(
         cfg,
         MemoryPartitionStorage::new(Epoch(0), 64 * 1024).with_dedup_limits(64, 1),
@@ -7476,7 +7492,7 @@ async fn autopilot_redacts_resume_error_and_settles_connection_refusal_as_no_spe
         }],
     };
     struct FailOnceVerifier;
-    impl lupum::verifier::RlvrVerifier for FailOnceVerifier {
+    impl maximus::verifier::RlvrVerifier for FailOnceVerifier {
         fn id(&self) -> &ValidatedName {
             static ID: std::sync::OnceLock<ValidatedName> = std::sync::OnceLock::new();
             ID.get_or_init(|| ValidatedName::new("always-fail-resume-test").unwrap())
@@ -7485,7 +7501,7 @@ async fn autopilot_redacts_resume_error_and_settles_connection_refusal_as_no_spe
             &'a self,
             _req: &'a ChatRequest,
             _resp: &'a ChatResponse,
-        ) -> lupum::verifier::VerifierFuture<'a> {
+        ) -> maximus::verifier::VerifierFuture<'a> {
             Box::pin(async move {
                 loup::VerifierSignal::new(
                     self.id().clone(),
@@ -7584,11 +7600,11 @@ async fn autopilot_pending_run_and_resume_preserve_lossless_u128_decimal_billing
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName, VerifierSignal,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 

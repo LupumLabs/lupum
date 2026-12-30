@@ -6,6 +6,7 @@
 //! secret masking and adaptive circuit breakers. `lupum eval <suite.json>` runs multi-route
 //! RLVR benchmark suites locally or remotely with table/markdown/JSON output and CI gating.
 
+use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::Read;
@@ -14,10 +15,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use lupum::config::MAX_CONFIG_FILE_BYTES;
-use lupum::review::review_unified_patch;
-use lupum::wolfgang::{WolfgangConfig, WolfgangInspector};
-use lupum::{
+use maximus::config::MAX_CONFIG_FILE_BYTES;
+use maximus::review::review_unified_patch;
+use maximus::wolfgang::{WolfgangConfig, WolfgangInspector};
+use maximus::{
     AgentSpoorSnapshot, CiAuditPolicy, CiAuditRequest, EvalSuiteReport, EvalSuiteRequest,
     GatewayConfig, GatewayFileConfig, Integrity, KalosDocumentRequest, MAX_CI_AUDIT_BYTES,
     MAX_KALOS_DOCUMENT_BYTES, MAX_KALOS_MEDIA_BYTES, PolicyDataClassification, ProxyConfigOptions,
@@ -25,6 +26,8 @@ use lupum::{
     analyze_media_bytes, build_router, generate_sbom, replay_wal_directory, run_ci_audit,
 };
 use tracing_subscriber::EnvFilter;
+
+mod checks;
 
 const USAGE: &str = "\
 lupum - deterministic model-routing gateway, local proxy, RLVR eval runner, and security CLI
@@ -37,7 +40,7 @@ USAGE:
   lupum inspect <file>    Analyze an MP4, PNG, JPEG, WebP, PDF, DOCX, Typst, AsciiDoc, MD, or LaTeX file
   lupum scan <file>       Run Wolfgang sensitive-data masking, prompt-injection, and exploit scan
   lupum review <diff>     Run automated unified-diff patch safety review and Ethos alignment check
-  lupum ci-audit <file>   Run CI/CD SPDX license, Rust safety, and Lean 4 proof obligation audit
+  lupum ci-audit <path>.. Audit licenses, Rust safety and Lean 4 proofs in files or whole folders
   lupum sbom <manifest>   Generate a CycloneDX 1.5 JSON SBOM from Cargo.toml or package.json
   lupum replay <wal-dir>  Verify a durable WAL offline and recompute ExactSum64 lupo advantages
   lupum config init       Print a starter JSON gateway configuration to stdout
@@ -92,9 +95,21 @@ OPTIONS:
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run_cli(&args).await {
-        Ok(()) => ExitCode::SUCCESS,
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let done = match &args[..] {
+        [command, args @ ..] if command == "ci-audit" && !checks::is_one_file(args) => {
+            checks::run(args)
+        }
+        _ => {
+            let args: Result<Vec<_>, _> = args.into_iter().map(OsString::into_string).collect();
+            match args {
+                Ok(args) => run_cli(&args).await.map(|()| ExitCode::SUCCESS),
+                Err(_) => Err("an argument is not in UTF-8".into()),
+            }
+        }
+    };
+    match done {
+        Ok(code) => code,
         Err(err) => {
             eprintln!("lupum error: {err}");
             ExitCode::FAILURE
@@ -184,7 +199,7 @@ async fn run_cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// What `RUST_LOG` asks for, or `default`.
+/// Gateway tracing targets retain the CLI's `lupum` prefix for existing filters.
 fn log_filter(default: &str) -> EnvFilter {
     EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default))
 }
@@ -225,9 +240,10 @@ async fn serve(
     if let Some(warning) = open_access_warning(addr, pipeline.api_bearer_token().is_some()) {
         eprintln!("{warning}");
     }
-    axum::serve(listener, build_router(pipeline))
+    axum::serve(listener, build_router(pipeline.clone()))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    pipeline.finish_r2_changes().await;
     Ok(())
 }
 

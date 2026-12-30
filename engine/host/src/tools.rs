@@ -711,7 +711,7 @@ pub fn builtin_tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "tabular_analyze".into(),
-            description: Some("Profile CSV schema, compute optional filter/group-by aggregations, and pseudonymize specified PII columns via keyed SHA-256.".into()),
+            description: Some("Profile CSV schema, compute optional filter/group-by aggregations, and show the values of the columns that you name as SHA-256 pseudonyms.".into()),
             parameters: json!({
                 "type": "object",
                 "properties": {

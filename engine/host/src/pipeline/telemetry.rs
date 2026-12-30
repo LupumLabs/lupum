@@ -959,6 +959,7 @@ impl ServicePipeline {
                 }
                 Err(err) => {
                     tracing::warn!(
+                        target: "lupum::pipeline::telemetry",
                         offset = record.offset.get(),
                         error = %err,
                         "skipping unreadable episode frame during rehydration"
@@ -969,6 +970,7 @@ impl ServicePipeline {
         }
         outcome.restored = store.episodes.len();
         tracing::info!(
+            target: "lupum::pipeline::telemetry",
             restored = outcome.restored,
             skipped = outcome.skipped,
             "rehydrated episode cache from retained log records"

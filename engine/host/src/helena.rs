@@ -17,6 +17,8 @@ use std::f64::consts::PI;
 
 use hce::ExactSum64;
 use loup::{ChatRequest, ChatResponse, ValidatedName, VerifierSignal};
+use maximum::audio::walsh_haar;
+pub use maximum::audio::{HAAR_BANDS, HaarEnergyProfile};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -26,8 +28,6 @@ use crate::verifier::{RlvrVerifier, VerifierFuture};
 pub const MAX_AUDIO_SAMPLES: usize = 65_536;
 /// Hard upper bound on additive/formant/pulsed synthesis components per waveform spec.
 pub const MAX_AUDIO_COMPONENTS: usize = 16;
-/// Number of orthonormal Walsh-sequency Haar subbands (`Low`, `LowMid`, `HighMid`, `High`).
-pub const HAAR_BANDS: usize = 4;
 
 /// Supported sample rates (Hz) for bounded deterministic audio synthesis.
 pub const ALLOWED_SAMPLE_RATES_HZ: [u32; 5] = [8_000, 16_000, 24_000, 44_100, 48_000];
@@ -120,27 +120,6 @@ const fn default_attack_ms() -> f64 {
 }
 const fn default_release_ms() -> f64 {
     25.0
-}
-
-/// Four-band orthonormal Walsh-sequency Haar wavelet packet energy profile.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct HaarEnergyProfile {
-    /// Energy fraction in `Low` band `[+, +, +, +] / 2` (0 sign changes).
-    pub low_fraction: f64,
-    /// Energy fraction in `LowMid` band `[+, +, -, -] / 2` (1 sign change).
-    pub low_mid_fraction: f64,
-    /// Energy fraction in `HighMid` band `[+, -, -, +] / 2` (2 sign changes).
-    pub high_mid_fraction: f64,
-    /// Energy fraction in `High` band `[+, -, +, -] / 2` (3 sign changes).
-    pub high_fraction: f64,
-    /// Exact time-domain energy `sum(x_i^2)` via `hce::ExactSum64`.
-    pub time_energy: f64,
-    /// Exact Haar-domain energy `sum(c_k^2)` via `hce::ExactSum64`.
-    pub haar_energy: f64,
-    /// Parseval conservation defect `|E_time - E_haar|`.
-    pub parseval_defect: f64,
-    /// Maximum round-trip reconstruction error `max |x - H(H(x))|`.
-    pub max_reconstruction_error: f64,
 }
 
 /// One dominant spectral peak detected in the Hann-windowed FFT magnitude spectrum.
@@ -334,13 +313,13 @@ pub struct AudioRefinementReport {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertEventKind {
-    /// High-priority cybersecurity block from `lupum::wolfgang`.
+    /// High-priority cybersecurity block from `maximus::wolfgang`.
     WolfgangSecurityBlock,
-    /// Concurrent replica disagreement surfaced by `lupum::polis`.
+    /// Concurrent replica disagreement surfaced by `maximus::polis`.
     PolisContestedDisagreement,
     /// Live RLVR policy weight promotion approved by `lupo`.
     LupoPolicyPromoted,
-    /// Verified physics/circuit pass from `lupum::marcellus`.
+    /// Verified physics/circuit pass from `maximus::marcellus`.
     MarcellusPhysicsVerified,
 }
 
@@ -916,42 +895,21 @@ pub fn synthesize_waveform_samples(spec: &AudioSignalSpec) -> Result<Vec<f64>, S
     Ok(samples)
 }
 
-/// Applies Helena's 4-band orthonormal Walsh-sequency Haar wavelet packet to `samples`
-/// (length must be a multiple of 4) and verifies exact Parseval conservation via `ExactSum64`.
+/// Analyze complete frames using `ExactSum64`. A final partial frame is ignored.
 pub fn analyze_haar4_profile(samples: &[f64]) -> HaarEnergyProfile {
-    let frames = samples.len() / 4;
     let mut time_e = ExactSum64::default();
     let mut band_e = [ExactSum64::default(); HAAR_BANDS];
     let mut max_rec_err = 0.0f64;
 
-    for f in 0..frames {
-        let base = f * 4;
-        let x0 = samples[base];
-        let x1 = samples[base + 1];
-        let x2 = samples[base + 2];
-        let x3 = samples[base + 3];
-
-        for &x in &[x0, x1, x2, x3] {
+    for &frame in samples.as_chunks::<HAAR_BANDS>().0 {
+        for x in frame {
             let _ = time_e.add_product(x, x);
         }
-
-        // Orthonormal 4-band Walsh-Haar forward transform (symmetric orthogonal H = H^T = H^-1).
-        let c0 = 0.5 * (x0 + x1 + x2 + x3); // Low
-        let c1 = 0.5 * (x0 + x1 - x2 - x3); // LowMid
-        let c2 = 0.5 * (x0 - x1 - x2 + x3); // HighMid
-        let c3 = 0.5 * (x0 - x1 + x2 - x3); // High
-
-        let _ = band_e[0].add_product(c0, c0);
-        let _ = band_e[1].add_product(c1, c1);
-        let _ = band_e[2].add_product(c2, c2);
-        let _ = band_e[3].add_product(c3, c3);
-
-        // Inverse transform (H is self-inverse!) to certify perfect reconstruction.
-        let r0 = 0.5 * (c0 + c1 + c2 + c3);
-        let r1 = 0.5 * (c0 + c1 - c2 - c3);
-        let r2 = 0.5 * (c0 - c1 - c2 + c3);
-        let r3 = 0.5 * (c0 - c1 + c2 - c3);
-        for (a, b) in [(x0, r0), (x1, r1), (x2, r2), (x3, r3)] {
+        let coefficients = walsh_haar(frame);
+        for (band, c) in band_e.iter_mut().zip(coefficients) {
+            let _ = band.add_product(c, c);
+        }
+        for (a, b) in frame.into_iter().zip(walsh_haar(coefficients)) {
             let e = (a - b).abs();
             if e > max_rec_err {
                 max_rec_err = e;
@@ -2713,6 +2671,16 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn bounded_pcm_matches_the_exact_accumulator(
+            frames in prop::collection::vec(any::<[i16; HAAR_BANDS]>(), 1..=64)
+        ) {
+            let samples = frames.as_flattened();
+            let normalized: Vec<_> = samples.iter().map(|&s| f64::from(s) / 32768.0).collect();
+            let expected = analyze_haar4_profile(&normalized);
+            prop_assert_eq!(maximum::audio::analyze_pcm16(samples).unwrap(), expected);
+        }
+
         #[test]
         fn haar4_wavelet_packet_preserves_parseval_energy_and_perfect_reconstruction(
             f1 in 120.0f64..3500.0,

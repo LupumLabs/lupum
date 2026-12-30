@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::lupum_plugin::{CapabilityPlugin, LicensePolicy, PluginManifest, RegistrationHandle};
 use hce::WorkBudget;
 use loopem::AutopilotConfig;
 use loup::{
@@ -18,7 +19,6 @@ use loup::{
     SessionId, ValidatedName,
 };
 use lupo::OptimizerConfig;
-use lupum_plugin::{CapabilityPlugin, LicensePolicy, PluginManifest, RegistrationHandle};
 
 use crate::config::ConfigError;
 use crate::eval::{EvalCase, EvalSuiteReport, EvalSuiteRequest, usd_to_micro_usd};
@@ -296,7 +296,7 @@ impl LupumBuilder {
         self
     }
 
-    /// Configures the [`LicensePolicy`] enforced by the gateway's [`lupum_plugin::PluginRegistry`]
+    /// Configures the [`LicensePolicy`] enforced by the gateway's [`crate::lupum_plugin::PluginRegistry`]
     /// (defaults to [`LicensePolicy::permissive_only`]).
     pub fn plugin_license_policy(mut self, policy: LicensePolicy) -> Self {
         self.config.plugin_license_policy = policy;

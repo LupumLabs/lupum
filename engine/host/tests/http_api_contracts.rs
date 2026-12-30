@@ -13,11 +13,11 @@ use hce::WorkBudget;
 #[allow(unused_imports)]
 use http_body_util::BodyExt;
 #[allow(unused_imports)]
-use lupum::api::{REQUEST_ID_HEADER, build_router};
+use maximus::api::{REQUEST_ID_HEADER, build_router};
 #[allow(unused_imports)]
-use lupum::pipeline::{GatewayConfig, ServicePipeline};
+use maximus::pipeline::{GatewayConfig, ServicePipeline};
 #[allow(unused_imports)]
-use lupum::wolfgang::WolfgangConfig;
+use maximus::wolfgang::WolfgangConfig;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 #[allow(unused_imports)]
@@ -520,7 +520,7 @@ async fn telemetry_parity_helena_wav_opt_out_and_uniform_gate_verdicts() {
 
 #[tokio::test]
 async fn model_hint_constraints_truncation_path_query_405_redaction_and_max_version() {
-    use lupum::loup::{PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
+    use maximus::loup::{PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
 
     let cfg = GatewayConfig {
         wolfgang: Some(WolfgangConfig::strict_preset()),
@@ -773,10 +773,10 @@ async fn model_hint_constraints_truncation_path_query_405_redaction_and_max_vers
     }
 
     // 9. Policy version exhaustion at u64::MAX rejects mutations cleanly and leaves state unchanged.
-    use lupum::loup::Epoch;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::loup::Epoch;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
     use std::sync::Arc;
 
     let max_cfg = GatewayConfig::default();
@@ -860,16 +860,16 @@ async fn tool_block_billing_verifier_masking_ethos_and_openapi_refs() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName, VerifierSignal,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
         ToolCall,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
 
     // 1. Distinguish ingress vs post-dispatch SecurityBlocked billing settlement in autopilot:
     //    - Call #1 returns a Wolfgang-blocked tool argument (20 measured tokens, 1_000_000 cost rate -> 20_000 micro-USD).
@@ -1291,8 +1291,8 @@ async fn tool_block_billing_verifier_masking_ethos_and_openapi_refs() {
     let oai_unm_storage =
         MemoryPartitionStorage::new(Epoch(0), oai_unm_cfg.partition.max_record_bytes);
     let mut oai_unm_providers = ProviderRegistry::new();
-    let oai_provider = lupum::provider::OpenAiCompatibleProvider::try_new(
-        lupum::provider::OpenAiCompatibleConfig {
+    let oai_provider = maximus::provider::OpenAiCompatibleProvider::try_new(
+        maximus::provider::OpenAiCompatibleConfig {
             name: ValidatedName::new("openai-empty-usage").unwrap(),
             endpoint_uri: format!("http://{mock_addr}/v1/chat/completions")
                 .parse()
@@ -1373,10 +1373,12 @@ async fn tool_block_billing_verifier_masking_ethos_and_openapi_refs() {
     let clean_storage =
         MemoryPartitionStorage::new(Epoch(0), clean_wg_cfg.partition.max_record_bytes);
     let mut clean_providers = ProviderRegistry::new();
-    clean_providers.register(Arc::new(lupum::provider::DeterministicLocalProvider::new(
-        ValidatedName::new("local").unwrap(),
-        "local-model",
-    )));
+    clean_providers.register(Arc::new(
+        maximus::provider::DeterministicLocalProvider::new(
+            ValidatedName::new("local").unwrap(),
+            "local-model",
+        ),
+    ));
     let mut clean_verifiers = VerifierRegistry::new();
     clean_verifiers.register(Arc::new(LeakyDetailVerifier));
     let clean_policy = RoutingPolicy {
@@ -1604,14 +1606,14 @@ async fn reconciliation_default_masking_dedup_provenance_and_mime_validation() {
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName, VerifierSignal,
     };
-    use lupum::pipeline::{GatewayConfig, ServicePipeline};
-    use lupum::provider::{
+    use maximus::pipeline::{GatewayConfig, ServicePipeline};
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
         ToolCall,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
-    use lupum::wolfgang::{SecurityAction, WolfgangConfig};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+    use maximus::wolfgang::{SecurityAction, WolfgangConfig};
 
     struct ToggleUsageProvider {
         name: &'static str,
@@ -1716,7 +1718,9 @@ async fn reconciliation_default_masking_dedup_provenance_and_mime_validation() {
         }],
     };
     let mut rec_verifiers = VerifierRegistry::new();
-    rec_verifiers.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    rec_verifiers.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let rec_pipeline = ServicePipeline::open_memory(
         rec_cfg,
         rec_storage,
@@ -1949,10 +1953,12 @@ async fn reconciliation_default_masking_dedup_provenance_and_mime_validation() {
     for cfg in configs {
         let storage = MemoryPartitionStorage::new(Epoch(0), cfg.partition.max_record_bytes);
         let mut providers = ProviderRegistry::new();
-        providers.register(Arc::new(lupum::provider::DeterministicLocalProvider::new(
-            ValidatedName::new("local").unwrap(),
-            "mask-check",
-        )));
+        providers.register(Arc::new(
+            maximus::provider::DeterministicLocalProvider::new(
+                ValidatedName::new("local").unwrap(),
+                "mask-check",
+            ),
+        ));
         let mut verifiers = VerifierRegistry::new();
         verifiers.register(Arc::new(SecretDetailVerifier(
             ValidatedName::new("secret-detail").unwrap(),
@@ -2147,12 +2153,12 @@ async fn streaming_post_dispatch_errors_preserve_billing_metadata_and_unknown_ro
         RecoverySnapshot, RouteTarget, RoutingPolicy, SessionId, StorageError, Tick, TokenUsage,
         ValidatedName, WorkspaceVersion,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
         StreamDelta,
     };
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use tokio::sync::mpsc;
@@ -2489,12 +2495,12 @@ async fn duplicate_top_level_json_usage_preserves_content_as_unmeasured_without_
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -2675,12 +2681,12 @@ async fn ordinary_endpoints_distinguish_pre_dispatch_and_post_dispatch_wolfgang_
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
         ToolCall,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -3038,9 +3044,9 @@ async fn response_body_timeout_returns_non_retryable_unsettled_attempt_on_single
     use axum::http::header::CONTENT_TYPE;
     use axum::routing::post;
     use loup::{Epoch, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
-    use lupum::provider::{OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderRegistry};
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::provider::{OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderRegistry};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -3280,12 +3286,12 @@ async fn openai_gateway_chaining_preserves_unmeasured_usage_provenance_and_propa
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider,
         ProviderCompletion, ProviderError, ProviderFuture, ProviderRegistry, StreamDelta,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -3486,12 +3492,12 @@ async fn chained_gateway_honors_502_unmeasured_json_without_fallback_and_rejects
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider,
         ProviderError, ProviderFuture, ProviderRegistry, StreamDelta,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -3890,12 +3896,12 @@ async fn http_error_billing_codes_outer_receipts_trailing_sse_done_and_openapi_l
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, ModelProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider,
         ProviderCompletion, ProviderFuture, ProviderRegistry, StreamDelta,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -4290,12 +4296,12 @@ async fn sse_outer_receipts_named_error_events_and_truncated_json_5xx_fail_close
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -4733,12 +4739,12 @@ async fn retryable_veto_error_done_sentinel_chained_counters_and_query_credentia
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         ModelProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture,
         ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -5200,12 +5206,12 @@ async fn sse_usage_only_error_duplicate_json_decision_keys_and_reconcile_cost_sc
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -5647,12 +5653,12 @@ async fn same_event_usage_with_retryable_error_across_all_providers_and_http_nev
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -5923,13 +5929,13 @@ async fn duplicate_usage_containers_and_malformed_sse_usage_veto_fallback_across
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, CompletionOptions, GeminiConfig, GeminiProvider,
         ModelProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderError,
         ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -6495,12 +6501,12 @@ async fn non_success_sse_standalone_receipts_and_opaque_provider_token_redaction
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, TokenUsage,
         ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -6892,13 +6898,13 @@ async fn array_wrapped_errors_mixed_sse_events_agent_unmeasured_budget_and_auto_
         ChatRequest, ChatResponse, Epoch, PolicyVersion, RequestId, RouteTarget, RoutingPolicy,
         SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::pipeline::AutopilotRunRequest;
-    use lupum::provider::{
+    use maximus::pipeline::AutopilotRunRequest;
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -7309,10 +7315,12 @@ async fn array_wrapped_errors_mixed_sse_events_agent_unmeasured_budget_and_auto_
             })
             .unwrap(),
         ));
-        providers.register(Arc::new(lupum::provider::DeterministicLocalProvider::new(
-            ValidatedName::new("local").unwrap(),
-            "ok",
-        )));
+        providers.register(Arc::new(
+            maximus::provider::DeterministicLocalProvider::new(
+                ValidatedName::new("local").unwrap(),
+                "ok",
+            ),
+        ));
         let pipeline = ServicePipeline::open_memory(
             GatewayConfig::default(),
             MemoryPartitionStorage::new(Epoch(0), 64 * 1024),
@@ -7494,13 +7502,13 @@ async fn http_mixed_output_errors_post_delta_stream_upgrade_agent_transient_id_a
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         CompletionOptions, DeterministicLocalProvider, ModelProvider, OpenAiCompatibleConfig,
         OpenAiCompatibleProvider, ProviderCompletion, ProviderError, ProviderFuture,
         ProviderRegistry, StreamDelta,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -8112,7 +8120,7 @@ async fn http_mixed_output_errors_post_delta_stream_upgrade_agent_transient_id_a
         assert!(
             matches!(
                 other_err,
-                lupum::pipeline::PipelineError::UnsettledSessionCapacityReached {
+                maximus::pipeline::PipelineError::UnsettledSessionCapacityReached {
                     active: 1,
                     limit: 1
                 }
@@ -8149,7 +8157,7 @@ async fn http_mixed_output_errors_post_delta_stream_upgrade_agent_transient_id_a
     //    (`finish_reason`, `stop_reason`, `finishReason`) followed by retryable SSE errors MUST
     //    classify as `IndeterminateSpend` with zero fallback calls across all 3 providers.
     {
-        use lupum::provider::{AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider};
+        use maximus::provider::{AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider};
         let sse_ok = |body: &'static str| -> axum::response::Response {
             axum::response::Response::builder()
                 .status(StatusCode::OK)
@@ -8409,14 +8417,14 @@ async fn provider_envelopes_fail_closed_on_sse_arrays_mixed_200_errors_4xx_outpu
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::pipeline::{AutopilotRunRequest, PipelineError};
-    use lupum::provider::{
+    use maximus::pipeline::{AutopilotRunRequest, PipelineError};
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, CompletionOptions, GeminiConfig, GeminiProvider,
         ModelProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderError,
         ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -8886,13 +8894,13 @@ async fn sse_standalone_billing_receipts_and_truncated_or_oversized_409_fail_clo
         ChatRequest, ChatResponse, Epoch, ModelMessage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, GeminiConfig, GeminiProvider, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -9438,7 +9446,7 @@ async fn sse_standalone_billing_receipts_and_truncated_or_oversized_409_fail_clo
             .complete_streaming(
                 &target,
                 &req,
-                &lupum::provider::CompletionOptions::default(),
+                &maximus::provider::CompletionOptions::default(),
                 tx,
             )
             .await
@@ -9446,7 +9454,7 @@ async fn sse_standalone_billing_receipts_and_truncated_or_oversized_409_fail_clo
         assert!(
             matches!(
                 err,
-                lupum::provider::ProviderError::IndeterminateSpend { .. }
+                maximus::provider::ProviderError::IndeterminateSpend { .. }
             ),
             "Gemini flat type=error after partial text must fail closed as IndeterminateSpend: {err:?}"
         );
@@ -9482,7 +9490,7 @@ async fn sse_standalone_billing_receipts_and_truncated_or_oversized_409_fail_clo
             .complete_streaming(
                 &target,
                 &req,
-                &lupum::provider::CompletionOptions::default(),
+                &maximus::provider::CompletionOptions::default(),
                 tx,
             )
             .await
@@ -9490,7 +9498,7 @@ async fn sse_standalone_billing_receipts_and_truncated_or_oversized_409_fail_clo
         assert!(
             matches!(
                 err,
-                lupum::provider::ProviderError::IndeterminateSpend { .. }
+                maximus::provider::ProviderError::IndeterminateSpend { .. }
             ),
             "Gemini 404 exceeding configured max_response_bytes must fail closed as IndeterminateSpend: {err:?}"
         );
@@ -9512,17 +9520,17 @@ async fn streaming_backpressure_preserves_over_32_deltas_per_chunk_and_gemini_fa
     use std::time::{Duration, Instant};
 
     use axum::{Router, http::StatusCode, routing::post};
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, ModelMessage, PolicyVersion, RequestId, Role, RouteTarget, RoutingPolicy,
         SessionId, ValidatedName,
     };
-    use lupum::provider::{
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, CompletionOptions, GeminiConfig, GeminiProvider,
         ModelProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderError,
         ProviderRegistry,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
 
     // 1. Deliver 64 distinct text deltas in a SINGLE HTTP chunk on this current-thread runtime
     //    for OpenAI, Anthropic, and Gemini, and verify concatenated client SSE text equals the
@@ -9727,7 +9735,7 @@ async fn streaming_backpressure_preserves_over_32_deltas_per_chunk_and_gemini_fa
     };
     let pipeline = ServicePipeline::open_memory(
         GatewayConfig::default(),
-        MemoryPartitionStorage::new(lupum::loup::Epoch(0), 64 * 1024),
+        MemoryPartitionStorage::new(maximus::loup::Epoch(0), 64 * 1024),
         policy,
         providers,
         VerifierRegistry::default(),
@@ -9898,17 +9906,17 @@ async fn undrained_stream_bounds_teardown_openai_done_is_terminal_and_gemini_rej
     use std::time::{Duration, Instant};
 
     use axum::{Router, http::StatusCode, routing::post};
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, ModelMessage, PolicyVersion, RequestId, Role, RouteTarget, RoutingPolicy,
         SessionId, ValidatedName,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{
         CompletionOptions, GeminiConfig, GeminiProvider, ModelProvider, OpenAiCompatibleConfig,
         OpenAiCompatibleProvider, ProviderError, ProviderRegistry, StreamDelta,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
 
     // 1. Undrained stream with >150 deltas filling all intermediate channels (user=4, raw=64, cand=32).
     let mut flood_sse = String::new();
@@ -10053,7 +10061,7 @@ async fn undrained_stream_bounds_teardown_openai_done_is_terminal_and_gemini_rej
     };
     let flood_pipeline = ServicePipeline::open_memory(
         GatewayConfig::default(),
-        MemoryPartitionStorage::new(lupum::loup::Epoch(0), 64 * 1024),
+        MemoryPartitionStorage::new(maximus::loup::Epoch(0), 64 * 1024),
         flood_policy,
         flood_providers,
         VerifierRegistry::default(),
@@ -10262,18 +10270,18 @@ async fn stream_delivery_failure_preserves_measured_billing_bounds_tool_finish_a
     use std::time::{Duration, Instant};
 
     use axum::{Router, http::StatusCode, routing::post};
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, ModelMessage, PolicyVersion, RequestId, Role, RouteTarget, RoutingPolicy,
         SessionId, ValidatedName,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{
         AnthropicConfig, AnthropicProvider, CompletionOptions, ModelProvider,
         OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderError, ProviderRegistry,
         StreamDelta,
     };
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
 
     let mock_app = Router::new()
         // 1. Small completed measured OpenAI SSE response (2 text deltas + measured usage + [DONE]).
@@ -10378,7 +10386,7 @@ async fn stream_delivery_failure_preserves_measured_billing_bounds_tool_finish_a
     };
     let pipeline = ServicePipeline::open_memory(
         GatewayConfig::default(),
-        MemoryPartitionStorage::new(lupum::loup::Epoch(0), 64 * 1024),
+        MemoryPartitionStorage::new(maximus::loup::Epoch(0), 64 * 1024),
         policy,
         providers,
         VerifierRegistry::default(),
@@ -10645,11 +10653,11 @@ async fn http_unread_sse_response_body_releases_lease_and_terminates_forwarder_w
     use std::time::Duration;
 
     use axum::{Router, http::StatusCode, routing::post};
-    use lupum::api::build_router;
-    use lupum::loup::{PolicyVersion, RouteTarget, RoutingPolicy, SessionId, ValidatedName};
-    use lupum::provider::{OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderRegistry};
-    use lupum::storage::MemoryPartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::api::build_router;
+    use maximus::loup::{PolicyVersion, RouteTarget, RoutingPolicy, SessionId, ValidatedName};
+    use maximus::provider::{OpenAiCompatibleConfig, OpenAiCompatibleProvider, ProviderRegistry};
+    use maximus::storage::MemoryPartitionStorage;
+    use maximus::verifier::VerifierRegistry;
 
     // Emit 120 small deltas (exceeding the 64-entry HTTP SSE channel) + measured usage + [DONE]
     // so execution finishes quickly while the SSE forwarder blocks on an unread HTTP body.
@@ -10713,7 +10721,7 @@ async fn http_unread_sse_response_body_releases_lease_and_terminates_forwarder_w
     };
     let pipeline = ServicePipeline::open_memory(
         GatewayConfig::default(),
-        MemoryPartitionStorage::new(lupum::loup::Epoch(0), 64 * 1024),
+        MemoryPartitionStorage::new(maximus::loup::Epoch(0), 64 * 1024),
         policy,
         providers,
         VerifierRegistry::default(),

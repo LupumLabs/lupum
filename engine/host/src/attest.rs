@@ -1,16 +1,12 @@
-//! Clean-room cryptographic provenance attestation, Merkle inclusion proofs, and
-//! CycloneDX SBOM generation for `lupum` (`MIT OR Apache-2.0`).
-//!
-//! Zero `unsafe` code, zero external crypto dependencies beyond `sha2`:
-//! - RFC 2104 HMAC-SHA256 signing & constant-time verification over canonical
-//!   SLSA-style provenance envelopes.
-//! - Deterministic SHA-256 binary Merkle tree roots and inclusion proof verification.
-//! - CycloneDX 1.5 JSON SBOM extraction from `Cargo.toml` or `package.json`.
+//! Gateway signing, authentication and manifest extraction.
+//! The public commitments are shared with `maximum::attest`.
 
+pub use maximum::attest::{MerkleProofStep, SbomComponent, SbomDocument};
+use maximum::attest::{Provenance, sbom_sha256, sha256_hex, verify_subject_proof};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::plethos::hmac_sha256;
+use maximum::audit::toml_license;
 
 /// Request body for `POST /api/v1/attest/sign`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -19,7 +15,7 @@ pub struct AttestSignRequest {
     pub subject_name: String,
     /// Subject UTF-8 payload (or precomputed digest text) to attest.
     pub subject_payload: String,
-    /// Builder identity URI (for example `"https://lupum.io/builders/ci-runner"`).
+    /// Builder identity URI (for example `"https://lupum.io/builders/halina-boston"`).
     #[serde(default = "default_builder_id")]
     pub builder_id: String,
     /// Input material labels/digests hashed into the Merkle provenance tree.
@@ -32,15 +28,6 @@ pub struct AttestSignRequest {
 
 fn default_builder_id() -> String {
     "https://lupum.io/builders/deterministic-v1".into()
-}
-
-/// One step in a binary SHA-256 Merkle inclusion proof.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct MerkleProofStep {
-    /// Sibling node lowercase hex SHA-256 digest.
-    pub sibling_sha256: String,
-    /// True if sibling is on the right (`H(cur || sibling)`); false if on the left.
-    pub sibling_on_right: bool,
 }
 
 /// Signed SLSA-style provenance attestation envelope.
@@ -103,40 +90,6 @@ pub struct SbomRequest {
     pub content: String,
 }
 
-/// One CycloneDX component entry extracted from a manifest.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct SbomComponent {
-    /// Package name.
-    pub name: String,
-    /// Declared version requirement or exact version.
-    pub version: String,
-    /// Package URL (`pkg:cargo/...` or `pkg:npm/...`).
-    pub purl: String,
-    /// Scope (`"required"` or `"dev"`).
-    pub scope: String,
-}
-
-/// CycloneDX 1.5 JSON SBOM summary returned by `POST /api/v1/attest/sbom`.
-#[derive(Clone, Debug, Serialize)]
-pub struct SbomDocument {
-    /// Always `"CycloneDX"`.
-    #[serde(rename = "bomFormat")]
-    pub bom_format: String,
-    /// Always `"1.5"`.
-    #[serde(rename = "specVersion")]
-    pub spec_version: String,
-    /// Source manifest filename.
-    pub source_manifest: String,
-    /// Detected package name from manifest.
-    pub root_package: String,
-    /// Detected SPDX license expression, if present.
-    pub root_license: Option<String>,
-    /// Extracted components.
-    pub components: Vec<SbomComponent>,
-    /// SHA-256 digest of the canonical SBOM payload.
-    pub sbom_sha256: String,
-}
-
 /// Signs a canonical SLSA-style provenance attestation envelope using `signing_key`.
 ///
 /// # Errors
@@ -152,21 +105,12 @@ pub fn sign_attestation(
     if name.is_empty() || name.len() > 160 {
         return Err("subject_name must be 1..=160 characters".into());
     }
-    if req.subject_payload.is_empty() {
-        return Err("subject_payload must not be empty".into());
-    }
-    if req.materials.len() > 128 {
-        return Err("materials list exceeds maximum of 128 entries".into());
-    }
-
-    let subject_sha256 = sha256_hex(req.subject_payload.as_bytes());
-    let mut leaves = Vec::with_capacity(1 + req.materials.len());
-    leaves.push(leaf_hash(&subject_sha256));
-    for mat in &req.materials {
-        leaves.push(leaf_hash(mat.trim()));
-    }
-    let leaf_count = leaves.len();
-    let (root, proof) = build_merkle_root_and_proof(&leaves, 0);
+    let Provenance {
+        subject_sha256,
+        materials_merkle_root: root,
+        subject_merkle_proof: proof,
+        leaf_count,
+    } = Provenance::new(&req.subject_payload, &req.materials).map_err(|err| err.to_string())?;
     let builder_id = req.builder_id.trim().to_owned();
     let canonical = canonical_envelope_bytes(name, &subject_sha256, &builder_id, &root, leaf_count);
     let sig = hex_encode(&hmac_sha256(signing_key, &canonical));
@@ -193,8 +137,8 @@ pub fn verify_attestation(req: &AttestVerifyRequest, signing_key: &[u8]) -> Atte
     let subject_digest_match =
         constant_time_eq(computed_subject.as_bytes(), env.subject_sha256.as_bytes());
 
-    let merkle_proof_valid = verify_merkle_proof(
-        &leaf_hash(&env.subject_sha256),
+    let merkle_proof_valid = verify_subject_proof(
+        &env.subject_sha256,
         &env.subject_merkle_proof,
         &env.materials_merkle_root,
     );
@@ -255,14 +199,7 @@ pub fn generate_sbom(req: &SbomRequest) -> Result<SbomDocument, String> {
             parse_cargo_toml_sbom(&req.content)
         };
 
-    let mut hasher = Sha256::new();
-    hasher.update(b"lupum.sbom.cyclonedx.1.5\0");
-    hasher.update(root_package.as_bytes());
-    for c in &components {
-        hasher.update(b"\0");
-        hasher.update(c.purl.as_bytes());
-    }
-    let sbom_sha256 = hex_encode(&hasher.finalize());
+    let sbom_sha256 = sbom_sha256(&root_package, &components);
 
     Ok(SbomDocument {
         bom_format: "CycloneDX".into(),
@@ -278,7 +215,8 @@ pub fn generate_sbom(req: &SbomRequest) -> Result<SbomDocument, String> {
 fn parse_cargo_toml_sbom(content: &str) -> (String, Option<String>, Vec<SbomComponent>) {
     let mut section = "";
     let mut root_pkg = "unknown-crate".to_owned();
-    let mut root_lic = None;
+    // As the audit reads it, so that both come to the same.
+    let root_lic = toml_license(content);
     let mut components = Vec::new();
 
     for line in content.lines() {
@@ -298,8 +236,6 @@ fn parse_cargo_toml_sbom(content: &str) -> (String, Option<String>, Vec<SbomComp
         if section == "package" {
             if key == "name" {
                 root_pkg = strip_quotes(val);
-            } else if key == "license" {
-                root_lic = Some(strip_quotes(val));
             }
         } else if section == "dependencies" || section == "dev-dependencies" {
             let scope = if section == "dev-dependencies" {
@@ -385,70 +321,6 @@ fn canonical_envelope_bytes(
     .into_bytes()
 }
 
-fn leaf_hash(s: &str) -> [u8; 32] {
-    let mut h = Sha256::new();
-    h.update([0x00]);
-    h.update(s.as_bytes());
-    h.finalize().into()
-}
-
-fn node_hash(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
-    let mut h = Sha256::new();
-    h.update([0x01]);
-    h.update(left);
-    h.update(right);
-    h.finalize().into()
-}
-
-fn build_merkle_root_and_proof(
-    leaves: &[[u8; 32]],
-    mut index: usize,
-) -> (String, Vec<MerkleProofStep>) {
-    let mut level = leaves.to_vec();
-    let mut proof = Vec::new();
-    while level.len() > 1 {
-        if level.len() % 2 == 1 {
-            let last = *level.last().expect("non-empty");
-            level.push(last);
-        }
-        let sibling_idx = if index.is_multiple_of(2) {
-            index + 1
-        } else {
-            index - 1
-        };
-        proof.push(MerkleProofStep {
-            sibling_sha256: hex_encode(&level[sibling_idx]),
-            sibling_on_right: index.is_multiple_of(2),
-        });
-        let mut next = Vec::with_capacity(level.len() / 2);
-        for pair in level.as_chunks::<2>().0 {
-            next.push(node_hash(&pair[0], &pair[1]));
-        }
-        level = next;
-        index /= 2;
-    }
-    (hex_encode(&level[0]), proof)
-}
-
-fn verify_merkle_proof(leaf: &[u8; 32], proof: &[MerkleProofStep], expected_root: &str) -> bool {
-    let mut cur = *leaf;
-    for step in proof {
-        let Some(sib) = hex_decode_32(&step.sibling_sha256) else {
-            return false;
-        };
-        cur = if step.sibling_on_right {
-            node_hash(&cur, &sib)
-        } else {
-            node_hash(&sib, &cur)
-        };
-    }
-    constant_time_eq(hex_encode(&cur).as_bytes(), expected_root.as_bytes())
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    hex_encode(&Sha256::digest(bytes))
-}
-
 fn hex_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for b in bytes {
@@ -456,17 +328,6 @@ fn hex_encode(bytes: &[u8]) -> String {
         let _ = write!(&mut out, "{b:02x}");
     }
     out
-}
-
-fn hex_decode_32(s: &str) -> Option<[u8; 32]> {
-    if s.len() != 64 {
-        return None;
-    }
-    let mut out = [0u8; 32];
-    for i in 0..32 {
-        out[i] = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?;
-    }
-    Some(out)
 }
 
 pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -483,6 +344,94 @@ pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_sbom_has_the_license_that_cargo_reads() {
+        let shared = "[workspace.package]\nlicense = 'GPL-3.0-only'\n";
+        for (manifest, license) in [
+            (
+                "[package]\nlicense = \"\"\"\nGPL-3.0-only\"\"\"".into(),
+                Some("GPL-3.0-only"),
+            ),
+            (
+                "[package]\nlicense = '''\r\nGPL-3.0-only'''".into(),
+                Some("GPL-3.0-only"),
+            ),
+            ("[package]\nlicense = '''\n\nMIT'''".into(), Some("\nMIT")),
+            (
+                "[package]\nlicense = \"\"\"\\\n  MIT\"\"\"".into(),
+                Some("MIT"),
+            ),
+            (
+                format!("[package]\nlicense.workspace = true\n{shared}"),
+                Some("GPL-3.0-only"),
+            ),
+            (
+                format!("{shared}[package]\nlicense = {{ workspace = true }}"),
+                Some("GPL-3.0-only"),
+            ),
+            (
+                format!("{shared}[package.license]\nworkspace = true # a"),
+                Some("GPL-3.0-only"),
+            ),
+            (format!("{shared}[package]\nlicense = 'MIT'"), Some("MIT")),
+            (format!("{shared}[package]\nname = 'a'"), None),
+            ("[package]\nlicense.workspace = true".into(), None),
+            (
+                "[package]\r\nlicense = \"\"\"MIT\r\nOR ISC\"\"\"\r\n".into(),
+                Some("MIT\r\nOR ISC"),
+            ),
+            (
+                "[package]\r\nlicense = '''MIT\r\nOR ISC'''\r\n".into(),
+                Some("MIT\r\nOR ISC"),
+            ),
+            (
+                "[package]\nlicense = \"\"\"MIT\\r\\nOR ISC\"\"\"".into(),
+                Some("MIT\r\nOR ISC"),
+            ),
+            (
+                "[package]\r\nlicense = \"\"\"MIT \\\r\n  OR ISC\"\"\"\r\n".into(),
+                Some("MIT OR ISC"),
+            ),
+            // That space is a part of the text.
+            (
+                "[package]\nlicense = \"\"\"M\\\n \u{a0}IT\"\"\"".into(),
+                Some("M\u{a0}IT"),
+            ),
+            // Only as much is kept as is needed, and there can be a million of these.
+            (
+                format!(
+                    "[a{}]\nb = [{}]\n[package]\nlicense = \"MIT\"",
+                    ".a".repeat(1_000_000),
+                    "1,".repeat(6_000_000)
+                ),
+                Some("MIT"),
+            ),
+            // Cargo reads none of these.
+            (
+                format!("{shared}[package]\nlicense.workspace = \"true\""),
+                None,
+            ),
+            (
+                format!("{shared}[package]\nlicense.workspace = false"),
+                None,
+            ),
+            ("[package]\nlicense = true".into(), None),
+            ("[package]\nlicense = 3".into(), None),
+            ("[package]\nlicense = MIT".into(), None),
+            ("[package]\nlicense = ['MIT', 'GPL-3.0-only']".into(), None),
+            ("[package]\nlicense = { text = 'MIT' }".into(), None),
+        ] {
+            let manifest: String = manifest;
+            let shown = &manifest[..manifest.len().min(200)];
+            assert_eq!(toml_license(&manifest).as_deref(), license, "{shown}");
+            let sbom = crate::attest::generate_sbom(&crate::attest::SbomRequest {
+                filename: "Cargo.toml".into(),
+                content: manifest,
+            });
+            assert_eq!(sbom.unwrap().root_license.as_deref(), license);
+        }
+    }
 
     #[test]
     fn signs_verifies_and_detects_tampering_on_attestation_and_generates_sbom() {

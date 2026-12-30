@@ -11,7 +11,7 @@ gem install lupum
 Or add it to your `Gemfile`:
 
 ```ruby
-gem "lupum", "~> 0.1.3"
+gem "lupum", "~> 0.1.4"
 ```
 
 When using Bundler on Ruby 3.4 or later, add `gem "csv"` if you call `Lupum::Tabular`; the rest of the gem has no runtime dependencies.
@@ -72,7 +72,7 @@ puts report[:sanitized_text] # => "... [REDACTED:API_KEY]"
 
 ```ruby
 env = Lupum::Attest.sign(
-  subject_name: "lupum-0.1.3.gem",
+  subject_name: "lupum-0.1.4.gem",
   subject_payload: "release-bytes",
   signing_key: "secret-key",
   materials: ["Gemfile.lock"]
@@ -88,6 +88,7 @@ puts sbom[:bomFormat] # => "CycloneDX"
 
 ```ruby
 etl = Lupum::Tabular.analyze_csv(csv_text, group_by: "region", metric_column: "cost_usd", anonymize_columns: ["email"])
+# Of `email`, the report has pseudonyms and counts only, and its type is "string", or "empty" if it has no value.
 
 index = Lupum::Search::Index.new
 index.index_document(id: "doc-1", title: "R2 Caching", body: "Cloudflare R2 write-through caching", tags: ["storage"])

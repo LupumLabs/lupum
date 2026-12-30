@@ -416,6 +416,21 @@ mod tests {
         let commented = "-- sorry\n/- outer /- sorry -/ admit -/\ntheorem ok : True := trivial\n";
         assert_eq!(find_forbidden_lean_token(commented), None);
 
+        // What looks like the start of a comment in a string hides nothing after it.
+        for source in [
+            "def a := \"/-\"\n#eval f sorry\ndef b := \"-/\"",
+            "def a := \"--\" #eval f sorry",
+            "def a := s!\"{\"/-\"}\"\n#eval f sorry\n-- -/",
+            "def a := '\"' /- \" -/ #eval f sorry",
+        ] {
+            assert_eq!(find_forbidden_lean_token(source), Some("sorry"), "{source}");
+            assert_eq!(
+                find_forbidden_lean_command(source),
+                Some("#eval"),
+                "{source}"
+            );
+        }
+
         // Real `sorry`, `admit`, `axiom`, and `implemented_by` outside comments are caught.
         assert_eq!(
             find_forbidden_lean_token("theorem bad : False := by sorry"),
@@ -457,10 +472,198 @@ mod tests {
             find_forbidden_lean_command("@[extern \"c_fn\"] opaque f : Nat"),
             Some("@[extern]")
         );
+        for source in [
+            "@[simp /-]-/, extern \"c_fn\"] opaque f : Nat",
+            "@[deprecated \"]\", extern \"c_fn\"] opaque f : Nat",
+            "attribute [extern \"c_fn\"] f",
+        ] {
+            let found = find_forbidden_lean_command(source);
+            assert_eq!(found, Some("@[extern]"), "{source}");
+        }
+        // Lean takes each of these for another name.
+        for name in [
+            "extern₁",
+            "extern'",
+            "extern!",
+            "extern?",
+            "externᵢ",
+            "externé",
+            "extern℘",
+            "℘extern",
+            "αextern",
+            "f'extern",
+            "Foo.extern",
+            "extern.foo",
+            "Foo.«extern»",
+            "«extern».foo",
+            "«my extern name»",
+            "«my—extern—name»",
+            "«é.extern λ»",
+        ] {
+            let source = format!("def {name} : Nat := 1");
+            assert_eq!(find_forbidden_lean_command(&source), None, "{name}");
+        }
+        // Quoted names after punctuation hit lean_code's conservative fallback and are refused.
+        assert_eq!(
+            find_forbidden_lean_command(
+                "def «my extern name» : Nat := 1\nexample : Nat := («my extern name»)"
+            ),
+            Some("@[extern]")
+        );
         assert_eq!(
             find_forbidden_lean_command("unsafe def bypass : Unit := ()"),
             Some("unsafe")
         );
+    }
+
+    #[test]
+    fn a_name_in_quotes_is_only_forbidden_if_it_is_the_word() {
+        for (name, word) in [
+            ("«run cmd»", None),
+            ("«implemented-by»", None),
+            ("«extern—lib»", None),
+            ("«a.sorry»", None),
+            ("«run_cmd»", Some("run_cmd")),
+            ("«implemented_by»", Some("implemented_by")),
+            ("«extern_lib»", Some("extern_lib")),
+            ("«sorry»", Some("sorry")),
+        ] {
+            let source = format!("def {name} : Nat := 1");
+            let command = find_forbidden_lean_command(&source);
+            let found = command.or(find_forbidden_lean_token(&source));
+            assert_eq!(found, word, "{name}");
+        }
+    }
+
+    #[test]
+    fn documentation_counts_if_the_source_names_the_option_for_it() {
+        for (start, is_code) in [
+            ("set_option doc.verso true", true),
+            ("set_option «doc».«verso» true", true),
+            ("set_option weak.doc.verso true", true),
+            ("set_option «weak».«doc».«verso» true", true),
+            ("def verso : Nat := 1", false),
+            ("def My.doc.verso : Nat := 1", false),
+            ("def My.weak.doc.verso : Nat := 1", false),
+            ("def doc.versor : Nat := 1", false),
+            ("def mydoc.verso : Nat := 1", false),
+            ("set_option doc.verso.module true", true),
+            ("def versor : Nat := 1", false),
+            ("def verso' : Nat := 1", false),
+        ] {
+            let source = format!("{start}\n/-- No sorry. -/\ntheorem a : True := trivial");
+            let found = find_forbidden_lean_token(&source);
+            assert_eq!(found, is_code.then_some("sorry"), "{start}");
+        }
+    }
+
+    #[test]
+    fn only_a_parser_of_the_proof_itself_can_read_a_comment_as_code() {
+        let parser = "syntax \"a\" : command";
+        for (start, is_code) in [
+            (parser.to_owned(), true),
+            (format!("import B\n{parser}"), true),
+            ("@[ term_parser ] def a := b".to_owned(), true),
+            ("@[ «term_parser» ] def a := b".to_owned(), true),
+            ("@[ simp, «term_parser» 1 ] def a := b".to_owned(), true),
+            ("@[ «simp» ] def a := b".to_owned(), false),
+            // By `LeanVerifierConfig`, what can be imported is trusted.
+            ("import B".to_owned(), false),
+        ] {
+            let source = format!("{start}\n-- sorry\ntheorem a : True := trivial");
+            let found = find_forbidden_lean_token(&source);
+            assert_eq!(found, is_code.then_some("sorry"), "{start}");
+        }
+    }
+
+    #[test]
+    fn many_attributes_are_soon_read() {
+        let source = "f(a)--\n".to_owned() + &"@[a ".repeat(100_000);
+        assert_eq!(find_forbidden_lean_command(&source), None);
+    }
+
+    #[tokio::test]
+    async fn documentation_counts_unless_lean_surely_does_not_run_it() {
+        let docs = "/-- See {lean}`(by run_cmd f)`. -/\ndef a := 1";
+        let (request, response) = sample_req_resp(docs);
+        for (command, args, is_code) in [
+            ("/nonexistent/lean", &[][..], false),
+            ("/nonexistent/lake", &["env", "lean"], false),
+            ("/nonexistent/lean", &["-Ddoc.verso=true"], true),
+            (
+                "/nonexistent/lake",
+                &["env", "lean", "-Ddoc.verso=true"],
+                true,
+            ),
+            // Where something is does not say what it is told.
+            (
+                "/nonexistent/lake",
+                &["env", "/opt/verso/bin/lean", "--root=/a/verso"],
+                false,
+            ),
+            ("/nonexistent/verso/lean", &["-DmaxRecDepth=1"], false),
+            ("/nonexistent/lean", &["--root=/tmp/doc.versor"], false),
+            ("/nonexistent/lean", &["--root=/D/doc.verso"], false),
+            ("/nonexistent/lean", &["-R", "doc.verso"], false),
+            ("/nonexistent/lean", &["-R/D/doc.verso"], false),
+            ("/nonexistent/lean", &["-Ddoc.versor=true"], false),
+            ("/nonexistent/lean", &["-Dmy.doc.verso=true"], false),
+            ("/nonexistent/lean", &["-D", "a=1", "doc.verso"], false),
+            // Lean says that these set nothing.
+            ("/nonexistent/lean", &["-Ddoc.verso"], false),
+            ("/nonexistent/lean", &["-D=doc.verso=true"], false),
+            // The value of another option is not taken for a `-D` that has this one as its own.
+            ("/nonexistent/lean", &["-R/tmp/D", "-Ddoc.verso=true"], true),
+            (
+                "/nonexistent/lean",
+                &["-o", "/tmp/D", "-qDdoc.verso=true"],
+                true,
+            ),
+            ("/nonexistent/lean", &["-R/D", "-D", "doc.verso=true"], true),
+            (
+                "/nonexistent/lean",
+                &["-DD.a=1", "-Dweak.doc.verso=true"],
+                true,
+            ),
+            ("/nonexistent/lean", &["-qDdoc.verso=true"], true),
+            ("/nonexistent/lean", &["-qD", "doc.verso=true"], true),
+            (
+                "/nonexistent/lean",
+                &["-Da=1", "-Ddoc.verso.module=true"],
+                true,
+            ),
+            (
+                "/nonexistent/lean",
+                &["-D", "-D", "-D", "doc.verso=true"],
+                true,
+            ),
+            (
+                "/nonexistent/lean",
+                &["-D", "weak.«doc».«verso»=true"],
+                true,
+            ),
+            ("/nonexistent/lean", &["--plugin=a.so"], true),
+            ("/nonexistent/lean", &["--plug", "a.so"], true),
+            ("/nonexistent/lean", &["--setup", "a.json"], true),
+            ("/nonexistent/lake", &["lean"], true),
+            ("/nonexistent/lake", &["env", "merci"], true),
+            ("/nonexistent/lake", &["env"], true),
+            // This one may add arguments of its own.
+            ("/nonexistent/lean.sh", &[], true),
+            ("/nonexistent/lean-with-docs", &[], true),
+            ("/nonexistent/merci", &[], true),
+        ] {
+            let mut config = LeanVerifierConfig::new(ValidatedName::new("lean").unwrap());
+            config.command = command.to_owned();
+            config.args = args.iter().map(|&arg| arg.to_owned()).collect();
+            let verifier = LeanProofVerifier::new(config);
+            let detail = verifier.verify(&request, &response).await.detail;
+            assert_eq!(
+                detail.contains("'run_cmd'"),
+                is_code,
+                "{command} {args:?}: {detail}"
+            );
+        }
     }
 
     #[test]

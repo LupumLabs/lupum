@@ -93,7 +93,7 @@ pub struct NetworkDiagnosticsSnapshot {
     pub policy_version: u64,
     /// Number of enabled routes with positive weight.
     pub active_route_count: usize,
-    /// Whether `lupum::wolfgang` cybersecurity policy is enabled on this gateway.
+    /// Whether `maximus::wolfgang` cybersecurity policy is enabled on this gateway.
     pub wolfgang_active: bool,
     /// Live push subscribers vs cold replay subscribers.
     pub live_push_subscribers: usize,
@@ -188,7 +188,7 @@ pub struct RouteProbeReport {
     pub selected_route_order: Vec<String>,
     /// Per-route eligibility breakdown across every configured route.
     pub candidates: Vec<RouteProbeCandidate>,
-    /// `lupum::wolfgang` security inspection report on `payload_text`.
+    /// `maximus::wolfgang` security inspection report on `payload_text`.
     pub wolfgang: SecurityReport,
     /// Redacted preview of `payload_text` after `wolfgang` masking.
     pub sanitized_payload_preview: String,

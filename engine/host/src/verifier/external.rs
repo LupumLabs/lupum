@@ -1,7 +1,7 @@
 //! External process RLVR verifiers (Lean 4 / MerCI proof checker and Cargo compiler/test runner).
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use loup::{ChatRequest, ChatResponse, ValidatedName, VerifierSignal};
 
 use super::{RlvrVerifier, VerifierFuture};
+use maximum::audit::{is_in_a_lean_name, lean_code, names_doc_verso};
 
 /// Hard ceiling on captured stdout/stderr bytes per external verifier invocation.
 const MAX_VERIFIER_OUTPUT_BYTES: usize = 16 * 1024;
@@ -21,11 +22,18 @@ const MAX_VERIFIER_DETAIL_BYTES: usize = 240;
 static NEXT_TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Configuration for [`LeanProofVerifier`] (Lean 4 / MerCI proof checking).
+///
+/// Whoever writes a proof is not trusted, but whoever writes this is. What it names decides what a proof can do:
+///
+/// - Every module that the program can import is trusted too. None may define a parser that reads what is in a
+///   comment as code, as the text of a proof is searched for forbidden words without its comments.
+/// - A program that is called `lean` has to be Lean itself, or one that calls it with the same arguments. If it
+///   adds any, such as `-Ddoc.verso=true`, call it something else. Then documentation is searched too.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LeanVerifierConfig {
     /// Validated verifier ID exposed in episode records and API selection.
     pub id: ValidatedName,
-    /// Executable name or path (for example `"lean"`, `"lake"`, or `"merci"`).
+    /// Executable name or path (for example `"lean"`, `"lake"`, or `"merci"`). It is trusted, as said above.
     pub command: String,
     /// Fixed arguments passed ahead of the temporary `.lean` file path
     /// (for example `["env", "lean"]` when `command == "lake"`).
@@ -271,7 +279,9 @@ impl Drop for TempLeanFile {
 
 /// Runs Lean / MerCI in a blocking task against an isolated temporary file.
 fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSignal {
-    if let Some(construct) = find_forbidden_lean_command(source) {
+    // Before and after Lean runs, the same is taken for a comment.
+    let code = lean_code(source, runs_docs(cfg, source));
+    if let Some(construct) = forbidden_command_in(&code) {
         return VerifierSignal::new(
             cfg.id.clone(),
             false,
@@ -281,7 +291,7 @@ fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSigna
         );
     }
     if cfg.forbid_sorry
-        && let Some(token) = find_forbidden_lean_token(source)
+        && let Some(token) = forbidden_token_in(&code)
     {
         return VerifierSignal::new(
             cfg.id.clone(),
@@ -341,7 +351,7 @@ fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSigna
 
     if outcome.exit_code == Some(0) {
         if cfg.forbid_sorry {
-            if let Some(token) = find_forbidden_lean_token(source) {
+            if let Some(token) = forbidden_token_in(&code) {
                 return VerifierSignal::new(
                     cfg.id.clone(),
                     false,
@@ -561,12 +571,66 @@ pub fn extract_lean_source(content: &str) -> &str {
     content.trim()
 }
 
-/// Scans Lean source outside `--` line comments and nested `/- ... -/` block
-/// comments for forbidden proof-bypassing tokens (`sorry`, `admit`, `axiom`,
+/// Whether Lean may run what is in the documentation, as the option `doc.verso` has it do. It is only known not
+/// to if Lean itself is called, and neither the `source` nor the options name that one. Another program, such as
+/// `lake lean`, may set it, and so may what Lean loads. By [`LeanVerifierConfig`], what is called `lean` is Lean.
+fn runs_docs(cfg: &LeanVerifierConfig, source: &str) -> bool {
+    let is = |command: &str, names: [&str; 2]| {
+        let name = Path::new(command).file_name();
+        name.is_some_and(|name| names.iter().any(|it| name == *it))
+    };
+    let is_lean = |command: &str| is(command, ["lean", "lean.exe"]);
+    let options = match &cfg.args[..] {
+        options if is_lean(&cfg.command) => options,
+        [env, lean, options @ ..]
+            if is(&cfg.command, ["lake", "lake.exe"]) && env == "env" && is_lean(lean) =>
+        {
+            options
+        }
+        _ => return true,
+    };
+    let loads = ["--load-dynlib", "--plugin", "--setup"];
+    names_doc_verso(source)
+        || options.iter().any(|option| {
+            // Lean also takes only the first letters of a long name.
+            let name = option.split('=').next().unwrap_or_default();
+            name.len() > 2 && loads.iter().any(|it| it.starts_with(name))
+        })
+        || sets_doc_verso(options)
+}
+
+/// Whether one of the `options` of Lean may be a `-D` for `doc.verso`, or for one below it. The `-D` can come after
+/// others of one letter, as in `-qDdoc.verso=true`, or be the argument before. Which of those take a value is not
+/// looked at: whatever is such a setting counts, as Lean has no use for one anywhere else.
+fn sets_doc_verso(options: &[String]) -> bool {
+    let sets = |option: &str| {
+        // Without a value, Lean refuses it.
+        let name = option.split_once('=').map_or("", |(name, _)| name);
+        let name = name.replace(['«', '»'], "");
+        // With this before it, Lean does not mind if there is no such option.
+        let name = name.strip_prefix("weak.").unwrap_or(&name);
+        let below = name.strip_prefix("doc.verso");
+        below.is_some_and(|below| below.is_empty() || below.starts_with('.'))
+    };
+    options.iter().any(|option| {
+        let is_short = option.starts_with('-') && !option.starts_with("--");
+        let mut after_d = option.match_indices('D').filter(|_| is_short);
+        sets(option) || after_d.any(|(at, _)| sets(&option[at + 1..]))
+    })
+}
+
+/// Scans Lean source outside what surely is a comment (`-- ...` or nested `/- ... -/`,
+/// after white space) for forbidden proof-bypassing tokens (`sorry`, `admit`, `axiom`,
 /// `implemented_by`).
+///
+/// If the source names the option `doc.verso`, its documentation is no comment. This cannot see whether Lean
+/// is given that option in another way, but [`LeanProofVerifier`] does.
 pub fn find_forbidden_lean_token(source: &str) -> Option<&'static str> {
-    let stripped = strip_lean_comments(source);
-    for token in stripped.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
+    forbidden_token_in(&lean_code(source, names_doc_verso(source)))
+}
+
+fn forbidden_token_in(code: &str) -> Option<&'static str> {
+    for token in code.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
         match token {
             "sorry" => return Some("sorry"),
             "admit" => return Some("admit"),
@@ -578,14 +642,16 @@ pub fn find_forbidden_lean_token(source: &str) -> Option<&'static str> {
     None
 }
 
-/// Scans Lean source outside comments for disallowed metaprogramming, IO, or FFI
+/// Scans Lean source, as [`find_forbidden_lean_token`] does, for disallowed metaprogramming, IO, or FFI
 /// execution constructs (`#eval`, `run_cmd`, `IO.Process`, `IO.FS`, `extern_lib`,
-/// `@[extern ...]`, `unsafe`) before spawning an external `lean` process.
+/// `extern`, which is an attribute, `unsafe`) before spawning an external `lean` process.
 pub fn find_forbidden_lean_command(source: &str) -> Option<&'static str> {
-    let stripped = strip_lean_comments(source);
+    forbidden_command_in(&lean_code(source, names_doc_verso(source)))
+}
 
+fn forbidden_command_in(code: &str) -> Option<&'static str> {
     // Check `#eval` (allowing optional spaces between `#` and `eval`).
-    let mut rest = stripped.as_str();
+    let mut rest = code;
     while let Some(hash_idx) = rest.find('#') {
         let after_hash = rest[hash_idx + 1..].trim_start_matches([' ', '\t']);
         if let Some(after_kw) = after_hash.strip_prefix("eval") {
@@ -602,27 +668,13 @@ pub fn find_forbidden_lean_command(source: &str) -> Option<&'static str> {
 
     // Check dotted IO / FFI module prefixes at identifier boundaries.
     for needle in ["IO.Process", "IO.FS"] {
-        if contains_bounded_dotted_ident(&stripped, needle) {
+        if contains_bounded_dotted_ident(code, needle) {
             return Some(needle);
         }
     }
 
-    // Check `@[extern ...]` attribute declarations.
-    let mut attr_rest = stripped.as_str();
-    while let Some(attr_idx) = attr_rest.find("@[") {
-        let inside = &attr_rest[attr_idx + 2..];
-        let body = inside.find(']').map_or(inside, |close| &inside[..close]);
-        if body
-            .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
-            .any(|tok| tok == "extern")
-        {
-            return Some("@[extern]");
-        }
-        attr_rest = inside;
-    }
-
     // Check standalone dangerous keywords.
-    for token in stripped.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
+    for token in code.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
         match token {
             "run_cmd" => return Some("run_cmd"),
             "extern_lib" => return Some("extern_lib"),
@@ -631,7 +683,15 @@ pub fn find_forbidden_lean_command(source: &str) -> Option<&'static str> {
         }
     }
 
-    None
+    // Where the list of attributes ends that this is in is not clear if a comment or a string in it has a
+    // bracket. As part of a longer unquoted name (such as `extern'` or `a.«extern»`), or a quoted name
+    // after white space before conservative fallback, it is no attribute; quoted names after punctuation
+    // such as `(«my extern name»)` stay conservatively refused.
+    let is_in_a_name =
+        |c: char| c.is_alphanumeric() || is_in_a_lean_name(c) || matches!(c, '.' | '«' | '»');
+    let mut names = code.split(|c| !is_in_a_name(c));
+    let is_there = names.any(|name| name.trim_matches(['«', '»']) == "extern");
+    is_there.then_some("@[extern]")
 }
 
 fn contains_bounded_dotted_ident(haystack: &str, needle: &str) -> bool {
@@ -653,53 +713,6 @@ fn contains_bounded_dotted_ident(haystack: &str, needle: &str) -> bool {
         from = start + 1;
     }
     false
-}
-
-/// Strips Lean `--` line comments and nested `/- ... -/` block comments.
-fn strip_lean_comments(source: &str) -> String {
-    let bytes = source.as_bytes();
-    let mut out = String::with_capacity(source.len());
-    let mut i = 0;
-    let mut block_depth = 0usize;
-    let mut in_line_comment = false;
-
-    while i < bytes.len() {
-        if in_line_comment {
-            if bytes[i] == b'\n' {
-                in_line_comment = false;
-                out.push('\n');
-            }
-            i += 1;
-            continue;
-        }
-        if block_depth > 0 {
-            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-                block_depth += 1;
-                i += 2;
-            } else if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' {
-                block_depth -= 1;
-                i += 2;
-                out.push(' ');
-            } else {
-                i += 1;
-            }
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
-            in_line_comment = true;
-            i += 2;
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-            block_depth = 1;
-            i += 2;
-            continue;
-        }
-        let ch = source[i..].chars().next().expect("valid UTF-8 char");
-        out.push(ch);
-        i += ch.len_utf8();
-    }
-    out
 }
 
 /// Parses aggregate `(passed, failed)` counts from `cargo test` libtest output.

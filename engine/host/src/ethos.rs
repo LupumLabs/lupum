@@ -28,7 +28,9 @@ use loup::{ChatRequest, ChatResponse, ValidatedName, VerifierSignal};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::journal::{Due, Journal, Recorded, Said, Step, create_directory};
+use crate::journal::{
+    Due, Journal, Recorded, Said, Step, create_directory, next_number, usable_number,
+};
 use crate::verifier::RlvrVerifier;
 
 /// Genesis chain digest seeding an empty [`EthosAuditLedger`].
@@ -1355,14 +1357,17 @@ impl EthosAuditLedger {
     /// What the journal asks as it is opened.
     fn answer(&mut self, step: Step<'_, EthosDeedRecord>) -> Result<(), String> {
         match step {
-            Step::Replay(record) => self
+            // The chain tells what comes next, with or without a newline.
+            Step::Replay { record, .. } => self
                 .replay(record)
                 .map_err(|e| format!("line {}: {e}", record.number)),
             Step::Field(field, deed, due) => {
+                usable_number(self.next_deed_id)?;
                 *due = self.due(field, deed);
                 Ok(())
             }
             Step::Seal(deed) => self.seal(deed),
+            Step::Sync => Ok(()),
         }
     }
 
@@ -1390,6 +1395,7 @@ impl EthosAuditLedger {
     fn replay(&mut self, record: Record<'_>) -> Result<(), String> {
         let rec: EthosDeedRecord =
             serde_json::from_slice(record.bytes).map_err(|e| format!("corrupt record: {e}"))?;
+        let next_deed_id = usable_number(rec.deed_id)? + 1;
         let mut expected = rec.clone();
         self.seal(&mut expected)?;
         if rec.deed_seal_sha256 != expected.deed_seal_sha256 {
@@ -1402,7 +1408,7 @@ impl EthosAuditLedger {
             return Err(format!("deed #{} chain_sha256 mismatch", rec.deed_id));
         }
         self.head_chain_sha256 = expected.chain_sha256;
-        self.next_deed_id = self.next_deed_id.max(rec.deed_id.saturating_add(1));
+        self.next_deed_id = self.next_deed_id.max(next_deed_id);
         if self.deeds.len() >= self.max_deeds {
             self.deeds.pop_front();
         }
@@ -1542,7 +1548,7 @@ impl EthosAuditLedger {
             req.extra_findings,
         );
 
-        let deed_id = self.next_deed_id;
+        let deed_id = next_number(self.next_deed_id)?;
         let deed_seal_sha256 = compute_deed_seal_sha256(DeedSealInput {
             ledger_id: &self.ledger_id,
             deed_id,
@@ -1576,7 +1582,7 @@ impl EthosAuditLedger {
 
         self.persist_deed(&rec)?;
 
-        self.next_deed_id = deed_id.saturating_add(1);
+        self.next_deed_id = deed_id + 1;
         if self.deeds.len() >= self.max_deeds {
             self.deeds.pop_front();
         }
@@ -2381,6 +2387,51 @@ mod tests {
     }
 
     #[test]
+    fn once_the_numbers_are_used_up_none_is_used_again() {
+        let path = temporary_dir("ethos-numbers").join("ethos.jsonl");
+        let open = || EthosAuditLedger::open_with_options("ledger", 8, Some(path.clone()), false);
+        let record = |ledger: &mut EthosAuditLedger| {
+            ledger.record_deed(RecordEthosDeedRequest {
+                agent_id: "route:lupum-fast".into(),
+                matter: "Counted".into(),
+                episode_id: None,
+                polis_thread_id: None,
+                declared_aim: EthicalPosition::Courage,
+                realized_leader: EthicalPosition::Courage,
+                corrective_pull: None,
+                deliberation_kind: DeliberationKind::Deliberated,
+                response_to_seal: None,
+                extra_findings: Vec::new(),
+            })
+        };
+        let mut ledger = open().unwrap();
+        ledger.next_deed_id = u64::MAX - 1;
+        let mut deed = record(&mut ledger).unwrap();
+        for mut ledger in [ledger, open().unwrap()] {
+            let log = path.with_extension("log");
+            let to_log = std::sync::Arc::new(std::fs::File::create(&log).unwrap());
+            let logs = tracing_subscriber::fmt().with_writer(to_log).finish();
+            tracing::subscriber::with_default(logs, || record(&mut ledger).unwrap_err());
+            let logged = std::fs::read_to_string(log).unwrap();
+            assert!(logged.contains("cannot add a record"), "{logged}");
+            assert_eq!(ledger.verify_chain().total_deeds, 1);
+        }
+        // What the next one would be if it had that number.
+        let held = std::fs::read(&path).unwrap();
+        deed.deed_id = u64::MAX;
+        open().unwrap().seal(&mut deed).unwrap();
+        let after = serde_json::to_vec(&deed).unwrap();
+        let ended = [&*after, b"\n"].concat();
+        for end in [&after[..], &after[..40], &ended, b"{"] {
+            let written = [&*held, end].concat();
+            std::fs::write(&path, &written).unwrap();
+            let refused = open().unwrap_err();
+            assert!(refused.contains("18446744073709551615"), "{refused}");
+            assert_eq!(std::fs::read(&path).unwrap(), written);
+        }
+    }
+
+    #[test]
     fn a_crash_while_writing_the_journal_does_not_stop_the_ledger() {
         let path = temporary_dir("ethos-crash").join("ethos.jsonl");
         let open = || EthosAuditLedger::open_with_options("ledger", 64, Some(path.clone()), true);
@@ -2486,13 +2537,16 @@ mod tests {
         let deed = older.record_deed(deed(3, 200_000)).unwrap();
         let line = serde_json::to_string(&deed).unwrap();
         assert!(line.len() > 2 * 1024 * 1024);
-        std::fs::write(&path, format!("{line}\n")).unwrap();
-        let mut ledger = open().unwrap();
-        assert_eq!(ledger.deeds, [deed]);
-        let courage = EthicalPosition::Courage;
-        let next = request_with(courage, courage, DeliberationKind::Deliberated, Vec::new());
-        ledger.record_deed(next).unwrap();
-        assert_eq!(open().unwrap().deeds.len(), 2);
+        // A crash can have cost it its newline.
+        for held in [format!("{line}\n"), line] {
+            std::fs::write(&path, held).unwrap();
+            let mut ledger = open().unwrap();
+            assert_eq!(ledger.deeds, std::slice::from_ref(&deed));
+            let courage = EthicalPosition::Courage;
+            let next = request_with(courage, courage, DeliberationKind::Deliberated, Vec::new());
+            ledger.record_deed(next).unwrap();
+            assert_eq!(open().unwrap().deeds.len(), 2);
+        }
     }
 
     fn request_with(

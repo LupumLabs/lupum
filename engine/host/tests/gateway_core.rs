@@ -14,7 +14,7 @@ use common::{FixedReplyProvider, json_body};
 #[allow(unused_imports)]
 use loup::{ChatRequest, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
 #[allow(unused_imports)]
-use lupum::*;
+use maximus::*;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 #[allow(unused_imports)]
@@ -688,7 +688,7 @@ impl ModelProvider for CountingSlowProvider {
         &'a self,
         target: &'a RouteTarget,
         _request: &'a ChatRequest,
-    ) -> lupum::provider::ProviderFuture<'a, loup::ChatResponse> {
+    ) -> maximus::provider::ProviderFuture<'a, loup::ChatResponse> {
         let calls = Arc::clone(&self.calls);
         let delay = self.delay;
         Box::pin(async move {

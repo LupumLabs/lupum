@@ -10,16 +10,16 @@ use loup::{ChatRequest, ChatResponse, ValidatedName, VerifierSignal};
 
 use crate::verifier::{RlvrVerifier, VerifierFuture};
 
-pub use beowulf::{
-    AdmittedChatTurn, AdmittedDataEgress, AdmittedToolCall, EnforcementPermit,
-    EnforcementRejection, EnforcerConfigError, JsonOutputError, PolicyEnforcer, WolfgangInspector,
-    mask_sensitive_text, scan_exploits, scan_prompt_injection,
-};
-pub use lupum_plugin::{
+pub use crate::lupum_plugin::{
     CapabilityPlugin, DiscardedSettlement, LicensePolicy, ManifestError, OperationName,
     PLUGIN_ABI_VERSION, PendingSettlement, PluginError, PluginExecutionError, PluginId,
     PluginInvocationPermit, PluginLicense, PluginManifest, PluginOutput, PluginRegistry,
     PluginVersion, RegistrationHandle,
+};
+pub use beowulf::{
+    AdmittedChatTurn, AdmittedDataEgress, AdmittedToolCall, EnforcementPermit,
+    EnforcementRejection, EnforcerConfigError, JsonOutputError, PolicyEnforcer, WolfgangInspector,
+    mask_sensitive_text, scan_exploits, scan_prompt_injection,
 };
 pub use wolves::{
     BoundedSecurityReport, BudgetCeiling, Capability, CapabilitySet, DEFAULT_MAX_SCAN_BYTES,

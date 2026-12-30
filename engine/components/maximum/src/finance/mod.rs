@@ -1,15 +1,15 @@
-//! Clean-room financial statement validation, ratio analysis, and deterministic
-//! intrinsic-value modeling for `lupum` (`MIT OR Apache-2.0`).
-//!
-//! Designed as a protocol-compatible companion to `chiaroscuro`:
-//! - Validates fundamental accounting identities (`Assets == Liabilities + Equity`,
-//!   finite non-negative revenues/shares, cash-flow consistency).
-//! - Computes profitability, leverage, cash-conversion, and 3-factor DuPont ratios.
-//! - Runs deterministic two-stage DCF and Residual-Income valuation with a
-//!   `WACC x terminal_growth` sensitivity grid and SHA-256 certificate digest.
+//! Annual financial statement checks, ratios and five-year valuation models.
+//! [`Analyze`] uses the gateway's floating-point model. [`PresentValue`]
+//! keeps exact integer fractions through final rounding to minor units.
 
+use alloc::{borrow::ToOwned, format, string::String, vec, vec::Vec};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+mod component;
+pub use component::{
+    Analyze, CashFlows, Discounted, FinanceError, PresentValue, Statements, present_value,
+};
 
 /// One annual reporting period of simplified GAAP/IFRS financial statements (in USD millions).
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -44,7 +44,27 @@ pub struct FinancialPeriod {
     pub diluted_shares: f64,
 }
 
-/// Request body for `POST /api/v1/finance/analyze`.
+impl FinancialPeriod {
+    fn values(&self) -> [f64; 13] {
+        [
+            self.revenue,
+            self.cogs,
+            self.ebit,
+            self.interest_expense,
+            self.net_income,
+            self.operating_cash_flow,
+            self.capex,
+            self.cash,
+            self.total_assets,
+            self.total_liabilities,
+            self.total_equity,
+            self.total_debt,
+            self.diluted_shares,
+        ]
+    }
+}
+
+/// Request body for `POST /v1/finance/analyze`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FinancialAnalysisRequest {
     /// Issuer ticker or company identifier (for example `"LUPM"`).
@@ -82,7 +102,7 @@ const fn default_tax_rate() -> f64 {
 }
 
 /// Accounting identity and red-flag check for one fiscal period.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct AccountingCheck {
     /// Fiscal year audited.
     pub fiscal_year: u16,
@@ -99,7 +119,7 @@ pub struct AccountingCheck {
 }
 
 /// Core fundamental financial ratios for the latest reporting period.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FundamentalRatios {
     /// Gross margin `(Revenue - COGS) / Revenue`.
     pub gross_margin: f64,
@@ -128,7 +148,7 @@ pub struct FundamentalRatios {
 }
 
 /// One cell of the `WACC x terminal_growth` intrinsic-value sensitivity matrix.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ValuationSensitivityCell {
     /// WACC assumption (decimal).
     pub wacc: f64,
@@ -139,7 +159,7 @@ pub struct ValuationSensitivityCell {
 }
 
 /// Complete deterministic fundamental analysis & intrinsic-value report.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FinancialAnalysisReport {
     /// Entity analyzed.
     pub entity_name: String,
@@ -202,21 +222,7 @@ pub fn analyze_financials(
 
     let mut checks = Vec::with_capacity(req.periods.len());
     for p in &req.periods {
-        let vals = [
-            p.revenue,
-            p.cogs,
-            p.ebit,
-            p.interest_expense,
-            p.net_income,
-            p.operating_cash_flow,
-            p.capex,
-            p.cash,
-            p.total_assets,
-            p.total_liabilities,
-            p.total_equity,
-            p.total_debt,
-            p.diluted_shares,
-        ];
+        let vals = p.values();
         if vals.iter().any(|v| !v.is_finite()) {
             return Err(format!("nonfinite number in fiscal year {}", p.fiscal_year));
         }
@@ -282,7 +288,7 @@ pub fn analyze_financials(
         let first = &req.periods[0];
         let years = (req.periods.len() - 1) as f64;
         Some(round4(
-            (latest.revenue / first.revenue).powf(1.0 / years) - 1.0,
+            libm::pow(latest.revenue / first.revenue, 1.0 / years) - 1.0,
         ))
     } else {
         None
@@ -349,7 +355,7 @@ pub fn analyze_financials(
     let digest = hasher.finalize();
     let mut cert = String::with_capacity(64);
     for b in digest {
-        use std::fmt::Write as _;
+        use core::fmt::Write as _;
         let _ = write!(&mut cert, "{b:02x}");
     }
 
@@ -370,15 +376,25 @@ pub fn analyze_financials(
     })
 }
 
+// Successive powers of a common discount base, with the same order of
+// multiplication as integer exponentiation by squaring.
+fn discount_factors(rate: f64) -> [f64; 5] {
+    let base = 1.0 + rate;
+    let square = base * base;
+    let fourth = square * square;
+    [base, square, base * square, fourth, base * fourth]
+}
+
 fn compute_two_stage_dcf_ev(base_fcf: f64, g1: f64, wacc: f64, g_term: f64) -> f64 {
     let mut pv = 0.0;
     let mut cf = base_fcf.max(0.0);
-    for yr in 1..=5 {
+    let discounts = discount_factors(wacc);
+    for discount in discounts {
         cf *= 1.0 + g1;
-        pv += cf / (1.0 + wacc).powi(yr);
+        pv += cf / discount;
     }
     let terminal_value = (cf * (1.0 + g_term)) / (wacc - g_term);
-    pv + terminal_value / (1.0 + wacc).powi(5)
+    pv + terminal_value / discounts[4]
 }
 
 fn compute_residual_income_eq(
@@ -392,14 +408,15 @@ fn compute_residual_income_eq(
     let mut ni = base_ni;
     let mut pv_ri = 0.0;
     let retention = 0.65;
-    for yr in 1..=5 {
+    let discounts = discount_factors(coe);
+    for discount in discounts {
         ni *= 1.0 + g1;
         let ri = ni - coe * bv;
-        pv_ri += ri / (1.0 + coe).powi(yr);
+        pv_ri += ri / discount;
         bv += (ni * retention).max(0.0);
     }
     let terminal_ri = (ni * (1.0 + g_term) - coe * bv).max(0.0);
-    let pv_term = (terminal_ri / (coe - g_term)) / (1.0 + coe).powi(5);
+    let pv_term = (terminal_ri / (coe - g_term)) / discounts[4];
     (book_equity + pv_ri + pv_term).max(0.0)
 }
 
@@ -467,11 +484,11 @@ pub fn builtin_financial_sample() -> FinancialAnalysisRequest {
 }
 
 fn round3(v: f64) -> f64 {
-    (v * 1000.0).round() / 1000.0
+    libm::round(v * 1000.0) / 1000.0
 }
 
 fn round4(v: f64) -> f64 {
-    (v * 10_000.0).round() / 10_000.0
+    libm::round(v * 10_000.0) / 10_000.0
 }
 
 #[cfg(test)]

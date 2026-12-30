@@ -14,15 +14,15 @@ use axum::http::{Request, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
 use http_body_util::BodyExt;
-use lupum::loup::{ChatRequest, ChatResponse, RouteTarget, TokenUsage, ValidatedName};
-use lupum::provider::{
+use maximus::loup::{ChatRequest, ChatResponse, RouteTarget, TokenUsage, ValidatedName};
+use maximus::provider::{
     CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ToolCall,
 };
-use lupum::wolves::{
+use maximus::wolves::{
     BudgetCeiling, Capability, CapabilitySet, DEFAULT_MAX_TOOL_ARG_BYTES, PolicyGrant, PrincipalId,
     ToolAccessMode, ToolPolicy,
 };
-use lupum::{
+use maximus::{
     AgentHaltReason, AgentRunRequest, Clearance, Integrity, OpenAiCompatibleConfig,
     OpenAiCompatibleProvider, PipelineError, PolicyDataClassification, Reach, ServicePipeline,
     SourceId, SourceSet, Spoor, ToolDefinition, ToolFuture, ToolHandler, ToolSpoorProfile,
@@ -1439,68 +1439,70 @@ async fn mask_responses_false_still_masks_tool_results_errors_and_rejects_key_co
 /// `partition_lock`, creating a deterministic concurrency window between `spoor_preflight_agent_policy`
 /// and `RoutingPolicy::select_with_bounds`.
 struct GateAppendStorage {
-    inner: lupum::MemoryPartitionStorage,
+    inner: maximus::MemoryPartitionStorage,
     gate_armed: AtomicBool,
     append_entered: Arc<tokio::sync::Notify>,
     append_release: Arc<tokio::sync::Notify>,
 }
 
-impl lupum::AsyncPartitionStorage for GateAppendStorage {
-    fn durable_epoch(&self) -> lupum::storage::StorageFuture<'_, lupum::loup::Epoch> {
+impl maximus::AsyncPartitionStorage for GateAppendStorage {
+    fn durable_epoch(&self) -> maximus::storage::StorageFuture<'_, maximus::loup::Epoch> {
         self.inner.durable_epoch()
     }
-    fn retention_floor(&self) -> lupum::storage::StorageFuture<'_, lupum::loup::Offset> {
+    fn retention_floor(&self) -> maximus::storage::StorageFuture<'_, maximus::loup::Offset> {
         self.inner.retention_floor()
     }
-    fn tail_offset(&self) -> lupum::storage::StorageFuture<'_, lupum::loup::Offset> {
+    fn tail_offset(&self) -> maximus::storage::StorageFuture<'_, maximus::loup::Offset> {
         self.inner.tail_offset()
     }
     fn workspace_version(
         &self,
-    ) -> lupum::storage::StorageFuture<'_, lupum::loup::WorkspaceVersion> {
+    ) -> maximus::storage::StorageFuture<'_, maximus::loup::WorkspaceVersion> {
         self.inner.workspace_version()
     }
     fn durable_checkpoint(
         &self,
-    ) -> lupum::storage::StorageFuture<'_, Option<lupum::loup::RecoverySnapshot>> {
+    ) -> maximus::storage::StorageFuture<'_, Option<maximus::loup::RecoverySnapshot>> {
         self.inner.durable_checkpoint()
     }
     fn compacted_session_floor(
         &self,
-    ) -> lupum::storage::StorageFuture<'_, Option<lupum::loup::SessionId>> {
+    ) -> maximus::storage::StorageFuture<'_, Option<maximus::loup::SessionId>> {
         self.inner.compacted_session_floor()
     }
-    fn active_lease(&self) -> lupum::storage::StorageFuture<'_, Option<lupum::loup::LeaseToken>> {
+    fn active_lease(
+        &self,
+    ) -> maximus::storage::StorageFuture<'_, Option<maximus::loup::LeaseToken>> {
         self.inner.active_lease()
     }
     fn install_lease(
         &self,
-        expected_epoch: lupum::loup::Epoch,
-        lease: lupum::loup::LeaseToken,
-        now_tick: lupum::loup::Tick,
-    ) -> lupum::storage::StorageFuture<'_, ()> {
+        expected_epoch: maximus::loup::Epoch,
+        lease: maximus::loup::LeaseToken,
+        now_tick: maximus::loup::Tick,
+    ) -> maximus::storage::StorageFuture<'_, ()> {
         self.inner.install_lease(expected_epoch, lease, now_tick)
     }
     fn revoke_lease(
         &self,
-        expected_epoch: lupum::loup::Epoch,
-        lease: lupum::loup::LeaseToken,
-    ) -> lupum::storage::StorageFuture<'_, ()> {
+        expected_epoch: maximus::loup::Epoch,
+        lease: maximus::loup::LeaseToken,
+    ) -> maximus::storage::StorageFuture<'_, ()> {
         self.inner.revoke_lease(expected_epoch, lease)
     }
     fn fence_epoch(
         &self,
-        new_epoch: lupum::loup::Epoch,
-    ) -> lupum::storage::StorageFuture<'_, lupum::loup::Epoch> {
+        new_epoch: maximus::loup::Epoch,
+    ) -> maximus::storage::StorageFuture<'_, maximus::loup::Epoch> {
         self.inner.fence_epoch(new_epoch)
     }
     fn append(
         &self,
-        expected_epoch: lupum::loup::Epoch,
-        required_lease: Option<lupum::loup::LeaseToken>,
-        commit_tick: lupum::loup::Tick,
-        record: lupum::loup::DurableLogRecord,
-    ) -> lupum::storage::StorageFuture<'_, lupum::loup::Offset> {
+        expected_epoch: maximus::loup::Epoch,
+        required_lease: Option<maximus::loup::LeaseToken>,
+        commit_tick: maximus::loup::Tick,
+        record: maximus::loup::DurableLogRecord,
+    ) -> maximus::storage::StorageFuture<'_, maximus::loup::Offset> {
         let should_gate = self.gate_armed.swap(false, Ordering::SeqCst);
         let entered = Arc::clone(&self.append_entered);
         let release = Arc::clone(&self.append_release);
@@ -1516,17 +1518,17 @@ impl lupum::AsyncPartitionStorage for GateAppendStorage {
     }
     fn read_range(
         &self,
-        from_offset: lupum::loup::Offset,
+        from_offset: maximus::loup::Offset,
         max_records: usize,
-    ) -> lupum::storage::StorageFuture<'_, Vec<lupum::loup::DurableLogRecord>> {
+    ) -> maximus::storage::StorageFuture<'_, Vec<maximus::loup::DurableLogRecord>> {
         self.inner.read_range(from_offset, max_records)
     }
     fn compact_below(
         &self,
-        expected_epoch: lupum::loup::Epoch,
-        up_to_offset: lupum::loup::Offset,
-        checkpoint: lupum::loup::RecoverySnapshot,
-    ) -> lupum::storage::StorageFuture<'_, usize> {
+        expected_epoch: maximus::loup::Epoch,
+        up_to_offset: maximus::loup::Offset,
+        checkpoint: maximus::loup::RecoverySnapshot,
+    ) -> maximus::storage::StorageFuture<'_, usize> {
         self.inner
             .compact_below(expected_epoch, up_to_offset, checkpoint)
     }
@@ -1571,8 +1573,8 @@ impl ModelProvider for CountingExternalProvider {
 #[tokio::test]
 async fn zero_weight_hinted_routes_and_concurrent_route_updates_preserve_spoor_isolation() {
     let ext_calls = Arc::new(AtomicUsize::new(0));
-    let mut providers = lupum::ProviderRegistry::new();
-    providers.register(Arc::new(lupum::DeterministicLocalProvider::new(
+    let mut providers = maximus::ProviderRegistry::new();
+    providers.register(Arc::new(maximus::DeterministicLocalProvider::new(
         ValidatedName::new("local").unwrap(),
         "local",
     )));
@@ -1581,8 +1583,8 @@ async fn zero_weight_hinted_routes_and_concurrent_route_updates_preserve_spoor_i
         calls: Arc::clone(&ext_calls),
     }));
 
-    let initial_policy = lupum::loup::RoutingPolicy {
-        version: lupum::loup::PolicyVersion(1),
+    let initial_policy = maximus::loup::RoutingPolicy {
+        version: maximus::loup::PolicyVersion(1),
         targets: vec![
             RouteTarget {
                 route_id: ValidatedName::new("local-ok").unwrap(),
@@ -1640,18 +1642,18 @@ async fn zero_weight_hinted_routes_and_concurrent_route_updates_preserve_spoor_i
     let append_entered = Arc::new(tokio::sync::Notify::new());
     let append_release = Arc::new(tokio::sync::Notify::new());
     let storage = Arc::new(GateAppendStorage {
-        inner: lupum::MemoryPartitionStorage::new(lupum::loup::Epoch(1), 1024 * 1024),
+        inner: maximus::MemoryPartitionStorage::new(maximus::loup::Epoch(1), 1024 * 1024),
         gate_armed: AtomicBool::new(false),
         append_entered: Arc::clone(&append_entered),
         append_release: Arc::clone(&append_release),
     });
 
     let pipeline = ServicePipeline::open(
-        lupum::GatewayConfig::default(),
+        maximus::GatewayConfig::default(),
         storage.clone(),
         initial_policy,
         providers,
-        lupum::VerifierRegistry::new(),
+        maximus::VerifierRegistry::new(),
     )
     .await
     .unwrap();
@@ -1690,7 +1692,7 @@ async fn zero_weight_hinted_routes_and_concurrent_route_updates_preserve_spoor_i
     assert!(
         matches!(
             zero_ext_err,
-            PipelineError::Routing(lupum::loup::RoutingError::NoEligibleRoute)
+            PipelineError::Routing(maximus::loup::RoutingError::NoEligibleRoute)
         ),
         "expected NoEligibleRoute, got {zero_ext_err:?}"
     );
@@ -1711,11 +1713,11 @@ async fn zero_weight_hinted_routes_and_concurrent_route_updates_preserve_spoor_i
     let pipe_blocker = pipeline.clone();
     let blocker_handle = tokio::spawn(async move {
         let req = ChatRequest {
-            session: lupum::loup::SessionId(9001),
-            request_id: lupum::loup::RequestId(1),
+            session: maximus::loup::SessionId(9001),
+            request_id: maximus::loup::RequestId(1),
             route_hint: Some(ValidatedName::new("local-ok").unwrap()),
-            messages: vec![lupum::loup::ModelMessage::new(
-                lupum::loup::Role::User,
+            messages: vec![maximus::loup::ModelMessage::new(
+                maximus::loup::Role::User,
                 "hold partition lock",
             )],
             max_output_tokens: 16,
@@ -1747,7 +1749,7 @@ async fn zero_weight_hinted_routes_and_concurrent_route_updates_preserve_spoor_i
     pipeline
         .update_route(
             "ext-disabled",
-            lupum::RoutePatch {
+            maximus::RoutePatch {
                 enabled: Some(true),
                 weight: None,
                 cost_in_micro_usd_per_1k: None,
@@ -1785,7 +1787,7 @@ async fn zero_weight_hinted_routes_and_concurrent_route_updates_preserve_spoor_i
     assert!(
         matches!(
             disabled_res,
-            PipelineError::Routing(lupum::loup::RoutingError::NoEligibleRoute)
+            PipelineError::Routing(maximus::loup::RoutingError::NoEligibleRoute)
         ),
         "expected NoEligibleRoute from immutable snapshot, got {disabled_res:?}"
     );
@@ -1869,7 +1871,7 @@ async fn agent_review_patch_preserves_restricted_secret_finding_while_sanitizing
         .build()
         .unwrap();
 
-    let expected = lupum::review_unified_patch(&diff, gw.wolfgang_inspector()).unwrap();
+    let expected = maximus::review_unified_patch(&diff, gw.wolfgang_inspector()).unwrap();
     let report = gw
         .agent("Review this patch")
         .route("local-oai")

@@ -1,14 +1,13 @@
 //! Versioned plugin manifest schema, validated identifiers, license classification, and
 //! deterministic projection to [`wolves::PolicyGrant`].
 
-use alloc::{
+use core::fmt;
+use std::{
     collections::BTreeSet,
     format,
     string::{String, ToString},
 };
-use core::fmt;
 
-#[cfg(feature = "serde")]
 use serde::{Deserialize, Deserializer, Serialize};
 use wolves::{
     BudgetCeiling, Capability, CapabilitySet, DataClassification, MAX_TOOL_ARG_BYTES,
@@ -38,9 +37,8 @@ pub const MAX_PLUGIN_PAYLOAD_BYTES: usize = MAX_TOOL_ARG_BYTES;
 
 /// Validated lowercase ASCII plugin identifier (`1..=120` bytes, `[a-z0-9._:-]`,
 /// starting with ASCII alphanumeric, no `..` traversal sequence).
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "serde", derive(Serialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(transparent)]
 pub struct PluginId(String);
 
 impl PluginId {
@@ -78,7 +76,6 @@ impl fmt::Display for PluginId {
     }
 }
 
-#[cfg(feature = "serde")]
 impl<'de> Deserialize<'de> for PluginId {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
@@ -122,9 +119,8 @@ impl fmt::Display for PluginIdError {
 impl core::error::Error for PluginIdError {}
 
 /// Validated plugin operation name matching [`wolves::capability::is_valid_tool_name`].
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "serde", derive(Serialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(transparent)]
 pub struct OperationName(String);
 
 impl OperationName {
@@ -150,7 +146,6 @@ impl fmt::Display for OperationName {
     }
 }
 
-#[cfg(feature = "serde")]
 impl<'de> Deserialize<'de> for OperationName {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
@@ -182,9 +177,8 @@ impl fmt::Display for OperationNameError {
 impl core::error::Error for OperationNameError {}
 
 /// Validated plugin release version (`1..=64` bytes, starts with ASCII digit, `[0-9A-Za-z.+-]`).
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "serde", derive(Serialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(transparent)]
 pub struct PluginVersion(String);
 
 impl PluginVersion {
@@ -217,7 +211,6 @@ impl fmt::Display for PluginVersion {
     }
 }
 
-#[cfg(feature = "serde")]
 impl<'de> Deserialize<'de> for PluginVersion {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
@@ -251,9 +244,8 @@ impl core::error::Error for PluginVersionError {}
 /// License classification declared by a plugin so hosts can enforce explicit copyleft or
 /// permissive embedding boundaries (for example embedding AGPLv3 plugins behind an isolated
 /// host boundary vs in-process MIT/Apache-2.0 plugins).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "serde", derive(Deserialize, Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PluginLicense {
     /// Dual-licensed under MIT or Apache-2.0.
     MitOrApache2,
@@ -267,8 +259,7 @@ pub enum PluginLicense {
 
 /// Validated declarative manifest describing a capability plugin's identity, ABI version,
 /// license tier, requested capabilities, data classification ceiling, operations, and bounds.
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize))]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct PluginManifest {
     /// Globally unique lowercase plugin identifier.
     pub plugin_id: PluginId,
@@ -290,7 +281,6 @@ pub struct PluginManifest {
     pub budget: BudgetCeiling,
 }
 
-#[cfg(feature = "serde")]
 fn deserialize_bounded_operations<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<BTreeSet<OperationName>, D::Error> {
@@ -328,7 +318,6 @@ fn deserialize_bounded_operations<'de, D: Deserializer<'de>>(
     deserializer.deserialize_seq(BoundedOpsVisitor)
 }
 
-#[cfg(feature = "serde")]
 impl<'de> Deserialize<'de> for PluginManifest {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]

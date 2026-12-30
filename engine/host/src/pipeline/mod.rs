@@ -10,6 +10,7 @@ mod domains;
 mod governance;
 mod plugins;
 mod policy_ops;
+mod r2_sync;
 mod recovery;
 mod rlvr;
 mod telemetry;
@@ -19,13 +20,13 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
+use crate::lupum_plugin::PluginRegistry;
 use loopem::SessionRequestAllocator;
 use loup::{
     EpisodeRecord, Epoch, Lane, Offset, PartitionCore, PolicyVersion, RecoverySnapshot, RequestId,
     RouteTarget, RoutingPolicy, SessionId, SubscriberId, Tick, ValidatedName, WorkspaceVersion,
 };
 use lupo::PolicyOptimizer;
-use lupum_plugin::PluginRegistry;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, broadcast};
 
 pub(crate) use self::campaign::{CampaignAsk, halted_status};
@@ -512,6 +513,10 @@ pub struct ServicePipeline {
     ethos_ledger: Arc<RwLock<EthosAuditLedger>>,
     plethos_store: Arc<RwLock<PlethosObjectStore>>,
     r2_client: Option<Arc<R2Client>>,
+    r2_sync: Arc<r2_sync::R2Sync>,
+    /// Owned exclusively by live `ServicePipeline` clones so queued R2 workers stop once the last
+    /// pipeline drops, even if another worker temporarily holds `plethos_store`.
+    r2_gateway: Arc<()>,
     kalos_telemetry: Arc<RwLock<KalosTelemetry>>,
     atlantic_coordinator: Arc<RwLock<AtlanticCoordinator>>,
     fabric_router: Arc<RwLock<FabricRouter>>,
@@ -1047,6 +1052,8 @@ impl ServicePipeline {
             ethos_ledger: Arc::new(RwLock::new(ethos_ledger)),
             plethos_store: Arc::new(RwLock::new(plethos_store)),
             r2_client,
+            r2_sync: Arc::default(),
+            r2_gateway: Arc::new(()),
             kalos_telemetry: Arc::new(RwLock::new(KalosTelemetry::default())),
             atlantic_coordinator: Arc::new(RwLock::new(AtlanticCoordinator::default())),
             fabric_router: Arc::new(RwLock::new(FabricRouter::default())),

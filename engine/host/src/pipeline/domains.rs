@@ -3,6 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use super::ServicePipeline;
+use super::r2_sync::Done;
 use crate::atlantic::{
     AtlanticFleetSnapshot, BuoyReplayReport, BuoyReplayRequest, ResolveInDoubtRequest,
     StationActuateOutcome, StationActuateRequest, StationReconcileOutcome, StationReconcileRequest,
@@ -23,8 +24,9 @@ use crate::ops::{
     evaluate_slo, run_chaos_drill,
 };
 use crate::plethos::{
-    CacheOutcome, ListObjectsResult, PlethosArchiveEvent, PlethosBucketSummary, PlethosObject,
-    PlethosObjectMeta, PlethosSynopsisReport,
+    CacheOutcome, Failed, ListObjectsResult, NotDeleted, PlethosArchiveEvent, PlethosBucketSummary,
+    PlethosObject, PlethosObjectMeta, PlethosObjectStore, PlethosSynopsisReport, stored_name,
+    validate_r2_object_key,
 };
 use crate::search::{
     SearchIndexOutcome, SearchIndexRequest, SearchQueryRequest, SearchQueryResponse,
@@ -359,8 +361,9 @@ impl ServicePipeline {
         classification: &str,
         mut bytes: Vec<u8>,
     ) -> Result<(PlethosObjectMeta, String, &'static str), String> {
-        let cls_lower = classification.trim().to_ascii_lowercase();
-        if (cls_lower == "confidential" || cls_lower == "restricted")
+        // What it is stored as, so that no other spelling keeps a secret in it or sends it to R2.
+        let classification = &*crate::plethos::normalized_classification(classification);
+        if (classification == "confidential" || classification == "restricted")
             && let Ok(text) = std::str::from_utf8(&bytes)
         {
             let mask_emails = self
@@ -372,119 +375,189 @@ impl ServicePipeline {
                 bytes = masked.redacted_text.into_bytes();
             }
         }
-        let (meta, syn) = self
-            .plethos_store
-            .write()
-            .expect("plethos store lock")
-            .put_object(bucket, key, content_type, classification, bytes.clone())?;
-
         // Never replicate `restricted` data to an external R2 bucket unless local-only policy permits.
-        let r2_status = if let Some(ref client) = self.r2_client {
-            if client.write_through() && cls_lower != "restricted" {
-                match client
-                    .put_object(bucket, &meta.key, &meta.content_type, &bytes)
-                    .await
-                {
-                    Ok(()) => {
-                        self.plethos_store
-                            .write()
-                            .expect("plethos store lock")
-                            .note_r2_write();
-                        "synced"
-                    }
-                    Err(err) => {
-                        tracing::warn!(error = %err, "plethos R2 write-through failed");
-                        self.plethos_store
-                            .write()
-                            .expect("plethos store lock")
-                            .note_r2_error();
-                        "error"
-                    }
-                }
-            } else if cls_lower == "restricted" {
+        let client = self.r2_client.as_ref();
+        let client = client.filter(|r2| classification != "restricted" && r2.write_through());
+        if client.is_some() {
+            validate_r2_object_key(key)?;
+        }
+        let runtime = client
+            .map(|_| {
+                tokio::runtime::Handle::try_current().map_err(|_| {
+                    "plethos R2 write-through requires an active Tokio runtime".to_owned()
+                })
+            })
+            .transpose()?;
+        let (meta, syn, following) = {
+            let mut store = self.plethos_store.write().expect("plethos store lock");
+            let (meta, syn) = store.put_object(bucket, key, content_type, classification, bytes)?;
+            let name = (meta.bucket.clone(), meta.key.clone());
+            let sync = &self.r2_sync;
+            let following = client.zip(runtime.as_ref()).map(|(client, runtime)| {
+                sync.follow(
+                    runtime,
+                    &self.r2_gateway,
+                    client,
+                    &self.plethos_store,
+                    name,
+                    Done::Stored,
+                )
+            });
+            (meta, syn, following)
+        };
+        let r2_status = match following {
+            Some(following) => following.outcome().await,
+            None if self.r2_client.is_some() && classification == "restricted" => {
                 "restricted-local-only"
-            } else {
-                "local-only"
             }
-        } else {
-            "local-only"
+            None => "local-only",
         };
         Ok((meta, syn, r2_status))
     }
 
     /// Retrieves an active object through the hot LRU+TTL cache, falling back to durable
     /// local Pinax storage and then read-through backfilling from Cloudflare R2 when configured.
+    /// `None` also stands for an object that could not be read from R2.
     pub async fn plethos_get_object(
         &self,
         bucket: &str,
         key: &str,
     ) -> Option<(PlethosObject, CacheOutcome, String, u64)> {
-        let ttl_secs = {
-            let mut guard = self.plethos_store.write().expect("plethos store lock");
-            let ttl = guard.cache_ttl_secs();
-            if let Some((obj, outcome, syn)) = guard.get_object_cached(bucket, key) {
-                return Some((obj, outcome, syn, ttl));
-            }
-            ttl
-        };
+        self.plethos_get(bucket, key).await.ok()?
+    }
 
-        let client = self.r2_client.as_ref()?;
-        if !client.read_through() {
-            return None;
+    /// The same, but tells an object that is nowhere from one that R2 may have.
+    pub(crate) async fn plethos_get(
+        &self,
+        bucket: &str,
+        key: &str,
+    ) -> Result<Option<(PlethosObject, CacheOutcome, String, u64)>, Failed> {
+        let find = |store: &mut PlethosObjectStore| {
+            let (object, outcome, synopsis) = store.get_object_cached(bucket, key)?;
+            Some((object, outcome, synopsis, store.cache_ttl_secs()))
+        };
+        let found = find(&mut self.plethos_store.write().expect("plethos store lock"));
+        if found.is_some() {
+            return Ok(found);
         }
+        let client = self.r2_client.as_ref().filter(|r2| r2.read_through());
+        let (Some(client), Ok(name)) = (client, stored_name(bucket, key)) else {
+            return Ok(None);
+        };
+        // Dot-segment keys are never replicated to R2, so a local miss cannot backfill from R2.
+        if validate_r2_object_key(&name.1).is_err() {
+            return Ok(None);
+        }
+        // What was stored or deleted here is newer than anything in R2.
+        let is_known_here = |store: &PlethosObjectStore| {
+            store.stored(&name).is_some() || self.r2_sync.is_deleted(&name)
+        };
+        let find_here = || {
+            let mut store = self.plethos_store.write().expect("plethos store lock");
+            is_known_here(&store).then(|| find(&mut store))
+        };
+        if let Some(found) = find_here() {
+            return Ok(found);
+        }
+        // While it is read, R2 changes nothing, so what is deleted here meanwhile is still known below.
+        let reading = self.r2_sync.reading(&name).await;
+        if let Some(found) = find_here() {
+            return Ok(found);
+        }
+        let too_slow = || Failed::for_now("R2 has yet to answer earlier changes".to_owned());
+        let _reading = reading.ok_or_else(too_slow)?;
         let max_bytes = self
             .config
             .plethos
             .max_object_bytes
             .clamp(1024, 1024 * 1024);
-        match client.get_object(bucket, key, max_bytes).await {
-            Ok(Some((ct, bytes))) => {
-                let mut guard = self.plethos_store.write().expect("plethos store lock");
-                match guard.record_r2_backfill(bucket, key, &ct, bytes) {
-                    Ok((obj, syn)) => Some((obj, CacheOutcome::MissR2Backfill, syn, ttl_secs)),
-                    Err(_) => {
-                        guard.note_r2_error();
-                        None
-                    }
-                }
-            }
-            Ok(None) => None,
-            Err(err) => {
-                tracing::warn!(error = %err, "plethos R2 read-through backfill failed");
-                self.plethos_store
-                    .write()
-                    .expect("plethos store lock")
-                    .note_r2_error();
-                None
-            }
+        let answer = client.read_object(bucket, key, max_bytes).await;
+        let mut store = self.plethos_store.write().expect("plethos store lock");
+        let answer = answer.inspect_err(|error| {
+            tracing::warn!(target: "lupum::pipeline::domains", error = %error.why, "plethos R2 read-through backfill failed");
+            store.note_r2_error();
+        });
+        if is_known_here(&store) {
+            return Ok(find(&mut store));
+        }
+        let Some((ct, bytes)) = answer? else {
+            return Ok(None);
+        };
+        let (obj, syn) = store
+            .archive_from_r2(bucket, key, &ct, bytes)
+            .inspect_err(|error| {
+                tracing::warn!(target: "lupum::pipeline::domains", error = %error.why, "plethos R2 read-through backfill failed");
+                store.note_r2_error();
+            })?;
+        let ttl_secs = store.cache_ttl_secs();
+        Ok(Some((obj, CacheOutcome::MissR2Backfill, syn, ttl_secs)))
+    }
+
+    /// Waits until R2 has answered every change of an object that it was to be sent, but no longer than a minute.
+    /// Call this once nothing is served any more.
+    ///
+    /// Whatever R2 was asked for until then goes on as long as the runtime does, but the rest is only sent if
+    /// somebody still has a clone of this. So R2 may make any of the others later, or never, and what it then has
+    /// is not known.
+    pub async fn finish_r2_changes(&self) {
+        // Without R2, the runtime need not have a timer.
+        if self.r2_client.is_some() && !self.r2_sync.finish().await {
+            tracing::warn!(target: "lupum::pipeline::domains", "plethos stops before R2 has answered all changes of objects");
         }
     }
 
     /// Tombstones an active object in the Plethos Pinax archive, evicts it from hot cache,
     /// and propagates deletion to Cloudflare R2 when configured.
+    ///
+    /// Until R2 has confirmed that, nothing of that name is read from there, and this is `true` again and asks
+    /// R2 once more. After a restart, that is not known any more.
     pub async fn plethos_delete_object(&self, bucket: &str, key: &str) -> Result<bool, String> {
-        let deleted = self
-            .plethos_store
-            .write()
-            .expect("plethos store lock")
-            .delete_object(bucket, key)?;
-        if deleted && let Some(ref client) = self.r2_client {
-            match client.delete_object(bucket, key).await {
-                Ok(()) => self
-                    .plethos_store
-                    .write()
-                    .expect("plethos store lock")
-                    .note_r2_delete(),
-                Err(err) => {
-                    tracing::warn!(error = %err, "plethos R2 delete failed");
-                    self.plethos_store
-                        .write()
-                        .expect("plethos store lock")
-                        .note_r2_error();
-                }
-            }
+        let deleted = self.plethos_delete(bucket, key).await;
+        deleted
+            .map(|it| it.is_some())
+            .map_err(|error| error.to_string())
+    }
+
+    /// The same, but says what became of the object in R2, or `None` if there was none to delete.
+    pub(crate) async fn plethos_delete(
+        &self,
+        bucket: &str,
+        key: &str,
+    ) -> Result<Option<&'static str>, NotDeleted> {
+        let name = stored_name(bucket, key)?;
+        let Some(client) = &self.r2_client else {
+            let mut store = self.plethos_store.write().expect("plethos store lock");
+            return Ok(store.delete_object(bucket, key)?.then_some("local-only"));
+        };
+        // Legacy local keys with standalone `.` segments are deleted locally without touching R2.
+        if validate_r2_object_key(&name.1).is_err() {
+            let mut store = self.plethos_store.write().expect("plethos store lock");
+            return Ok(store.delete_object(bucket, key)?.then_some("local-only"));
         }
-        Ok(deleted)
+        let runtime = tokio::runtime::Handle::try_current().map_err(|_| {
+            NotDeleted::Refused(
+                "plethos R2 delete replication requires an active Tokio runtime".to_owned(),
+            )
+        })?;
+        let following = {
+            let mut store = self.plethos_store.write().expect("plethos store lock");
+            if store.stored(&name).is_some() {
+                let delete = || store.delete_object(bucket, key);
+                self.r2_sync.delete(&name, delete)??;
+            } else if !self.r2_sync.is_deleted(&name) {
+                return Ok(None);
+            }
+            let sync = &self.r2_sync;
+            sync.follow(
+                &runtime,
+                &self.r2_gateway,
+                client,
+                &self.plethos_store,
+                name,
+                Done::Deleted,
+            )
+        };
+        Ok(Some(following.outcome().await))
     }
 
     /// Purges all entries from the hot LRU object cache without removing durable Pinax or R2 data.

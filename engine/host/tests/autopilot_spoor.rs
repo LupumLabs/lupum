@@ -12,16 +12,16 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use loopem::{AutopilotConfig, AutopilotState, HaltReason};
-use lupum::loup::{
+use maximus::loup::{
     ChatRequest, ChatResponse, Epoch, PolicyVersion, RequestId, RouteTarget, RoutingPolicy,
     SessionId, TokenUsage, ValidatedName, VerifierSignal,
 };
-use lupum::provider::{
+use maximus::provider::{
     CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
     ToolCall,
 };
-use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
-use lupum::{
+use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+use maximus::{
     AutopilotRunRequest, GatewayConfig, Integrity, MemoryPartitionStorage, PipelineError,
     PolicyDataClassification, Reach, ServicePipeline, SourceSet, Spoor, WolfgangConfig,
     build_router,

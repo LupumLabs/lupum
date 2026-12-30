@@ -13,11 +13,11 @@ use hce::WorkBudget;
 #[allow(unused_imports)]
 use http_body_util::BodyExt;
 #[allow(unused_imports)]
-use lupum::api::{REQUEST_ID_HEADER, build_router};
+use maximus::api::{REQUEST_ID_HEADER, build_router};
 #[allow(unused_imports)]
-use lupum::pipeline::{GatewayConfig, ServicePipeline};
+use maximus::pipeline::{GatewayConfig, ServicePipeline};
 #[allow(unused_imports)]
-use lupum::wolfgang::WolfgangConfig;
+use maximus::wolfgang::WolfgangConfig;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 #[allow(unused_imports)]
@@ -440,9 +440,9 @@ async fn get_routes_representation_etag_changes_on_episode_telemetry_without_pol
 #[tokio::test]
 async fn stale_wal_leader_cannot_overwrite_newer_leaders_policy_history() {
     use loup::{PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
 
     let tmp_dir = std::env::temp_dir().join(format!(
@@ -566,10 +566,10 @@ async fn independent_wal_opens_serialize_fencing_and_handle_corrupt_missing_or_d
         ChatRequest, ModelMessage, PolicyVersion, RequestId, Role, RouteTarget, RoutingPolicy,
         SessionId, StorageError, ValidatedName,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
 
     async fn fence_after_peer(pipeline: &ServicePipeline) -> Result<loup::Epoch, PipelineError> {
@@ -630,7 +630,9 @@ async fn independent_wal_opens_serialize_fencing_and_handle_corrupt_missing_or_d
     let wal_b = FilePartitionStorage::open(&tmp_dir, 64 * 1024).unwrap();
     let (policy_b, providers_b) = make_deps("local", "r-primary");
     let mut verifiers_b = VerifierRegistry::default();
-    verifiers_b.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    verifiers_b.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let pipeline_b = ServicePipeline::open_file_wal(
         GatewayConfig::default(),
         wal_b,
@@ -724,7 +726,9 @@ async fn independent_wal_opens_serialize_fencing_and_handle_corrupt_missing_or_d
     .unwrap();
     let (sp_b, spr_b) = make_deps("local", "r-primary");
     let mut sv_b = VerifierRegistry::default();
-    sv_b.register(Arc::new(lupum::verifier::NonEmptyResponseVerifier::new(1)));
+    sv_b.register(Arc::new(maximus::verifier::NonEmptyResponseVerifier::new(
+        1,
+    )));
     let shared_b = ServicePipeline::open_file_wal(
         GatewayConfig::default(),
         shared_wal.clone(),
@@ -736,7 +740,7 @@ async fn independent_wal_opens_serialize_fencing_and_handle_corrupt_missing_or_d
     shared_b
         .update_route(
             "r-primary",
-            lupum::pipeline::RoutePatch {
+            maximus::pipeline::RoutePatch {
                 weight: Some(77),
                 enabled: None,
                 max_context_tokens: None,
@@ -884,7 +888,7 @@ async fn independent_wal_handles_block_stale_append_compaction_and_reload_full_s
         DedupWindow, DurableLogRecord, Epoch, Offset, PartitionId, PartitionStorage, RecordKind,
         RecoverySnapshot, RequestId, SessionId, StorageError, Tick, WorkspaceVersion,
     };
-    use lupum::storage::FilePartitionStorage;
+    use maximus::storage::FilePartitionStorage;
     use std::collections::BTreeMap;
 
     let tmp_dir = std::env::temp_dir().join(format!(
@@ -1036,10 +1040,10 @@ async fn queued_request_during_suspended_fence_fails_closed_when_sidecar_sync_fa
         ChatRequest, ChatResponse, ModelMessage, PolicyVersion, RequestId, Role, RouteTarget,
         RoutingPolicy, SessionId, TokenUsage, ValidatedName,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{ModelProvider, ProviderFuture, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{ModelProvider, ProviderFuture, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -1276,7 +1280,7 @@ async fn same_epoch_stale_handle_compaction_is_rejected_and_preserves_later_appe
         DedupWindow, DurableLogRecord, Epoch, Offset, PartitionId, PartitionStorage, RecordKind,
         RecoverySnapshot, RequestId, SessionId, StorageError, Tick, WorkspaceVersion,
     };
-    use lupum::storage::FilePartitionStorage;
+    use maximus::storage::FilePartitionStorage;
     use std::collections::BTreeMap;
 
     let tmp_dir = std::env::temp_dir().join(format!(
@@ -1368,7 +1372,7 @@ async fn rejected_fence_epoch_preserves_active_lease_revoked_generation_and_tick
         DurableLogRecord, Epoch, LeaseGeneration, LeaseToken, Offset, PartitionId,
         PartitionStorage, RecordKind, RequestId, SessionId, StorageError, Tick,
     };
-    use lupum::storage::FilePartitionStorage;
+    use maximus::storage::FilePartitionStorage;
 
     let tmp_dir = std::env::temp_dir().join(format!(
         "lupum-fence-lease-authority-{}-{}",
@@ -1473,9 +1477,9 @@ async fn rejected_fence_epoch_preserves_active_lease_revoked_generation_and_tick
 #[tokio::test(flavor = "current_thread")]
 async fn current_thread_runtime_stays_responsive_when_policy_mutation_waits_on_wal_lock() {
     use loup::{PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -1712,10 +1716,10 @@ async fn same_epoch_append_after_peer_compaction_is_rejected_and_epoch_meta_remo
         RecordKind, RecoverySnapshot, RequestId, RouteTarget, RoutingPolicy, SessionId,
         StorageError, Tick, ValidatedName, WorkspaceVersion,
     };
-    use lupum::pipeline::{PipelineError, RoutePatch};
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::{PipelineError, RoutePatch};
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -1897,9 +1901,9 @@ async fn same_epoch_append_after_peer_compaction_is_rejected_and_epoch_meta_remo
 #[tokio::test]
 async fn get_policy_representation_etag_changes_when_optimizer_config_changes_across_reopen() {
     use loup::{PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
 
     let tmp_dir = std::env::temp_dir().join(format!(
@@ -2022,7 +2026,7 @@ async fn regressed_epoch_meta_fails_fencing_and_open_without_truncating_wal_byte
         DurableLogRecord, Epoch, Offset, PartitionId, PartitionStorage, RecordKind, RequestId,
         SessionId, StorageError, Tick,
     };
-    use lupum::storage::{FilePartitionStorage, WalOpenError};
+    use maximus::storage::{FilePartitionStorage, WalOpenError};
 
     let tmp_dir = std::env::temp_dir().join(format!(
         "lupum-regressed-epoch-meta-{}-{}",
@@ -2089,10 +2093,10 @@ async fn stale_independent_gateway_makes_zero_provider_calls_after_peer_fences_w
         ChatRequest, ChatResponse, ModelMessage, PolicyVersion, RequestId, Role, RouteTarget,
         RoutingPolicy, SessionId, StorageError, TokenUsage, ValidatedName,
     };
-    use lupum::pipeline::{PipelineError, RoutePatch};
-    use lupum::provider::{ModelProvider, ProviderFuture, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::{PipelineError, RoutePatch};
+    use maximus::provider::{ModelProvider, ProviderFuture, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -2256,10 +2260,10 @@ async fn async_open_new_and_recovery_snapshot_constructors_enforce_wal_fencing_a
         ChatRequest, ChatResponse, ModelMessage, PartitionStorage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, StorageError, TokenUsage, ValidatedName,
     };
-    use lupum::pipeline::{PipelineError, RoutePatch};
-    use lupum::provider::{ModelProvider, ProviderFuture, ProviderRegistry};
-    use lupum::storage::{AsyncPartitionStorage, FilePartitionStorage};
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::{PipelineError, RoutePatch};
+    use maximus::provider::{ModelProvider, ProviderFuture, ProviderRegistry};
+    use maximus::storage::{AsyncPartitionStorage, FilePartitionStorage};
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -2446,9 +2450,9 @@ async fn cancelled_compaction_during_wal_lock_settles_indeterminate_and_allows_r
         ChatRequest, ModelMessage, Offset, PolicyVersion, RequestId, Role, RouteTarget,
         RoutingPolicy, SessionId, ValidatedName,
     };
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -2576,9 +2580,9 @@ async fn cancelled_compaction_during_wal_lock_settles_indeterminate_and_allows_r
 #[tokio::test(flavor = "current_thread")]
 async fn current_thread_read_log_does_not_stall_during_active_policy_sidecar_write() {
     use loup::{Offset, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -2687,10 +2691,10 @@ async fn recovery_snapshot_first_fence_rebaselines_older_durable_policy_without_
         PartitionId, PartitionStorage, PolicyVersion, RecoverySnapshot, RouteTarget, RoutingPolicy,
         ValidatedName,
     };
-    use lupum::pipeline::RoutePatch;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::{AsyncPartitionStorage, FilePartitionStorage};
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::RoutePatch;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::{AsyncPartitionStorage, FilePartitionStorage};
+    use maximus::verifier::VerifierRegistry;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -2810,10 +2814,10 @@ async fn offline_replay_leaves_clean_legacy_wal_directory_unchanged_without_wal_
         SessionId, ValidatedName,
     };
     use lupo::OptimizerConfig;
-    use lupum::pipeline::replay_wal_directory;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::FilePartitionStorage;
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::replay_wal_directory;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::FilePartitionStorage;
+    use maximus::verifier::VerifierRegistry;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -3055,10 +3059,10 @@ async fn public_pipeline_constructors_reject_policy_version_zero_before_fencing_
         Epoch, PartitionId, PartitionStorage, PolicyVersion, RecoverySnapshot, RouteTarget,
         RoutingPolicy, ValidatedName,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::{AsyncPartitionStorage, FilePartitionStorage, MemoryPartitionStorage};
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::{AsyncPartitionStorage, FilePartitionStorage, MemoryPartitionStorage};
+    use maximus::verifier::VerifierRegistry;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -3182,14 +3186,14 @@ async fn public_pipeline_constructors_reject_policy_version_zero_before_fencing_
 async fn file_wal_open_rejects_missing_epoch_meta_over_existing_partition_state() {
     use std::sync::Arc;
 
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, Epoch, ModelMessage, PartitionStorage, PolicyVersion, RequestId, Role,
         RouteTarget, RoutingPolicy, SessionId, StorageError, ValidatedName,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::{FilePartitionStorage, WalOpenError};
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::{FilePartitionStorage, WalOpenError};
+    use maximus::verifier::VerifierRegistry;
 
     let mut providers = ProviderRegistry::new();
     providers.register(Arc::new(DeterministicLocalProvider::new(
@@ -3308,11 +3312,11 @@ async fn file_wal_open_rejects_missing_epoch_meta_over_existing_partition_state(
 
 #[tokio::test]
 async fn live_fence_rejects_committed_prefix_corruption_and_synchronizes_cross_open_leases() {
-    use lupum::loup::{
+    use maximus::loup::{
         DurableLogRecord, Epoch, LeaseGeneration, LeaseToken, Offset, PartitionId,
         PartitionStorage, RecordKind, RequestId, SessionId, StorageError, Tick,
     };
-    use lupum::storage::{AsyncPartitionStorage, FilePartitionStorage};
+    use maximus::storage::{AsyncPartitionStorage, FilePartitionStorage};
 
     let base_dir = std::env::temp_dir().join(format!(
         "lupum-fence-and-cross-lease-{}-{}",
@@ -3485,16 +3489,16 @@ async fn rejected_lease_tick_advances_durably_restart_syncs_clock_and_missing_le
  {
     use std::sync::Arc;
 
-    use lupum::loopem::AutopilotConfig;
-    use lupum::loup::{
+    use maximus::loopem::AutopilotConfig;
+    use maximus::loup::{
         DurableLogRecord, Epoch, LeaseGeneration, LeaseToken, Offset, PartitionId,
         PartitionStorage, PolicyVersion, RecordKind, RecoverySnapshot, RequestId, RouteTarget,
         RoutingPolicy, SessionId, StorageError, Tick, ValidatedName,
     };
-    use lupum::pipeline::AutopilotRunRequest;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::{AsyncPartitionStorage, FilePartitionStorage};
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::pipeline::AutopilotRunRequest;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::{AsyncPartitionStorage, FilePartitionStorage};
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
 
     let base_dir = std::env::temp_dir().join(format!(
         "lupum-lease-hw-restart-{}-{}",
@@ -3729,7 +3733,7 @@ async fn rejected_lease_tick_advances_durably_restart_syncs_clock_and_missing_le
     assert!(
         matches!(
             FilePartitionStorage::open(&missing_dir, 64 * 1024),
-            Err(lupum::storage::WalOpenError::CorruptEpochFile(_))
+            Err(maximus::storage::WalOpenError::CorruptEpochFile(_))
         ),
         "reopening partition with missing established lease.meta must fail closed"
     );
@@ -3762,7 +3766,7 @@ async fn rejected_lease_tick_advances_durably_restart_syncs_clock_and_missing_le
     assert!(
         matches!(
             FilePartitionStorage::open(&legacy_dir, 64 * 1024),
-            Err(lupum::storage::WalOpenError::CorruptEpochFile(_))
+            Err(maximus::storage::WalOpenError::CorruptEpochFile(_))
         ),
         "migrated legacy partition must fail closed on reopen if lease.meta is removed"
     );
@@ -3776,15 +3780,15 @@ async fn recovery_cancelled_or_failed_during_high_water_read_preserves_pass_rang
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, DurableLogRecord, Epoch, LeaseGeneration, LeaseToken, ModelMessage, Offset,
         PartitionStorage, PolicyVersion, RecoverySnapshot, RequestId, Role, RouteTarget,
         RoutingPolicy, SessionId, StorageError, Tick, ValidatedName, WorkspaceVersion,
     };
-    use lupum::pipeline::PipelineError;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::pipeline::PipelineError;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::{AsyncPartitionStorage, MemoryPartitionStorage, StorageFuture};
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
     use tokio::sync::Notify;
 
     #[derive(Clone)]
@@ -4037,21 +4041,21 @@ async fn peer_observed_lease_expiry_blocks_billable_dispatch_and_wal_bootstrap_a
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    use lupum::loopem::AutopilotConfig;
-    use lupum::loup::{
+    use maximus::loopem::AutopilotConfig;
+    use maximus::loup::{
         ChatRequest, ChatResponse, DurableLogRecord, Epoch, LeaseToken, Offset, PartitionId,
         PartitionStorage, PolicyVersion, RecordKind, RecoverySnapshot, RequestId, RouteTarget,
         RoutingPolicy, SessionId, StorageError, Tick, TokenUsage, ValidatedName, VerifierSignal,
         WorkspaceVersion,
     };
-    use lupum::pipeline::{AutopilotRunRequest, PipelineError};
-    use lupum::provider::{
+    use maximus::pipeline::{AutopilotRunRequest, PipelineError};
+    use maximus::provider::{
         CompletionOptions, ModelProvider, ProviderCompletion, ProviderFuture, ProviderRegistry,
     };
-    use lupum::storage::{
+    use maximus::storage::{
         AsyncPartitionStorage, FilePartitionStorage, StorageFuture, WalOpenError,
     };
-    use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+    use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
 
     struct CountingProvider(Arc<AtomicUsize>);
     impl ModelProvider for CountingProvider {
@@ -4480,15 +4484,15 @@ async fn interior_wal_corruption_before_intact_suffix_and_restarted_policy_sidec
  {
     use std::sync::Arc;
 
-    use lupum::loup::{
+    use maximus::loup::{
         DurableLogRecord, Epoch, Offset, PartitionId, PartitionStorage, PolicyVersion, RecordKind,
         RecoverySnapshot, RequestId, RouteTarget, RoutingPolicy, SessionId, StorageError, Tick,
         ValidatedName,
     };
-    use lupum::pipeline::RoutePatch;
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::storage::{AsyncPartitionStorage, FilePartitionStorage, WalOpenError};
-    use lupum::verifier::VerifierRegistry;
+    use maximus::pipeline::RoutePatch;
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::storage::{AsyncPartitionStorage, FilePartitionStorage, WalOpenError};
+    use maximus::verifier::VerifierRegistry;
 
     let base_dir = std::env::temp_dir().join(format!(
         "lupum-interior-corrupt-policy-head-{}-{}",

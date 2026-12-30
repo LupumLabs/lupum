@@ -16,14 +16,14 @@ use loup::{
     ChatRequest, ChatResponse, Epoch, PolicyVersion, RequestId, RouteTarget, RoutingPolicy,
     SessionId, TokenUsage, ValidatedName, VerifierSignal,
 };
-use lupum::api::build_router;
-use lupum::provider::{
+use maximus::api::build_router;
+use maximus::provider::{
     CompletionOptions, ModelProvider, ProviderCompletion, ProviderError, ProviderFuture,
     ProviderRegistry,
 };
-use lupum::storage::MemoryPartitionStorage;
-use lupum::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
-use lupum::{
+use maximus::storage::MemoryPartitionStorage;
+use maximus::verifier::{RlvrVerifier, VerifierFuture, VerifierRegistry};
+use maximus::{
     AutopilotRunRequest, CampaignError, GatewayConfig, GovernedRunError, PipelineError,
     ServicePipeline,
 };

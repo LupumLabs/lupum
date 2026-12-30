@@ -1,5 +1,6 @@
 //! Append-only files of JSON records, one per line, that outlive a crash in the middle of a write.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -13,9 +14,10 @@ use anna::shape::Shape;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use next::is_next;
-pub(crate) use next::{Due, Recorded, Said, Step};
+pub(crate) use directory::{Directory, Entry, Partial};
+pub(crate) use next::{Due, Recorded, Said, Step, is_next};
 
+mod directory;
 mod next;
 
 /// The longest record that is written. No [`Recorded::SHAPE`] allows a longer one.
@@ -41,6 +43,15 @@ const END: usize = 64 * 1024;
 /// anything is cut and before a record is acknowledged, but no file system checks and acts in one
 /// step, so a replacement in the very moment between the two goes unseen until the next check. Nor is
 /// a name synced that such a one gave the same file since this process found it.
+///
+/// What is on the way to a journal can only be synced if its absolute path, with every link in it
+/// followed, is not longer than the system takes. This is looked at when one is opened that has records
+/// and may be written to, and else before the first record that is added, and one with a longer path is
+/// refused then, even if a shorter one leads there. One that may only be read is replayed all the same.
+/// It cannot be looked at while this process works below a directory that it may not pass. A journal
+/// takes records then, also later on if it stays open, and they are kept, but it may have to be moved to
+/// a shorter path before it can be opened again. One is refused there too if that directory is so many
+/// levels up that `../..` and so on is longer than the system takes.
 #[derive(Clone, Debug)]
 pub(crate) struct Journal {
     path: PathBuf,
@@ -112,7 +123,7 @@ impl Journal {
         // Until it is known whether it can be replaced.
         journal.name = name;
 
-        let mut verify = |end: &mut Ending, record: Record<'_>| {
+        let mut verify = |end: &mut Ending, record: Record<'_>, is_ended| {
             // A field that the ledger ignores is not decoded, so nothing else would notice.
             let text = std::str::from_utf8(record.bytes).map_err(|error| {
                 let error = format!("line {}: {error}", record.number);
@@ -124,7 +135,8 @@ impl Journal {
             if bytes.is_empty() {
                 return Ok(());
             }
-            ledger(Step::Replay(Record { bytes, ..record }))
+            let record = Record { bytes, ..record };
+            ledger(Step::Replay { record, is_ended })
         };
         let held = file.metadata().map_err(failed("measure"))?;
         let mut log = Reader::new(LONGEST_HELD);
@@ -146,7 +158,7 @@ impl Journal {
             all.update(&buffer[..read]);
             let mut piece = &buffer[..read];
             while let Some(record) = log.next_record(&mut piece).map_err(too_long)? {
-                verify(&mut journal.end, record)?;
+                verify(&mut journal.end, record, true)?;
             }
         }
 
@@ -161,7 +173,7 @@ impl Journal {
         journal.len = len - tail.len() as u64;
         let mut end = journal.end.clone();
         match how {
-            End::Unended(record) => verify(&mut end, record)?,
+            End::Unended(record) => verify(&mut end, record, false)?,
             End::Torn { .. } => {
                 let unlike = |why| {
                     let error = "its last record is unfinished, but not as a crash leaves one";
@@ -185,6 +197,7 @@ impl Journal {
         {
             return Err(journal.refusal(&Closed::Changed).for_operator());
         }
+        ledger(Step::Sync)?;
         let kept = journal.to_keep(&file).map_err(failed("open"))?;
         let mut moved = None;
         let is_ended = writable && matches!(how, End::Unended(_));
@@ -220,6 +233,7 @@ impl Journal {
         // Even if that failed, as no later start finds what was moved.
         if let Some((kept_in, bytes)) = moved {
             tracing::warn!(
+                target: "lupum::journal",
                 journal = %path.display(),
                 kept_in = %kept_in.display(),
                 bytes,
@@ -235,6 +249,7 @@ impl Journal {
         }
         if is_ended {
             tracing::warn!(
+                target: "lupum::journal",
                 journal = %path.display(),
                 "ended the last line of the journal, which a crash left without its newline"
             );
@@ -263,26 +278,26 @@ impl Journal {
     /// After an error the journal does not hold the record, unless the error is
     /// [`JournalError::Uncertain`].
     pub(crate) fn append(&mut self, record: &impl Serialize) -> Result<(), JournalError> {
-        self.append_after(record, || Ok(()))
+        self.append_after(record, |_| Ok(()))
     }
 
     /// Runs `prepare` with the file locked and checked, then writes `record`. What `prepare` stores
     /// is safe from every other process that locks the journal, and is on disk before the record
-    /// if `prepare` syncs it.
+    /// if `prepare` syncs it. It is given the file, which must not be among what it replaces.
     pub(crate) fn append_after(
         &mut self,
         record: &impl Serialize,
-        prepare: impl FnOnce() -> io::Result<()>,
+        prepare: impl FnOnce(&File) -> io::Result<()>,
     ) -> Result<(), JournalError> {
         // Reported here too, because not every caller passes it on.
         self.write(record, prepare)
-            .inspect_err(|error| tracing::error!("{error:#}"))
+            .inspect_err(|error| tracing::error!(target: "lupum::journal", "{error:#}"))
     }
 
     fn write(
         &mut self,
         record: &impl Serialize,
-        prepare: impl FnOnce() -> io::Result<()>,
+        prepare: impl FnOnce(&File) -> io::Result<()>,
     ) -> Result<(), JournalError> {
         if let Some(why) = &self.closed {
             return Err(self.refusal(why));
@@ -317,7 +332,7 @@ impl Journal {
         let file = match open_regular(&options, self.name.as_deref().unwrap_or(&path)) {
             // A vanished file must not start over unnoticed.
             Err(error) if error.kind() == ErrorKind::NotFound && self.file.is_none() => {
-                create_directory(parent_of(&path)).map_err(failed("create the directory of"))?;
+                create_directory(&parent_of(&path)).map_err(failed("create the directory of"))?;
                 // Only a new file, and so not one that a link leads to.
                 options.create_new(true).open(&path)
             }
@@ -345,7 +360,7 @@ impl Journal {
                 self.to_keep(&file).map_err(failed("open"))?
             }
         };
-        prepare().map_err(failed("store what a record names in"))?;
+        prepare(&file).map_err(failed("store what a record names in"))?;
         // That may have taken long, and whoever does not take the lock did not wait.
         if !self.continues(&mut file, b"").map_err(failed("check"))? {
             return Err(self.close(Closed::Changed));
@@ -447,9 +462,9 @@ impl Journal {
             (&aside.file).write_all(tail)?;
             sync(&aside.file)?;
             // Not merely if possible: a power cut could then cost the tail both of its places.
-            sync_directory(parent_of(&aside.path))?;
+            sync_directory(&parent_of(&aside.path))?;
             // Nor may anything on the way there be lost, whoever made it.
-            sync_way_to(&aside.path, |error| {
+            sync_ways_to([&*aside.path], |error| {
                 error.kind() == ErrorKind::ReadOnlyFilesystem
             })?;
             // Both may have been changed, moved or replaced meanwhile. What was replayed has to be
@@ -614,10 +629,10 @@ impl Beside {
 }
 
 /// Whether `path` leads to `file`, which having opened or locked `file` does not ensure.
-fn leads_to(path: &Path, file: &File) -> io::Result<bool> {
+pub(crate) fn leads_to(path: &Path, file: &File) -> io::Result<bool> {
     match has(fs::metadata(path), file) {
         // No kind of error says that a link leads to itself.
-        Err(_) if matches!(names_on_the_way(path), Ok(None)) => Ok(false),
+        Err(_) if matches!(way_to(path), Ok(None)) => Ok(false),
         told => told,
     }
 }
@@ -657,7 +672,10 @@ fn has(found: io::Result<fs::Metadata>, file: &File) -> io::Result<bool> {
 /// Opens it, going by [`to_read`], but not if it is none, such as a pipe, reading which may never
 /// end.
 pub(crate) fn open_regular(options: &OpenOptions, path: &Path) -> io::Result<File> {
-    let file = options.open(path)?;
+    ensure_regular(options.open(path)?)
+}
+
+fn ensure_regular(file: File) -> io::Result<File> {
     if file.metadata()?.is_file() {
         Ok(file)
     } else {
@@ -676,9 +694,8 @@ fn is_same(one: &fs::Metadata, other: &fs::Metadata) -> bool {
     // likely. See [`lasting_name`].
     #[cfg(not(unix))]
     {
-        let same_age =
-            matches!((one.created(), other.created()), (Ok(one), Ok(other)) if one == other);
-        same_age && one.len() == other.len()
+        matches!((one.created(), other.created()), (Ok(one), Ok(other)) if one == other)
+            && one.len() == other.len()
     }
 }
 
@@ -708,12 +725,46 @@ pub(crate) fn to_read() -> OpenOptions {
     options
 }
 
-fn parent_of(path: &Path) -> &Path {
+/// The directory that `path` is an entry of.
+fn parent_of(path: &Path) -> Cow<'_, Path> {
     match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        None if !path.as_os_str().is_empty() => path,
-        _ => Path::new("."),
+        // Such as `..` or the working directory, whose name is not in the path.
+        parent
+            if path.file_name().is_none() && (parent.is_some() || path.as_os_str().is_empty()) =>
+        {
+            let above = path.join("..");
+            // It is longer than `path`, and may be too long where that is not.
+            if !fs::symlink_metadata(&above).is_err_and(|error| is_too_long(&error)) {
+                return above.into();
+            }
+            let names = way_to(path).ok().flatten().map(|way| way.names);
+            let real = names.and_then(|mut names| names.pop());
+            let real = real.filter(|real| real.file_name().is_some());
+            let real = real.or_else(|| fs::canonicalize(path).ok());
+            real.map_or(above, |real| parent_of(&real).into_owned())
+                .into()
+        }
+        Some(parent) if parent.as_os_str().is_empty() => Path::new(".").into(),
+        parent => parent.unwrap_or(path).into(),
     }
+}
+
+/// `number`, if a record may have it. None may have the greatest, so that every record has a next one
+/// and no number is used twice.
+pub(crate) fn usable_number(number: u64) -> Result<u64, String> {
+    if number == u64::MAX {
+        return Err(format!(
+            "no record may have the number {number}, as none could come after it"
+        ));
+    }
+    Ok(number)
+}
+
+/// [`usable_number`] for a new record. Reported here too, because not every caller passes it on.
+pub(crate) fn next_number(number: u64) -> Result<u64, String> {
+    usable_number(number).inspect_err(
+        |error| tracing::error!(target: "lupum::journal", "cannot add a record: {error}"),
+    )
 }
 
 /// Opens for writing if possible, and says whether it was, and the [`lasting_name`]. A read-only
@@ -832,15 +883,24 @@ fn write_and_sync(file: &mut File, line: &[u8]) -> Result<(), Unwritten> {
     sync(file).map_err(|error| Unwritten { part, error })
 }
 
-fn sync(file: &File) -> io::Result<()> {
+pub(crate) fn sync(file: &File) -> io::Result<()> {
     #[cfg(test)]
-    tests::SYNCED_FILES.with_borrow_mut(|synced| {
-        synced.push((
-            file.metadata().unwrap().len(),
-            tests::SYNCED.with_borrow(Vec::len),
-        ));
-    });
+    tests::is_synced(file)?;
     file.sync_all()
+}
+
+/// Like [`sync`], but on macOS much faster, as the drive may keep it in memory until the next one.
+pub(crate) fn hand_to_drive(file: &File) -> io::Result<()> {
+    #[cfg(test)]
+    tests::is_synced(file)?;
+    #[cfg(unix)]
+    let handed = rustix::io::retry_on_intr(|| rustix::fs::fsync(file)).map_err(io::Error::from);
+    #[cfg(not(unix))]
+    let handed = file.sync_all();
+    match handed {
+        Err(error) if is_unsupported(&error) => Ok(()),
+        handed => handed,
+    }
 }
 
 /// Whatever ends with the last [`END`] bytes of a journal, or with all if there are fewer.
@@ -889,7 +949,7 @@ pub(crate) fn create_directory(directory: &Path) -> io::Result<()> {
             io::Error::new(error.kind(), format!("cannot {doing} {directory}: {error}"))
         }
     };
-    let unsynced = |made: &Path| failed("sync", parent_of(made));
+    let unsynced = |made: &Path| failed("sync", &parent_of(made));
     let mut missing = Vec::new();
     for directory in directory.ancestors() {
         // The last one of a relative path is empty.
@@ -905,58 +965,146 @@ pub(crate) fn create_directory(directory: &Path) -> io::Result<()> {
             }
         }
     }
-    for directory in missing.into_iter().rev() {
+    for directory in missing.iter().rev() {
+        // It was there before what it follows.
+        if directory.ends_with("..") {
+            continue;
+        }
         match fs::create_dir(directory) {
             Err(error) if error.kind() == ErrorKind::AlreadyExists && directory.is_dir() => {}
             made => made.map_err(failed("create", directory))?,
         }
-        sync_directory_if_possible(parent_of(directory)).map_err(unsynced(directory))?;
+        sync_directory_if_possible(&parent_of(directory)).map_err(unsynced(directory))?;
     }
-    Ok(())
+    match missing.first() {
+        // As it was there, it is held to the same as at the next start, when nothing is missing.
+        Some(directory) if directory.ends_with("..") => {
+            sync_entry_of(directory).map_err(unsynced(directory))
+        }
+        _ => Ok(()),
+    }
 }
 
-/// Makes sure that a journal can be found after a power cut, as far as this process may. Whoever made
-/// any directory above it may have died before they could, and nothing tells how many they made.
-fn sync_name(path: &Path) -> io::Result<()> {
+/// Makes sure that a journal, or what is beside it, can be found after a power cut, as far as this
+/// process may. Whoever made any directory above it may have died before they could, and nothing tells
+/// how many they made.
+pub(crate) fn sync_name(path: &Path) -> io::Result<()> {
+    sync_names([path])
+}
+
+/// The same for many, with each directory synced only once.
+pub(crate) fn sync_names<'a>(paths: impl IntoIterator<Item = &'a Path>) -> io::Result<()> {
     // Such as a directory for everyone's files. This process made nothing in it that is on the way, or
     // `create_directory` would have failed.
-    sync_way_to(path, is_denied)
+    sync_ways_to(paths, is_denied)
 }
 
-/// Syncs the directory of every name on the way to `path`, and those above them unless one of these
-/// fails with an error that `is_fine`, or lets this process neither look nor make anything there.
-fn sync_way_to(path: &Path, is_fine: fn(&io::Error) -> bool) -> io::Result<()> {
-    let names = names_on_the_way(&std::path::absolute(path)?)?;
-    let names = names.ok_or_else(|| io::Error::other("its links lead nowhere"))?;
+/// Syncs the directory of every name on the way to `paths`, and those above them unless one of these
+/// fails with an error that `is_fine`, or lets this process neither look nor make anything there. One
+/// that denies it keeps none of the others from being synced.
+fn sync_ways_to<'a>(
+    paths: impl IntoIterator<Item = &'a Path>,
+    is_fine: fn(&io::Error) -> bool,
+) -> io::Result<()> {
+    let (mut names, mut above) = (Vec::new(), Vec::new());
+    for path in paths {
+        let way = match std::path::absolute(path).and_then(|path| way_to(&path)) {
+            // This process may work below a directory that it may not pass, where only a relative path
+            // leads anywhere.
+            Err(error) if path.is_relative() && is_fine(&error) => {
+                if above.is_empty() {
+                    above = names_above(is_fine)?;
+                }
+                way_to(path)?
+            }
+            way => way?,
+        };
+        let way = way.ok_or_else(leads_nowhere)?;
+        // A second try would pass by one that is left again and that the first could not sync.
+        names.extend(way.left.into_iter().chain(way.names));
+    }
     let mut synced = BTreeSet::new();
     // First what has to be, as a link may lead back to a directory above it.
+    let mut denied = None;
     for name in &names {
         if synced.insert(parent_of(name)) {
-            sync_entry_of(name)?;
-        }
-    }
-    for entry in names.iter().flat_map(|name| name.ancestors()) {
-        let directory = parent_of(entry);
-        if synced.insert(directory) {
-            match sync_entry_of(entry) {
-                Err(error) if is_fine(&error) => warn_unsynced(directory),
+            match sync_entry_of(name) {
+                Err(error) if is_denied(&error) => denied = Some(error),
                 synced => synced?,
             }
         }
     }
-    Ok(())
+    let mut passed = BTreeSet::new();
+    for name in names.iter().chain(&above) {
+        // Whatever is above one that was passed was passed too.
+        for entry in name.ancestors().take_while(|entry| passed.insert(*entry)) {
+            let directory = parent_of(entry);
+            if synced.insert(directory.clone()) {
+                match sync_entry_of(entry) {
+                    Err(error) if is_fine(&error) => warn_unsynced(&directory),
+                    synced => synced?,
+                }
+            }
+        }
+    }
+    denied.map_or(Ok(()), Err)
 }
 
-/// Every link on the way to `path`, wherever in it, and last the name that they lead to. `None` if
-/// there are more links than any system follows, as when one leads to itself.
-fn names_on_the_way(path: &Path) -> io::Result<Option<Vec<PathBuf>>> {
-    let (mut names, mut here, mut rest) = (Vec::new(), PathBuf::new(), path.to_owned());
+/// The relative paths of the directories above the working directory whose own entries this process
+/// can reach, up to the root or to a directory that fails with an error that `is_fine`.
+fn names_above(is_fine: fn(&io::Error) -> bool) -> io::Result<Vec<PathBuf>> {
+    let (mut names, mut here) = (Vec::new(), PathBuf::from(".."));
+    loop {
+        let next = here.join("..");
+        let above = match fs::metadata(&next) {
+            Err(error) if is_fine(&error) => {
+                warn_unsynced(&next);
+                return Ok(names);
+            }
+            found => found?,
+        };
+        // The root is in itself.
+        if is_same(&above, &fs::metadata(&here)?) {
+            return Ok(names);
+        }
+        names.push(std::mem::replace(&mut here, next));
+    }
+}
+
+/// What has to be there for a path to lead where it does. No name in it has a link above it.
+#[derive(Debug)]
+struct Way {
+    /// Every link, wherever it is, and last the name that they lead to.
+    names: Vec<PathBuf>,
+    /// The directories that `..` leaves again.
+    left: Vec<PathBuf>,
+}
+
+/// The way to `path`, or `None` if there are more links on it than any system follows, as when one
+/// leads to itself.
+fn way_to(path: &Path) -> io::Result<Option<Way>> {
+    let (mut names, mut left) = (Vec::new(), Vec::new());
+    let (mut here, mut rest) = (PathBuf::new(), path.to_owned());
     loop {
         let mut parts = rest.components();
         let Some(part) = parts.next() else {
             names.push(here);
-            return Ok(Some(names));
+            return Ok(Some(Way { names, left }));
         };
+        if part == Component::ParentDir {
+            // The root is in itself.
+            if here.has_root() && here.file_name().is_none() {
+                rest = parts.as_path().to_owned();
+                continue;
+            }
+            left.push(here.clone());
+            // Without it, as it is no link, or the path could become too long.
+            if here.file_name().is_some() {
+                here.pop();
+                rest = parts.as_path().to_owned();
+                continue;
+            }
+        }
         here.push(part);
         // The name of a drive alone leads to no file that could be looked at.
         let is_link = !matches!(part, Component::Prefix(_))
@@ -969,16 +1117,36 @@ fn names_on_the_way(path: &Path) -> io::Result<Option<Vec<PathBuf>>> {
             return Ok(None);
         }
         let target = fs::read_link(&here)?.join(parts);
-        let directory = parent_of(&here).to_owned();
-        names.push(std::mem::replace(&mut here, directory));
+        names.push(here.clone());
+        here.pop();
         rest = target;
     }
 }
 
+fn leads_nowhere() -> io::Error {
+    io::Error::other("its links lead nowhere")
+}
+
+/// Whether `path` is a link that leads to `name` in `directory`. An error if it cannot be followed to
+/// its end, as while a drive on the way is not connected.
+pub(crate) fn leads_by(path: &Path, directory: &fs::Metadata, name: &str) -> io::Result<bool> {
+    for passed in way_to(path)?.ok_or_else(leads_nowhere)?.names {
+        // Some file systems find a name in either case, and a directory by more than one path.
+        if passed
+            .file_name()
+            .is_some_and(|it| it.eq_ignore_ascii_case(name))
+            && is_same(&fs::metadata(parent_of(&passed))?, directory)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Makes sure that `path` can be found after a power cut. Whoever made it may have died before they
 /// could.
-fn sync_entry_of(path: &Path) -> io::Result<()> {
-    let directory = parent_of(path);
+pub(crate) fn sync_entry_of(path: &Path) -> io::Result<()> {
+    let directory = &*parent_of(path);
     match sync_directory_if_possible(directory) {
         // As the parent of a home directory may be. But whoever can make files where they cannot
         // look may have made this one too.
@@ -1002,8 +1170,12 @@ fn sync_entry_of(path: &Path) -> io::Result<()> {
     }
 }
 
+fn is_too_long(error: &io::Error) -> bool {
+    error.kind() == ErrorKind::InvalidFilename
+}
+
 /// Whether nobody could do this who may do no more than this process.
-fn is_denied(error: &io::Error) -> bool {
+pub(crate) fn is_denied(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
@@ -1012,6 +1184,7 @@ fn is_denied(error: &io::Error) -> bool {
 
 fn warn_unsynced(directory: &Path) {
     tracing::warn!(
+        target: "lupum::journal",
         directory = %directory.display(),
         "may not sync this directory, so a power cut soon after what leads to a journal was made in \
          it could still lose that"
@@ -1030,7 +1203,26 @@ pub(crate) fn sync_directory_if_possible(directory: &Path) -> io::Result<()> {
 /// it, and on some file systems elsewhere.
 fn sync_directory(directory: &Path) -> io::Result<()> {
     #[cfg(test)]
+    before_syncing(directory);
+    open_directory(directory)?.sync_all()
+}
+
+#[cfg(test)]
+fn before_syncing(directory: &Path) {
     tests::SYNCED.with_borrow_mut(|synced| synced.push(directory.to_owned()));
+    if let Some(meanwhile) = tests::BEFORE_SYNCING.take() {
+        meanwhile(directory);
+    }
+}
+
+#[cfg(test)]
+fn before_opening(directory: &Path) {
+    if let Some(meanwhile) = tests::BEFORE_OPENING.take() {
+        meanwhile(directory);
+    }
+}
+
+fn open_directory(directory: &Path) -> io::Result<File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -1039,7 +1231,7 @@ fn sync_directory(directory: &Path) -> io::Result<()> {
         options
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NONBLOCK);
-        options.open(directory)?.sync_all()
+        options.open(directory)
     }
     #[cfg(not(unix))]
     {
@@ -1388,7 +1580,7 @@ pub(crate) mod tests {
 
     thread_local! {
         /// The directories that this test had synced.
-        pub(super) static SYNCED: std::cell::RefCell<Vec<PathBuf>> = const {
+        pub(crate) static SYNCED: std::cell::RefCell<Vec<PathBuf>> = const {
             std::cell::RefCell::new(Vec::new())
         };
         pub(super) static UNLOCKING_FAILS: Cell<bool> = const { Cell::new(false) };
@@ -1396,10 +1588,24 @@ pub(crate) mod tests {
         static AFTER_READING: std::cell::RefCell<Option<Box<dyn FnMut()>>> = const {
             std::cell::RefCell::new(None)
         };
+        /// Is called once, before this test syncs the next directory.
+        pub(crate) static BEFORE_SYNCING: Cell<Option<fn(&Path)>> = const { Cell::new(None) };
+        /// How this test has the next sync of a file fail.
+        pub(crate) static SYNC_FAILS: Cell<Option<ErrorKind>> = const { Cell::new(None) };
+        /// How opening the next directory to hold fails.
+        pub(crate) static HOLDING_FAILS: Cell<Option<ErrorKind>> = const { Cell::new(None) };
+        /// The same, before a file is opened in a [`Directory`].
+        pub(crate) static BEFORE_OPENING: Cell<Option<fn(&Path)>> = const { Cell::new(None) };
         /// How long each file was as this test had it synced, and after how many of those.
-        pub(super) static SYNCED_FILES: std::cell::RefCell<Vec<(u64, usize)>> = const {
+        pub(crate) static SYNCED_FILES: std::cell::RefCell<Vec<(u64, usize)>> = const {
             std::cell::RefCell::new(Vec::new())
         };
+    }
+
+    pub(super) fn is_synced(file: &File) -> io::Result<()> {
+        let synced = (file.metadata()?.len(), SYNCED.with_borrow(Vec::len));
+        SYNCED_FILES.with_borrow_mut(|files| files.push(synced));
+        SYNC_FAILS.take().map_or(Ok(()), |kind| Err(kind.into()))
     }
 
     pub(super) fn has_read() {
@@ -1432,14 +1638,14 @@ pub(crate) mod tests {
         let mut records = Vec::new();
         let journal = Journal::open::<Entry>(path.to_owned(), |step| {
             let record = match step {
-                Step::Replay(record) => record,
+                Step::Replay { record, .. } => record,
                 Step::Field(name, _, due) => {
                     if name == "id" {
                         *due = Due::one_of([records.last().map_or(1, |id| id + 1)]);
                     }
                     return Ok(());
                 }
-                Step::Seal(_) => return Ok(()),
+                Step::Seal(_) | Step::Sync => return Ok(()),
             };
             let entry: Entry = serde_json::from_slice(record.bytes).map_err(|e| e.to_string())?;
             assert!(entry.note.is_empty() || entry.note.len() > 2);
@@ -1618,12 +1824,13 @@ pub(crate) mod tests {
     #[test]
     #[cfg(unix)]
     fn a_line_that_is_not_there_for_good_is_known_to_be_there_or_not() {
-        // A pipe takes what it is given, but cannot be synced.
-        let (reader, writer) = io::pipe().unwrap();
-        let mut writer = File::from(std::os::fd::OwnedFd::from(writer));
-        let mut written = || write_and_sync(&mut writer, b"line\n").map_err(|error| error.part);
+        // A socket takes what it is given, but cannot be synced.
+        let (socket, _other_end) = std::os::unix::net::UnixStream::pair().unwrap();
+        let mut file = File::from(std::os::fd::OwnedFd::from(socket.try_clone().unwrap()));
+        let mut written = || write_and_sync(&mut file, b"line\n").map_err(|error| error.part);
         assert_eq!(written(), Err(5));
-        drop(reader);
+        // Unlike a closed reader, of which a process that is just being started has a copy.
+        socket.shutdown(std::net::Shutdown::Write).unwrap();
         assert_eq!(written(), Err(0));
     }
 
@@ -1833,6 +2040,8 @@ pub(crate) mod tests {
         assert_eq!(create_directory(&inner).is_err(), unsynced);
         fs::set_permissions(&outer, fs::Permissions::from_mode(0o100)).unwrap();
         create_directory(&inner).unwrap();
+        create_directory(&inner.join("new/../next")).unwrap();
+        assert!(inner.join("next").is_dir());
         fs::set_permissions(&outer, fs::Permissions::from_mode(0o700)).unwrap();
         // However long its name is.
         let long = outer.join("d".repeat(255));
@@ -1849,6 +2058,75 @@ pub(crate) mod tests {
         fs::write(outer.join("file"), "").unwrap();
         assert!(create_directory(&outer.join("file")).is_err());
         assert!(create_directory(&outer.join("file/inner")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_a_new_directory_leads_back_to_is_held_to_the_same_at_every_start() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let outer = temporary_dir("journal-led-back").join("outer");
+        let kept = outer.join("a/b");
+        create_directory(&kept).unwrap();
+        // This is `outer/a`, whose entry cannot be synced, as `outer` cannot be opened. But one can be
+        // made in it.
+        let back = kept.join("new/../..");
+        fs::set_permissions(&outer, fs::Permissions::from_mode(0o300)).unwrap();
+        let unsynced = File::open(&outer).is_err();
+        for is_made in [false, true, true] {
+            assert_eq!(kept.join("new").exists(), is_made);
+            assert_eq!(create_directory(&back).is_err(), unsynced);
+        }
+        // Where nobody here can make one, it is as good as synced.
+        for mode in [0o100, 0o700] {
+            fs::remove_dir(kept.join("new")).unwrap();
+            fs::set_permissions(&outer, fs::Permissions::from_mode(mode)).unwrap();
+            for _ in 0..2 {
+                create_directory(&back).unwrap();
+            }
+        }
+        // `outer/a/b` is only passed, and what is made in it can be synced.
+        fs::remove_dir(kept.join("new")).unwrap();
+        fs::set_permissions(&outer, fs::Permissions::from_mode(0o300)).unwrap();
+        for _ in 0..2 {
+            create_directory(&kept.join("new/../../next")).unwrap();
+        }
+        fs::set_permissions(&outer, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(outer.join("a/next").is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_a_path_only_passes_through_has_to_be_synced_before_a_record_but_not_to_replay() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = temporary_dir("journal-passed");
+        let outer = dir.join("outer");
+        fs::create_dir_all(dir.join("inner/state")).unwrap();
+        fs::create_dir(&outer).unwrap();
+        symlink(dir.join("inner"), outer.join("link")).unwrap();
+        let linked = outer.join("link/state/linked.jsonl");
+        fs::write(&linked, "{\"id\":1}\n").unwrap();
+        let passed = outer.join("new/../../passed.jsonl");
+        // Directories can be made in this one, but it cannot be opened to be synced.
+        fs::set_permissions(&outer, fs::Permissions::from_mode(0o300)).unwrap();
+        let unsynced = File::open(&outer).is_err();
+        let made = create_directory(passed.parent().unwrap());
+        assert_eq!(made.is_err(), unsynced);
+        assert!(outer.join("new").is_dir());
+        for (path, held) in [(&passed, &[][..]), (&linked, &[1]), (&passed, &[])] {
+            if !unsynced {
+                continue;
+            }
+            create_directory(path.parent().unwrap()).unwrap();
+            let (mut journal, ids) = open(path).unwrap();
+            assert_eq!(ids, held);
+            assert!(journal.append(&json!({ "id": 2 })).is_err());
+        }
+        fs::set_permissions(&outer, fs::Permissions::from_mode(0o700)).unwrap();
+        for (path, held) in [(&passed, &[][..]), (&linked, &[1])] {
+            takes_one_more(path, held);
+        }
     }
 
     #[test]
@@ -1886,6 +2164,39 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn what_a_record_names_is_stored_first_or_the_record_is_not_written() {
+        let path = temporary_dir("journal-prepare").join("journal.jsonl");
+        let mut journal = open(&path).unwrap().0;
+        let failed =
+            journal.append_after(&json!({ "id": 1 }), |_| Err(ErrorKind::StorageFull.into()));
+        assert!(failed.is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"");
+        let prepared = journal.append_after(&json!({ "id": 1 }), |_| {
+            assert_eq!(fs::metadata(&path).unwrap().len(), 0);
+            let other = File::open(&path).unwrap();
+            assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)));
+            Ok(())
+        });
+        assert!(prepared.is_ok());
+        assert_eq!(open(&path).unwrap().1, [1]);
+    }
+
+    #[test]
+    #[cfg(unix)] // Windows lets nobody else write to a locked file.
+    fn a_record_is_written_only_after_what_was_there_before_its_objects_were_stored() {
+        let path = temporary_dir("journal-prepared").join("journal.jsonl");
+        fs::write(&path, "{\"id\":1}\n").unwrap();
+        for held in ["", "{\"id\":7}\n"] {
+            let mut journal = open(&path).unwrap().0;
+            let changed = journal.append_after(&json!({ "id": 2 }), |_| fs::write(&path, held));
+            assert!(matches!(changed, Err(JournalError::Changed { .. })));
+            assert!(journal.append(&json!({ "id": 2 })).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), held);
+            fs::write(&path, "{\"id\":1}\n").unwrap();
+        }
+    }
+
     #[cfg(unix)] // Nothing is repaired elsewhere.
     #[test]
     fn a_journal_with_the_longest_name_there_can_be_is_repaired_too() {
@@ -1915,7 +2226,7 @@ pub(crate) mod tests {
         let secret = "not for callers";
         let mut refused = vec![
             journal
-                .append_after(&json!({ "id": 1 }), || Err(io::Error::other(secret)))
+                .append_after(&json!({ "id": 1 }), |_| Err(io::Error::other(secret)))
                 .unwrap_err(),
             JournalError::Uncertain {
                 path: path.clone(),
@@ -2161,7 +2472,7 @@ pub(crate) mod tests {
             let mut journal = open(&path).unwrap().0;
             journal.append(&json!({ "id": 1 })).unwrap();
             let elsewhere = path.with_extension("elsewhere");
-            let result = journal.append_after(&json!({ "id": 2 }), || {
+            let result = journal.append_after(&json!({ "id": 2 }), |_| {
                 fs::rename(&path, &elsewhere)?;
                 if replaced {
                     fs::copy(&elsewhere, &path)?;
@@ -2286,7 +2597,7 @@ pub(crate) mod tests {
             fs::write(&path, held).unwrap();
             let changed = held.replacen('1', "7", 1);
             let result = Journal::open::<Entry>(path.clone(), |step| {
-                if let Step::Replay(record) = step
+                if let Step::Replay { record, .. } = step
                     && record.number == 2
                 {
                     fs::write(&path, &changed).unwrap();
@@ -2302,14 +2613,14 @@ pub(crate) mod tests {
     #[test]
     fn a_name_that_cannot_be_looked_at_is_not_taken_for_one_that_is_no_link() {
         let dir = temporary_dir("journal-unlooked");
-        let missing = names_on_the_way(&dir.join("missing")).unwrap_err();
+        let missing = way_to(&dir.join("missing")).unwrap_err();
         assert_eq!(missing.kind(), ErrorKind::NotFound);
         assert!(sync_name(&dir.join("missing")).is_err());
         #[cfg(unix)]
         {
             let link = dir.join("link");
             symlink(&link, &link).unwrap();
-            assert!(matches!(names_on_the_way(&link), Ok(None)));
+            assert!(matches!(way_to(&link), Ok(None)));
             assert!(sync_name(&link).is_err());
         }
     }
@@ -2692,7 +3003,7 @@ pub(crate) mod tests {
     fn a_directory_is_synced_until_the_journal_is_in_it() {
         let path = temporary_dir("journal-linked").join("journal.jsonl");
         let mut journal = open(&path).unwrap().0;
-        let failed = journal.append_after(&json!({ "id": 1 }), || Err(io::Error::other("no")));
+        let failed = journal.append_after(&json!({ "id": 1 }), |_| Err(io::Error::other("no")));
         assert!(failed.is_err() && path.exists() && !journal.linked);
         fs::remove_file(&path).unwrap();
         journal.append(&json!({ "id": 1 })).unwrap();
@@ -2794,10 +3105,10 @@ pub(crate) mod tests {
         };
         let mut journal = open(&path).unwrap().0;
         // A try that failed does not tie it to a file that it wrote nothing to.
-        let failed = journal.append_after(&json!({ "id": 1 }), || Err(ErrorKind::Other.into()));
+        let failed = journal.append_after(&json!({ "id": 1 }), |_| Err(ErrorKind::Other.into()));
         assert!(matches!(failed, Err(JournalError::Io { .. })));
         lead_to(&copy).unwrap();
-        let refused = journal.append_after(&json!({ "id": 1 }), || lead_to(&own));
+        let refused = journal.append_after(&json!({ "id": 1 }), |_| lead_to(&own));
         assert!(matches!(refused, Err(JournalError::Changed { .. })));
         for either in [own, copy] {
             assert!(fs::read(&either).unwrap().is_empty());
@@ -2807,6 +3118,8 @@ pub(crate) mod tests {
     #[cfg(unix)]
     #[test]
     fn every_link_on_the_way_to_a_journal_is_synced_like_the_journal() {
+        use std::os::unix::fs::PermissionsExt;
+
         let dir = temporary_dir("journal-links");
         let names = ["first", "second", "third", "state", "volume/data/audit"];
         let [first, second, third, state, audit] = names.map(|name| {
@@ -2843,12 +3156,173 @@ pub(crate) mod tests {
             let once: std::collections::BTreeSet<_> = synced.iter().collect();
             assert!(synced.len() < once.len() + 3, "{synced:?}");
         }
+        // One that may not be synced is an error, but keeps none of the others from it.
+        let may = |mode| fs::set_permissions(&second, fs::Permissions::from_mode(mode)).unwrap();
+        may(0o300);
+        let is_denied = File::open(&second).is_err();
+        SYNCED.take();
+        let refused = sync_name(&first.join("journal.jsonl")).is_err();
+        may(0o700);
+        assert_eq!(refused, is_denied);
+        let mut synced = SYNCED.take().into_iter();
+        let third = fs::canonicalize(&third).unwrap();
+        assert!(synced.any(|it| fs::canonicalize(it).unwrap() == third));
+    }
+
+    /// Runs this test again in a process that works in `directory`, as only one of its own can, and
+    /// that has `value` in the environment as `name`. Fails with what it printed.
+    #[cfg(unix)]
+    pub(crate) fn run_again_in(directory: &Path, name: &str, value: &Path) -> Result<(), String> {
+        let test = std::thread::current().name().unwrap().to_owned();
+        let ran = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test])
+            .env(name, value)
+            .current_dir(directory)
+            .output()
+            .map_err(|error| error.to_string())?;
+        let said = String::from_utf8_lossy(&ran.stdout);
+        if ran.status.success() && said.contains("1 passed") {
+            Ok(())
+        } else {
+            Err(said.into_owned())
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_journal_below_a_directory_that_may_not_be_passed_takes_records() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        const CLOSED: &str = "LUPUM_TEST_CLOSED_ABOVE_JOURNAL";
+        let allow = |directory: &Path, mode| {
+            fs::set_permissions(directory, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // The other process is told which one to close.
+        let Some(closed) = std::env::var_os(CLOSED) else {
+            let closed = fs::canonicalize(temporary_dir("journal-below")).unwrap();
+            let work = closed.join("outer/inner/work");
+            fs::create_dir_all(&work).unwrap();
+            let ran = run_again_in(&work, CLOSED, &closed);
+            allow(&closed, 0o700);
+            ran.unwrap();
+            assert!(work.join("data/journal.jsonl").is_file());
+            return;
+        };
+        assert_eq!(fs::canonicalize("../../..").unwrap(), closed);
+        fs::create_dir("../sibling").unwrap();
+        let node = |path: &Path| fs::metadata(path).unwrap().ino();
+        let reachable = ["data", ".", "..", "../.."].map(Path::new);
+        allow(Path::new(&closed), 0o000);
+        for id in [1, 2] {
+            SYNCED.take();
+            let (mut journal, held) = open(Path::new("data/journal.jsonl")).unwrap();
+            assert_eq!(held.len(), id - 1);
+            journal.append(&json!({ "id": id })).unwrap();
+            let synced = SYNCED.take();
+            for directory in reachable {
+                let is_it =
+                    |it: &PathBuf| fs::metadata(it).is_ok_and(|it| it.ino() == node(directory));
+                assert!(synced.iter().any(is_it), "{directory:?}: {synced:?}");
+            }
+        }
+        // A link here leads on from here, without a `.` before it that could make the path too long.
+        std::os::unix::fs::symlink("data", "link").unwrap();
+        let way = way_to(Path::new("link/journal.jsonl")).unwrap().unwrap();
+        assert_eq!(way.names, ["link", "data/journal.jsonl"].map(Path::new));
+        // What a path leaves by `..` has to be synced here too.
+        let beside = Path::new("../sibling/journal.jsonl");
+        takes_one_more(beside, &[]);
+        allow(Path::new(".."), 0o300);
+        let unsynced = File::open("..").is_err();
+        let mut journal = open(beside).unwrap().0;
+        assert_eq!(journal.append(&json!({ "id": 2 })).is_err(), unsynced);
+        allow(Path::new(".."), 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_journal_with_the_longest_path_there_can_be_takes_records() {
+        // It may be behind a link.
+        let dir = fs::canonicalize(temporary_dir("journal-far")).unwrap();
+        for held in [&[][..], &[1]] {
+            takes_one_more(&longest_in(&dir), held);
+        }
+    }
+
+    /// The longest path there can be to a journal below `dir`, which is not empty.
+    #[cfg(unix)]
+    fn longest_in(dir: &Path) -> PathBuf {
+        // Without the zero at its end.
+        let longest = libc::PATH_MAX as usize - 1;
+        let mut path = dir.as_os_str().to_owned();
+        while path.len() + "/d/../j".len() < longest {
+            let left = longest - path.len() - "/d/../j".len() - 1;
+            // No name may have more than 255 bytes, nor may a single one be left for a separator.
+            let len = if left > 200 { 100 } else { left.max(1) };
+            path.push(format!("/{}", "a".repeat(len)));
+        }
+        fs::create_dir_all(Path::new(&path).join("d")).unwrap();
+        path.push("/d/../j");
+        assert_eq!(path.len(), longest);
+        path.into()
+    }
+
+    #[cfg(unix)]
+    fn takes_one_more(path: &Path, held: &[u64]) {
+        let (mut journal, ids) = open(path).unwrap();
+        assert_eq!(ids, held);
+        journal.append(&json!({ "id": held.len() + 1 })).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_way_does_not_grow_where_a_link_leads_above_the_root() {
+        let dir = fs::canonicalize(temporary_dir("journal-root")).unwrap();
+        let link = dir.join("link");
+        let above = format!("/{}{}", "../".repeat(300), dir.display());
+        std::os::unix::fs::symlink(above, &link).unwrap();
+        let far = longest_in(&dir);
+        takes_one_more(&far, &[]);
+        let way = way_to(&link.join(far.strip_prefix(&dir).unwrap()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(way.names, [link, dir.join(fs::canonicalize(&far).unwrap())]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_journal_too_far_below_for_its_whole_path_is_refused() {
+        const FAR: &str = "LUPUM_TEST_FAR_BELOW";
+        let path = Path::new("b").join("b".repeat(200)).join("journal.jsonl");
+        if std::env::var_os(FAR).is_some() {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "{\"id\":1}\n").unwrap();
+            assert!(open(&path).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "{\"id\":1}\n");
+            return;
+        }
+        let mut work = fs::canonicalize(temporary_dir("journal-too-far")).unwrap();
+        while work.as_os_str().len() + 150 < libc::PATH_MAX as usize {
+            work.push("a".repeat(100));
+        }
+        fs::create_dir_all(&work).unwrap();
+        run_again_in(&work, FAR, &work).unwrap();
     }
 
     #[test]
     fn every_path_has_a_directory_to_sync() {
-        for (path, directory) in [("a/b", "a"), ("a", "."), ("/a", "/"), ("/", "/")] {
-            assert_eq!(parent_of(Path::new(path)), Path::new(directory));
+        for (path, directory) in [
+            ("a/b", "a"),
+            ("a", "."),
+            ("/a", "/"),
+            ("/", "/"),
+            ("", ".."),
+            (".", "./.."),
+            ("..", "../.."),
+            ("a/..", "a/../.."),
+            ("a/.", "."),
+        ] {
+            assert_eq!(parent_of(Path::new(path)), Path::new(directory), "{path}");
         }
     }
 }

@@ -1,4 +1,4 @@
-//! HTTP endpoints for inspecting and invoking capability-gated [`lupum_plugin`] plugins.
+//! HTTP endpoints for inspecting and invoking capability-gated [`crate::lupum_plugin`] plugins.
 //!
 //! Preserves raw JSON request and response payloads via [`serde_json::value::RawValue`] so
 //! `beowulf` enforces exact duplicate-key rejection and precision-preserving JSON sanitization
@@ -8,13 +8,13 @@
 //! plugin implementations must honor the admitted `is_external_egress` flag and hosts must not
 //! rely on untrusted callers to downgrade the sensitivity classification of host-owned data.
 
-use axum::Json;
-use axum::extract::State;
-use axum::http::StatusCode;
-use lupum_plugin::{
+use crate::lupum_plugin::{
     LicensePolicy, OperationName, PluginError, PluginExecutionError, PluginId, PluginLicense,
     PluginManifest,
 };
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use wolves::{BoundedSecurityReport, DataClassification};

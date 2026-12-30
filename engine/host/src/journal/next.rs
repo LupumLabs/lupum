@@ -11,13 +11,20 @@ use serde_json::{Map, Value};
 /// What a ledger is asked for as its journal is opened.
 pub(crate) enum Step<'a, T> {
     /// To verify the next record, and hold what it says.
-    Replay(Record<'a>),
+    Replay {
+        record: Record<'a>,
+        /// Whether its newline is there. If not, it is the last one, and gets its newline once it is
+        /// verified.
+        is_ended: bool,
+    },
     /// To tell what it may write for the field of this name in the record that comes after all of
     /// those, going by what that one says. Only what the record can go on from is named, and whatever is
     /// due has to leave something that is for the fields after it.
     Field(&'a str, &'a Said, &'a mut Due),
     /// To give that record its [`Recorded::SEALS`].
     Seal(&'a mut T),
+    /// To make what the records name last. All were replayed, and the journal is synced next.
+    Sync,
 }
 
 /// What a ledger keeps in its journal. One that was read is written again just as it was.
@@ -97,6 +104,10 @@ pub(crate) enum Due {
         is: fn(&str) -> bool,
         ends: &'static [&'static str],
     },
+    /// A number that is no greater.
+    UpTo(u64),
+    /// Whatever has its shape but this, as JSON: a text that is as long as any other there.
+    AnyBut(String),
 }
 
 impl Due {
@@ -131,6 +142,8 @@ impl Due {
             Self::Text { is, .. } => {
                 serde_json::from_slice::<String>(said).is_ok_and(|text| is(&text))
             }
+            Self::UpTo(most) => serde_json::from_slice(said).is_ok_and(|said: u64| said <= *most),
+            Self::AnyBut(value) => value.as_bytes() != said,
         }
     }
 
@@ -141,12 +154,18 @@ impl Due {
         let is_one = |value: &[u8]| is_whole(value) && self.is(value);
         match (self, shape.names()) {
             (Self::Any, _) => true,
+            // Only its quote is to come once every character is there.
+            (Self::AnyBut(value), _) => {
+                !(value.as_bytes().starts_with(said) && value.len() <= said.len() + 1)
+            }
             (Self::OneOf(values), _) => values.iter().any(|value| is_whole(value.as_bytes())),
             (_, Some(names)) => names.iter().any(|name| is_one(&as_json(name))),
             (Self::Text { is, ends }, None) => texts_from(said).any(|text| {
                 let mut ended = ends.iter().map(|end| [&text, *end].concat());
                 ended.any(|text| is(&text) && is_whole(&as_json(&text)))
             }),
+            // More digits only make it greater.
+            (Self::UpTo(_), None) => is_one(if said.is_empty() { b"0" } else { said }),
         }
     }
 }
@@ -182,7 +201,7 @@ fn texts_from(said: &[u8]) -> impl Iterator<Item = String> {
 ///
 /// It cannot know what it was asked to record, nor whether there was anything with such a digest. So
 /// the tail is moved, not removed.
-pub(super) fn is_next<T: Recorded>(
+pub(crate) fn is_next<T: Recorded>(
     tail: &[u8],
     mut ledger: impl FnMut(Step<'_, T>) -> Result<(), String>,
 ) -> Result<bool, String> {
@@ -438,6 +457,36 @@ mod tests {
     }
 
     #[test]
+    fn a_text_that_is_ruled_out_is_told_before_its_quote() {
+        #[derive(Deserialize, Serialize)]
+        struct Digest {}
+
+        impl Recorded for Digest {
+            const FIELDS: &'static [Field] = &[Field::always("digest", Shape::hex(4))];
+            const SEALS: &'static [&'static str] = &[];
+        }
+
+        for (said, may_be_left) in [
+            ("", true),
+            ("\"", true),
+            ("\"09a", true),
+            ("\"09af", false),
+            ("\"09af\"", false),
+            ("\"09ae", true),
+            ("\"09ae\"", true),
+        ] {
+            let tail = format!("{{\"digest\":{said}");
+            let judged = is_next::<Digest>(tail.as_bytes(), |step| {
+                if let Step::Field(_, _, due) = step {
+                    *due = Due::AnyBut(r#""09af""#.into());
+                }
+                Ok(())
+            });
+            assert_eq!(judged, Ok(may_be_left), "{tail}");
+        }
+    }
+
+    #[test]
     fn nothing_is_asked_about_what_is_not_torn() {
         for tail in ["{\"id\":x", "\"id\":1", "{\"id\":1}"] {
             let judged = is_next::<Entry>(tail.as_bytes(), |_| Err("asked".into()));
@@ -591,6 +640,11 @@ mod tests {
             (Due::cleaned::<3>(), "\"aa\\", &TEXT, false),
             (starting('c'), "\"c", &TEXT, true),
             (starting('c'), "\"cc", &TEXT, false),
+            (Due::UpTo(7), "", &Shape::COUNT, true),
+            (Due::UpTo(7), "7", &Shape::COUNT, true),
+            (Due::UpTo(7), "8", &Shape::COUNT, false),
+            (Due::UpTo(7), "", &NAMES, false),
+            (Due::UpTo(7), "", &TEXT, false),
         ] {
             assert_eq!(
                 due.starts_with(start.as_bytes(), shape),

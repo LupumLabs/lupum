@@ -14,6 +14,10 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 use crate::wolfgang;
+use maximum::media::{ImageFormat, ImageHeader, image_header};
+pub use maximum::media::{
+    KALOS_DISPLAY_MAX_AXIS, KALOS_DISPLAY_MAX_PIXELS, KALOS_SHADER_MODES, KalosImageMetadata,
+};
 
 /// Maximum encoded binary media payload accepted by the Kalos media analyzer (8 MiB).
 pub const MAX_KALOS_MEDIA_BYTES: usize = 8 * 1024 * 1024;
@@ -29,24 +33,6 @@ pub const MAX_KALOS_MP4_DEPTH: usize = 12;
 
 /// Maximum tracks parsed from one MP4 `moov` box.
 pub const MAX_KALOS_MP4_TRACKS: usize = 32;
-
-/// Maximum pixel axis in `kalos-display`'s bounded RGBA raster target.
-pub const KALOS_DISPLAY_MAX_AXIS: u32 = 2048;
-
-/// Maximum pixel count in `kalos-display`'s `NaturalSize` admission bound (64 MiB RGBA).
-pub const KALOS_DISPLAY_MAX_PIXELS: u64 = 1 << 24;
-
-/// Closed catalogue of host-owned WGSL optical shader modes supported by `kalos-display`.
-pub const KALOS_SHADER_MODES: [&str; 8] = [
-    "original",
-    "blueprint",
-    "engraving",
-    "glass",
-    "halftone",
-    "kaleidoscope",
-    "prism",
-    "relief",
-];
 
 /// Supported document authoring formats.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -310,27 +296,6 @@ pub struct KalosMp4Metadata {
     pub top_level_boxes: Vec<KalosMp4Box>,
     /// Parsed tracks inside `moov`.
     pub tracks: Vec<KalosMp4Track>,
-}
-
-/// Header-only raster image inspection metadata.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct KalosImageMetadata {
-    /// Pixel width.
-    pub width: u32,
-    /// Pixel height.
-    pub height: u32,
-    /// Bits per channel, when advertised by the format header.
-    pub bit_depth: Option<u8>,
-    /// Human-readable color model (for example `"RGBA"`, `"RGB"`, `"YCbCr"`).
-    pub color_model: String,
-    /// Decoded 8-bit RGBA byte footprint (`width * height * 4`).
-    pub decoded_rgba_bytes: u64,
-    /// True when dimensions fit `kalos-display`'s `2048x2048` single-raster target directly.
-    pub fits_kalos_display_direct: bool,
-    /// True when pixel count fits `kalos-display`'s `NaturalSize::MAX_PIXELS` decode budget.
-    pub fits_kalos_decode_budget: bool,
-    /// Host-owned `kalos-display` WGSL optical shader modes compatible with this image.
-    pub recommended_shader_modes: Vec<String>,
 }
 
 /// Header-only PDF container inspection metadata.
@@ -739,51 +704,15 @@ pub fn analyze_media_bytes(filename: &str, bytes: &[u8]) -> Result<KalosMediaRep
         });
     }
 
-    if bytes.starts_with(&[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n']) {
-        let image = parse_png_header(bytes)?;
-        if !image.fits_kalos_decode_budget {
+    if let Some(ImageHeader { format, image }) =
+        image_header(bytes).map_err(|error| error.to_string())?
+    {
+        if format != ImageFormat::Webp && !image.fits_kalos_decode_budget {
             warnings.push("image exceeds kalos-display 16M-pixel decode budget".into());
         }
         return Ok(KalosMediaReport {
             media_kind: "image".into(),
-            format: "png".into(),
-            filename: filename.to_owned(),
-            byte_len: bytes.len(),
-            content_sha256,
-            mp4: None,
-            image: Some(image),
-            pdf: None,
-            docx: None,
-            warnings,
-            archived_object: None,
-        });
-    }
-
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        let image = parse_jpeg_header(bytes)?;
-        if !image.fits_kalos_decode_budget {
-            warnings.push("image exceeds kalos-display 16M-pixel decode budget".into());
-        }
-        return Ok(KalosMediaReport {
-            media_kind: "image".into(),
-            format: "jpeg".into(),
-            filename: filename.to_owned(),
-            byte_len: bytes.len(),
-            content_sha256,
-            mp4: None,
-            image: Some(image),
-            pdf: None,
-            docx: None,
-            warnings,
-            archived_object: None,
-        });
-    }
-
-    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        let image = parse_webp_header(bytes)?;
-        return Ok(KalosMediaReport {
-            media_kind: "image".into(),
-            format: "webp".into(),
+            format: format.as_str().into(),
             filename: filename.to_owned(),
             byte_len: bytes.len(),
             content_sha256,
@@ -1490,147 +1419,6 @@ fn parse_mp4_trak(
         keyframe_count,
         estimated_fps,
     }))
-}
-
-fn parse_png_header(bytes: &[u8]) -> Result<KalosImageMetadata, String> {
-    if bytes.len() < 29 || &bytes[12..16] != b"IHDR" {
-        return Err("PNG missing IHDR header chunk".into());
-    }
-    let width = read_be_u32(bytes, 16)?;
-    let height = read_be_u32(bytes, 20)?;
-    if width == 0 || height == 0 {
-        return Err("PNG has zero width or height".into());
-    }
-    let bit_depth = bytes[24];
-    let color_model = match bytes[25] {
-        0 => "Grayscale",
-        2 => "RGB",
-        3 => "Indexed",
-        4 => "Grayscale+Alpha",
-        6 => "RGBA",
-        _ => "Unknown",
-    };
-    Ok(build_image_metadata(
-        width,
-        height,
-        Some(bit_depth),
-        color_model,
-    ))
-}
-
-fn parse_jpeg_header(bytes: &[u8]) -> Result<KalosImageMetadata, String> {
-    let mut i = 2usize;
-    let mut segments = 0usize;
-    while i + 1 < bytes.len() && segments < 1024 {
-        segments += 1;
-        while i < bytes.len() && bytes[i] == 0xFF {
-            i += 1;
-        }
-        if i >= bytes.len() {
-            break;
-        }
-        let marker = bytes[i];
-        i += 1;
-        if marker == 0xD9 || marker == 0xDA {
-            break;
-        }
-        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
-            continue;
-        }
-        if i + 2 > bytes.len() {
-            return Err("truncated JPEG marker length".into());
-        }
-        let seg_len = usize::from(u16::from_be_bytes([bytes[i], bytes[i + 1]]));
-        if seg_len < 2 || i + seg_len > bytes.len() {
-            return Err("malformed JPEG marker segment".into());
-        }
-        // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
-        let is_sof = matches!(
-            marker,
-            0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF
-        );
-        if is_sof && seg_len >= 8 {
-            let bit_depth = bytes[i + 2];
-            let height = u32::from(u16::from_be_bytes([bytes[i + 3], bytes[i + 4]]));
-            let width = u32::from(u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]));
-            let components = bytes[i + 7];
-            if width == 0 || height == 0 {
-                return Err("JPEG SOF carries zero dimensions".into());
-            }
-            let color_model = match components {
-                1 => "Grayscale",
-                3 => "YCbCr",
-                4 => "CMYK/YCCK",
-                _ => "Multi-channel",
-            };
-            return Ok(build_image_metadata(
-                width,
-                height,
-                Some(bit_depth),
-                color_model,
-            ));
-        }
-        i += seg_len;
-    }
-    Err("JPEG missing start-of-frame (SOF) header".into())
-}
-
-fn parse_webp_header(bytes: &[u8]) -> Result<KalosImageMetadata, String> {
-    if bytes.len() < 30 {
-        return Err("truncated WebP header".into());
-    }
-    let chunk = &bytes[12..16];
-    let (width, height, color_model) = match chunk {
-        b"VP8X" => {
-            let w = 1
-                + (u32::from(bytes[24])
-                    | (u32::from(bytes[25]) << 8)
-                    | (u32::from(bytes[26]) << 16));
-            let h = 1
-                + (u32::from(bytes[27])
-                    | (u32::from(bytes[28]) << 8)
-                    | (u32::from(bytes[29]) << 16));
-            (w, h, "RGBA/Extended")
-        }
-        b"VP8 " => {
-            let w = u32::from(u16::from_le_bytes([bytes[26], bytes[27]]) & 0x3FFF);
-            let h = u32::from(u16::from_le_bytes([bytes[28], bytes[29]]) & 0x3FFF);
-            (w, h, "YUV420")
-        }
-        b"VP8L" => {
-            let bits = u32::from_le_bytes([bytes[21], bytes[22], bytes[23], bytes[24]]);
-            let w = (bits & 0x3FFF) + 1;
-            let h = ((bits >> 14) & 0x3FFF) + 1;
-            (w, h, "RGBA/Lossless")
-        }
-        _ => return Err("unsupported WebP chunk type".into()),
-    };
-    if width == 0 || height == 0 {
-        return Err("WebP header carries zero dimensions".into());
-    }
-    Ok(build_image_metadata(width, height, Some(8), color_model))
-}
-
-fn build_image_metadata(
-    width: u32,
-    height: u32,
-    bit_depth: Option<u8>,
-    color_model: &str,
-) -> KalosImageMetadata {
-    let pixels = u64::from(width) * u64::from(height);
-    let decoded_rgba_bytes = pixels.saturating_mul(4);
-    let fits_direct = width <= KALOS_DISPLAY_MAX_AXIS && height <= KALOS_DISPLAY_MAX_AXIS;
-    let fits_budget = pixels > 0 && pixels <= KALOS_DISPLAY_MAX_PIXELS;
-    KalosImageMetadata {
-        width,
-        height,
-        bit_depth,
-        color_model: color_model.into(),
-        decoded_rgba_bytes,
-        fits_kalos_display_direct: fits_direct,
-        fits_kalos_decode_budget: fits_budget,
-        recommended_shader_modes: KALOS_SHADER_MODES.iter().map(|s| (*s).to_owned()).collect(),
-    }
 }
 
 fn parse_pdf_header(bytes: &[u8]) -> KalosPdfMetadata {

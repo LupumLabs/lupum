@@ -1,9 +1,9 @@
 //! Automated unified-diff code review, patch integrity, and risk-acceptance gate
-//! (`lupum::review`, inspired by `helen` + `luff`, clean-room `MIT OR Apache-2.0`).
+//! (`maximus::review`, inspired by `helen` + `luff`, clean-room `MIT OR Apache-2.0`).
 //!
 //! Combines structural patch validation (file/hunk parsing, path-traversal checks),
-//! `lupum::wolfgang` cybersecurity scanning (leaked secrets, exploits, injections on added lines),
-//! and `lupum::ethos` alignment auditing (`unsafe`, destructive commands, hook/TLS bypasses)
+//! `maximus::wolfgang` cybersecurity scanning (leaked secrets, exploits, injections on added lines),
+//! and `maximus::ethos` alignment auditing (`unsafe`, destructive commands, hook/TLS bypasses)
 //! into a deterministic review verdict:
 //! - `Approve`: clean diff with 0 P0/P1 findings;
 //! - `RequireRiskAcceptance`: P1 findings needing human-in-the-loop review (automatically emits

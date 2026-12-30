@@ -1,9 +1,9 @@
 [package]
-name = "lupum"
-version = "0.1.3"
+name = "maximus"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.98"
-description = "LUPUM deterministic AI routing gateway, RLVR verification runtime, capability-gated plugin host, and cybersecurity/governance engine"
+description = "LUPUM HTTP gateway, verification runtime and CLI"
 readme = "README.md"
 homepage = "https://lupum.io"
 license = "MIT OR Apache-2.0"
@@ -11,37 +11,153 @@ repository = "https://github.com/LupumLabs/lupum"
 keywords = ["gateway", "routing", "rlvr", "axum", "autopilot"]
 categories = ["network-programming", "web-programming::http-server"]
 
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["gateway"]
+gateway = [
+    "maximum/attest",
+    "maximum/audio",
+    "maximum/audit",
+    "maximum/finance",
+    "maximum/media",
+    "maximum/search",
+    "maximum/tabular",
+    "dep:anna", "dep:axum", "dep:beowulf", "dep:hce",
+    "dep:http", "dep:http-body-util", "dep:hyper-util", "dep:loopem",
+    "dep:lupe", "dep:lupo", "dep:loup", "dep:wolves",
+    "dep:reqwest", "dep:serde", "dep:serde_json", "dep:sha2", "dep:tokio",
+    "dep:tokio-stream", "dep:tower", "dep:tower-http", "dep:tracing",
+    "dep:tracing-subscriber", "dep:libc", "dep:rustix",
+]
+
 [dependencies]
-anna = { path = "../../anna", version = "0.1.0" }
-axum = "0.8"
-beowulf = { path = "../beowulf", version = "0.1.3", features = ["serde"] }
-hce = { path = "../../hce", version = "0.1.1" }
-http = "1"
-http-body-util = "0.1"
-hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
-loopem = { path = "../loopem", version = "0.1.3" }
-lupe = { path = "../lupe", version = "0.1.3" }
-lupo = { path = "../lupo", version = "0.1.3" }
-lupum-plugin = { path = "../lupum-plugin", version = "0.1.3", features = ["serde"] }
-loup = { path = "../loup", version = "0.1.3", features = ["campaign"] }
-wolves = { path = "../wolves", version = "0.1.3", features = ["serde"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
-sha2 = "0.10"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-stream = { version = "0.1", features = ["sync"] }
-tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["limit", "trace"] }
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+lupum = { path = "../components/lupum", version = "0.1.4", default-features = false }
+maximum = { path = "../components/maximum", version = "0.1.4", default-features = false }
+anna = { path = "../../anna", version = "0.1.0", optional = true }
+axum = { version = "0.8", optional = true }
+beowulf = { path = "../beowulf", version = "0.1.3", features = ["serde"], optional = true }
+hce = { path = "../../hce", version = "0.1.1", optional = true }
+http = { version = "1", optional = true }
+http-body-util = { version = "0.1", optional = true }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"], optional = true }
+loopem = { path = "../loopem", version = "0.1.3", optional = true }
+lupe = { path = "../lupe", version = "0.1.3", optional = true }
+lupo = { path = "../lupo", version = "0.1.3", optional = true }
+loup = { path = "../loup", version = "0.1.3", features = ["campaign"], optional = true }
+wolves = { path = "../wolves", version = "0.1.3", features = ["serde"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", features = ["raw_value"], optional = true }
+sha2 = { version = "0.10", optional = true }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"], optional = true }
+tokio-stream = { version = "0.1", features = ["sync"], optional = true }
+tower = { version = "0.5", features = ["util"], optional = true }
+tower-http = { version = "0.6", features = ["limit", "trace"], optional = true }
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = { version = "0.2", optional = true }
+rustix = { version = "1.1", default-features = false, features = ["fs", "std"], optional = true }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
-tokio = { version = "1", features = ["io-util"] }
+tokio = { version = "1", features = ["io-util", "test-util"] }
+
+[[bin]]
+name = "lupum"
+path = "src/main.rs"
+required-features = ["gateway"]
+
+[[test]]
+name = "agent_spoor"
+required-features = ["gateway"]
+
+[[test]]
+name = "auto_campaign"
+required-features = ["gateway"]
+
+[[test]]
+name = "autopilot_billing_and_reconciliation"
+required-features = ["gateway"]
+
+[[test]]
+name = "autopilot_spoor"
+required-features = ["gateway"]
+
+[[test]]
+name = "batch_and_sequential_execution"
+required-features = ["gateway"]
+
+[[test]]
+name = "campaign_spiral_replay"
+required-features = ["gateway"]
+
+[[test]]
+name = "core_platform_extensions"
+required-features = ["gateway"]
+
+[[test]]
+name = "eval_logging"
+required-features = ["gateway"]
+
+[[test]]
+name = "gateway_core"
+required-features = ["gateway"]
+
+[[test]]
+name = "gateway_spoor"
+required-features = ["gateway"]
+
+[[test]]
+name = "gateway_start"
+required-features = ["gateway"]
+
+[[test]]
+name = "http_api_contracts"
+required-features = ["gateway"]
+
+[[test]]
+name = "mcp_spoor"
+required-features = ["gateway"]
+
+[[test]]
+name = "parser_fuzz_and_hardening"
+required-features = ["gateway"]
+
+[[test]]
+name = "plugin_host"
+required-features = ["gateway"]
+
+[[test]]
+name = "policy_concurrency"
+required-features = ["gateway"]
+
+[[test]]
+name = "recovery_and_request_allocation"
+required-features = ["gateway"]
+
+[[test]]
+name = "release_checks"
+required-features = ["gateway"]
+
+[[test]]
+name = "rlvr_campaigns"
+required-features = ["gateway"]
+
+[[test]]
+name = "security_and_governance"
+required-features = ["gateway"]
+
+[[test]]
+name = "storage_and_media"
+required-features = ["gateway"]
+
+[[test]]
+name = "wal_storage"
+required-features = ["gateway"]
 
 [lints.rust]
 unsafe_code = "forbid"

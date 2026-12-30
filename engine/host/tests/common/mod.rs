@@ -2,7 +2,7 @@
 
 use axum::body::to_bytes;
 use loup::ChatRequest;
-use lupum::ModelProvider;
+use maximus::ModelProvider;
 use serde_json::Value;
 
 #[allow(dead_code)]
@@ -25,7 +25,7 @@ impl ModelProvider for FixedReplyProvider {
         &'a self,
         target: &'a loup::RouteTarget,
         _request: &'a ChatRequest,
-    ) -> lupum::provider::ProviderFuture<'a, loup::ChatResponse> {
+    ) -> maximus::provider::ProviderFuture<'a, loup::ChatResponse> {
         let reply = self.reply.clone();
         Box::pin(async move {
             Ok(loup::ChatResponse {
@@ -46,11 +46,11 @@ impl ModelProvider for FixedReplyProvider {
         &'a self,
         target: &'a loup::RouteTarget,
         request: &'a ChatRequest,
-        _options: &'a lupum::provider::CompletionOptions,
-    ) -> lupum::provider::ProviderFuture<'a, lupum::provider::ProviderCompletion> {
+        _options: &'a maximus::provider::CompletionOptions,
+    ) -> maximus::provider::ProviderFuture<'a, maximus::provider::ProviderCompletion> {
         Box::pin(async move {
             let response = self.complete(target, request).await?;
-            Ok(lupum::provider::ProviderCompletion {
+            Ok(maximus::provider::ProviderCompletion {
                 response,
                 tool_calls: Vec::new(),
                 finish_reason: "stop".to_owned(),

@@ -14,7 +14,7 @@ use common::{FixedReplyProvider, json_body};
 #[allow(unused_imports)]
 use loup::{ChatRequest, Epoch, PolicyVersion, RouteTarget, RoutingPolicy, ValidatedName};
 #[allow(unused_imports)]
-use lupum::*;
+use maximus::*;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 #[allow(unused_imports)]
@@ -818,15 +818,15 @@ fn file_wal_detects_external_length_drift_and_refuses_torn_append() {
 
 #[tokio::test]
 async fn offline_replay_counts_modern_elided_verified_passes_and_agrees_with_online_recovery() {
-    use lupum::loup::{
+    use maximus::loup::{
         ChatRequest, DurableLogRecord, Epoch, ModelMessage, Offset, PartitionId, PartitionStorage,
         PolicyVersion, RecordKind, RequestId, Role, RouteTarget, RoutingPolicy, SessionId, Tick,
         ValidatedName,
     };
-    use lupum::lupo::OptimizerConfig;
-    use lupum::pipeline::{GatewayConfig, ServicePipeline, replay_wal_directory};
-    use lupum::provider::{DeterministicLocalProvider, ProviderRegistry};
-    use lupum::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
+    use maximus::lupo::OptimizerConfig;
+    use maximus::pipeline::{GatewayConfig, ServicePipeline, replay_wal_directory};
+    use maximus::provider::{DeterministicLocalProvider, ProviderRegistry};
+    use maximus::verifier::{NonEmptyResponseVerifier, VerifierRegistry};
 
     let dir = std::env::temp_dir().join(format!(
         "lupum_replay_elided_passes_{}_{}",
@@ -994,13 +994,13 @@ async fn offline_replay_counts_modern_elided_verified_passes_and_agrees_with_onl
 
 #[test]
 fn offline_replay_fails_closed_on_checksum_valid_corrupt_or_mismatched_episode_frames() {
-    use lupum::loup::{
+    use maximus::loup::{
         DurableLogRecord, Epoch, Offset, PartitionId, PartitionStorage, RecordKind, RequestId,
         SessionId, Tick,
     };
-    use lupum::lupo::OptimizerConfig;
-    use lupum::pipeline::replay_wal_directory;
-    use lupum::storage::FilePartitionStorage;
+    use maximus::lupo::OptimizerConfig;
+    use maximus::pipeline::replay_wal_directory;
+    use maximus::storage::FilePartitionStorage;
 
     let base_dir = std::env::temp_dir().join(format!(
         "lupum-offline-corrupt-frames-{}-{}",

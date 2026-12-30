@@ -2037,13 +2037,15 @@ impl Gateway {
                     PyOSError::new_err(format!("failed to read local bind address: {err}"))
                 })?;
                 let (tx, rx) = oneshot::channel::<()>();
-                let router = build_router(pipeline);
+                let router = build_router(pipeline.clone());
                 let handle = tokio::spawn(async move {
                     axum::serve(listener, router)
                         .with_graceful_shutdown(async move {
                             let _ = rx.await;
                         })
-                        .await
+                        .await?;
+                    pipeline.finish_r2_changes().await;
+                    Ok(())
                 });
                 Ok::<_, PyErr>((local_addr, tx, handle))
             })

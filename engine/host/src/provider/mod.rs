@@ -2652,7 +2652,6 @@ impl ObservedUsage {
         let prompt = read_opt_u64("prompt_tokens");
         let completion = read_opt_u64("completion_tokens");
         let total = read_opt_u64("total_tokens");
-        drop(read_opt_u64);
         if let Some(tot) = total {
             if let Some(prev) = self.total_tokens
                 && tot < prev

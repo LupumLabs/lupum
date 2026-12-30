@@ -1315,6 +1315,7 @@ impl ServicePipeline {
             }
             if !report.findings.is_empty() || !report.redactions.is_empty() {
                 tracing::info!(
+                    target: "lupum::pipeline::core",
                     session = request.session.get(),
                     request_id = request.request_id.get(),
                     summary = %report.redacted_summary(),
@@ -2093,6 +2094,7 @@ impl ServicePipeline {
                     }
                     if total_redactions > 0 {
                         tracing::info!(
+                            target: "lupum::pipeline::core",
                             session = request.session.get(),
                             request_id = request.request_id.get(),
                             redactions = total_redactions,
@@ -2154,6 +2156,7 @@ impl ServicePipeline {
                 );
                 if !body_embedded {
                     tracing::warn!(
+                        target: "lupum::pipeline::core",
                         session = request.session.get(),
                         request_id = request.request_id.get(),
                         max_record_bytes = self.config.partition.max_record_bytes,
@@ -2828,6 +2831,7 @@ impl ServicePipeline {
                             // cursor without incrementing `total_passes` so rolling upgrades
                             // never stall recovery or compaction.
                             tracing::warn!(
+                                target: "lupum::pipeline::core",
                                 offset = off,
                                 session = record.session.get(),
                                 request_id = record.request_id.get(),
@@ -2836,6 +2840,7 @@ impl ServicePipeline {
                         }
                         Err(err) => {
                             tracing::error!(
+                                target: "lupum::pipeline::core",
                                 offset = off,
                                 error = %err,
                                 "corrupt or unreadable episode frame encountered during pass-gap accounting"
@@ -2897,6 +2902,7 @@ impl ServicePipeline {
             .map(|r| format!("req {}", r.get()))
             .unwrap_or_else(|| "autopilot goal preflight".to_owned());
         tracing::warn!(
+            target: "lupum::pipeline::core",
             session = session.get(),
             request_id = request_id.map(|r| r.get()),
             source,

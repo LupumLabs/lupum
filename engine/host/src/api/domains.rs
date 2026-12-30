@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     ApiError, GateFindingCounts, GateOutcome, GateVerdict, GatedResponse, LupumBytes, LupumJson,
-    LupumPath, LupumQuery,
+    LupumPath, LupumQuery, single_ascii_header,
 };
 use crate::atlantic::{
     AtlanticFleetSnapshot, BuoyReplayReport, BuoyReplayRequest, ResolveInDoubtRequest,
@@ -30,8 +30,8 @@ use crate::ops::{
 };
 use crate::pipeline::ServicePipeline;
 use crate::plethos::{
-    PlethosArchiveEvent, PlethosObjectMeta, PlethosSynopsisReport, render_list_buckets_xml,
-    render_list_objects_v2_xml,
+    CacheOutcome, Failed, NotDeleted, PlethosArchiveEvent, PlethosObject, PlethosObjectMeta,
+    PlethosSynopsisReport, render_list_buckets_xml, render_list_objects_v2_xml,
 };
 use crate::search::{
     SearchIndexOutcome, SearchIndexRequest, SearchQueryRequest, SearchQueryResponse,
@@ -488,10 +488,9 @@ pub(super) async fn put_s3_object(
         .get(CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/octet-stream");
-    let classification = req_headers
-        .get("x-lupum-classification")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("internal");
+    // One that cannot be read may ask for more than the default gives, and so may a second one.
+    let classification = single_ascii_header(&req_headers, "x-lupum-classification")?;
+    let classification = classification.unwrap_or("internal");
     let (meta, synopsis_sha256, r2_sync) = pipeline
         .plethos_put_object(&bucket, &key, content_type, classification, body.to_vec())
         .await
@@ -515,7 +514,7 @@ pub(super) async fn put_s3_object(
 fn attach_cache_headers(
     headers: &mut HeaderMap,
     meta: &PlethosObjectMeta,
-    outcome: crate::plethos::CacheOutcome,
+    outcome: CacheOutcome,
     ttl_secs: u64,
 ) {
     headers.insert(
@@ -532,20 +531,32 @@ fn attach_cache_headers(
     }
 }
 
+async fn s3_object(
+    pipeline: &ServicePipeline,
+    bucket: &str,
+    key: &str,
+) -> Result<(PlethosObject, CacheOutcome, String, u64), ApiError> {
+    let found = pipeline.plethos_get(bucket, key).await;
+    // Not a 404, after which a client may take the object for gone.
+    let found = found.map_err(|Failed { is_transient, .. }| {
+        let detail = format!("object `{bucket}/{key}` could not be read from R2");
+        ApiError::new(StatusCode::BAD_GATEWAY, "r2_read_failed", detail)
+            .with_retryable(is_transient)
+    })?;
+    found.ok_or_else(|| {
+        ApiError::new(
+            StatusCode::NOT_FOUND,
+            "s3_no_such_key",
+            format!("object `{bucket}/{key}` not found"),
+        )
+    })
+}
+
 pub(super) async fn get_s3_object(
     State(pipeline): State<ServicePipeline>,
     LupumPath((bucket, key)): LupumPath<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let (obj, outcome, synopsis_sha256, ttl_secs) = pipeline
-        .plethos_get_object(&bucket, &key)
-        .await
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::NOT_FOUND,
-                "s3_no_such_key",
-                format!("object `{bucket}/{key}` not found"),
-            )
-        })?;
+    let (obj, outcome, synopsis_sha256, ttl_secs) = s3_object(&pipeline, &bucket, &key).await?;
     let mut resp = (StatusCode::OK, obj.bytes).into_response();
     attach_s3_headers(resp.headers_mut(), &obj.meta, &synopsis_sha256);
     attach_cache_headers(resp.headers_mut(), &obj.meta, outcome, ttl_secs);
@@ -556,16 +567,7 @@ pub(super) async fn head_s3_object(
     State(pipeline): State<ServicePipeline>,
     LupumPath((bucket, key)): LupumPath<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let (obj, outcome, synopsis_sha256, ttl_secs) = pipeline
-        .plethos_get_object(&bucket, &key)
-        .await
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::NOT_FOUND,
-                "s3_no_such_key",
-                format!("object `{bucket}/{key}` not found"),
-            )
-        })?;
+    let (obj, outcome, synopsis_sha256, ttl_secs) = s3_object(&pipeline, &bucket, &key).await?;
     let mut resp = StatusCode::OK.into_response();
     attach_s3_headers(resp.headers_mut(), &obj.meta, &synopsis_sha256);
     attach_cache_headers(resp.headers_mut(), &obj.meta, outcome, ttl_secs);
@@ -578,18 +580,21 @@ pub(super) async fn head_s3_object(
 pub(super) async fn delete_s3_object(
     State(pipeline): State<ServicePipeline>,
     LupumPath((bucket, key)): LupumPath<(String, String)>,
-) -> Result<StatusCode, ApiError> {
-    let deleted = pipeline
-        .plethos_delete_object(&bucket, &key)
-        .await
-        .map_err(ApiError::bad_request)?;
-    if deleted {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(ApiError::new(
+) -> Result<Response, ApiError> {
+    let deleted = pipeline.plethos_delete(&bucket, &key).await;
+    let deleted = deleted.map_err(|error| match error {
+        NotDeleted::Refused(why) => ApiError::bad_request(why),
+        NotDeleted::R2IsBehind { is_for_now } => {
+            let status = StatusCode::SERVICE_UNAVAILABLE;
+            ApiError::new(status, "r2_is_behind", error.to_string()).with_retryable(is_for_now)
+        }
+    });
+    let r2_sync = deleted?.ok_or_else(|| {
+        ApiError::new(
             StatusCode::NOT_FOUND,
             "s3_no_such_key",
             format!("object `{bucket}/{key}` not found"),
-        ))
-    }
+        )
+    })?;
+    Ok((StatusCode::NO_CONTENT, [("x-lupum-r2-sync", r2_sync)]).into_response())
 }

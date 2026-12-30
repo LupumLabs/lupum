@@ -1,0 +1,4 @@
+# Keep the component contract independent of the gateway and the root workspace.
+[workspace]
+resolver = "3"
+members = ["lupum", "maximum"]

@@ -1,23 +1,24 @@
 //! Capability-gated [`CapabilityPlugin`] trait and fail-closed [`PluginRegistry`].
 
-use alloc::{
+use core::fmt;
+use std::{
     boxed::Box,
     collections::{BTreeMap, BTreeSet},
     string::String,
     sync::Arc,
     vec::Vec,
 };
-use core::fmt;
 
 use beowulf::{
     AdmittedToolCall, EnforcementPermit, EnforcementRejection, EnforcerConfigError,
     JsonOutputError, PolicyEnforcer,
 };
-#[cfg(feature = "serde")]
 use serde::Serialize;
 use wolves::{BoundedSecurityReport, Capability, CapabilitySet, DataClassification};
 
-use crate::manifest::{ManifestError, OperationName, PluginId, PluginLicense, PluginManifest};
+use crate::lupum_plugin::manifest::{
+    ManifestError, OperationName, PluginId, PluginLicense, PluginManifest,
+};
 
 /// License boundary enforced by [`PluginRegistry`] when registering plugins.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -50,9 +51,8 @@ impl LicensePolicy {
 ///
 /// Uses a closed machine-readable enum rather than arbitrary string slices so plugin
 /// failures can never inject secrets or unbounded diagnostic text into host logs or JSON.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PluginExecutionError {
     /// Permit did not match the receiving plugin's opaque [`RegistrationHandle`].
     UnauthorizedRegistration,
@@ -116,7 +116,7 @@ struct RegistrationStamp(
 /// [`PluginId`] in a separate [`PluginRegistry`]).
 ///
 /// ```compile_fail
-/// use lupum_plugin::RegistrationHandle;
+/// use maximus::lupum_plugin::RegistrationHandle;
 /// fn cannot_clone_handle(h: RegistrationHandle) {
 ///     let _dup = h.clone();
 /// }
@@ -150,7 +150,7 @@ impl fmt::Debug for RegistrationHandle {
 /// cross-registry permit forwarding.
 ///
 /// ```compile_fail
-/// use lupum_plugin::PluginInvocationPermit;
+/// use maximus::lupum_plugin::PluginInvocationPermit;
 /// fn cannot_clone(p: PluginInvocationPermit) {
 ///     let _dup = p.clone();
 /// }
@@ -158,7 +158,7 @@ impl fmt::Debug for RegistrationHandle {
 ///
 /// ```compile_fail
 /// use beowulf::{AdmittedToolCall, EnforcementPermit};
-/// use lupum_plugin::CapabilityPlugin;
+/// use maximus::lupum_plugin::CapabilityPlugin;
 /// fn cannot_bypass_registry(plugin: &dyn CapabilityPlugin, raw: EnforcementPermit<AdmittedToolCall>) {
 ///     let _ = plugin.invoke(raw);
 /// }
@@ -214,8 +214,7 @@ pub trait CapabilityPlugin: Send + Sync {
 }
 
 /// Validated, bounded, and egress-sanitized output returned by [`PluginRegistry::dispatch`].
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize))]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct PluginOutput {
     /// Validated RFC 8259 JSON payload emitted by the plugin after egress masking.
     pub payload_json: String,
@@ -727,14 +726,14 @@ impl PluginRegistry {
 
 #[cfg(test)]
 mod tests {
-    use alloc::{
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use std::{
         collections::BTreeSet,
         format,
         string::{String, ToString},
         sync::Arc,
         vec::Vec,
     };
-    use core::sync::atomic::{AtomicUsize, Ordering};
 
     use beowulf::PolicyEnforcer;
     use wolves::{
@@ -743,7 +742,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::{
+    use crate::lupum_plugin::{
         manifest::{
             OperationName, PLUGIN_ABI_VERSION, PluginId, PluginLicense, PluginManifest,
             PluginVersion,
@@ -1028,7 +1027,7 @@ mod tests {
         }
 
         // 1. Commit succeeds only when both plugin and host succeed.
-        let batch = PendingSettlement::new(alloc::vec![1, 2, 3], discard_vec);
+        let batch = PendingSettlement::new(std::vec![1, 2, 3], discard_vec);
         let committed = batch
             .settle::<usize, &'static str>(Ok(()), None, |v| v.len())
             .expect("commit succeeds");
@@ -1036,7 +1035,7 @@ mod tests {
         assert_eq!(DISCARDED.load(Ordering::SeqCst), 0);
 
         // 2. Host rejection takes precedence over plugin error and discards batch.
-        let batch = PendingSettlement::new(alloc::vec![4, 5], discard_vec);
+        let batch = PendingSettlement::new(std::vec![4, 5], discard_vec);
         let err = batch
             .settle::<usize, &'static str>(Err("guest_err"), Some("host_err"), |v| v.len())
             .expect_err("host rejection discards");
@@ -1045,7 +1044,7 @@ mod tests {
 
         // 3. Dropping unsettled batch automatically discards staged work.
         {
-            let _unsettled = PendingSettlement::new(alloc::vec![6, 7, 8, 9], discard_vec);
+            let _unsettled = PendingSettlement::new(std::vec![6, 7, 8, 9], discard_vec);
         }
         assert_eq!(DISCARDED.load(Ordering::SeqCst), 6);
     }
@@ -1056,7 +1055,7 @@ mod tests {
         assert!(PluginId::new("BadUpper").is_err());
         assert!(PluginId::new("foo..bar").is_err());
         assert!(PluginId::new("-leading-dash").is_err());
-        assert!(PluginId::new("a".repeat(crate::MAX_PLUGIN_ID_BYTES + 1)).is_err());
+        assert!(PluginId::new("a".repeat(crate::lupum_plugin::MAX_PLUGIN_ID_BYTES + 1)).is_err());
         assert_eq!(
             PluginId::new("lupum.ops:slo-v1").unwrap().as_str(),
             "lupum.ops:slo-v1"
