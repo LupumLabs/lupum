@@ -213,9 +213,10 @@ pub fn analyze_tabular(req: &TabularAnalyzeRequest) -> Result<TabularAnalyzeRepo
                 let s: f64 = vals.iter().sum();
                 let mn = vals.iter().copied().fold(f64::INFINITY, f64::min);
                 let mx = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                let avg = mean_f64(&vals, mn, mx);
                 (
                     Some(round4(s)),
-                    Some(round4(s / (vals.len() as f64))),
+                    Some(round4(avg)),
                     Some(round4(mn)),
                     Some(round4(mx)),
                 )
@@ -405,7 +406,7 @@ fn profile(
             if (inferred_type == "integer" || inferred_type == "float") && !nums.is_empty() {
                 let mn = nums.iter().copied().fold(f64::INFINITY, f64::min);
                 let mx = nums.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                let avg = nums.iter().sum::<f64>() / (nums.len() as f64);
+                let avg = mean_f64(&nums, mn, mx);
                 (Some(round4(mn)), Some(round4(mx)), Some(round4(avg)))
             } else {
                 (None, None, None)
@@ -537,10 +538,24 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+fn mean_f64(nums: &[f64], min: f64, max: f64) -> f64 {
+    let n = nums.len() as f64;
+    let sum: f64 = nums.iter().sum();
+    if sum.is_finite() {
+        return sum / n;
+    }
+    let avg: f64 = nums.iter().map(|&x| x / n).sum();
+    avg.clamp(min, max)
+}
+
 fn round4(v: f64) -> f64 {
+    // Binary64 is integral at or above 2^52; check before scaling to avoid overflow to infinity.
+    if !v.is_finite() || v.abs() >= (1_u64 << 52) as f64 {
+        return v;
+    }
     let scaled = v * 10_000.0;
-    // Binary64 is integral above 2^52. Below it, ties round away from zero.
-    if scaled.is_nan() || scaled.abs() >= (1_u64 << 52) as f64 {
+    // Also guard `scaled` so `scaled as i64` never saturates when 2^52 / 10_000 <= |v| < 2^52.
+    if scaled.abs() >= (1_u64 << 52) as f64 {
         return scaled / 10_000.0;
     }
     let whole = scaled as i64 as f64;
@@ -585,6 +600,27 @@ mod tests {
         assert_eq!(rep.groups.len(), 3);
         assert!(!rep.anonymized_preview_csv.contains("alice@acme.example"));
         assert!(rep.anonymized_preview_csv.contains("anon_"));
+    }
+
+    #[test]
+    fn large_finite_floats_do_not_overflow_round4_or_mean() {
+        for (csv, expected) in [("x\n1e306\n", 1e306), ("x\n1e308\n1e308\n", 1e308)] {
+            let rep = analyze_tabular(&TabularAnalyzeRequest {
+                csv: csv.into(),
+                group_by: None,
+                metric_column: None,
+                filter_equals: None,
+                anonymize_columns: vec![],
+            })
+            .expect("large finite column analyzes");
+            let col = &rep.columns[0];
+            assert_eq!(col.min, Some(expected));
+            assert_eq!(col.max, Some(expected));
+            assert_eq!(col.mean, Some(expected));
+            assert!(col.min.unwrap().is_finite());
+            assert!(col.max.unwrap().is_finite());
+            assert!(col.mean.unwrap().is_finite());
+        }
     }
 
     /// Filled up, these rows would take some gigabytes.

@@ -347,17 +347,52 @@ pub fn analyze_financials(
         }
     }
 
-    let mut hasher = Sha256::new();
-    hasher.update(b"lupum.finance.valuation.v1\0");
-    hasher.update(entity.as_bytes());
-    hasher.update(latest.fiscal_year.to_be_bytes());
-    hasher.update(format!("{blended:.6}").as_bytes());
-    let digest = hasher.finalize();
-    let mut cert = String::with_capacity(64);
-    for b in digest {
-        use core::fmt::Write as _;
-        let _ = write!(&mut cert, "{b:02x}");
+    let dcf_enterprise_value = round3(dcf_ev);
+    let dcf_equity_value = round3(dcf_eq);
+    let dcf_per_share = round3(dcf_per_share);
+    let residual_income_per_share = round3(ri_per_share);
+    let blended_intrinsic_per_share = round3(blended);
+
+    let report_values_finite = checks.iter().all(|c| {
+        c.balance_sheet_gap.is_finite()
+            && c.accrual_ratio.is_finite()
+            && c.free_cash_flow.is_finite()
+    }) && [
+        ratios.gross_margin,
+        ratios.operating_margin,
+        ratios.net_margin,
+        ratios.fcf_margin,
+        ratios.roic,
+        ratios.roe,
+        ratios.roa,
+        ratios.asset_turnover,
+        ratios.equity_multiplier,
+        ratios.net_debt,
+        dcf_ev,
+        dcf_eq,
+        dcf_enterprise_value,
+        dcf_equity_value,
+        dcf_per_share,
+        ri_eq,
+        residual_income_per_share,
+        blended,
+        blended_intrinsic_per_share,
+    ]
+    .into_iter()
+    .all(f64::is_finite)
+        && ratios.interest_coverage.is_none_or(f64::is_finite)
+        && ratios.revenue_cagr.is_none_or(f64::is_finite)
+        && margin_of_safety.is_none_or(f64::is_finite)
+        && sensitivity.iter().all(|cell| {
+            cell.wacc.is_finite()
+                && cell.terminal_growth.is_finite()
+                && cell.intrinsic_per_share.is_finite()
+        });
+    if !report_values_finite {
+        return Err("valuation produced a non-finite number".into());
     }
+
+    let cert = valuation_certificate_sha256(entity, latest.fiscal_year, blended);
 
     Ok(FinancialAnalysisReport {
         entity_name: entity.to_owned(),
@@ -365,15 +400,33 @@ pub fn analyze_financials(
         accounting_checks: checks,
         all_statements_balanced: all_balanced,
         ratios,
-        dcf_enterprise_value: round3(dcf_ev),
-        dcf_equity_value: round3(dcf_eq),
-        dcf_per_share: round3(dcf_per_share),
-        residual_income_per_share: round3(ri_per_share),
-        blended_intrinsic_per_share: round3(blended),
+        dcf_enterprise_value,
+        dcf_equity_value,
+        dcf_per_share,
+        residual_income_per_share,
+        blended_intrinsic_per_share,
         margin_of_safety,
         sensitivity,
         valuation_certificate_sha256: cert,
     })
+}
+
+fn valuation_certificate_sha256(entity: &str, fiscal_year: u16, blended: f64) -> String {
+    let blended_str = format!("{blended:.6}");
+    let mut hasher = Sha256::new();
+    hasher.update(b"lupum.finance.valuation.v2\0");
+    hasher.update((entity.len() as u64).to_be_bytes());
+    hasher.update(entity.as_bytes());
+    hasher.update(fiscal_year.to_be_bytes());
+    hasher.update((blended_str.len() as u64).to_be_bytes());
+    hasher.update(blended_str.as_bytes());
+    let digest = hasher.finalize();
+    let mut cert = String::with_capacity(64);
+    for b in digest {
+        use core::fmt::Write as _;
+        let _ = write!(&mut cert, "{b:02x}");
+    }
+    cert
 }
 
 // Successive powers of a common discount base, with the same order of
@@ -483,11 +536,20 @@ pub fn builtin_financial_sample() -> FinancialAnalysisRequest {
     }
 }
 
+// Binary64 is already integral at or above 2^52; scaling there risks overflow to infinity.
+const INTEGRAL_THRESHOLD: f64 = (1_u64 << 52) as f64;
+
 fn round3(v: f64) -> f64 {
+    if !v.is_finite() || v.abs() >= INTEGRAL_THRESHOLD {
+        return v;
+    }
     libm::round(v * 1000.0) / 1000.0
 }
 
 fn round4(v: f64) -> f64 {
+    if !v.is_finite() || v.abs() >= INTEGRAL_THRESHOLD {
+        return v;
+    }
     libm::round(v * 10_000.0) / 10_000.0
 }
 
@@ -522,5 +584,48 @@ mod tests {
         req.wacc = 0.03;
         req.terminal_growth = 0.03;
         assert!(analyze_financials(&req).is_err());
+    }
+
+    #[test]
+    fn valuation_certificate_does_not_collide_across_field_boundaries() {
+        assert_ne!(
+            valuation_certificate_sha256("A", 8481, 10.0),
+            valuation_certificate_sha256("A!", 8497, 0.0)
+        );
+    }
+
+    #[test]
+    fn large_finite_values_stay_finite_in_rounding_and_overflow_is_rejected() {
+        assert_eq!(round3(1e305), 1e305);
+        assert_eq!(round4(1e305), 1e305);
+
+        let mut finite_large = builtin_financial_sample();
+        finite_large.periods.truncate(1);
+        finite_large.periods[0].revenue = 1e304;
+        finite_large.periods[0].cogs = 2e303;
+        finite_large.periods[0].ebit = 1e304;
+        finite_large.periods[0].interest_expense = 0.0;
+        finite_large.periods[0].net_income = 1e304;
+        finite_large.periods[0].operating_cash_flow = 1e304;
+        finite_large.periods[0].capex = 0.0;
+        finite_large.periods[0].cash = 1e304;
+        finite_large.periods[0].total_assets = 1e304;
+        finite_large.periods[0].total_liabilities = 0.0;
+        finite_large.periods[0].total_equity = 1e304;
+        finite_large.periods[0].total_debt = 0.0;
+        finite_large.periods[0].diluted_shares = 1e10;
+        let rep = analyze_financials(&finite_large).expect("large finite period stays finite");
+        assert!(rep.dcf_enterprise_value.is_finite());
+        assert!(rep.blended_intrinsic_per_share.is_finite());
+        assert!(
+            rep.sensitivity
+                .iter()
+                .all(|c| c.intrinsic_per_share.is_finite())
+        );
+
+        let mut overflowing = finite_large;
+        overflowing.periods[0].operating_cash_flow = 1e308;
+        overflowing.periods[0].diluted_shares = 1.0;
+        assert!(analyze_financials(&overflowing).is_err());
     }
 }

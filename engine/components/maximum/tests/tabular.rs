@@ -119,11 +119,19 @@ fn bound_exclusion_list_before_admitting_arrays_and_preserve_the_last_result() {
         json!({"csv":"x,id\n1,2\n3","anonymize_columns":["id"],"filter_equals":["x","1"]}),
         json!({"csv":"id,x\n2,3,4"}),
         json!({"csv":"id\n\"1\"x"}),
-        json!({"csv":"id\n1e308\n1e308"}),
     ] {
         assert!(run.prepare(&bad.to_string()).is_err());
         assert_eq!(run.receipt().unwrap().revision(), &current);
     }
+
+    let large = run
+        .prepare(&json!({"csv":"id\n1e308\n1e308"}).to_string())
+        .unwrap()
+        .commit();
+    let summary: ColumnSummary = serde_json::from_str(large.json()).unwrap();
+    assert_eq!(summary.min, Some(1e308));
+    assert_eq!(summary.max, Some(1e308));
+    assert_eq!(summary.mean, Some(1e308));
 }
 
 proptest! {
@@ -166,6 +174,11 @@ proptest! {
              csv:format!("n\n{n}"),group_by:None,metric_column:None,filter_equals:None,anonymize_columns:vec![]
         };
         let column=&analyze_tabular(&req).unwrap().columns[0];
-        prop_assert_eq!(column.min.unwrap().to_bits(),((n*10_000.).round()/10_000.).to_bits());
+        let expected = if n.abs() >= (1_u64 << 52) as f64 {
+            n
+        } else {
+            (n*10_000.).round()/10_000.
+        };
+        prop_assert_eq!(column.min.unwrap().to_bits(), expected.to_bits());
     }
 }

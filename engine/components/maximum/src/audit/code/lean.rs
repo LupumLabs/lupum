@@ -148,8 +148,14 @@ pub(crate) fn char_len(rest: &str) -> Option<usize> {
         '\'' => return None,
         '\\' => match inside.next()? {
             '\\' | '\'' | '"' | 'n' | 'r' | 't' => 2,
-            'x' => 4,
-            'u' => 6,
+            'x' => {
+                let hex = rest.get(3..5)?;
+                hex.bytes().all(|b| b.is_ascii_hexdigit()).then_some(4)?
+            }
+            'u' => {
+                let hex = rest.get(3..7)?;
+                hex.bytes().all(|b| b.is_ascii_hexdigit()).then_some(6)?
+            }
             _ => return None,
         },
         c => c.len_utf8(),
@@ -181,6 +187,17 @@ mod tests {
         ] {
             assert_eq!(names_doc_verso(text), is_named, "{text}");
         }
+    }
+
+    #[test]
+    fn char_len_requires_hex_digits_for_x_and_u_escapes() {
+        assert_eq!(char_len("'\\x41'"), Some(6));
+        assert_eq!(char_len("'\\u0041'"), Some(8));
+        assert_eq!(char_len("'\\xZZ'"), None);
+        assert_eq!(char_len("'\\x--'"), None);
+        assert_eq!(char_len("'\\xé'"), None);
+        assert_eq!(char_len("'\\u----'"), None);
+        assert_eq!(char_len("'\\u00GZ'"), None);
     }
 
     fn may_have_a_hole(source: &str) -> bool {

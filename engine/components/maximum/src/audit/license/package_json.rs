@@ -9,6 +9,7 @@ use super::{Terms, judge, names_gpl};
 const MOST_LEVELS: usize = 64;
 
 /// Whether `path` is of the file that npm reads, and not of another whose name only ends so.
+#[cfg(test)]
 pub(crate) fn is_named_package_json(path: &str) -> bool {
     let name = path.rsplit(['/', '\\']).next();
     name.is_some_and(|name| name.eq_ignore_ascii_case("package.json"))
