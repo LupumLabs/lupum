@@ -25,7 +25,8 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/almanaculum/wills"
+Homepage = "https://lupum.io"
+Repository = "https://github.com/LupumLabs/lupum"
 
 [tool.maturin]
 module-name = "wills._native"
