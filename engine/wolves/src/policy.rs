@@ -15,6 +15,10 @@
 //!   more than there was.
 //! - A [`PolicyDecision::Deny`] has every violation, in one order, and none of them has the name of a tool or an
 //!   argument, which could hold a secret.
+//! - Direct `serde::Deserialize` on [`PolicyGrant`], [`ToolPolicy`], [`ToolAccessMode`], and [`PrincipalId`]
+//!   validates values after decoding without imposing outer wire-frame or collection-cardinality pre-allocation
+//!   bounds; untrusted wire inputs must decode through `RelayClaim` (under `serde`) or enforce a bounded raw frame
+//!   size before deserializing.
 //!
 //! ```
 //! use wolves::policy::{

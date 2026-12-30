@@ -225,10 +225,12 @@ impl Heap {
             return ptr::null_mut();
         }
         let base_addr = base as usize;
-        let Some(min_payload) = base_addr.checked_add(HEADER_SIZE) else {
+        let Some(aligned) = align_large_payload(base_addr, eff_align) else {
+            // SAFETY: `base` is a page-aligned live block of `alloc_bytes` writable bytes
+            // returned by `take_large` or `grow`; return it to `large_free` instead of leaking.
+            unsafe { self.insert_large(base, alloc_bytes) };
             return ptr::null_mut();
         };
-        let aligned = (min_payload + (eff_align - 1)) & !(eff_align - 1);
         let payload = base.with_addr(aligned);
         // SAFETY: `aligned >= base_addr + HEADER_SIZE` and `aligned + size <= base_addr + alloc_bytes`.
         let header = unsafe { payload.sub(HEADER_SIZE) }.cast::<BlockHeader>();
@@ -505,6 +507,13 @@ unsafe impl GlobalAlloc for WasmAllocator {
     }
 }
 
+/// Computes the aligned payload address inside a large block, failing closed on address overflow.
+fn align_large_payload(base_addr: usize, eff_align: usize) -> Option<usize> {
+    let min_payload = base_addr.checked_add(HEADER_SIZE)?;
+    let rounded_up = min_payload.checked_add(eff_align - 1)?;
+    Some(rounded_up & !(eff_align - 1))
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -512,7 +521,9 @@ mod tests {
     use std::alloc::Layout;
     use std::vec::Vec;
 
-    use super::{Heap, MAX_REPRESENTABLE_PAGES, PAGE_SIZE, can_grow_pages};
+    use super::{
+        HEADER_SIZE, Heap, MAX_REPRESENTABLE_PAGES, PAGE_SIZE, align_large_payload, can_grow_pages,
+    };
 
     /// Contiguous simulated linear memory backed by an aligned host allocation.
     struct MockMemory {
@@ -1033,5 +1044,19 @@ mod tests {
             heap.dealloc(small);
             heap.dealloc(large);
         }
+    }
+
+    #[test]
+    fn align_large_payload_checks_header_and_alignment_overflow() {
+        assert_eq!(
+            align_large_payload(PAGE_SIZE, 16),
+            Some(PAGE_SIZE + HEADER_SIZE)
+        );
+        assert_eq!(align_large_payload(PAGE_SIZE, 4096), Some(PAGE_SIZE + 4096));
+        assert_eq!(
+            align_large_payload(usize::MAX - (HEADER_SIZE - 1), 16),
+            None
+        );
+        assert_eq!(align_large_payload(usize::MAX - 32, 4096), None);
     }
 }
