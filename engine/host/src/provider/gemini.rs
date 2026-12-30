@@ -71,6 +71,28 @@ impl GeminiProvider {
     }
 }
 
+/// Validates that a Gemini model identifier is a single safe URL path segment (no `/`, `:`, or
+/// `..` traversal) before interpolating into `{base}/models/{model}:generateContent`.
+fn validate_gemini_model_segment(provider: &str, model: &str) -> Result<(), ProviderError> {
+    let valid = !model.is_empty()
+        && model != "."
+        && model != ".."
+        && !model.contains("..")
+        && !model.contains('/')
+        && model
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if !valid {
+        return Err(ProviderError::Rejected {
+            provider: provider.to_owned(),
+            detail:
+                "Gemini model identifier must be a single path segment without '/', ':', or '..'"
+                    .into(),
+        });
+    }
+    Ok(())
+}
+
 #[derive(Serialize)]
 struct GeminiPart<'a> {
     text: &'a str,
@@ -359,6 +381,7 @@ impl ModelProvider for GeminiProvider {
         Box::pin(async move {
             let start = Instant::now();
             let provider_name = self.config.name.as_str().to_owned();
+            validate_gemini_model_segment(&provider_name, target.model.as_str())?;
 
             let mut system_parts = Vec::new();
             let mut contents = Vec::new();
@@ -488,6 +511,7 @@ impl ModelProvider for GeminiProvider {
         Box::pin(async move {
             let start = Instant::now();
             let provider_name = self.config.name.as_str().to_owned();
+            validate_gemini_model_segment(&provider_name, target.model.as_str())?;
 
             let mut system_parts = Vec::new();
             let mut contents = Vec::new();
@@ -1477,5 +1501,58 @@ mod tests {
         assert!(!comp.usage_measured);
         assert_eq!(comp.response.usage.prompt_tokens, 5_000);
         assert_eq!(comp.response.usage.completion_tokens, 8_000);
+    }
+
+    #[tokio::test]
+    async fn gemini_rejects_traversal_and_colon_in_model_segment_before_dispatch() {
+        for ok in [
+            "gemini-2.5-flash",
+            "gemini-2.5-pro-preview-03-25",
+            "gemini-1.5-pro-002",
+        ] {
+            assert!(validate_gemini_model_segment("gemini", ok).is_ok(), "{ok}");
+        }
+        let provider = GeminiProvider::try_new(GeminiConfig {
+            name: ValidatedName::new("gemini").unwrap(),
+            base_uri: "http://127.0.0.1:9/v1beta".parse().unwrap(),
+            api_key: "test-key".to_owned(),
+            timeout: Duration::from_secs(2),
+            max_response_bytes: 64 * 1024,
+        })
+        .unwrap();
+        let (base_target, request) = sample_target_and_request();
+        let options = CompletionOptions::default();
+
+        for bad in [
+            "../files",
+            "../../v1/other",
+            "gemini-2.5-flash/extra",
+            "gemini-2.5-flash:embedContent",
+        ] {
+            assert!(
+                validate_gemini_model_segment("gemini", bad).is_err(),
+                "{bad}"
+            );
+            let mut target = base_target.clone();
+            target.model = ValidatedName::new(bad).unwrap();
+            let err = provider
+                .complete_with_options(&target, &request, &options)
+                .await
+                .expect_err("non-streaming must reject invalid model segment");
+            assert!(
+                matches!(err, ProviderError::Rejected { .. }),
+                "{bad}: {err:?}"
+            );
+
+            let (tx, _rx) = mpsc::channel(4);
+            let err = provider
+                .complete_streaming(&target, &request, &options, tx)
+                .await
+                .expect_err("streaming must reject invalid model segment");
+            assert!(
+                matches!(err, ProviderError::Rejected { .. }),
+                "{bad}: {err:?}"
+            );
+        }
     }
 }
