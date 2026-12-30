@@ -39,33 +39,33 @@ cargo +1.98.0 test -p vave --example diagonal --locked
 ```rust
 use vave::{Execution, Prepared, desc::Store, owned::*};
 
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let source = Source {
-    arity: 1,
-    first: Invocation {
-        owner: Owner::Input,
-        operation: Operation::Append,
-        argument: Argument::Parameter(0),
-    },
-    then: Invocation {
-        owner: Owner::AfterFirst,
-        operation: Operation::Append,
-        argument: Argument::CursorParity(Owner::AfterFirst),
-    },
-    result: Owner::AfterSecond,
-    cursor: Owner::AfterSecond,
-};
-let prepared = Prepared::new(Program::admit(source)?, &[false])?;
-let mut store = Store::new()?;
-let owner = store.allocate(2);
-let Execution::Returned(endpoint) = prepared.run(&mut store, owner) else {
-    panic!("the fresh resource has room for both appends");
-};
-assert_eq!(endpoint.state().prefix, [false, true]);
-assert_eq!(endpoint.cursor(), 2);
-assert_eq!(store.view(endpoint.owner())?, endpoint.state());
-# Ok(())
-# }
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let source = Source {
+        arity: 1,
+        first: Invocation {
+            owner: Owner::Input,
+            operation: Operation::Append,
+            argument: Argument::Parameter(0),
+        },
+        then: Invocation {
+            owner: Owner::AfterFirst,
+            operation: Operation::Append,
+            argument: Argument::CursorParity(Owner::AfterFirst),
+        },
+        result: Owner::AfterSecond,
+        cursor: Owner::AfterSecond,
+    };
+    let prepared = Prepared::new(Program::admit(source)?, &[false])?;
+    let mut store = Store::new()?;
+    let owner = store.allocate(2);
+    let Execution::Returned(endpoint) = prepared.run(&mut store, owner) else {
+        panic!("the fresh resource has room for both appends");
+    };
+    assert_eq!(endpoint.state().prefix, [false, true]);
+    assert_eq!(endpoint.cursor(), 2);
+    assert_eq!(store.view(endpoint.owner())?, endpoint.state());
+    Ok(())
+}
 ```
 
 Preparation checks the exact input count and constructs each possible primitive

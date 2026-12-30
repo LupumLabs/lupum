@@ -15,22 +15,24 @@ at 1 alone.
 ```rust
 use or::{Formula, Frame, Limits, Model, Node};
 
-let limits = Limits {
-    worlds: 3, labels: 1, atoms: 1, edges: 2, nodes: 2, cells: 6, work: 8,
-};
-let frame = Frame::new(3, 1, &[2, 2, 2], &[1, 2], limits)?;
-let model = Model::new(frame, 1, &[false, true, false], limits)?;
-let mut scratch = [false; 6];
-for (op, expected) in [
-    (Node::Diamond { label: 0, body: 0 }, [true, false, false]),
-    (Node::Box { label: 0, body: 0 }, [false, true, true]),
-] {
-    let nodes = [Node::Atom(0), op];
-    let formula = Formula::new(&nodes, limits)?;
-    let query = model.query(formula, 0, limits)?;
-    assert_eq!(query.evaluate_all(&mut scratch, limits)?, expected);
+fn main() -> Result<(), or::Error> {
+    let limits = Limits {
+        worlds: 3, labels: 1, atoms: 1, edges: 2, nodes: 2, cells: 6, work: 8,
+    };
+    let frame = Frame::new(3, 1, &[2, 2, 2], &[1, 2], limits)?;
+    let model = Model::new(frame, 1, &[false, true, false], limits)?;
+    let mut scratch = [false; 6];
+    for (op, expected) in [
+        (Node::Diamond { label: 0, body: 0 }, [true, false, false]),
+        (Node::Box { label: 0, body: 0 }, [false, true, true]),
+    ] {
+        let nodes = [Node::Atom(0), op];
+        let formula = Formula::new(&nodes, limits)?;
+        let query = model.query(formula, 0, limits)?;
+        assert_eq!(query.evaluate_all(&mut scratch, limits)?, expected);
+    }
+    Ok(())
 }
-# Ok::<(), or::Error>(())
 ```
 
 Diamond asks whether some successor satisfies the body. Box is its dual,
@@ -60,41 +62,43 @@ bisimulation containing the pair or produces a spoiler graph at the first
 round that separates it. Insufficient work or output space is an error.
 
 ```rust
-# #[cfg(feature = "issy")]
-# {
-use or::bisimulation::{Challenge, Comparison, Separator, SpoilerBudget,
-                       SpoilerQuery, Steps, compare};
-use or::{Frame, Limits, Node};
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "issy")]
+    {
+        use or::bisimulation::{Challenge, Comparison, Separator, SpoilerBudget,
+                               SpoilerQuery, Steps, compare};
+        use or::{Frame, Limits, Node};
 
-let limits = Limits {
-    worlds: 2, labels: 1, atoms: 0, edges: 1, nodes: 3, cells: 6, work: 64,
-};
-let mut loop_step = Steps::empty(1).unwrap();
-assert!(loop_step.connect(0, 0));
-let mut once = Steps::empty(2).unwrap();
-assert!(once.connect(0, 1));
-let (left, right) = ([loop_step], [once]);
-let pair = SpoilerQuery { left: 0, right: 0 };
-let mut indices = [0; 2];
-let mut records = [Challenge {
-    left: 0, right: 0, label: 0, from_left: true, target: 0,
-    replies_start: 0, replies_len: 0, depth: 0,
-}; 2];
-let mut replies = [0; 1];
-let result = compare(&left, &right, pair, limits, &mut indices, &mut records, &mut replies)?;
-let Comparison::Apart(graph) = result else { panic!("the loop can take two steps") };
+        let limits = Limits {
+            worlds: 2, labels: 1, atoms: 0, edges: 1, nodes: 3, cells: 6, work: 64,
+        };
+        let mut loop_step = Steps::empty(1).unwrap();
+        assert!(loop_step.connect(0, 0));
+        let mut once = Steps::empty(2).unwrap();
+        assert!(once.connect(0, 1));
+        let (left, right) = ([loop_step], [once]);
+        let pair = SpoilerQuery { left: 0, right: 0 };
+        let mut indices = [0; 2];
+        let mut records = [Challenge {
+            left: 0, right: 0, label: 0, from_left: true, target: 0,
+            replies_start: 0, replies_len: 0, depth: 0,
+        }; 2];
+        let mut replies = [0; 1];
+        let result = compare(&left, &right, pair, limits, &mut indices, &mut records, &mut replies)?;
+        let Comparison::Apart(graph) = result else { panic!("the loop can take two steps") };
 
-let budget = SpoilerBudget::for_sizes(1, 1, 2).unwrap();
-let plan = Separator::check(&left, &right, pair, graph, budget, limits)?;
-assert_eq!(plan.depth(), 2);
-let mut nodes = [Node::True; 3];
-let formula = plan.write(&mut nodes, &mut indices)?;
-for (system, expected) in [(&left, true), (&right, false)] {
-    let model = Frame::from_steps(system, limits)?.unvalued();
-    assert_eq!(model.query(formula, 0, limits)?.evaluate(&mut [false; 6], limits)?, expected);
+        let budget = SpoilerBudget::for_sizes(1, 1, 2).unwrap();
+        let plan = Separator::check(&left, &right, pair, graph, budget, limits)?;
+        assert_eq!(plan.depth(), 2);
+        let mut nodes = [Node::True; 3];
+        let formula = plan.write(&mut nodes, &mut indices)?;
+        for (system, expected) in [(&left, true), (&right, false)] {
+            let model = Frame::from_steps(system, limits)?.unvalued();
+            assert_eq!(model.query(formula, 0, limits)?.evaluate(&mut [false; 6], limits)?, expected);
+        }
+    }
+    Ok(())
 }
-# }
-# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 `Separator::check` also accepts externally supplied graphs. It replays Issy's
