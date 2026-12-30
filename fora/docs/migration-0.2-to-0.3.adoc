@@ -1,0 +1,189 @@
+= Migrating from `fora` 0.2 (or 0.1.x) to 0.3
+:toc: macro
+
+toc::[]
+
+This guide covers every API and behavioral change between `fora` 0.2 and 0.3, along with concrete
+migration notes from rehearsing the `helen` and `polis` downstream ports directly onto `0.3`.
+
+== 1. Breaking Changes from 0.2 to 0.3
+
+=== Board Isolation (`BoardId`)
+
+Every frame, snapshot, and journal entry now carries a 16-byte `BoardId` in its header, and all
+entry points check board identity fail-closed. Single-board hosts can pass `BoardId::ZERO`;
+multi-board hosts should assign one stable 16-byte `BoardId` per board.
+
+[cols="2,2,2"]
+|===
+| 0.2 API | 0.3 API | Failure mode on mismatch
+
+| `Station::new(id, &limits)`
+| `Station::new(board_id, id, &limits)`
+| `LimitsError`
+
+| `Station::recover(id, snap, &journal, &limits)`
+| `Station::recover(board_id, id, snap, &journal, &limits)`
+| `RestoreError::Decode(DecodeError::WrongBoard { .. })`
+
+| `Board::restore(snap, &limits)`
+| `Board::restore(board_id, snap, &limits)`
+| `RestoreError::Decode(DecodeError::WrongBoard { .. })`
+
+| `Glance::new(snap, &journal)`
+| `Glance::new(board_id, snap, &journal)`
+| `DecodeError::WrongBoard { .. }`
+
+| `Frame::decode(bytes, &limits)`
+| `Frame::decode(board_id, bytes, &limits)`
+| `DecodeError::WrongBoard { .. }`
+
+| `Delta::default()`
+| `Delta::empty(board_id)`
+| Always scoped to `board_id`
+
+| `Delta::join(parts)`
+| `Delta::join(board_id, parts)`
+| `Refusal::WrongBoard { .. }`
+
+| `saved.owed(&peer) -> Delta`
+| `saved.owed(&peer) -> Result<Delta, Refusal>`
+| `Refusal::WrongBoard { .. }`
+
+| `board.is_behind(&peer) -> bool`
+| `board.is_behind(&peer) -> Result<bool, Refusal>`
+| `Refusal::WrongBoard { .. }`
+|===
+
+`Frame::board_id(bytes)` inspects a raw frame's 16-byte header in O(1) without allocating so
+multi-board hosts can route and authenticate envelopes before calling `Frame::decode`.
+
+=== `Draft`, `Message`, and `Unread` Gain `kind: u16`
+
+`Draft`, `Message`, and `Unread` each carry an immutable `pub kind: u16` field (encoded as a 1-byte
+varint for `0..=127`). Prefer the builder constructors over struct literals:
+
+[source,rust]
+----
+let draft = Draft::new(to, from, topic, body)
+    .with_kind(0)
+    .with_reply(reply);
+----
+
+=== `Station::absorb` Returns `Result<Absorbed, Refusal>`
+
+`Station::absorb` now returns `Absorbed` (`arrived`, `retired`, `mailboxes`, `topics`, `readers`)
+instead of `()`. Callers that do not need incremental UI invalidation can discard it with `let _ =
+station.absorb(now, &delta)?;`.
+
+=== Wire and Snapshot Compatibility
+
+Before 1.0, `VERSION` stays `1` and 0.3 changes the wire layout (adding `BoardId` to headers and
+`kind` to message records). 0.2 snapshots and frames are not readable by 0.3 builds. Check
+`err.is_damage()` before quarantining rejected files: `DecodeError::WrongBoard`,
+`DecodeError::Version`, and `RestoreError::Refused` report `is_damage() == false`.
+
+== 2. Direct Upgrade Notes for `0.1.x` Consumers (`polis` and `helen`)
+
+Downstream hosts jumping straight from `0.1.x` to `0.3` (bypassing `0.2`) also pick up the `0.2`
+save-before-send and naming refinements:
+
+* **Save-before-send mutations:** `Station::mark_read`, `mark_all_read`, `retire`, `label`,
+  `unlabel`, and `forget_read` return `Result<(), Refusal>` instead of returning a `Delta`
+  directly. Persist via `Station::save()` (`Save::Nothing | Save::Entry | Save::Snapshot`) and emit
+  the outbound `Delta` returned by `Saving::done()`.
+* **Renamed unread helper:** `Board::unread(&reader, &mailbox)` is now `Board::unread_count(&reader, &mailbox)`.
+* **Single-station snapshot checks:** Replace `high_water_of(station)` with
+  `board.seen().latest(station)`. To verify that a restored snapshot contains at most one station,
+  check `board.seen().station_count() > 1` and inspect the sole station via
+  `board.seen().runs().next().map(|run| run.station())`.
+* **`Limit` Display strings:** `Limit::fmt` prints the matching `Limits` field name
+  (`max_payload_bytes`, `max_messages_per_box`, `max_total_messages`, `max_read_runs`, etc.) rather
+  than CamelCase variant names (`Payload`, `MessagesPerBox`). Update any CLI or error-text
+  assertions that matched the old strings.
+* **Borrowed query builders and lazy iteration:** `Query::mailbox(&addr)`, `Query::to(&addr)`,
+  `Query::topic(&topic)`, `Query::unread_by(&reader)`, and `Query::read_by(&reader)` borrow their
+  arguments rather than taking owned values. Replace `.limit(NonZeroUsize::MAX)` eager `Vec` queries
+  with lazy `board.query(Query::mailbox(&reader))` iterators.
+
+== 3. Concrete Patterns from `helen` and `polis` Rehearsals
+
+=== `helen` Notice Polling (`notice.rs`)
+
+Replace custom snapshot unread scans with 5 lines of `Glance::unread_newest`:
+
+[source,rust]
+----
+let journal = Journal::read(&journal_bytes)?;
+let glance = Glance::new(BoardId::ZERO, &snapshot_bytes, &journal)?;
+if let Some((count, newest)) = glance.unread_newest(&reader, &reader) {
+    // Render badge using `count.get()`, `newest.topic`, `newest.from`, `newest.body`
+}
+----
+
+Because `Glance::unread_newest` intersects messages and live read marks in a single lockstep
+ascending pass (`ReadRunCursor`), hostile 4 MiB snapshots peak near `0 B` of heap instead of
+allocating a full `Board` (~160 MiB) or per-mailbox candidate vectors.
+
+For long-lived pollers whose snapshot stays unchanged while the journal appends, hold one base
+`Glance::new(board_id, &snapshot, &Journal::default())?` and call `base.with_journal(&journal)?` on
+each tick (~53-58 us for `with_journal` + `topic_tail(50)` on a 3.71 MiB snapshot, `0 B` on an
+empty journal).
+
+=== `polis` Reclamation (`tidy`) and Transactional Adoption (`adopt`)
+
+* **`tidy` via `Batch::sweep`:** Instead of cloning label subjects, reader pairs, and message maps
+  into temporary `Vec` / `BTreeMap` buffers and calling `unlabel` / `forget_read` in loops, inspect
+  live counts directly from `&Board` inside `Batch::sweep`:
+
+[source,rust]
+----
+let mut batch = station.batch();
+batch.sweep(
+    |board, _owner, subject, _label| match subject {
+        Subject::Topic(topic) => board.topic_len(topic) == 0,
+        Subject::Thread(_) | Subject::Message(_) => false,
+    },
+    |board, _reader, mailbox| board.mailbox_len(mailbox) == 0,
+)?;
+batch.commit();
+----
+
+* **`adopt` without snapshot-restore byte diffs:** Instead of taking a pre-snapshot, mutating, and
+  comparing serialized snapshot bytes to detect whether anything changed, group the adoption inside
+  `Station::batch()` and check `station.saved().is_none()` in O(1) after `commit()`:
+
+[source,rust]
+----
+let mut batch = station.batch();
+// ... apply conditional sends/labels/retirements ...
+batch.commit();
+if station.saved().is_none() {
+    // At least one durable state change occurred; persist via `station.save()`.
+}
+----
+
+== 4. New Pure-Core Capabilities in 0.3
+
+* **`Station::beacon(&mut self) -> Option<&Beacon>`:** O(1) cached beacon returning `0 B` heap
+  allocation on repeated quiet heartbeat polls until the next committed mutation.
+* **`Saved::owed_authored(&self, peer: &Beacon) -> Result<Delta, Refusal>`:** Emits strictly the
+  local station's own live claims, withheld conflict probes, and retired runs, enabling
+  order-independent convergence (`edge -> hub` or `hub -> edge`) for direct-origin non-relay peers.
+* **`Station::supersede` / `Batch::supersede`:** Atomically retires a prior message and mints its
+  replacement in one delta without needing temporary mailbox ceiling headroom (ideal for heartbeats
+  and single-slot status records).
+* **`Station::sweep` / `Batch::sweep`:** Atomically retires obsolete labels and read marks in one
+  write using zero-clone `&Board` predicates (`mailbox_len`, `topic_len`, `unread_count`).
+* **`Board::reseed(next_board_id, station, &limits) -> Result<Station, RestoreError>`:** Explicit
+  zero-residue epoch rollover onto a fresh `BoardId` (refusing the same board ID with
+  `Refusal::SameBoard`), remapping live messages, backward-canonical replies, active labels, and
+  collapsed read marks onto contiguous dots starting at `(station, 1)` with `seen().run_count() <= 1`.
+* **`Glance` extensions:** `with_journal`, `unread_counts`, `unread_newest`, `unread_in_topic`,
+  `unread_newest_in_topic`, `unread_in_thread`, `unread_newest_in_thread`, and bounded min-heap
+  `topic_tail(topic, limit)`.
+* **Zero-copy authorization preflight on `Delta`:** `messages`, `labels`, `read_marks`,
+  `withheld_dots`, and `retired_runs` let hosts evaluate capability and information-flow policies
+  before calling `Station::absorb`. See link:composition-with-plethos-and-wolves.adoc[Composing
+  `fora` with `plethos` and `wolves`] for wiring `fora` directly with `plethos::Anagraph` and
+  `wolves`.

@@ -1,0 +1,173 @@
+= fora: Real-Time Editor Integration Blueprint
+:toc: macro
+
+toc::[]
+
+This blueprint documents the recommended patterns for embedding `fora` alongside a durable store
+(such as `plethos::Anagraph`) and capability/clearance policy (such as `wolves`) inside a
+60/120fps interactive host paired with `rhapsode` for document CRDT content.
+
+== 1. Crate Boundary and Separation of Concerns
+
+* **`rhapsode` owns document buffers.** Character/text edits stay in `rhapsode`.
+* **`fora` (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`) owns conversational and inbox state.**
+  Multi-agent lanes, durable workspace review threads, collaboration side channels, and async
+  build/plugin status slots live on one or more `BoardId`-scoped boards.
+* **Host persistence (`plethos` or custom atomic store) owns local crash-safe files.** Each board
+  lives in its own directory (`lock`, `board`, `journal`) with exclusive writer locking,
+  regular-file/symlink checks, and staged atomic snapshot replacement.
+* **Host transport and policy (`plethos` + `wolves`) own wire authentication and per-peer
+  capabilities.** Before calling `Station::absorb`, verify the authenticated envelope and inspect
+  `Delta::messages`, `Delta::labels`, `Delta::read_marks`, `Delta::withheld_dots`, and
+  `Delta::retired_runs` against the peer's policy.
+
+== 2. Zero-Allocation 60/120fps Polling (`Glance::with_journal`)
+
+UI render threads that observe a board written by a background task or another process should
+cache a validated snapshot `Glance` and poll only when the snapshot or journal file metadata
+changes:
+
+[source,rust]
+----
+use fora::{Address, BoardId, Glance, Journal, Topic};
+
+fn poll_tail(
+    base: &Glance<'_>,
+    journal_bytes: &[u8],
+    topic: &Topic,
+    reader: &Address,
+) -> Result<(usize, Vec<Vec<u8>>), fora::DecodeError> {
+    let journal = Journal::read(journal_bytes)?;
+    let glance = base.with_journal(&journal)?;
+    let unread = glance
+        .unread_counts(reader)
+        .get(reader)
+        .map_or(0, |n| n.get());
+    // Bounded min-heap: ~15 KiB peak even on a hostile 4 MiB snapshot.
+    let tail = glance
+        .topic_tail(topic, 50)
+        .into_iter()
+        .map(|m| m.body.to_vec())
+        .collect();
+    Ok((unread, tail))
+}
+----
+
+* **Idle cost:** Track `(dev, ino, len, mtime, ctime)` of the journal and snapshot files in
+  journal-before-board order; when unchanged, skip decoding with `0 B` heap allocation.
+* **Incremental journal polling without snapshot re-scan (`Glance::with_journal`).** Keep one base
+  `Glance::new(board, &snapshot, &Journal::default())?` in memory and call
+  `base.with_journal(&journal)?` whenever the journal grows. `with_journal` skips snapshot
+  re-validation, verifies every journal entry's `BoardId` fail-closed, replaces any prior overlay
+  without stacking, and allocates `0 B` when `journal` is empty (~53-58 us for `with_journal` +
+  `topic_tail(50)` on a 3.71 MiB snapshot vs ~1.4 ms for a full `Glance::new`).
+
+== 3. O(1) In-Process UI Dirtying (`Absorbed`)
+
+When the host holds the live `Station` in memory (for example in an ECS resource or worker actor),
+`Station::absorb` returns `Absorbed` with the exact delta effects:
+
+[source,rust]
+----
+let absorbed = station.absorb(now_ns, &delta)?;
+for id in &absorbed.arrived {
+    if let Some(msg) = station.board().message(*id) {
+        ui_pane.append_message(*id, msg); // O(1) lookup, no topic rescan
+    }
+}
+for id in &absorbed.retired {
+    ui_pane.remove_message(*id);
+}
+for topic in &absorbed.topics {
+    ui_pane.mark_topic_dirty(topic);
+}
+for mailbox in &absorbed.mailboxes {
+    ui_sidebar.refresh_badge(mailbox);
+}
+----
+
+An atomic `supersede` delta from a peer yields both `absorbed.arrived == [new_id]` and
+`absorbed.retired == [old_id]` in a single `absorb` call.
+
+== 4. Single-Slot Status & Heartbeats (`supersede`)
+
+For live agent heartbeats, build progress bars, or cursor/presence slots, use `Station::supersede`
+or `Batch::supersede` instead of appending unbounded messages or storing wall-clock TTLs:
+
+[source,rust]
+----
+// Initial slot creation (store the returned MessageId in the producer's state):
+let slot = station.send(
+    now_ns,
+    Draft::new(hub.clone(), me.clone(), hb_topic.clone(), payload).with_kind(KIND_HEARTBEAT),
+)?;
+// Persist station.save() to disk, fsync, then call saving.done().
+
+// Subsequent updates atomically retire the prior dot and mint the new slot in one Delta:
+let next = station.supersede(
+    now_ns,
+    slot.id,
+    Draft::new(hub, me, hb_topic, next_payload).with_kind(KIND_HEARTBEAT),
+)?;
+// Persist station.save() to disk, fsync, then call saving.done().
+----
+
+* Ceilings are evaluated on post-retirement counts, so superseding inside a full 1-slot mailbox
+  succeeds without needing spare capacity.
+* Under a direct-origin host policy (where each worker may only retire dots authored by its own
+  `StationId`), `Delta::retired_runs` lets the receiver verify that every retirement belongs to
+  the authenticated sender before calling `Station::absorb`.
+
+== 5. Causal Review Threads (`reply_to` / `in_reply_to` / `kind`)
+
+Keep `body` opaque (CBOR, postcard, or plain UTF-8 chosen by the host) and route by immutable
+`kind: u16` + canonical `reply: Option<Reply>`:
+
+[source,rust]
+----
+const KIND_CHAT: u16 = 0;
+const KIND_REVIEW: u16 = 1;
+const KIND_HEARTBEAT: u16 = 2;
+
+// Reply using only the parent MessageId; Board::reply_to resolves the thread root automatically.
+if let Some(reply_ref) = station.board().reply_to(parent_id) {
+    let draft = Draft::new(to, from, review_topic, body)
+        .with_kind(KIND_REVIEW)
+        .with_reply(reply_ref);
+    let _ = station.send(now_ns, draft)?;
+    // Persist station.save() to disk, fsync, then call saving.done().
+}
+
+// Inspect parent directly on Message or Glance::Unread:
+let parent: Option<MessageId> = msg.in_reply_to();
+----
+
+== 6. Zero-Copy Authorization Preflight and Direct-Origin Sync
+
+* **Inspect deltas before `Station::absorb`.** Use `Delta::messages`, `Delta::labels`,
+  `Delta::read_marks`, `Delta::withheld_dots`, and `Delta::retired_runs` to enforce allowed sender
+  addresses, topic prefixes (always include a trailing namespace delimiter such as `"collab:"` so
+  `"collab:"` does not match `"collaborator"`), allowed `kind` tags, and ownership of retired runs.
+* **Order-independent anti-entropy for direct-origin peers (`Saved::owed_authored`).** When an
+  edge peer answers a hub's beacon under a non-relay policy, call
+  `saved.owed_authored(&hub_beacon)` instead of `saved.owed(&hub_beacon)`. Every live claim,
+  withheld conflict probe, and retired run in the returned delta belongs strictly to that edge
+  station's ID, so edge peers and hubs converge cleanly in either sync order (`worker -> hub` first
+  or `hub -> worker` first) even after concurrent hub retirements or unlisted dense beacon rows.
+* **Zero-allocation defense at the wire boundary.** Verify authenticated envelope headers, packet
+  size caps, peer enrollment, replay windows, and Ed25519 signatures with `0 B` heap allocation
+  before calling `Frame::decode`.
+
+== 7. Quiet Beacon Fan-Out, Epoch Rollover, and Direct Composition
+
+* **O(1) quiet heartbeat beacons (`Station::beacon`).** Interactive hosts that broadcast beacons
+  on a timer should call `station.beacon()` (returning `Option<&Beacon>`), which caches the built
+  beacon until the next committed mutation and allocates `0 B` on repeated quiet ticks.
+* **Explicit epoch rollover (`Board::reseed`).** When a workspace rotates clearances or accumulates
+  retired `DotRuns` residue after long-running `supersede` heartbeat traffic, call
+  `board.reseed(next_board_id, station_id, &limits)` to move all live messages, threads, labels,
+  and read marks onto a clean `Station` with zero retired residue (`seen().run_count() <= 1`) on a
+  fresh `BoardId`.
+* **Composing directly with `plethos` and `wolves`.** See
+  link:composition-with-plethos-and-wolves.adoc[Composing `fora` with `plethos` and `wolves`] for
+  the full end-to-end host boundary pattern.

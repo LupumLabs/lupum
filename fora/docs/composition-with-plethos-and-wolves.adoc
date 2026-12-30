@@ -1,0 +1,171 @@
+= Composing `fora` with `plethos` and `wolves`
+:toc: macro
+
+toc::[]
+
+`fora` is one self-contained `#![no_std]` + `alloc`, `#![forbid(unsafe_code)]` crate. It owns
+deterministic causal messaging (mailboxes, threads, labels, read marks, bounded beacons, overlay
+`Glance`, and explicit epoch rollover) and intentionally delegates durability, wire cryptography,
+and capability/information-flow policy to constellation peers:
+
+* **`minerva`** supplies shared causal identity (`Dot`) and hybrid logical timestamps (`Kairos`).
+* **`rhapsody`** supplies the `unseen < live < gone` CRDT domain.
+* **`plethos`** supplies monomorphic atomic durability (`Anagraph`, `AnagraphError`,
+  `DurabilityFailure`) and origin-station Ed25519 authenticated replication primitives.
+* **`wolves`** (and runtime enforcement in `beowulf`) supplies deterministic capability grants
+  (`PolicyGrant`, `evaluate_policy`), information-flow labels and clearances (`spoor::Spoor`,
+  `spoor::Clearance`, `spoor::Reach`), write leases (`scope`), and delegation bounds (`relay`).
+
+This blueprint shows how a host composes `fora` directly with `plethos` and `wolves` without
+needing standalone `fora-store` or `fora-auth` satellite crates.
+
+== 1. Atomic Durability via `plethos::Anagraph`
+
+`plethos::Anagraph` defines a single monomorphic write-ahead durability boundary:
+
+[source,rust]
+----
+pub enum ForaCommit<'a> {
+    Entry(&'a [u8]),
+    Snapshot(&'a [u8]),
+}
+----
+
+`fora`'s `Save` / `Saving` state machine matches `Anagraph`'s ADR-0014 uncertainty invariant
+directly:
+
+1. Calling `station.save()` marks `is_whole_due = true` *before* handing out `Saving<'_>`. Even if
+   the `Anagraph` backend fails or unwinds, `station.saved()` remains `None` and the next save
+   forces a full `Save::Snapshot`.
+2. Pass `ForaCommit::Entry(saving.bytes())` or `ForaCommit::Snapshot(saving.bytes())` to
+   `anagraph.record(&commit)`.
+3. **Only when `record` returns `Ok(())`** call `saving.done()` to release the outbound `Delta`
+   and re-enable `station.saved()` / `station.beacon()`.
+4. On `Err(err)`:
+   * Drop `saving` without calling `done()`.
+   * If `err.is_indeterminate()` (`DurabilityFailure::Indeterminate`), stop issuing identity-bearing
+     writes on this `Station` until durable state is reconciled via `Journal::read` and
+     `Station::recover` (matching `Anagraph`'s contract so a potentially durable identity is never
+     re-minted).
+   * If `err.failure() == DurabilityFailure::NotRecorded`, the caller may retry saving (which will
+     emit a full `Save::Snapshot` fail-closed).
+
+[source,rust]
+----
+fn persist_and_release<A>(
+    station: &mut fora::Station,
+    anagraph: &A,
+    journal_outgrown: impl Fn(usize) -> bool,
+) -> Result<fora::Delta, plethos::AnagraphError>
+where
+    A: plethos::Anagraph<Record = ForaCommit<'static>>, // or lifetime-parameterized wrapper
+{
+    let (is_snapshot, saving) = match station.save() {
+        fora::Save::Nothing => return Ok(fora::Delta::empty(station.board_id())),
+        fora::Save::Entry(entry) if !journal_outgrown(entry.bytes().len()) => (false, entry),
+        fora::Save::Entry(entry) => (true, entry.into_snapshot()),
+        fora::Save::Snapshot(whole) => (true, whole),
+    };
+    let commit = if is_snapshot {
+        ForaCommit::Snapshot(saving.bytes())
+    } else {
+        ForaCommit::Entry(saving.bytes())
+    };
+    // If `record` fails or unwinds, `saving` drops without `done()` and `station` stays fail-closed.
+    anagraph.record(&commit)?;
+    Ok(saving.done())
+}
+----
+
+== 2. Origin-Station Authentication and Order-Independent Sync
+
+When replicating `fora` frames across an authenticated transport (such as `plethos` origin-station
+Ed25519 envelopes):
+
+1. **Demultiplex before decoding:** `fora::Frame::board_id(frame_bytes)` reads the 16-byte
+   `BoardId` header in O(1) without allocating, allowing the transport layer to bind
+   `(board_id, from_station, to_station, seq, frame_bytes)` under its Ed25519 signature and
+   monotonic replay guard before calling `Frame::decode(board_id, frame_bytes, &limits)`.
+2. **O(1) quiet beacon fan-out:** Use `station.beacon()` (returns `Option<&Beacon>` with 0 B
+   allocation after first calculation until the board mutates) and `saved.owed(&peer_beacon)`
+   (O(1) whole-board digest shortcut when converged).
+3. **Order-independent direct-origin sync (`Saved::owed_authored`):**
+   * Trusted hubs/relays answer edge beacons with `saved.owed(&edge_beacon)`.
+   * Direct-origin edge peers (authorized to publish only their own station's writes) answer hub
+     beacons with `saved.owed_authored(&hub_beacon)`.
+   * Every live record, withheld conflict probe, and retired run in the returned `Delta` belongs
+     strictly to the edge station's own `NonZeroU32` ID, so edge peers and hubs converge in either
+     sync order (`edge -> hub` first or `hub -> edge` first) without leaking foreign dots or
+     weakening origin-station verification.
+
+== 3. Fail-Closed Policy and Information-Flow Gating with `wolves`
+
+Before calling `Station::absorb(now, &delta)`, inspect the decoded `Delta` using `fora`'s pure
+zero-copy iterators and evaluate against `wolves::PolicyGrant` and `wolves::spoor::Clearance`:
+
+[cols="1,2,2"]
+|===
+| `fora::Delta` inspector | Extracted facts | `wolves` policy / `spoor` check
+
+| `delta.messages()`
+| `(id, msg)`: `id.station()`, `msg.from`, `msg.to`, `msg.topic`, `msg.kind`, `msg.body.len()`
+| Check origin-station authorship, `PrincipalId` / sender binding, `DataClassification` & `Reach`
+  clearance for topic namespace (`local:` vs `collab:`), `Capability::StorageWrite` /
+  `Capability::DataEgress`, and payload byte bounds via `evaluate_policy`.
+
+| `delta.labels()`
+| `(dot, owner, subject, label)`
+| Check origin-station authorship, `owner` binding, and `Subject::Topic(topic)` namespace
+  clearance.
+
+| `delta.read_marks()`
+| `(dot, reader, mailbox)`
+| Check origin-station authorship and `reader` principal binding.
+
+| `delta.withheld_dots()`
+| `dot` (conflict probes)
+| Verify `dot.station() == authenticated_peer` for non-relay peers (guaranteed automatically when
+  peers answer with `Saved::owed_authored`).
+
+| `delta.retired_runs()`
+| `run` (`run.station()`)
+| Verify `run.station() == authenticated_peer` unless the peer holds cross-station retirement
+  authority; allows self-`supersede` heartbeats while blocking cross-station deletion.
+|===
+
+Because `Station::absorb` is atomic and never mutates state until every check passes, evaluating
+`wolves` policy *before* `absorb` keeps authorization and CRDT merge strictly separated and
+fail-closed.
+
+== 4. Epoch Rollover and Clearance Rotation (`Board::reseed`)
+
+Within one `BoardId`, retired dots and departed station IDs stay in `seen()` forever so delayed
+deltas can never resurrect deleted state. When a host needs to:
+
+* rotate a board's clearance boundary or permanently revoke compromised station slots, or
+* reclaim accumulated `DotRuns` residue after millions of `supersede` / `sweep` cycles,
+
+call `board.reseed(next_board_id, station_id, &limits)` to materialize a fresh `Station` on
+`next_board_id` containing all live messages, surviving threads, active labels, and collapsed read
+marks under contiguous dots starting at `(station_id, 1)` with zero retired residue
+(`seen().run_count() <= 1`, `seen().station_count() <= 1`) and monotonic `horizon`. Any delayed
+frame from the old epoch fails closed with `Refusal::WrongBoard` / `DecodeError::WrongBoard`.
+
+== 5. Pure Hook Audit: Retiring Satellite Crates Cleanly
+
+Auditing every capability previously provided by `crates/fora-store` and `crates/fora-auth`
+against `fora`'s current pure public API:
+
+* **Durability:** `Save`, `Saving::bytes`, `Saving::into_snapshot`, `Saving::done`, `Journal::read`,
+  `Board::restore`, `Station::recover`, and two-layer overlay `Glance::new` cover 100% of
+  `plethos::Anagraph` integration.
+* **Authentication & Direct-Origin Sync:** `Frame::board_id`, `Frame::decode`, `Delta::frames`,
+  `Station::beacon`, `Saved::owed`, and `Saved::owed_authored` cover 100% of origin-station
+  authenticated replication.
+* **Policy & Lifecycle:** `Delta::{messages, labels, read_marks, withheld_dots, retired_runs}`,
+  `Message::{kind, in_reply_to}`, `Station::{supersede, sweep}`, and `Board::reseed` cover 100% of
+  `wolves` / `beowulf` policy gating and epoch management.
+
+No additional traits, I/O types, or cryptographic dependencies are needed in `fora` itself; hosts
+compose `fora` + `plethos` + `wolves` directly in thin boundary glue, allowing standalone
+`crates/fora-store` and `crates/fora-auth` to be retired cleanly once downstream prototypes migrate.
