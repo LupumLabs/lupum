@@ -1,10 +1,12 @@
+use alloc::boxed::Box;
 use core::fmt;
 
 use minerva::metis::Dot;
 
-use crate::{DocumentId, Error, Writer};
+use crate::text::{DocumentId, TextError};
+use crate::{FrameError, Writer};
 
-use super::{CodecError, Store};
+use super::{Manifest, Store};
 
 /// A manifest could not allocate a sound retained-history envelope.
 #[derive(Debug, thiserror::Error)]
@@ -17,11 +19,11 @@ pub enum ManifestError {
     #[error("manifest operation limit exceeds the supported maximum")]
     OperationLimit,
     /// The base contains a station absent from the roster.
-    #[error("charged base includes unenrolled station {0}")]
-    BaseStation(u32),
+    #[error("the base has edits of station {0}, which is not enrolled")]
+    NotEnrolled(u32),
     /// The charged base and allocated quotas exceed the retained cap.
     #[error("charged base and station quotas require at least {required} loci, limit is {limit}")]
-    Capacity {
+    LimitExceeded {
         /// The manifest's retained cap.
         limit: usize,
         /// The base and all quotas together, or `usize::MAX` if they exceed it.
@@ -29,7 +31,23 @@ pub enum ManifestError {
     },
     /// The base or manifest cannot be encoded.
     #[error(transparent)]
-    Encoding(#[from] CodecError),
+    Encoding(#[from] FrameError),
+}
+
+impl ManifestError {
+    /// The name of the variant, or the [code](FrameError::code) of an
+    /// [`Encoding`](Self::Encoding) failure. It stays the same however the
+    /// message changes.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::RosterSize => "RosterSize",
+            Self::OperationLimit => "OperationLimit",
+            Self::NotEnrolled(_) => "NotEnrolled",
+            Self::LimitExceeded { .. } => "LimitExceeded",
+            Self::Encoding(error) => error.code(),
+        }
+    }
 }
 
 /// A snapshot fell outside the manifest's admitted histories.
@@ -37,8 +55,8 @@ pub enum ManifestError {
 #[non_exhaustive]
 pub enum HistoryError {
     /// The snapshot belongs to another generation.
-    #[error("history belongs to a different generation")]
-    Document {
+    #[error("document {received} is not {expected}")]
+    DocumentMismatch {
         /// The manifest's document.
         expected: DocumentId,
         /// The supplied document.
@@ -46,67 +64,106 @@ pub enum HistoryError {
     },
     /// A station is not enrolled in the manifest.
     #[error("station {0} is not enrolled")]
-    Station(u32),
+    NotEnrolled(u32),
     /// A station's history exceeds its preallocated quota.
     #[error("station {station} exceeds its retained prefix ceiling {ceiling}")]
-    Quota {
+    QuotaExceeded {
         /// The station whose prefix exceeded the ceiling.
         station: u32,
         /// The base prefix plus the quota.
         ceiling: u32,
     },
-    /// A retained record or visibility at the shared base is incompatible.
-    #[error("history conflicts with charged base at {0:?}")]
-    Base(Dot),
+    /// The history says something else of an element than the manifest's base does.
+    #[error("history conflicts with the base of the manifest at {0}")]
+    BaseMismatch(Dot),
 }
 
-/// A failed writer startup that still owns the supplied writer assignment and store.
-pub struct StartError<S: Store> {
+impl HistoryError {
+    /// The name of the variant, which stays the same however the message changes.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::DocumentMismatch { .. } => "DocumentMismatch",
+            Self::NotEnrolled(_) => "NotEnrolled",
+            Self::QuotaExceeded { .. } => "QuotaExceeded",
+            Self::BaseMismatch(_) => "BaseMismatch",
+        }
+    }
+}
+
+/// A failed start, which still owns the manifest, writer assignment and store that it was given.
+///
+/// Converted into a [`DurableError`], as `?` does in a function that returns one, it keeps the
+/// cause and drops the rest. An error that wraps it, such as a `Box<dyn Error>`, holds them all,
+/// the open store included, until that is dropped.
+pub struct StartError<S: Store>(Box<Failed<S>>);
+
+struct Failed<S: Store> {
     cause: DurableError<S::Error>,
+    manifest: Manifest,
     writer: Writer,
     store: S,
 }
 
 impl<S: Store> StartError<S> {
-    pub(super) fn new(cause: DurableError<S::Error>, writer: Writer, store: S) -> Self {
-        Self {
+    pub(super) fn new(
+        cause: DurableError<S::Error>,
+        manifest: Manifest,
+        writer: Writer,
+        store: S,
+    ) -> Self {
+        Self(Box::new(Failed {
             cause,
+            manifest,
             writer,
             store,
-        }
+        }))
     }
 
     /// Borrows the reason the writer could not start.
     #[must_use]
     pub const fn cause(&self) -> &DurableError<S::Error> {
-        &self.cause
+        &self.0.cause
     }
 
-    /// Returns the failure, original writer assignment, and original store.
+    /// The [code](DurableError::code) of the cause.
     #[must_use]
-    pub fn into_parts(self) -> (DurableError<S::Error>, Writer, S) {
-        (self.cause, self.writer, self.store)
+    pub const fn code(&self) -> &'static str {
+        self.cause().code()
+    }
+
+    /// Returns the failure, and the manifest, writer assignment and store for another start.
+    #[must_use]
+    pub fn into_parts(self) -> (DurableError<S::Error>, Manifest, Writer, S) {
+        let failed = *self.0;
+        (failed.cause, failed.manifest, failed.writer, failed.store)
+    }
+}
+
+impl<S: Store> From<StartError<S>> for DurableError<S::Error> {
+    fn from(error: StartError<S>) -> Self {
+        error.0.cause
     }
 }
 
 impl<S: Store> fmt::Debug for StartError<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StartError")
-            .field("cause", &self.cause)
+            .field("cause", self.cause())
             .finish_non_exhaustive()
     }
 }
 
 impl<S: Store> fmt::Display for StartError<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.cause, f)
+        fmt::Display::fmt(self.cause(), f)
     }
 }
 
 /// Displays as its cause, so the source is what lies beneath the cause.
 impl<S: Store> core::error::Error for StartError<S> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        core::error::Error::source(&self.cause)
+        core::error::Error::source(self.cause())
     }
 }
 
@@ -116,7 +173,7 @@ impl<S: Store> core::error::Error for StartError<S> {
 pub enum DurableError<E: core::error::Error + 'static> {
     /// The requested writer station is absent from the manifest.
     #[error("writer station {0} is not enrolled")]
-    UnknownWriter(u32),
+    NotEnrolled(u32),
     /// The durable slot is already initialized.
     #[error("durable writer is already initialized")]
     AlreadyInitialized,
@@ -128,11 +185,11 @@ pub enum DurableError<E: core::error::Error + 'static> {
     History(#[from] HistoryError),
     /// An edit or merge was refused by the underlying controller.
     #[error(transparent)]
-    Edit(#[from] Error),
-    /// The next edit would require more than this station's remaining rights.
-    #[error("insufficient insertion quota, {remaining} identities remain")]
-    NoRights {
-        /// New identities the writer can still allocate.
+    Edit(#[from] TextError),
+    /// The edit would insert more than what remains of this station's quota.
+    #[error("the edit inserts more than the {remaining} characters left of its quota")]
+    QuotaExhausted {
+        /// How many characters the writer can still insert.
         remaining: u32,
     },
     /// This generation's operation journal cannot retain another decision.
@@ -140,10 +197,10 @@ pub enum DurableError<E: core::error::Error + 'static> {
     JournalFull,
     /// A reused ID refers to a different edit.
     #[error("operation ID {0} was already used for a different edit")]
-    IntentConflict(u32),
+    OperationReused(u32),
     /// The supplied view belongs to another writer or generation.
     #[error("view version belongs to a different writer or generation")]
-    ViewAuthority,
+    ViewMismatch,
     /// An undecided request was prepared against a different view.
     #[error("edit view {provided} differs from the current revision {current}")]
     ViewChanged {
@@ -166,15 +223,19 @@ pub enum DurableError<E: core::error::Error + 'static> {
     /// The recovered decisions or proposed state disagree with observed history.
     #[error("durable edit decisions disagree with retained history")]
     InconsistentHistory,
-    /// The checkpoint cannot be encoded or decoded.
+    /// The checkpoint belongs to a different manifest or station.
+    #[error("checkpoint belongs to a different manifest or station")]
+    ManifestMismatch,
+    /// The checkpoint cannot be encoded, or the stored bytes are none that this
+    /// version wrote. They are left as they are.
     #[error(transparent)]
-    Codec(#[from] CodecError),
+    Codec(#[from] FrameError),
     /// The store could not determine its durable head.
     #[error("cannot read the authoritative checkpoint")]
-    Load(#[source] E),
+    LoadFailed(#[source] E),
     /// The recovered checkpoint omits a previously witnessed decision or birth.
     #[error("checkpoint is behind this writer's confirmed history")]
-    RecoveryBehind,
+    CheckpointBehind,
     /// Another head was observed in the store. Reload before retrying.
     #[error("durable head changed, reload required")]
     Stale,
@@ -184,4 +245,36 @@ pub enum DurableError<E: core::error::Error + 'static> {
     /// The handle is inactive until it reloads an authoritative checkpoint.
     #[error("reload the authoritative checkpoint before continuing")]
     Inactive,
+}
+
+impl<E: core::error::Error + 'static> DurableError<E> {
+    /// The name of the variant, or the code of the error that a
+    /// [`History`](Self::History), [`Edit`](Self::Edit) or [`Codec`](Self::Codec)
+    /// holds. It stays the same however the message changes. Two failures can share
+    /// one: `NotEnrolled` is this writer's station, or one that the history names.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::NotEnrolled(_) => "NotEnrolled",
+            Self::AlreadyInitialized => "AlreadyInitialized",
+            Self::MissingCheckpoint => "MissingCheckpoint",
+            Self::History(error) => error.code(),
+            Self::Edit(error) => error.code(),
+            Self::QuotaExhausted { .. } => "QuotaExhausted",
+            Self::JournalFull => "JournalFull",
+            Self::OperationReused(_) => "OperationReused",
+            Self::ViewMismatch => "ViewMismatch",
+            Self::ViewChanged { .. } => "ViewChanged",
+            Self::RevisionExhausted => "RevisionExhausted",
+            Self::OutOfOrder { .. } => "OutOfOrder",
+            Self::InconsistentHistory => "InconsistentHistory",
+            Self::ManifestMismatch => "ManifestMismatch",
+            Self::Codec(error) => error.code(),
+            Self::LoadFailed(_) => "LoadFailed",
+            Self::CheckpointBehind => "CheckpointBehind",
+            Self::Stale => "Stale",
+            Self::OutcomeUnknown(_) => "OutcomeUnknown",
+            Self::Inactive => "Inactive",
+        }
+    }
 }

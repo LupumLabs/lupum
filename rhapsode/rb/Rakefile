@@ -16,24 +16,32 @@ def target
   JSON.parse(metadata).fetch("target_directory")
 end
 
-desc "Compile the extension with RubyGems' flags, incrementally"
-task :compile do
+# With RubyGems' flags, incrementally. The extension goes into the folder ruby of the build.
+def compile(build, *flags)
   builder = Gem::Ext::CargoBuilder.new
-  report = ["--message-format=json-render-diagnostics"]
-  command = builder.cargo_command("Cargo.toml", target, report, "rhapsode_rb")
+  options = ["--message-format=json-render-diagnostics"]
+  # It ends in arguments for the compiler of this crate alone.
+  command = builder.cargo_command("Cargo.toml", build, options, "rhapsode_rb") + flags
   output, status = Open3.capture2(builder.build_env, *command)
   status.success? or abort "cargo build failed"
   # Cargo names the file, because a chosen target moves it.
   artifact = output.lines.map { |line| JSON.parse(line) }
                    .find { |message| message.dig("target", "name") == "rhapsode_rb" }
   library = artifact.fetch("filenames").find { |path| path.end_with?(".#{RbConfig::CONFIG["SOEXT"]}") }
-  mkdir_p "#{target}/ruby"
-  cp_r library, "#{target}/ruby/rhapsode_rb.#{RbConfig::CONFIG["DLEXT"]}", remove_destination: true
+  mkdir_p "#{build}/ruby"
+  cp_r library, "#{build}/ruby/rhapsode_rb.#{RbConfig::CONFIG["DLEXT"]}", remove_destination: true
 end
+
+desc "Compile the extension"
+task(:compile) { compile target }
 
 desc "Test the working tree"
 task test: :compile do
   ruby "-Ilib", "-I#{target}/ruby", *RUN, *SUITES
+  # Elsewhere, so that no other build can take it for the usual one.
+  unreported = "#{target}/unreported"
+  compile unreported, "--cfg", "unreported_edits"
+  ruby "-Ilib", "-I#{unreported}/ruby", *RUN, "test/unreported_edits.rb"
 end
 
 desc "Test the gem as installed, with no repository around it"
@@ -44,7 +52,7 @@ task :package do
     sh "gem", "install", "--local", "--no-document", "--install-dir", home, gem, chdir: scratch
     # Keep the repository layout, so the suites find their shared fixtures.
     [*SUITES.map { |suite| "rb/#{suite}" }, "rb/test/helper.rb",
-     "tests/fixtures/collections-v1.txt", "tests/fixtures/text-v1.txt"].each do |file|
+     "tests/fixtures/conformance.json", "tests/fixtures/frames.json"].each do |file|
       mkdir_p File.dirname("#{scratch}/#{file}"), verbose: false
       cp "#{ROOT}/#{file}", "#{scratch}/#{file}", verbose: false
     end

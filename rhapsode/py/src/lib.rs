@@ -1,4 +1,4 @@
-//! CPython owners for Rhapsode text and Rhapsody byte collections.
+//! CPython owners for replicated text and byte collections.
 
 use std::sync::{
     OnceLock,
@@ -12,6 +12,7 @@ mod convert;
 #[cfg(unix)]
 mod durable;
 mod error;
+mod frame;
 mod text;
 
 // PyO3 type objects are cached for the lifetime of the extension library.
@@ -56,11 +57,11 @@ fn check_interpreter(py: Python<'_>) -> PyResult<()> {
 
 #[pymodule(name = "_native", gil_used = true)]
 fn native(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    let py = module.py();
-    check_interpreter(py)?;
-    module.add("RhapsodeError", py.get_type::<error::RhapsodeError>())?;
-    module.add_class::<text::Text>()?;
+    check_interpreter(module.py())?;
+    error::register(module)?;
+    text::register(module)?;
     collections::register(module)?;
+    frame::register(module)?;
     #[cfg(unix)]
     durable::register(module)?;
     Ok(())

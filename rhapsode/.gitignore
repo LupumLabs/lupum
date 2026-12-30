@@ -7,7 +7,8 @@
 *.pyc
 /ts/dist/
 /ts/node_modules/
-/.helen/
+**/.helen/*
+!/.helen/threat-model.md
 .DS_Store
 /ts/release/
 /rhapsode-*.gem

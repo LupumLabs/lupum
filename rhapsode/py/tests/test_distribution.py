@@ -26,11 +26,23 @@ def test_installed_wheel():
     installed = {Path(name).name: files[f"{folder}/{name}"] for name in declared}
     assert installed.keys() == {"LICENSE-APACHE", "LICENSE-MIT", "THIRD-PARTY-NOTICES.txt"}
     repository = Path(__file__).parents[2]
+    # The page on PyPI. The root crate has a README of its own.
+    readme = (repository / "py/README.md").read_text(encoding="utf-8")
+    assert package.metadata["Description"].strip() == readme.strip()
     for name in ("LICENSE-APACHE", "LICENSE-MIT"):
         assert installed[name].read_text() == (repository / name).read_text()
     notices = installed["THIRD-PARTY-NOTICES.txt"].read_text()
-    for name in ("pyo3", "unicode-ident", "UNICODE LICENSE V3", "Rust 1.98.0"):
+    for name in ("pyo3", "unicode-ident", "UNICODE LICENSE V3", "Rust 1.98.0", "mingw-w64 project"):
         assert name in notices
+
+
+def test_the_examples_of_the_readme_run():
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    examples = [block.split("```")[0] for block in readme.split("```python\n")[1:]]
+    assert len(examples) == 3
+    for example in examples:
+        if "DurableText" in rhapsode.__all__ or "DurableText" not in example:
+            exec(example, {})
 
 
 def test_typed_exports():
@@ -39,9 +51,12 @@ def test_typed_exports():
     tree = ast.parse((root / "_native.pyi").read_text())
     classes = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
     if sys.platform == "win32":
-        for name in ("DurableText", "ViewVersion", "Receipt"):
+        for name in ("DurableText", "Manifest", "ViewVersion", "Receipt"):
             del classes[name]
-    assert set(classes) == set(rhapsode.__all__)
+    functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    named = (node.target.id for node in tree.body if isinstance(node, ast.AnnAssign))
+    aliases = {name for name in named if not name.startswith("_")}
+    assert set(classes) | functions | aliases == set(rhapsode.__all__)
     for name, declaration in classes.items():
         cls = getattr(rhapsode, name)
         for method in declaration.body:

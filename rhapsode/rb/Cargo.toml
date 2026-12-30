@@ -1,9 +1,9 @@
 [package]
 name = "rhapsode-rb"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.98"
-description = "Ruby bindings for replicated text, multi-value registers and observed sets"
+description = "Ruby bindings for replicated text, multi-value registers, observed sets and maps"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 publish = false
@@ -14,13 +14,15 @@ test = false
 doctest = false
 
 [dependencies]
-rhapsode = { path = "..", version = "0.2.0", default-features = false, features = ["std"] }
-rhapsody = { path = "../rhapsody", version = "0.2.0" }
-magnus = "0.9.4"
+rhapsode = { path = "..", version = "0.3.0", default-features = false, features = ["std"] }
+magnus = { version = "0.9.4", features = ["rb-sys"] }
 
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "deny"
+# With `cargo rustc -- --cfg unreported_edits`, for tests alone, the change of every edit is lost.
+# It is no feature, or a build with all of them would have it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(unreported_edits)"] }
 
 [lints.clippy]
 all = "deny"

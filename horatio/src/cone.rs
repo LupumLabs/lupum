@@ -528,10 +528,10 @@ impl RustPath {
     }
 }
 
-impl TryFrom<&str> for RustPath {
-    type Error = InvalidPath;
+impl core::str::FromStr for RustPath {
+    type Err = InvalidPath;
 
-    fn try_from(text: &str) -> Result<Self, Self::Error> {
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
         if text.len() > Self::LIMIT {
             return Err(InvalidPath::TooLong);
         }
@@ -542,6 +542,14 @@ impl TryFrom<&str> for RustPath {
             return Err(InvalidPath::EmptySegment);
         }
         Ok(Self(text.to_owned()))
+    }
+}
+
+impl TryFrom<&str> for RustPath {
+    type Error = InvalidPath;
+
+    fn try_from(text: &str) -> Result<Self, Self::Error> {
+        text.parse()
     }
 }
 

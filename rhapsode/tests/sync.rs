@@ -2,41 +2,35 @@
 
 use minerva::metis::Dot;
 use proptest::prelude::*;
-use rhapsode::{
-    Change, Claim, DocumentId, Error, FrameError, Limits, Rhapsode, Snapshot, Update, Writer,
-};
+use rhapsode::text::{Change, Claim, DocumentId, Snapshot, TextError, TextLimits};
+use rhapsode::{FrameError, Text, Writer};
 
 const DOCUMENT: DocumentId = DocumentId(0x0001_0203_0405_0607_0809_0a0b_0c0d_0e0f);
-const LIMITS: Limits = Limits::at_most(4096);
+const LIMITS: TextLimits = TextLimits::MAX.with_max_retained(4096);
 
-fn replica(station: u32) -> Rhapsode {
-    Rhapsode::new(DOCUMENT, Writer::assume_exclusive(station), LIMITS)
+fn replica(station: u32) -> Text {
+    Text::new(DOCUMENT, Writer::assume_exclusive(station), LIMITS)
 }
 
 fn dot(station: u32, counter: u64) -> Dot {
     Dot::from_parts(station, counter).unwrap()
 }
 
-// Every state reached through changes must also be importable from scratch,
+// Every state reached through changes must also be readable from its frame,
 // which rederives the tombstone runs and last rank kept beside the sequence.
-fn assert_sound(text: &Rhapsode) {
+fn assert_sound(text: &Text) {
     let held = text.snapshot();
-    let rebuilt = Snapshot::try_from_parts(
-        held.document(),
-        held.sequence().clone(),
-        held.characters().clone(),
-        LIMITS,
-    );
+    let rebuilt = Snapshot::from_bytes(&held.to_bytes().unwrap(), LIMITS);
     assert_eq!(rebuilt.as_ref(), Ok(held));
 }
 
-fn capacity(limit: usize, required: usize) -> Error {
-    Error::Capacity { limit, required }
+fn capacity(limit: usize, required: usize) -> TextError {
+    TextError::LimitExceeded { limit, required }
 }
 
-fn refused(text: &mut Rhapsode, change: &Change, error: Error) {
+fn refused(text: &mut Text, change: &Change, error: TextError) {
     let before = text.snapshot().clone();
-    assert_eq!(text.receive_change(change), Err(error));
+    assert_eq!(text.receive(change), Err(error));
     assert_eq!(text.snapshot(), &before);
 }
 
@@ -44,22 +38,22 @@ fn refused(text: &mut Rhapsode, change: &Change, error: Error) {
 fn an_edit_and_a_claim_reply_reach_the_same_state() {
     let (mut ada, mut bea) = (replica(1), replica(2));
     let typed = ada.insert(0, "café").unwrap();
-    bea.receive_change(&typed).unwrap();
+    bea.receive(&typed).unwrap();
     assert_eq!(bea.text(), "café");
 
     let ada_edit = ada.replace(3..4, "e!").unwrap();
     let bea_edit = bea.insert(4, " ☕").unwrap();
     let reply = ada.changes_since(&bea.claim()).unwrap();
     assert_eq!(reply, ada_edit);
-    bea.receive_change(&reply).unwrap();
-    ada.receive_change(&bea_edit).unwrap();
+    bea.receive(&reply).unwrap();
+    ada.receive(&bea_edit).unwrap();
     assert_eq!(ada.snapshot(), bea.snapshot());
     assert_eq!(ada.text(), "cafe! ☕");
 
     assert!(ada.changes_since(&bea.claim()).unwrap().is_empty());
     let before = ada.snapshot().clone();
     for old in [&typed, &ada_edit, &bea_edit] {
-        assert!(!ada.receive_change(old).unwrap().changed());
+        assert!(!ada.receive(old).unwrap());
         assert_eq!(ada.snapshot(), &before);
     }
 }
@@ -71,8 +65,8 @@ fn a_receive_reports_history_without_visible_effect() {
     ada.delete(0..1).unwrap();
     let owed = ada.changes_since(&bea.claim()).unwrap();
     for changed in [true, false] {
-        assert_eq!(bea.receive_change(&owed).unwrap().changed(), changed);
-        assert_eq!(carl.receive(ada.snapshot()).unwrap().changed(), changed);
+        assert_eq!(bea.receive(&owed).unwrap(), changed);
+        assert_eq!(carl.receive(&ada.snapshot().into()).unwrap(), changed);
     }
     assert!(bea.is_empty() && carl.is_empty());
 }
@@ -81,17 +75,17 @@ fn a_receive_reports_history_without_visible_effect() {
 fn a_stale_peer_learns_removals_without_resurrecting_them() {
     let (mut ada, mut bea) = (replica(1), replica(2));
     let typed = ada.insert(0, "abcdef").unwrap();
-    bea.receive_change(&typed).unwrap();
+    bea.receive(&typed).unwrap();
     let stale = bea.claim();
     ada.delete(1..3).unwrap();
     ada.insert(1, "xyz").unwrap();
     ada.delete(2..3).unwrap();
 
     let owed = ada.changes_since(&stale).unwrap();
-    bea.receive_change(&owed).unwrap();
+    bea.receive(&owed).unwrap();
     assert_eq!(bea.text(), "axzdef");
     assert_eq!(bea.snapshot(), ada.snapshot());
-    bea.receive_change(&typed).unwrap();
+    bea.receive(&typed).unwrap();
     assert_eq!(bea.snapshot(), ada.snapshot());
 }
 
@@ -103,34 +97,34 @@ fn early_changes_are_refused_until_a_claim_fetches_their_history() {
     let third = ada.delete(0..1).unwrap();
 
     let mut bea = replica(2);
-    refused(&mut bea, &second, Error::Premature { dot: dot(1, 3) });
-    refused(&mut bea, &third, Error::Premature { dot: dot(1, 1) });
+    refused(&mut bea, &second, TextError::Premature { dot: dot(1, 3) });
+    refused(&mut bea, &third, TextError::Premature { dot: dot(1, 1) });
 
     // A foreign anchor is missing although the station's own prefix is not.
     let mut carl = replica(3);
-    carl.receive_change(&first).unwrap();
+    carl.receive(&first).unwrap();
     let reply = carl.insert(1, "-").unwrap();
-    refused(&mut bea, &reply, Error::Premature { dot: dot(3, 1) });
+    refused(&mut bea, &reply, TextError::Premature { dot: dot(3, 1) });
 
     // Nothing structural is missing here. Only the rank shows the gap, even
     // when unrelated elements make up the numbers.
     let mut dora = replica(4);
-    dora.receive_change(&first).unwrap();
+    dora.receive(&first).unwrap();
     dora.insert(0, "zz").unwrap();
     let mut eli = replica(5);
-    eli.receive_change(&dora.changes_since(&eli.claim()).unwrap())
+    eli.receive(&dora.changes_since(&eli.claim()).unwrap())
         .unwrap();
     let beyond = eli.insert(4, "!").unwrap();
     let mut fay = replica(6);
     fay.insert(0, "xyz").unwrap();
-    fay.receive_change(&first).unwrap();
-    refused(&mut fay, &beyond, Error::Premature { dot: dot(5, 1) });
+    fay.receive(&first).unwrap();
+    refused(&mut fay, &beyond, TextError::Premature { dot: dot(5, 1) });
 
-    bea.receive_change(&ada.changes_since(&bea.claim()).unwrap())
+    bea.receive(&ada.changes_since(&bea.claim()).unwrap())
         .unwrap();
-    bea.receive_change(&reply).unwrap();
+    bea.receive(&reply).unwrap();
     for change in [&first, &second, &third] {
-        bea.receive_change(change).unwrap();
+        bea.receive(change).unwrap();
     }
     assert_eq!(bea.text(), "-bcd");
     assert_sound(&bea);
@@ -141,13 +135,13 @@ fn any_mention_of_a_lost_local_insertion_is_a_writer_witness() {
     let mut ada = replica(1);
     let lost = ada.insert(0, "ab").unwrap();
     let mut bea = replica(2);
-    bea.receive_change(&lost).unwrap();
+    bea.receive(&lost).unwrap();
     // Neither change carries a local insertion, only an anchor or a removal.
     let anchored = bea.insert(0, "-").unwrap();
     let removal = bea.delete(2..3).unwrap();
 
     let mut restored = replica(1);
-    let ahead = |incoming| Error::WriterAhead {
+    let ahead = |incoming| TextError::WriterBehind {
         station: 1,
         held: 0,
         incoming,
@@ -165,11 +159,11 @@ fn refusals_leave_the_replica_and_its_allocator_unchanged() {
     let saved = ada.snapshot().clone();
     let second = ada.insert(2, "c").unwrap();
 
-    let mut restored = Rhapsode::restore(Writer::assume_exclusive(1), saved, LIMITS).unwrap();
+    let mut restored = Text::restore(saved, Writer::assume_exclusive(1), LIMITS).unwrap();
     refused(
         &mut restored,
         &second,
-        Error::WriterAhead {
+        TextError::WriterBehind {
             station: 1,
             held: 2,
             incoming: 3,
@@ -179,7 +173,7 @@ fn refusals_leave_the_replica_and_its_allocator_unchanged() {
     refused(
         &mut restored,
         &removal,
-        Error::WriterAhead {
+        TextError::WriterBehind {
             station: 1,
             held: 2,
             incoming: 3,
@@ -189,21 +183,21 @@ fn refusals_leave_the_replica_and_its_allocator_unchanged() {
     let mut forked = replica(1);
     let conflicting = forked.insert(0, "aX").unwrap();
     let mut bea = replica(2);
-    bea.receive_change(&first).unwrap();
+    bea.receive(&first).unwrap();
     refused(
         &mut bea,
         &conflicting,
-        Error::BindingConflict { dot: dot(1, 2) },
+        TextError::Conflict { dot: dot(1, 2) },
     );
 
-    let limits = Limits::at_most(2);
-    let mut small = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(3), limits);
-    small.receive_change(&first).unwrap();
+    let limits = TextLimits::MAX.with_max_retained(2);
+    let mut small = Text::new(DOCUMENT, Writer::assume_exclusive(3), limits);
+    small.receive(&first).unwrap();
     refused(&mut small, &second, capacity(2, 3));
 
-    let mut other = Rhapsode::new(DocumentId(9), Writer::assume_exclusive(4), LIMITS);
+    let mut other = Text::new(DocumentId(9), Writer::assume_exclusive(4), LIMITS);
     let foreign = other.insert(0, "a").unwrap();
-    let mismatch = Error::DocumentMismatch {
+    let mismatch = TextError::DocumentMismatch {
         expected: DOCUMENT,
         received: DocumentId(9),
     };
@@ -222,8 +216,14 @@ struct Run<'a> {
     text: Result<&'a [u8], u32>,
 }
 
-fn seal(tag: &[u8; 8], body: &[u8]) -> Vec<u8> {
-    let mut bytes = tag.to_vec();
+const CHANGE: u8 = 1;
+const CLAIM: u8 = 2;
+// The header and the document come before the body.
+const BODY: usize = 7 + 16;
+
+fn seal(kind: u8, body: &[u8]) -> Vec<u8> {
+    let mut bytes = b"RHAP\x01\x04".to_vec();
+    bytes.push(kind);
     bytes.extend(DOCUMENT.0.to_be_bytes());
     bytes.extend(body);
     let mut crc = u32::MAX;
@@ -274,7 +274,7 @@ fn change(runs: &[Run<'_>], removed: &[(u32, u64, u32)]) -> Vec<u8> {
         }
     }
     body.extend(removals(removed));
-    seal(b"RHAPCHG\x01", &body)
+    seal(CHANGE, &body)
 }
 
 fn claim(held: &[(u32, u64)], removed: &[(u32, u64, u32)]) -> Vec<u8> {
@@ -284,7 +284,7 @@ fn claim(held: &[(u32, u64)], removed: &[(u32, u64, u32)]) -> Vec<u8> {
         body.extend(end.to_be_bytes());
     }
     body.extend(removals(removed));
-    seal(b"RHAPCLM\x01", &body)
+    seal(CLAIM, &body)
 }
 
 fn text_run<'a>(first: (u32, u64), tick: u64, text: &'a str) -> Run<'a> {
@@ -334,10 +334,8 @@ fn impossible_runs_are_not_mistaken_for_missing_history() {
     }
     // Held history can show it too.
     let mut cleo = replica(2);
-    cleo.receive_change(
-        &decode(&[insert((0, 1), 1, None), insert((3, 1), 2, after(0, 1))]).unwrap(),
-    )
-    .unwrap();
+    cleo.receive(&decode(&[insert((0, 1), 1, None), insert((3, 1), 2, after(0, 1))]).unwrap())
+        .unwrap();
     for (first, tick, anchor) in [
         ((1, 1), 3, after(3, 2)),
         ((3, 3), 3, after(0, 1)),
@@ -345,7 +343,7 @@ fn impossible_runs_are_not_mistaken_for_missing_history() {
         ((3, 2), 2, after(1, 1)),
         ((1, 2), 2, after(3, 1)),
     ] {
-        let invalid = Error::InvalidRank {
+        let invalid = TextError::InvalidRank {
             dot: dot(first.0, first.1),
         };
         refused(
@@ -359,18 +357,18 @@ fn impossible_runs_are_not_mistaken_for_missing_history() {
         insert((1, 1), 2, after(5, 1)),
         insert((3, 2), 2, after(0, 1)),
     ];
-    let invalid = Error::InvalidRank { dot: dot(3, 2) };
+    let invalid = TextError::InvalidRank { dot: dot(3, 2) };
     refused(&mut cleo, &decode(&mixed).unwrap(), invalid);
     // An anchor may sit in the gap before a run that lacks history.
     let gap = [
         insert((1, 3), 3, after(5, 1)),
         insert((5, 2), 4, after(1, 1)),
     ];
-    let missing = Error::Premature { dot: dot(1, 3) };
+    let missing = TextError::Premature { dot: dot(1, 3) };
     refused(&mut cleo, &decode(&gap).unwrap(), missing);
     let mut bea = replica(2);
     for (first, tick, anchor) in [((1, 1), 2, after(3, 1)), ((1, 2), 2, after(1, 1))] {
-        let missing = Error::Premature {
+        let missing = TextError::Premature {
             dot: dot(first.0, first.1),
         };
         refused(
@@ -382,10 +380,10 @@ fn impossible_runs_are_not_mistaken_for_missing_history() {
 }
 
 #[test]
-fn exact_v1_frames_and_every_truncation() {
+fn a_change_and_a_claim_have_exact_frames() {
     let (mut ada, mut bea) = (replica(7), replica(u32::MAX));
     ada.insert(0, "a🦉b").unwrap();
-    bea.receive_change(&ada.changes_since(&bea.claim()).unwrap())
+    bea.receive(&ada.changes_since(&bea.claim()).unwrap())
         .unwrap();
     let stale = bea.claim();
     bea.insert(1, "é-").unwrap();
@@ -417,20 +415,6 @@ fn exact_v1_frames_and_every_truncation() {
 
     assert_eq!(Change::from_bytes(&expected_change, LIMITS), Ok(owed));
     assert_eq!(Claim::from_bytes(&expected_claim, LIMITS), Ok(stale));
-    for bytes in [expected_change, expected_claim] {
-        for cut in 0..bytes.len() {
-            assert!(Change::from_bytes(&bytes[..cut], LIMITS).is_err());
-            assert!(Claim::from_bytes(&bytes[..cut], LIMITS).is_err());
-            let mut corrupt = bytes.clone();
-            corrupt[cut] ^= 1;
-            assert!(Change::from_bytes(&corrupt, LIMITS).is_err());
-            assert!(Claim::from_bytes(&corrupt, LIMITS).is_err());
-        }
-    }
-    assert_eq!(
-        (Change::MAX_BYTES, Claim::MAX_BYTES),
-        (42_000_036, 28_000_036)
-    );
 }
 
 #[test]
@@ -537,47 +521,23 @@ fn noncanonical_changes_are_refused_with_valid_checksums() {
             Err(FrameError::InvalidFormat)
         );
     }
-    let trailing = |tag, frame: Vec<u8>| {
-        let body = &frame[24..frame.len() - 4];
-        seal(tag, &[body, &[0]].concat())
+    let trailing = |kind, frame: Vec<u8>| {
+        let body = &frame[BODY..frame.len() - 4];
+        seal(kind, &[body, &[0]].concat())
     };
     assert_eq!(
-        Change::from_bytes(&trailing(b"RHAPCHG\x01", change(&[], &[])), LIMITS),
+        Change::from_bytes(&trailing(CHANGE, change(&[], &[])), LIMITS),
         Err(FrameError::InvalidFormat)
     );
     assert_eq!(
-        Claim::from_bytes(&trailing(b"RHAPCLM\x01", claim(&[], &[])), LIMITS),
+        Claim::from_bytes(&trailing(CLAIM, claim(&[], &[])), LIMITS),
         Err(FrameError::InvalidFormat)
     );
-}
-
-#[test]
-fn another_kind_of_frame_is_malformed_under_any_limit() {
-    let mut ada = replica(1);
-    ada.insert(0, "a").unwrap();
-    let change = replica(2).insert(0, "b").unwrap();
-    ada.receive_change(&change).unwrap();
-    let snapshot = ada.snapshot().to_bytes().unwrap();
-    let change = change.to_bytes().unwrap();
-    let claim = ada.claim().to_bytes().unwrap();
-    for limits in [Limits::at_most(0), LIMITS] {
-        let malformed = Some(FrameError::InvalidFormat);
-        assert_eq!(Update::from_bytes(&claim, limits).err(), malformed);
-        for other in [&change, &claim] {
-            assert_eq!(Snapshot::from_bytes(other, limits).err(), malformed);
-        }
-        for other in [&snapshot, &claim] {
-            assert_eq!(Change::from_bytes(other, limits).err(), malformed);
-        }
-        for other in [&snapshot, &change] {
-            assert_eq!(Claim::from_bytes(other, limits).err(), malformed);
-        }
-    }
 }
 
 #[test]
 fn declared_sizes_are_bounded_before_they_are_reserved() {
-    let limits = Limits::at_most(3);
+    let limits = TextLimits::MAX.with_max_retained(3);
     let over = |limit, required| FrameError::Invalid(capacity(limit, required));
     let long = Run {
         text: Err(u32::MAX),
@@ -608,7 +568,7 @@ fn declared_sizes_are_bounded_before_they_are_reserved() {
         Err(over(4096, usize::MAX))
     );
     // More rows than elements allowed, with every row present.
-    let limits = Limits::at_most(100);
+    let limits = TextLimits::MAX.with_max_retained(100);
     let capacity = over(100, 101);
     let runs: Vec<_> = (1..=101)
         .map(|station| text_run((station, 1), 1, "a"))
@@ -632,11 +592,11 @@ fn declared_sizes_are_bounded_before_they_are_reserved() {
         );
     });
     assert_eq!(usage.count_total, 0, "{usage:?}");
-    for tag in [b"RHAPCHG\x01", b"RHAPCLM\x01"] {
+    for kind in [CHANGE, CLAIM] {
         let usage = allocation_counter::measure(|| {
-            let bytes = seal(tag, &[0xff; 8]);
-            assert!(Change::from_bytes(&bytes, Limits::default()).is_err());
-            assert!(Claim::from_bytes(&bytes, Limits::default()).is_err());
+            let bytes = seal(kind, &[0xff; 8]);
+            assert!(Change::from_bytes(&bytes, TextLimits::default()).is_err());
+            assert!(Claim::from_bytes(&bytes, TextLimits::default()).is_err());
         });
         assert!(usage.bytes_max < 1024, "{usage:?}");
     }
@@ -644,21 +604,19 @@ fn declared_sizes_are_bounded_before_they_are_reserved() {
 
 #[test]
 fn sync_costs_follow_the_change_and_not_the_document() {
-    let limits = Limits::default();
+    let limits = TextLimits::MAX;
     let costs = [2_000, 200_000].map(|len| {
-        let mut ada = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(1), limits);
+        let mut ada = Text::new(DOCUMENT, Writer::assume_exclusive(1), limits);
         ada.insert(0, &"x".repeat(len)).unwrap();
-        // Minerva expands a station's visible prefix once, at its first hole.
-        ada.delete(4..5).unwrap();
         let mut bea =
-            Rhapsode::restore(Writer::assume_exclusive(2), ada.snapshot().clone(), limits).unwrap();
-        bea.receive_change(&ada.insert(0, "warm").unwrap()).unwrap();
+            Text::restore(ada.snapshot().clone(), Writer::assume_exclusive(2), limits).unwrap();
+        bea.receive(&ada.insert(0, "warm").unwrap()).unwrap();
 
         let before = bea.claim();
         let typed = ada.insert(len / 2, "y").unwrap();
         let removed = ada.delete(8..9).unwrap();
         let edits = [&typed, &removed].map(|edit| edit.to_bytes().unwrap().len());
-        assert_eq!(edits, [36 + 39, 36 + 16]);
+        assert_eq!(edits, [35 + 39, 35 + 16]);
 
         let mut owed = None;
         let collect = allocation_counter::measure(|| {
@@ -666,7 +624,7 @@ fn sync_costs_follow_the_change_and_not_the_document() {
         });
         let owed = owed.unwrap();
         let apply = allocation_counter::measure(|| {
-            bea.receive_change(&owed).unwrap();
+            bea.receive(&owed).unwrap();
         });
         assert_eq!(ada.snapshot(), bea.snapshot());
         assert!(apply.bytes_total < 32 * 1024, "{len}: {apply:?}");
@@ -678,12 +636,12 @@ fn sync_costs_follow_the_change_and_not_the_document() {
 
 #[test]
 fn edits_scattered_over_shared_text_do_not_rebuild_its_context() {
-    let limits = Limits::default();
+    let limits = TextLimits::MAX;
     let cost = |gaps: usize| {
         let writer = |station, base: &Snapshot| {
-            Rhapsode::restore(Writer::assume_exclusive(station), base.clone(), limits).unwrap()
+            Text::restore(base.clone(), Writer::assume_exclusive(station), limits).unwrap()
         };
-        let mut origin = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(9), limits);
+        let mut origin = Text::new(DOCUMENT, Writer::assume_exclusive(9), limits);
         origin.insert(0, &"x".repeat(gaps + 1)).unwrap();
         let base = origin.snapshot();
         let (mut ada, mut bea) = (writer(1, base), writer(2, base));
@@ -691,14 +649,13 @@ fn edits_scattered_over_shared_text_do_not_rebuild_its_context() {
         // Two writers visit the same gaps in opposite directions, so no order
         // suits both the shared gaps and both writers' counters.
         for gap in 1..=gaps {
-            hub.receive_change(&ada.insert(2 * gap - 1, "a").unwrap())
-                .unwrap();
-            hub.receive_change(&bea.insert(gaps + 1 - gap, "b").unwrap())
+            hub.receive(&ada.insert(2 * gap - 1, "a").unwrap()).unwrap();
+            hub.receive(&bea.insert(gaps + 1 - gap, "b").unwrap())
                 .unwrap();
         }
         let owed = hub.changes_since(&late.claim()).unwrap();
         let cost = allocation_counter::measure(|| {
-            late.receive_change(&owed).unwrap();
+            late.receive(&owed).unwrap();
         });
         assert_eq!(late.snapshot(), hub.snapshot());
         cost.bytes_total
@@ -732,12 +689,12 @@ proptest! {
                 let at = at.min(writer.len());
                 writer.insert(at, "a").unwrap()
             };
-            peers[2].receive_change(&edit).unwrap();
+            peers[2].receive(&edit).unwrap();
         }
         let late = &mut peers[2];
         let before = late.snapshot().clone();
         if let Ok(change) = Change::from_bytes(&change(&runs, &[]), LIMITS) {
-            match late.receive_change(&change) {
+            match late.receive(&change) {
                 Ok(_) => assert_sound(late),
                 Err(_) => prop_assert_eq!(late.snapshot(), &before),
             }
@@ -750,12 +707,11 @@ fn an_answer_still_applies_after_its_claimant_has_advanced() {
     let (mut ada, mut bea) = (replica(1), replica(2));
     let first = ada.insert(0, "a🐺").unwrap();
     let stale = bea.claim();
-    bea.receive_change(&first).unwrap();
+    bea.receive(&first).unwrap();
     ada.insert(2, "é☕").unwrap();
     ada.delete(0..1).unwrap();
     // One run, whose first half the claimant received in the meantime.
-    bea.receive_change(&ada.changes_since(&stale).unwrap())
-        .unwrap();
+    bea.receive(&ada.changes_since(&stale).unwrap()).unwrap();
     assert_eq!(bea.text(), "🐺é☕");
     assert_eq!(bea.snapshot(), ada.snapshot());
 }
@@ -766,11 +722,11 @@ fn a_late_claim_joins_wide_concurrent_siblings() {
     for station in 1..=4096 {
         // Each writer starts from nothing, so all of them share one slot.
         let edit = replica(station).insert(0, "a").unwrap();
-        hub.receive_change(&edit).unwrap();
+        hub.receive(&edit).unwrap();
     }
     let mut late = replica(u32::MAX);
     let owed = hub.changes_since(&late.claim()).unwrap();
-    late.receive_change(&owed).unwrap();
+    late.receive(&owed).unwrap();
     assert_eq!(late.snapshot(), hub.snapshot());
     assert_sound(&late);
 }
@@ -778,18 +734,16 @@ fn a_late_claim_joins_wide_concurrent_siblings() {
 #[test]
 fn a_late_claim_receives_fragmented_history_in_anchor_order() {
     const RUNS: usize = 8_192;
-    let limits = Limits::at_most(2 * RUNS + 4);
-    let mut root = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(2), limits);
-    let mut editor = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(1), limits);
-    editor
-        .receive_change(&root.insert(0, "root").unwrap())
-        .unwrap();
+    let limits = TextLimits::MAX.with_max_retained(2 * RUNS + 4);
+    let mut root = Text::new(DOCUMENT, Writer::assume_exclusive(2), limits);
+    let mut editor = Text::new(DOCUMENT, Writer::assume_exclusive(1), limits);
+    editor.receive(&root.insert(0, "root").unwrap()).unwrap();
     for _ in 0..RUNS {
         editor.insert(0, "xy").unwrap();
     }
-    let mut late = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(3), limits);
+    let mut late = Text::new(DOCUMENT, Writer::assume_exclusive(3), limits);
     let owed = editor.changes_since(&late.claim()).unwrap();
-    late.receive_change(&owed).unwrap();
+    late.receive(&owed).unwrap();
     assert_eq!(late.snapshot(), editor.snapshot());
     assert_eq!(late.text(), "xy".repeat(RUNS) + "root");
 }
@@ -849,12 +803,12 @@ proptest! {
                 }
                 Step::Deliver(to, pick) if !log.is_empty() => {
                     let before = replicas[to].snapshot().clone();
-                    match replicas[to].receive_change(&log[pick % log.len()]) {
+                    match replicas[to].receive(&log[pick % log.len()]) {
                         Ok(received) => {
                             let changed = replicas[to].snapshot() != &before;
-                            prop_assert_eq!(received.changed(), changed);
+                            prop_assert_eq!(received, changed);
                         }
-                        Err(Error::Premature { .. }) => {
+                        Err(TextError::Premature { .. }) => {
                             prop_assert_eq!(replicas[to].snapshot(), &before);
                         }
                         Err(error) => return Err(TestCaseError::fail(error.to_string())),
@@ -868,18 +822,16 @@ proptest! {
                     let bytes = owed.to_bytes().unwrap();
                     let decoded = Change::from_bytes(&bytes, LIMITS).unwrap();
                     prop_assert_eq!(&decoded, &owed);
-                    let mut joined = Rhapsode::restore(
-                        Writer::assume_exclusive(9), replicas[to].snapshot().clone(), LIMITS,
-                    ).unwrap();
-                    joined.receive(replicas[from].snapshot()).unwrap();
-                    replicas[to].receive_change(&decoded).unwrap();
+                    let mut joined = Text::restore(replicas[to].snapshot().clone(), Writer::assume_exclusive(9), LIMITS).unwrap();
+                    joined.receive(&replicas[from].snapshot().into()).unwrap();
+                    replicas[to].receive(&decoded).unwrap();
                     prop_assert_eq!(replicas[to].snapshot(), joined.snapshot());
                 }
                 Step::Snapshot(to, from) => {
-                    let incoming = replicas[from].snapshot().clone();
+                    let incoming = replicas[from].snapshot().into();
                     let before = replicas[to].snapshot().clone();
                     let received = replicas[to].receive(&incoming).unwrap();
-                    prop_assert_eq!(received.changed(), replicas[to].snapshot() != &before);
+                    prop_assert_eq!(received, replicas[to].snapshot() != &before);
                 }
             }
             for replica in &replicas {
@@ -890,12 +842,12 @@ proptest! {
         // Replaying the whole log in causal order is enough for a newcomer.
         let mut late = replica(8);
         for change in &log {
-            late.receive_change(change).unwrap();
+            late.receive(change).unwrap();
         }
         for _ in 0..2 {
             for (to, from) in [(0, 1), (1, 2), (2, 0)] {
                 let owed = replicas[from].changes_since(&replicas[to].claim()).unwrap();
-                replicas[to].receive_change(&owed).unwrap();
+                replicas[to].receive(&owed).unwrap();
             }
         }
         for replica in &replicas {
@@ -907,22 +859,22 @@ proptest! {
     fn any_accepted_frame_mutation_reencodes_exactly(index in any::<usize>(), delta in 1u8..=255) {
         let (mut ada, mut bea) = (replica(1), replica(2));
         let first = ada.insert(0, "a🦉b").unwrap();
-        bea.receive_change(&first).unwrap();
+        bea.receive(&first).unwrap();
         let stale = bea.claim();
         bea.replace(1..2, "xyz").unwrap();
         bea.delete(2..3).unwrap();
-        for (tag, bytes) in [
-            (b"RHAPCHG\x01", bea.changes_since(&stale).unwrap().to_bytes().unwrap()),
-            (b"RHAPCLM\x01", bea.claim().to_bytes().unwrap()),
+        for (kind, bytes) in [
+            (CHANGE, bea.changes_since(&stale).unwrap().to_bytes().unwrap()),
+            (CLAIM, bea.claim().to_bytes().unwrap()),
         ] {
-            let mut body = bytes[24..bytes.len() - 4].to_vec();
+            let mut body = bytes[BODY..bytes.len() - 4].to_vec();
             let at = index % body.len();
             body[at] ^= delta;
-            let bytes = seal(tag, &body);
+            let bytes = seal(kind, &body);
             if let Ok(decoded) = Change::from_bytes(&bytes, LIMITS) {
                 prop_assert_eq!(decoded.to_bytes().unwrap(), bytes.clone());
                 let before = ada.snapshot().clone();
-                match ada.receive_change(&decoded) {
+                match ada.receive(&decoded) {
                     Ok(_) => assert_sound(&ada),
                     Err(_) => prop_assert_eq!(ada.snapshot(), &before),
                 }

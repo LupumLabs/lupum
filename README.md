@@ -2,136 +2,134 @@
 
 *Methods for Learning Provably.*
 
-[Lupum](https://lupum.io) brings **formal methods**, **security operations and
-provenance**, **performance engineering**, and **verifiable learning (RLVR)**
-into a single permissive open-source workspace and hosted service platform.
+[Lupum](https://lupum.io) is a permissive (`MIT OR Apache-2.0`) Rust workspace
+and hosted service platform for bounded computation, information-flow security,
+deterministic routing, and verifiable-reward learning (RLVR).
 
-Rather than treating mathematical verification, operational security, systems
-performance, and machine learning as separate silos, Lupum builds shared
-foundations across all four: from Lean 4 proofs and Rust extraction bridges, to
-capability-checked, provenance-pinned runtimes, to deterministic model-routing,
-metered execution, and replayable evaluation loops.
+Its core libraries forbid `unsafe` Rust, run in `#![no_std]` + `alloc` where
+practical, meter work against explicit limits, and pair critical specifications
+with Lean 4 proofs.
 
-## Download & Install (Software, SDKs, CLI)
+## 4-Crate Permissive Core (`0.1.4`)
 
-Download prebuilt packages and source archives directly at
-[lupum.io/downloads](https://lupum.io/downloads/) or install from package
-registries:
+Starting in `0.1.4`, the former monolithic `lupum` crate is split into four
+focused crates under `MIT OR Apache-2.0`:
+
+| Crate | Runtime | Role |
+| :--- | :--- | :--- |
+| `lupum` | `#![no_std]` + `alloc`, `forbid(unsafe_code)` | Core component SDK: `Component`, `Manifest`, `Limits`, `Event`, `Step`, `Work`, declarative `view`, optional Bevy-mirrored `viewport`, opt-in `host` settlement with `beowulf` masking, and opt-in `rlvr` scoring with `lupo`. |
+| `lupum-plugin` | `#![no_std]` + `alloc`, `forbid(unsafe_code)` | In-process tool adapter (`Adapter`, `Binding`, `Parameter`) exposing an approved `lupum::Component` rollout behind closed JSON schemas and masking, with no ambient registration or I/O. |
+| `maximum` | `#![no_std]` + `alloc`, `forbid(unsafe_code)` | Opt-in deterministic `lupum::Component` implementations and views (`attest`, `audio`, `audit`, `circuits`, `finance`, `media`, `search`, `tabular`), compiled only when selected by feature flag and approved by the host. |
+| `maximus` | `std`, `forbid(unsafe_code)` | Axum HTTP/SSE routing and verification gateway (111 paths / 116 operations), metered autopilot execution, durable WAL storage, legacy plugin registry, and the `lupum` CLI executable (`lupum`, `lupum proxy`, `lupum eval`, `lupum sbom`, `lupum ci-audit`). |
+
+### Adopting `lupum::Component` from Sibling Crates
+
+Crates across `LupumLabs/wolfgang`, `LupumLabs/marcellus`, and
+`LupumLabs/merci` (or any external workspace, including `AGPL-3.0-only`
+projects) can opt into `--features lupum` to expose a `lupum::Component`.
+Because `lupum` is permissive (`MIT OR Apache-2.0`), dependency-minimal, and
+carries no ambient runtime, downstream crates gain deterministic compute,
+declarative views, and RLVR settlement without duplicating host plumbing and
+without introducing AGPL contamination into the permissive Lupum core.
+
+## Download & Install
+
+Prebuilt binaries and archives are published at
+[lupum.io/downloads](https://lupum.io/downloads/). Registry packages:
 
 ```sh
-# Rust gateway, monitor, and MCP security firewalls (crates.io)
-cargo install lupum lupi wolfgang-mcp wolfgang-mcp-http
+# Rust gateway CLI (maximus), terminal monitor (lupi), and MCP security firewalls
+# Note: in 0.1.4, the `lupum` CLI binary moved from `lupum` to `maximus`.
+# If installing `maximus` with default features disabled, pass `--features gateway`.
+cargo install maximus lupi wolfgang-mcp wolfgang-mcp-http
 
-# Python bindings: gateway, kernels, and monitor (PyPI)
+# Rust #![no_std] component SDK, tool bindings, and opt-in components
+cargo add lupum lupum-plugin maximum
+
+# Python native bindings: embedded gateway, kernels, and monitor (PyPI)
 pip install lupum
 
-# Node.js / TypeScript native bindings (npm)
+# Node.js / TypeScript native Node-API bindings (npm)
 npm install lupum
 
-# Ruby client and offline toolkit (RubyGems)
+# Ruby HTTP client and offline engineering toolkit (RubyGems)
 gem install lupum
 ```
 
-Core `#![no_std]` Rust crates (`wolves`, `beowulf`, `lupum-plugin`, `loup`, `lupe`,
-`lupo`, `loopem`, `hce`, `minerva`) and MCP firewalls (`wolfgang-mcp`,
-`wolfgang-mcp-http`) are published on [crates.io](https://crates.io/users/LupumLabs).
-See [engine/README.md](engine/README.md), [engine/CHANGELOG.md](engine/CHANGELOG.md),
-and [engine/host/README.md](engine/host/README.md) for gateway CLI and SDK usage.
+To remain on the pre-split `0.1.3` gateway crate and standalone plugin trait,
+pin `lupum = "=0.1.3"` and `lupum-plugin = "=0.1.3"`.
 
-## Hosted Service & Online Workbench
+Permissive Rust crates published on
+[crates.io](https://crates.io/users/LupumLabs) include `lupum`, `lupum-plugin`,
+`maximum`, `maximus`, `lupi`, `wolves`, `beowulf`, `loup`, `lupe`, `lupo`,
+`loopem`, `hce`, `anna`, `wolfgang-mcp`, `wolfgang-mcp-http`, `minerva`,
+`cubical`, `rhapsody`, `rhapsode`, and `fora`. See [engine/README.md](engine/README.md),
+[engine/CHANGELOG.md](engine/CHANGELOG.md), and
+[engine/host/README.md](engine/host/README.md) for gateway CLI, SDK, and
+migration details.
 
-Lupum also operates hosted online non-downloadable services at
-[lupum.io](https://lupum.io):
+## Hosted Services at `lupum.io`
 
-- **Hosted Gateway Console & Docs ([lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/)):**
-  Prerendered Leptos 0.8 console and live 111-path / 116-operation OpenAPI 3.1
-  directory with `wolves::spoor` trust-boundary controls, model routing, metered
-  autopilot execution, RLVR verifier evaluation, and replayable episode logs.
+- **Gateway Console & API Docs ([lupum.io/console](https://lupum.io/console/), [lupum.io/docs](https://lupum.io/docs/)):**
+  Browser console and OpenAPI 3.1 directory for the 111-path / 116-operation
+  gateway, covering `wolves::spoor` trust-boundary policy, model routing,
+  metered autopilot runs, RLVR evaluation, and replayable episode logs.
 - **Deterministic Replay Bench ([lupum.io/bench](https://lupum.io/bench/)):**
-  Interactive browser verification workbench running the Lupum kernels
-  (`loup`, `lupe`, `lupo`, `hce`) directly in WebAssembly.
+  Browser verification workbench running `loup`, `lupe`, `lupo`, and `hce` in
+  WebAssembly.
 - **MerCI Receipt Ledger ([lupum.io/merci](https://lupum.io/merci/)):**
-  Static WebCrypto-verifiable RFC 9162 CI receipt ledger and cross-host quorum
-  explorer.
+  WebCrypto-verifiable RFC 9162 CI receipt ledger and cross-host quorum viewer.
 
-For commercial hosting, support, or dual-licensing inquiries, contact
+For commercial hosting, support, or licensing questions, contact
 [hello@lupum.io](mailto:hello@lupum.io).
 
-## Overview
+## Architecture & Ecosystem Map
 
-Learning and engineering systems should be built, audited, and trained against
-checkers and environments with mathematically grounded guarantees rather than
-guesswork. This repository holds the foundational libraries, verification
-infrastructure, and runtime building blocks:
+### Inside This Monorepo (`LupumLabs/lupum`, `MIT OR Apache-2.0`)
 
-- **Deterministic gateway, information-flow security & RLVR engine (`engine/`):**
-  Zero-`unsafe` `#![no_std]` Rust kernels (`wolves` policy kernel + `spoor`
-  information-flow lattice, `beowulf` masking and injection/exploit scanner,
-  `lupum-plugin` capability-gated plugin boundary, `loup`, `lupe`, `lupo`,
-  `loopem`), stdio and Streamable HTTP MCP firewalls (`wolfgang-mcp`,
-  `wolfgang-mcp-http`), the `lupum` Axum HTTP/SSE routing and verification
-  gateway (111 paths / 116 operations, `lupum proxy`, `lupum eval`), the `lupi`
-  terminal monitor, and native Python, Node.js/TypeScript, and Ruby SDKs.
-- **Marcellus circuit & physics RLVR integration (`lupum::marcellus`: `max`, `navier`, `mhd` -> `lupo`):**
-  Executable, shaped-reward RLVR design environments (`MarcellusDesignVerifier`,
-  `/v1/marcellus/challenges`, `/v1/marcellus/design/evaluate`, `/v1/marcellus/rlvr/run`)
-  plus receipt verification (`MarcellusPhysicsVerifier`) aligned with
-  [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus):
-  `max` (orthogonal finite-volume conducting networks with KCL nodal solve,
-  motional EMF `u x B`, Ohmic heat, Tellegen power balance, repair hints, and
-  compilable `max::Circuit` Rust codegen), `navier` (conservative ring transport
-  CFL stability and mass conservation), and `mhd` (Hartmann magnetic braking and
-  coupled energy ledger closure). Verified rewards feed directly into `lupo`'s
-  `ExactSum64` GRPO/RLOO advantage estimator and safety-gated route promoter over
-  replayable `loup` rollout logs. See
-  [engine/examples/marcellus-physics-rlvr-gateway.json](engine/examples/marcellus-physics-rlvr-gateway.json).
-- **Helena audio, voice & acoustic alerting RLVR (`lupum::helena` -> `lupo`):**
-  Multimodal data-to-waveform synthesis, 4-band orthonormal Walsh-Haar wavelet
-  packet analysis (`ExactSum64` Parseval conservation and perfect
-  reconstruction), multi-resolution periodic-Hann STFT spectral verification
-  (`mr_stft_distance`), RIFF/WAVE PCM-16 audio export (`/v1/helena/design/wav`),
-  operational acoustic alerting (`/v1/helena/alert/synthesize`), and closed-loop
-  `lupo` GRPO/RLOO route optimization (`/v1/helena/rlvr/run`) across voice
-  formants, SLA alert beacons, and binary FSK audio signaling.
-- **Agent network diagnostics & Polis coordination/governance (`lupum::diagnostics`, `lupum::polis`):**
-  Embedded append-only Polis coordination ledger (`PolisLedger`), stateless
-  `PolisAtlas` repository/dependency/claim/inquiry projections (`/v1/polis/*`),
-  governed research inquiry dispatch (`POST /v1/polis/inquiries/dispatch`)
-  binding routed RLVR episodes to immutable SHA-256 `Dispatch` + `Report` facts,
-  live routing health diagnostics (`GET /v1/diagnostics/network`), and
-  deterministic agent route probing (`POST /v1/diagnostics/route-probe`) with
-  charter classification boundaries, non-authoritative claim enforcement, and
-  explicit preservation of concurrent replica disagreement.
-- **Formal methods & proof bridges (`proofs/`):** Reusable Lean 4 libraries and
-  extraction workflows connecting mathematical specifications directly to
-  executable Rust code.
-- **Causal concurrency & logical frontends (`minerva/`, `issy/`, `or/`):**
-  Logical clocks, causal delivery, CRDT primitives, and specification frontends.
-- **Replicated text and collections ([`rhapsode/`](rhapsode)):** A CRDT frontend
-  over `minerva` with Python, Node.js, and Ruby bindings, released on its own
-  schedule as its own Cargo workspace.
-- **Security operations, provenance & assurance (`will/`, `ledger/`):**
-  Tooling for pinning source claims, enforcing capability boundaries, tracking
-  evidence freshness, and auditing correspondence between specifications and
-  code.
+- **4-crate SDK & gateway (`engine/`):** `lupum`, `lupum-plugin`, `maximum`,
+  `maximus` (`lupum` CLI), and `lupi`, plus native Python, Node.js/TypeScript,
+  and Ruby SDKs.
+- **Zero-`unsafe` security, RLVR & infrastructure kernels (`engine/`, `minerva/`, `cubical/`, `hce/`, `anna/`, `titania/`):**
+  `wolves` (policy + `spoor` information-flow lattice), `beowulf` (secret
+  masking and exploit/injection scanner), `loup`, `lupe`, `lupo`, `loopem`,
+  `hce`, `anna`, `wolfgang-mcp`, `wolfgang-mcp-http`, `minerva` (causal
+  delivery), `cubical` (`0.2.0`), `plethos` (append-only ledger), and
+  `titania`.
+- **Gateway RLVR verifiers (`maximus`):** Built-in design and receipt verifiers
+  for Marcellus physics (`max`, `navier`, `mhd`; see
+  [engine/examples/marcellus-physics-rlvr-gateway.json](engine/examples/marcellus-physics-rlvr-gateway.json)),
+  Helena audio/wavelet spectral checks, and embedded Polis diagnostics and
+  inquiry dispatch.
+- **Replicated state & causal messaging ([`rhapsode/`](rhapsode)):** `rhapsody`
+  and `rhapsode` (collaborative text, collections, and durable journals across
+  Rust, Python, Node.js/TypeScript, Ruby, and the bundled `rhapsode/wasm`
+  subpath export) and `fora`
+  (deterministic causal messaging: mailboxes, threads, labels, and retrieval)
+  built over `minerva`.
+- **Formal proofs & provenance (`proofs/`, `will/`, `ledger/`):** Lean 4 proof
+  libraries, extraction checks, and capability-bounded communication core
+  (`will`).
 
-Companion repositories:
-- [**`LupumLabs/marcellus`**](https://github.com/LupumLabs/marcellus):
-  Verified physics, fundamental finance, simulation, and RLVR environments
-  (`navier`, `max`, `mhd`, `chiaroscuro`; `AGPL-3.0-only` / commercial dual-license).
-- [**`LupumLabs/merci`**](https://github.com/LupumLabs/merci): Standalone
-  proof-oriented CI, RFC 9162 receipt ledgers, and evidence tooling (`MerCI`).
+### The Four `LupumLabs` Public Monorepos
+
+| Repository | License | Scope |
+| :--- | :--- | :--- |
+| [**`LupumLabs/lupum`**](https://github.com/LupumLabs/lupum) (this repo) | `MIT OR Apache-2.0` | Permissive core: 4-crate SDK/gateway (`lupum`, `lupum-plugin`, `maximum`, `maximus`, `lupi`), CRDT/messaging (`rhapsody`, `rhapsode`, `fora`), and foundational kernels (`wolves`, `beowulf`, `minerva`, `cubical`, `loup`, `lupe`, `lupo`, `loopem`, `hce`, `anna`, `plethos`, `titania`, `wolfgang-mcp`, `wolfgang-mcp-http`). |
+| [**`LupumLabs/marcellus`**](https://github.com/LupumLabs/marcellus) | `AGPL-3.0-only` | Scientific solvers, RLVR environments, ML, and simulation rendering (`max`, `navier`, `stokes`, `mhd`, `fusion`, `helena`, `chiaroscuro`). |
+| [**`LupumLabs/wolfgang`**](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0-only` | IDE, ops-oriented agent runtime, display/conversion, editing, and coordination (`wolfgang`, `luff`, `polis`, `ethos`, `kalos`, `kalos-display`, alongside permissive `ethica`). |
+| [**`LupumLabs/merci`**](https://github.com/LupumLabs/merci) | `AGPL-3.0-only` | Proof-oriented CI, review gates, and remote execution (`merci`, `helen`, `halina`). |
 
 ## Building & Testing
 
 ```sh
-cargo test                  # default workspace target
-cargo test --workspace      # full workspace
+cargo test                  # default workspace target (minerva)
+cargo test --workspace      # full root workspace
 ```
 
-Workspace hygiene, static Lean import boundaries, and declarative verification
-suites live in [proofs/verify.toml](proofs/verify.toml) and run via
-[MerCI](https://github.com/LupumLabs/merci):
+Declarative workspace hygiene, static Lean import boundaries, and Rust + Lean
+verification suites live in [proofs/verify.toml](proofs/verify.toml) and run
+via [MerCI](https://github.com/LupumLabs/merci):
 
 ```sh
 merci verify run hygiene    # workspace hygiene + static Lean boundaries
@@ -140,7 +138,7 @@ merci verify run default    # full Rust + Lean verification suite
 ```
 
 See [proofs/README.md](proofs/README.md) for Lean 4 proof targets and pinned
-toolchain details.
+toolchain versions.
 
 ## License
 

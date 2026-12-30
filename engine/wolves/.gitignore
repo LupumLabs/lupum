@@ -1,0 +1,14 @@
+/target/
+**/target/
+/py/dist/
+/py/.venv*/
+/py/.pytest_cache/
+/py/.ruff_cache/
+/py/.mypy_cache/
+**/__pycache__/
+*.pyc
+*.so
+*.pyd
+**/.helen/*
+!/.helen/threat-model.md
+.DS_Store

@@ -1,13 +1,13 @@
 [package]
 name = "rhapsode-py"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.98"
-description = "CPython bindings for replicated text, multi-value registers and observed sets"
+description = "CPython bindings for replicated text, multi-value registers, observed sets and maps"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 publish = false
-exclude = ["/dist", "/.venv*", "/target", "**/__pycache__", "*.so", "*.pyd"]
+exclude = ["/release", "/dist", "/.venv*", "/target", "**/__pycache__", "*.so", "*.pyd"]
 
 [lib]
 crate-type = ["cdylib"]
@@ -15,13 +15,16 @@ test = false
 doctest = false
 
 [dependencies]
-rhapsode = { path = "..", version = "0.2.0", default-features = false, features = ["std"] }
-rhapsody = { path = "../rhapsody", version = "0.2.0" }
+rhapsode = { path = "..", version = "0.3.0", default-features = false, features = ["std"] }
 pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
 
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "deny"
+# With `cargo rustc -- --cfg unreported_edits`, for tests alone, no edit can report its change.
+# One of a Text stands all the same, and one of a collection is not made.
+# It is no feature, or a build with all of them would have it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(unreported_edits)"] }
 
 [lints.clippy]
 all = "deny"

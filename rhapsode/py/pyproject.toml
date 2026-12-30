@@ -4,9 +4,10 @@ build-backend = "maturin"
 
 [project]
 name = "rhapsode"
-dynamic = ["version"]
-description = "Replicated text, multi-value registers and observed sets"
-readme = "README.md"
+# From `Cargo.toml`. A `readme` here would name the root crate's in the source archive.
+dynamic = ["version", "readme"]
+description = "Replicated text, multi-value registers, observed sets and maps"
+authors = [{ name = "Lupum", email = "hello@lupum.io" }]
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
 # The source archive puts the root crate's own licenses beside this file.

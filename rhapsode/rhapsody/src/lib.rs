@@ -1,46 +1,48 @@
-//! Owned replicated registers and observed sets over Minerva's causal kernel.
+//! Deterministic replicated registers, sets and maps, and the causal store under them.
 //!
-//! Each owner binds edits, synchronization, and snapshots to one [`Identity`].
-//! Local operations publish before returning their [`Applied`] receipt. Receive
-//! compares retained bindings and checks limits before publishing a merge.
+//! Built directly over `minerva` (causal order and dot contexts), `rhapsody` is the pure causal
+//! state kernel shared across the LUPUM ecosystem:
 //!
-//! The caller supplies exclusive writer assignment, truthful causal evidence,
-//! authentication, stable value semantics, and durability. Rust ownership does
-//! not establish those deployment facts. In particular, cloning a snapshot does
-//! not authorize another writer or make an older allocator safe to restore.
+//! - [`collections`] holds [`MultiValueRegister`], [`ObservedSet`] and [`ObservedMap`]. They keep
+//!   concurrent values and converge in any delivery order, with incremental receive deltas on
+//!   [`ObservedSet`] and [`ObservedMap`].
+//! - [`domain`] holds the store itself: immutable records of the application under one history,
+//!   with transactional [`domain::Preview`] commits, and [`domain::DotRuns`] for that history.
 //!
-//! Values and keys must retain their meaning, including through interior aliases.
-//! `Clone`, `Eq`, and borrowed reads do not establish transitive immutability.
-//! Binding checks cover retained evidence only, not discarded historical values.
+//! This crate is `#![no_std]` with `alloc`, `#![forbid(unsafe_code)]`, synchronous, and performs
+//! no input or output. Nothing here is bytes: `rhapsode` composes on `rhapsody` to add portable
+//! frames, replicated text, durable journals, and Python, Node.js, Ruby, and WebAssembly bindings,
+//! while `fora` and deterministic Wasm components embed `rhapsody` directly with wire formats of
+//! their own.
 //!
-//! Functions and variants that expose Minerva's types, such as `kernel`,
-//! `try_from_kernel`, `try_from_parts`, `context` and [`ElementId::dot`], follow
-//! Minerva's version and are outside this crate's semver promise.
-//!
-//! This crate is synchronous and `no_std + alloc`. It owns no transport, clock,
-//! persistence, membership policy, or background work. These frontend contracts
-//! are tested against the shipped kernel; they are not a claim of full formal
-//! verification of either the frontend or Minerva's composite CRDT operations.
+//! Each active writer requires an exclusive station ID for its history. Station assignment, peer
+//! authentication, transport and storage remain host responsibilities.
 
 #![no_std]
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
-mod common;
-mod core;
-mod register;
-mod set;
-pub mod wire;
+#[cfg(test)]
+extern crate std;
 
-pub use common::{
-    Applied, ElementId, Error, Identity, Limits, ReceiveReceipt, Resource, SyncLimits, SyncMode,
-    SyncResponse, Writer,
-};
-pub use register::{
-    MultiValueRegister, RegisterChange, RegisterClaim, RegisterEdit, RegisterRead, RegisterSnapshot,
-};
-pub use set::{ObservedSet, SetChange, SetClaim, SetEdit, SetSnapshot};
+pub mod collections;
+pub mod domain;
+
+// Formal proofs elsewhere extract these two by name. Nothing here runs them, and both stay as they
+// are until the proofs read `domain` and `collections`.
+#[allow(dead_code)]
+mod common;
+#[allow(dead_code)]
+mod core;
+
+mod dots;
+mod host;
+
+#[doc(inline)]
+pub use collections::{MultiValueRegister, ObservedMap, ObservedSet};
+#[doc(inline)]
+pub use domain::{Scope, Writer};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

@@ -1,4 +1,3 @@
-use alloc::vec::Vec;
 use core::fmt;
 
 use minerva::metis::Dot;
@@ -82,38 +81,6 @@ impl ElementId {
     }
 }
 
-/// An explicit caller assertion of exclusive use of a station in one object.
-///
-/// Not `Clone`. This prevents ordinary in-process copying, not duplicate claims
-/// in other processes. The caller must prevent concurrent writers and allocator
-/// rollback, and persist the correct state before publishing durable progress.
-///
-/// ```compile_fail
-/// use rhapsody::Writer;
-/// let writer = Writer::assume_exclusive(1);
-/// let duplicate = writer.clone();
-/// ```
-#[derive(Debug)]
-pub struct Writer {
-    station: u32,
-}
-
-impl Writer {
-    /// Asserts that this station may be used exclusively for the adopted object.
-    ///
-    /// This is a trust boundary, not a lease service. Station zero is valid.
-    #[must_use]
-    pub const fn assume_exclusive(station: u32) -> Self {
-        Self { station }
-    }
-
-    /// The station covered by the caller's assertion.
-    #[must_use]
-    pub const fn station(&self) -> u32 {
-        self.station
-    }
-}
-
 /// Structural limits on retained state and admitted changes.
 ///
 /// Dense causal prefixes consume one station row regardless of their logical
@@ -160,130 +127,6 @@ impl Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self::new(16_384, 1_024, 65_536)
-    }
-}
-
-/// Work and output limits for a synchronization response.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct SyncLimits {
-    /// Conservative dot-visit allowance for Minerva's dot-granularity delta read.
-    ///
-    /// Eligibility is computed from compact context summaries. A response uses
-    /// a compact full-state clone when this allowance is insufficient.
-    /// Minerva's current delta read visits removed historical dots even within
-    /// a compressed prefix, so compact retained history may select this fallback.
-    pub delta_dot_visits: usize,
-    /// Independent structural ceilings on the response, including a full-state fallback.
-    ///
-    /// Delta output is checked after bounded construction: these are final-entry
-    /// ceilings, not peak-allocation bounds. A delta whose context exceeds them
-    /// gives way to the full state, which is checked before it is cloned.
-    pub output: Limits,
-}
-
-impl SyncLimits {
-    /// Sets the delta-work allowance and separate response entry-count ceilings.
-    #[must_use]
-    pub const fn new(delta_dot_visits: usize, output: Limits) -> Self {
-        Self {
-            delta_dot_visits,
-            output,
-        }
-    }
-}
-
-/// Which kernel response path supplied a synchronization change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum SyncMode {
-    /// The shipped dot-granularity delta read was within its work allowance, and
-    /// its context within the output ceilings.
-    Delta,
-    /// The shipped causal pair was cloned whole, because a delta was not.
-    FullState,
-}
-
-/// An owned synchronization change and its observable response strategy.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SyncResponse<C> {
-    pub(crate) change: C,
-    pub(crate) mode: SyncMode,
-}
-
-impl<C> SyncResponse<C> {
-    /// The change to deliver to the peer.
-    #[must_use]
-    pub const fn change(&self) -> &C {
-        &self.change
-    }
-
-    /// Whether the response used a bounded delta read or full-state fallback.
-    #[must_use]
-    pub const fn mode(&self) -> SyncMode {
-        self.mode
-    }
-
-    /// Takes ownership of the response change.
-    #[must_use]
-    pub fn into_change(self) -> C {
-        self.change
-    }
-}
-
-/// A locally published change and its committed operation identities.
-///
-/// Every operation, including clear/remove of absent content, allocates one
-/// event. Removal events are context-only markers. In a batch an earlier
-/// operation's binding can already be superseded by a later operation.
-/// This receipt establishes neither durability nor peer acknowledgement.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Applied<C> {
-    pub(crate) change: C,
-    pub(crate) events: Vec<ElementId>,
-}
-
-impl<C> Applied<C> {
-    /// The owned change representing all locally applied operations.
-    #[must_use]
-    pub const fn change(&self) -> &C {
-        &self.change
-    }
-
-    /// Committed operation identities in edit order; never provisional reservations.
-    #[must_use]
-    pub fn events(&self) -> &[ElementId] {
-        &self.events
-    }
-
-    /// Takes the change and committed identities.
-    #[must_use]
-    pub fn into_parts(self) -> (C, Vec<ElementId>) {
-        (self.change, self.events)
-    }
-}
-
-/// A successful synchronous merge into one scoped owner.
-///
-/// This records local publication only. It authenticates no source, establishes
-/// no remote possession, and is not a durability acknowledgement.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReceiveReceipt {
-    pub(crate) identity: Identity,
-    pub(crate) changed: bool,
-}
-
-impl ReceiveReceipt {
-    /// The owner that accepted the change.
-    #[must_use]
-    pub const fn identity(self) -> Identity {
-        self.identity
-    }
-
-    /// Whether causal state or surviving bindings changed; duplicate delivery may be false.
-    #[must_use]
-    pub const fn changed(self) -> bool {
-        self.changed
     }
 }
 

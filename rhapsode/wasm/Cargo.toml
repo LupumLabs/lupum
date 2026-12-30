@@ -1,0 +1,33 @@
+[package]
+name = "rhapsode-wasm"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Freestanding WebAssembly bindings for Rhapsode CRDTs"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+rhapsode = { path = "..", version = "0.3.0", default-features = false }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
+resolver = "3"

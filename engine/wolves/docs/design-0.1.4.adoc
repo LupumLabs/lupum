@@ -1,0 +1,1407 @@
+= wolves 0.1.4: coordination and governance kernel
+:toc: macro
+
+Design record for the modules `wolves` gains after 0.1.3, their laws, and the Python package.
+
+`wolves` is the public front of a larger stack. A program that asks it learns questions and answers, and
+an engine that keeps state, such as `wolfgang`, can stand behind them. The dependency goes from the engine
+to `wolves` and never back.
+
+toc::[]
+
+== Purview
+
+`wolves` 0.1 answers one question: may this principal perform this operation on this data?
+Agent hosts also have to answer five more, and today each host answers them by hand:
+
+. Which sources do these numbers mean, once they have left the process? (`lineage`)
+. What does this value descend from, after it was worked on and passed on? (`lineage`)
+. What does this tool offer this agent, from where it now stands? (`affordance`)
+. May these two principals write at the same time? (`scope`)
+. What may a delegate do, given what its delegator may do and has already read? (`relay`)
+
+Each answer is a small algebra with settled laws. 0.1.4 adds those algebras, and in `gang` the words in which
+people, programs, and an engine speak of a gang of agents. Those words answer nothing by themselves.
+
+`date`, `assessment`, and `stack` were modules here and are now in link:../py/stack/README.adoc[`py/stack`],
+a crate of the Python package, because nothing in the API of `wolfgang` needs them.
+
+=== Non-goals
+
+* No I/O, clocks, randomness, signing, or persistence. The host supplies storage.
+* No heuristics: no pattern rules, source scanners, or host-specific policy.
+* No enforcement claim. A host that does not ask is not constrained.
+* No change to `src/spoor.rs` or `src/capability.rs`. Both are pinned to Lean proofs.
+* No change to the 0.1.3 public API other than additions, and none to the serialized form of an
+existing type.
+
+=== Claims, not proofs
+
+Everything here is a claim: a plain value that anyone may construct, whose meaning is what its laws
+say about it. A `WriteLease` states who may write where. It does not prove that the lease is active,
+that its holder is who it says, or that nobody has replaced it since.
+
+Proof of that kind is minted by a live table and belongs to the executor that owns the table:
+which incarnation is current, fencing tokens, evaluators, and rosters. Order in time, such as the epoch or
+tick of a log, belongs to the log. `LeaseTable` decides whether leases are disjoint and mints nothing, and an
+`Incarnation`, a `Barrier`, or a `Revision` of `gang` is only a name.
+
+Names that a neighbour also uses stay in their module.
+
+=== Provenance
+
+Every module here is written for this crate from this document, under `MIT OR Apache-2.0`. No code
+is taken from a copyleft repository.
+
+== Module surface
+
+Whoever opens the documentation sees seven modules and nothing else.
+
+[cols="1,3,3"]
+|===
+|Module |Holds |Builds on
+
+3+|What an agent may do
+
+|`policy`
+|What 0.1.3 had in `capability` and `decision`: `PolicyGrant`, `Capability`, `ToolPolicy`, `BudgetCeiling`,
+`PolicyRequest`, `PolicyDecision`, and more. `evaluate_policy` is `policy::evaluate`. New: `UnknownLevel`
+|`security`
+
+|`security`
+|What 0.1.3 had, without the configuration of a scanner
+|`policy`
+
+3+|Where things come from, and where they may go
+
+|`lineage`
+|New: `SourceName`, `Sources`, `Lineage`, `Trail`, `Clearance`, `FlowDenial`, `FlowViolation`, `Parcel`,
+`SourceRegistry`, `LineageError`. From 0.1.3: `Integrity`, `Reach`, and in `lineage::compact` the rest of `spoor`
+|`policy`
+
+|`affordance`
+|New: `Means`, `Affordance`, `Letter`, `Unsent`
+|`policy`, `lineage`
+
+|`relay`
+|New: `Bounds`, `Axis`, `Relay`, `RelayClaim`, `RelayError`
+|`policy`, `lineage`, `scope`
+
+3+|Many agents at work
+
+|`scope`
+|New: `ScopePath`, `PathScope`, `ScopeSet`, `ScopeError`, `WriteLease`, `LeaseTable`, `LeaseConflict`, `LeaseError`
+|`policy`
+
+|`gang`
+|New: `AgentId`, `TaskId`, `GangEpoch`, `Incarnation`, `Barrier`, `Revision`, `Author`, `Key`, `AskId`, `Units`,
+`TaskTitle`, `Prompt`, `Answer`, `Contents`, `TextError`, `TaskEnd`, `WriteEnd`, `NoteEnd`, `Command`, `Done`,
+`Refusal`, `Outcome`, `Unheard`, `Silence`, `Change`, `Entry`, `Gap`. For the calls `Engine`, `Missed`, `Gang`,
+`Operator`, `Agent`, `Call`, `UnderWay`, `Page`, `CallError`
+|`policy`, `lineage`, `scope`
+|===
+
+=== The paths of 0.1.3
+
+At its root, 0.1.3 had 46 names, and `capability`, `decision`, `security`, and `spoor` had them again. The published
+crates that use them take 0.1.4 by themselves, so all of these paths are still there, hidden from the documentation and
+without a warning. Each is the same type or function as the one that the modules show. `tests/old_paths.rs` names them
+all. They go with 0.2.0.
+
+* `src/capability.rs` and `src/spoor.rs` are pinned, so the two files stay where they are, and `policy` and `lineage`
+show what is in them.
+* `lineage::compact` has what counts sources by number. The root had a `Trail` and a `Clearance` of this kind, and those
+of `lineage` go by names. Where this document speaks of both, it says `compact::Trail`.
+* What configures a scanner is hidden in `security`, and moves to `beowulf`: `WolfgangConfig`, `WolfgangConfigError`,
+`MaskReport`, and the limits of a scan.
+
+The crate root re-exports no new name. Callers write `wolves::scope::WriteLease`.
+
+Every new module sits behind the `alloc` feature like the existing ones, and derives its serialized
+form only under `serde`. The crate gains no runtime dependency. `serde_json` becomes a
+dev-dependency so that decoding is tested against a real format.
+
+== Rules common to every module
+
+Parse, do not normalize:: A constructor accepts exactly the canonical spelling and refuses the
+rest. `T::new(s)?.as_str() == s` always holds, so equality of values is equality of resources.
+Bound before allocating:: Length is checked before a string is copied. A sequence is read one
+element past its limit at most, and a size hint never sizes an allocation. The decoder of
+`PrincipalId` in the pinned `capability.rs` copies first, so new types read that field through a
+bounded reader of their own.
+Private fields, checked construction:: A value that this crate accepts or decides on is valid if it
+exists. Decoding goes through the same constructor as code does. A result, such as a `LeaseConflict`, has no public
+constructor. Errors are plain enums as in 0.1, because nothing takes one as input. A new one is `#[non_exhaustive]`, so
+that it can get another reason. `Axis` is not: one more axis would be one more argument of `Bounds::new`, and whoever
+shows them all would have to know.
+Closed under its operations:: An operation on authority or policy whose result would exceed a limit
+is refused with a typed error. It never returns a value that its own decoder would reject.
+No silent omission:: What has too many parts to keep is refused, or says so: a lineage with too many names
+descends from every source.
+Order comes from the meet:: "Narrower" is never written twice. `a` is within `b` exactly when
+`b.attenuate(a) == a`, so the comparison cannot drift from the operation it describes. Where a value
+names a principal, `attenuate` keeps that of its argument, the narrower side.
+Refuse, then mutate:: A state machine decides on borrowed state and changes only on success.
+Redacted refusals:: An error of this crate names a kind, an index, a length, or a limit. It never
+holds the rejected text, but for `Unsent`, which gives a letter back in its parcel and shows nothing of it. `Debug`
+prints no more than `Display` where a value could disclose another principal's data. This does not extend to `serde` or a format such as JSON. Their errors may quote the
+input, for example when a field has the wrong type.
+Explicit fields:: Every type added in 0.1.4 writes all its fields, an absent value as `null`, so that
+formats without field names stay aligned.
+One spelling:: In a format that `serde` calls human-readable, such as JSON, a struct is read only from an
+object, and a word only from its text. A derived decoder also takes the bare list of values, and a map
+from the word to nothing. Two readers of one ledger must not differ on what a line says. Any other
+format is read as it writes a struct, by position or by name. The one freedom is that a field which is
+`null` may be left out. The sources of a lineage, a clearance, and a claim do not have it, because their `null` means
+every source. A claim that permits no tool says `deny_all`, and one with an empty allowlist is refused. `tests/wire.rs`
+holds every type to this.
+Canonical collections:: A set is given in any order, with repeats, and counted as given against its
+limit. It is held sorted and reduced, so equal sets are equal values and give equal bytes on every
+platform.
+
+== `scope`
+
+=== Names
+
+A `ScopePath` names one resource below a root that the host defines: `/`-separated segments, such
+as `engine/wolves/src/lib.rs` or `db/orders`.
+
+[cols="1,2"]
+|===
+|Bound |Value
+
+|`MAX_SCOPE_PATH_BYTES` |1024
+|`MAX_SCOPE_SEGMENTS` |64
+|`MAX_SCOPE_SEGMENT_BYTES` |255
+|`MAX_LEASE_SCOPES` |64
+|`MAX_LEASES` |256
+|===
+
+A segment is a portable file name: printable ASCII, none of `< > : " | ? * \`, and no `.` or space
+at its end. That excludes `.`, `..`, NUL, control characters, empty segments, absolute paths, and
+backslashes. Each exclusion closes an alias:
+
+* Non-ASCII names have several encodings that one file system may treat as one file. Deciding that
+needs Unicode tables this crate does not carry. Admitting them later is compatible. Withdrawing
+them would not be.
+* Windows drops a final `.` or space, and reads `:` as a stream of the same file.
+* `*` and `?` would read as a glob that this module does not implement.
+
+Symbolic links, hard links, mounts, short names, and reserved device names such as `NUL` are matters
+that only the host can see. It resolves or refuses them before it asks. On a case-insensitive file
+system it also asks with the spelling on disk, because authority compares letter case exactly.
+
+Paths are ordered segment by segment, so everything below a path follows it directly.
+
+=== Scopes
+
+[source,rust]
+----
+pub enum PathScope {
+    Root,             // spelled "/"
+    Under(ScopePath), // the path and everything below it
+}
+----
+
+There is no separate "exact file" scope. A file has nothing below it, so `Under` already is one.
+
+The root is spelled `/`, and the empty string is refused. An unset configuration value must not
+become authority over everything. `.` is refused as well, because some path libraries render an
+empty path that way.
+
+`ScopeSet` is a set of at most `MAX_LEASE_SCOPES` scopes in canonical form: sorted, with no member
+below another. Equal sets of covered paths therefore have equal values. The empty set covers
+nothing and is the default.
+
+=== Two relations, on purpose
+
+[cols="1,2,2"]
+|===
+| |Authority: `covers`, `attenuate` |Conflict: `overlaps`
+
+|Question |May this scope write here? |Could these two writers collide?
+|Safe error |Refuse too much |Report too much
+|Letter case |Exact |ASCII letters fold
+|===
+
+A case-insensitive file system makes `README` and `readme` one file. Folding case for authority
+would grant a write nobody asked for. Not folding it for conflict would let two holders write one
+file. On a case-sensitive host the cost is a refused lease that could have been granted.
+
+Two scopes overlap when either path is a segment prefix of the other, folded. Whoever writes
+`src` can remove what lies under it.
+
+=== Leases
+
+`WriteLease` is a holder and a `ScopeSet`. `lease.attenuate(&narrower)` intersects the scopes and
+keeps the narrower holder, as `PolicyGrant::attenuate` keeps the narrower principal.
+
+`LeaseTable` maps each holder to its one active lease. `grant` checks the new lease against every
+other holder first. It then replaces the holder's previous lease and returns it, or refuses with a
+`LeaseConflict` and leaves the table unchanged. `release` ends a lease. `permits` tells whether a
+principal holds a lease that covers a path.
+
+Of several conflicts, the one reported is the first by holder, then by requested scope, then by held
+scope. Its fields give all three. `Display` and `Debug` name none of them, because the holder's paths
+are not the requester's to read.
+
+A parent that hands part of its scope to a delegate still overlaps that delegate. The host releases
+or narrows the parent's lease first. The table does not infer it.
+
+The table is written as the list of its leases by holder. Decoding refuses a list in which two holders
+overlap or one appears twice.
+
+Neither `grant` nor decoding compares every pair of scopes. Whoever asks for a lease chose its paths, and
+in a full table of long paths that differ only at their end, that takes seconds for a single grant. Scopes
+are sorted segment by segment and without case, so that all below one follow it. `grant` sorts the
+requested scopes, leaves out those below another, and looks each held scope up between two of the rest.
+Only the first holder in the way is then compared pair by pair, for the conflict to report. Decoding sorts
+all scopes and compares each with the last one that lies below no other.
+
+The largest table is 17 MB of compact JSON. The crate sets no limit on the text itself, so a host that
+reads a table from a peer refuses more than it expects before it parses.
+
+=== Laws
+
+S1:: Intersection is associative, commutative, and idempotent wherever it succeeds.
+S2:: `a.attenuate(b)` covers a path exactly when `a` and `b` both do.
+S3:: If two sets cover a common path, they overlap. Overlap is symmetric.
+S4:: After any sequence of `grant` and `release`, no two holders overlap.
+S5:: A refused `grant` leaves the table equal to what it was.
+S6:: A list of leases decodes exactly when granting them in order succeeds and replaces none.
+
+The intersection of two sets of `MAX_LEASE_SCOPES` can have more members than either, for example
+when each set holds the parent of what the other lists. `attenuate` then refuses with
+`ScopeError::TooManyScopes`. A `grant` to a new holder in a table of `MAX_LEASES` is refused with
+`LeaseError::TableFull`, unless a conflict refuses it first.
+
+== `gang`
+
+An engine such as `wolfgang` runs a gang of agents, and people and programs steer it, and watch it together. This
+module is the words in the messages between them, and the calls that send those. A word is in it only if it stands in a
+message, and if whoever gets that could not work it out from others. What only an engine needs stays in the engine.
+
+An `Author` asks for a `Command` under a `Key`, and gets its `Outcome`, or hears that the message went `Unheard`.
+Whoever watches sees what happens, as one `Entry` after the other, also what nobody asked for.
+
+=== Names and texts
+
+[source,rust]
+----
+pub struct AgentId(/* PrincipalId of [a-z0-9][a-z0-9._-]{0,127} */);
+pub struct GangEpoch(NonZeroU64);                                                         // E1
+pub struct TaskId { /* epoch: GangEpoch, number: NonZeroU64 */ }                          // E1:T1
+pub struct Incarnation { /* epoch: GangEpoch, agent: AgentId, generation: NonZeroU64 */ } // E1:ada:g1
+pub struct Barrier { /* epoch: GangEpoch, number: NonZeroU64 */ }                         // E1:B1
+pub struct Revision { /* epoch: GangEpoch, count: u64 */ }                                // E1:42
+pub enum Author { Operator { epoch: GangEpoch }, Agent(Incarnation) }                     // E1:operator
+pub struct Key(u64);
+pub struct AskId { pub by: Author, pub key: Key }                                         // E1:ada:g1#7
+pub struct Units(u64);
+
+pub struct TaskTitle(/* one line of at most 256 bytes, nothing hidden in it */);
+pub struct Prompt(/* at most 4096 bytes */);
+pub struct Answer(/* at most 128 KiB, may be empty */);
+pub struct Contents(/* UTF-8, at most 1 MiB, may be empty */);
+pub enum TextError {
+    Blank, TooLong { len: usize, max: usize }, NotOneLine, HiddenCharacter, NotUtf8, NotAName { like: &'static str },
+}
+----
+
+* An agent is the principal of its `PolicyGrant`, so an `AgentId` is a `PrincipalId`. Its grammar is narrower: no
+two names differ only in letter case, and none has the `/`, `:`, or `@` of a path or an address. It does not keep
+out `10.0.0.1` or `readme.md`, so a host must not take a name for either.
+* An engine that starts over may count from 1 again. So a start, a task, a barrier, and a revision each say in their
+name of which history they are. A command that names an old one is refused: with `OtherHistory` for a task, for example,
+and with `Changed` for the `seen` of a write. Else whoever goes on in the next history could finish the task 1 of
+somebody else by the number that they still have. Whoever asks says it too, because an `Enqueue` names nothing, and one
+that comes late would be carried out in the next history.
+* A lease has no name. It comes with a claim, and ends with the task or with the start. No start holds a task twice,
+because a task goes back only when its start ends, and never once it is over. So start and task name the lease.
+* All of these are names and no proofs. The engine knows from elsewhere, such as the connection, who is asking.
+* What somebody writes descends from what they had read. So each text is in a `Parcel`, with the lineage of the writer's
+trail. A path is not, because an engine compares it, and every watcher sees what an agent writes into one.
+* A title is read in a list, so nothing in it may hide or reorder text. That also refuses the flags of England,
+Scotland, and Wales. A prompt or an answer may have all of this in it, because a model reads it.
+* `Contents` are UTF-8, because `luff`, which writes for `wolfgang`, takes nothing else yet. An engine that got other
+bytes would have to refuse them, and everybody would learn that of a closed text. To take any bytes later breaks nobody,
+to take fewer would. So it is made from bytes and gives bytes.
+
+=== What is asked, and what comes of it
+
+[source,rust]
+----
+pub enum TaskEnd { Completed, Failed, Cancelled }
+pub enum Command {
+    Enqueue { title: Parcel<TaskTitle> },
+    Claim { run: Incarnation, task: TaskId, scopes: ScopeSet },
+    Write { task: TaskId, place: ScopePath, seen: Option<Revision>, contents: Parcel<Contents> },
+    Finish { task: TaskId, how: TaskEnd },
+    Clear { barrier: Barrier },
+    Say { to: Incarnation, task: Option<TaskId>, prompt: Parcel<Prompt>, most: Units },
+    Note { to: Incarnation, task: Option<TaskId>, text: Parcel<Prompt> },
+    Dismiss { run: Incarnation },
+}
+
+pub enum Done { Enqueued { task: TaskId }, Claimed, UnderWay, Finished, Cleared, Dismissed }
+pub enum Refusal {
+    Ended { run: Incarnation }, OtherHistory { asked: GangEpoch, now: GangEpoch },
+    NotLeased { task: TaskId }, Held { task: TaskId }, Quarantined { barrier: Barrier }, Busy, Changed,
+    NotYours, Unknown, NotNow { task: TaskId }, Finished { task: TaskId }, Full, Spent, Unsupported,
+}
+pub type Outcome = Result<Done, Refusal>;
+pub enum Unheard {
+    Ended { run: Incarnation }, OtherHistory { asked: GangEpoch, now: GangEpoch }, Unknown { run: Incarnation },
+    NotYours, KeyReused { key: Key }, KeySpent { key: Key, highest: Key }, Unused { key: Key },
+}
+// Refusal and Unheard each have one.
+pub const fn is_over(&self) -> bool;
+----
+
+* Whoever holds a task ends it, or the operator does. Only the operator can end one that nobody holds. Without that, one
+that was added by mistake would have to be taken first.
+* Everything in a message has a greatest length. The longest command is a `Write` of 1 MiB. Besides, there are at most
+64 scopes of 1 KiB in a claim, and 512 names of 64 bytes in a lineage. That limits what is said and not the memory for
+it: a text keeps the buffer that it was made from. An engine limits how many commands it keeps, and copies those that
+come from its own process, so that no spare room stays with them.
+* The engine writes, and no agent does. `seen` says which state of the file the writer has read, and the engine takes
+their word for that. So of all who ask nobody writes over what they have not read, and of two that have read the same
+only one lands. G13 says what it takes against a change that nobody asked for.
+* Only the start that holds the task writes for it, and the operator does not. A write of theirs that comes late would
+go under the claim of whoever holds the task by then. What is half done they put right by hand.
+* A reply can get lost, so whoever misses one asks again, under the same key. No engine keeps all outcomes, so a copy
+can come too late for that. Hence two kinds of no. An `Outcome` is certain and never changes. `Unheard` says only that
+this message was not taken up, and nothing of an earlier copy. So nobody asks for the same under a new key before they
+have looked, or it is done twice. An earlier copy can still be taken up later if the message came too early, for a start
+or a history that is still to come, or if whoever sent it may not speak for its author. Then they ask again under the
+same key. If they cannot, they look only when their start or their history is over, or a higher key of theirs was used,
+since no copy is taken up after that.
+* Where both the start and the task are in the way, an engine says the one that is gone for good. Else whoever claims a
+task of an earlier history, for a start that is still to come, hears `Unknown` and waits for what never comes.
+* An engine keeps the number of its history where it is not lost with that, and begins none before it has one that is
+surely greater. With an old number, old names would stand for something else, and nobody could notice. Its host does not
+know what the last one was, and the seconds of a clock are not enough, since two histories can begin in the same one.
+* A start that is not there yet uses no key, or else anyone could use them up before it comes.
+* `UnderWay` is for `Say`, `Note`, and `Write`. How they end comes as an entry of its own, so no outcome has to say that
+it does not know.
+* A `Say` has the agent answer, and a `Note` only has it know something. So a note costs nothing, also when the budget is
+spent, and only the operator writes one. Else it is refused as a `Say` would be.
+
+=== What happened
+
+[source,rust]
+----
+pub struct Entry { pub at: Revision, pub change: Change } // Entry::new, and room for more
+pub enum Change {
+    Joined { run: Incarnation }, Left { run: Incarnation }, Silent { run: Incarnation },
+    Asked { ask: AskId, command: Command, outcome: Outcome },
+    Answered { ask: AskId, said: Parcel<(Answer, Option<Units>)> },
+    Unanswered { ask: AskId, why: Parcel<(Silence, Option<Units>)> },
+    Written { ask: AskId, how: WriteEnd },
+    Noted { ask: AskId, how: NoteEnd },
+    Found { place: ScopePath },
+}
+pub enum Silence { NotSent, Failed, Unusable, Late }
+pub enum WriteEnd { Landed, Untouched, Unknown { barrier: Barrier } }
+pub enum NoteEnd { Given, Unknown }
+pub struct Gap;                                          // Gap::new, and room for more
+----
+
+* An `Entry` may get a time of day later, and a `Gap` the first point from where one can go on. Neither must break an
+engine or a watcher, so an engine makes both with `new`, and whoever takes an entry apart allows for more in it.
+* What a turn cost is in one parcel with the answer, or with the reason that there is none. It tells how long the texts
+are, so nobody may have it without their lineage.
+* Nobody brings a note. The start that it is for finds the entry by its own watch. It is `Given` when the engine has
+given that start this very entry, and it then watches from there or from later on, because a reply can get lost. Whoever begins to watch
+from now on jumps over what was noted before. An engine sees no more than that. So `Given` does not say that anybody
+goes by the note, and whoever loses that reply and then goes on from a later place has not got it. When the start is
+over first, it is `Unknown`.
+* The end of a start gives its tasks back, and no entry lists them. Whoever has the entries before it knows them.
+* A read tells the revision that stands for the state it finds, and if none does yet, that of the moment. If the engine
+knew the file in another state, a `Found` comes first. Else two who read before and after a change could be told the
+same revision, and the first would write over what only the second has read. For all files that it has forgotten an
+engine keeps one revision, the highest that it told for any of them. It enters a `Found` for one of those only while the
+history still stands there.
+* A store that swaps files can leave one beside the place when the engine dies, with what a person had just written.
+Such a file is `Found` like any other. No entry says to which write it belongs, and a present state can.
+* Between look and write: an engine compares with the store right before it writes. A change that comes in between is
+safe only where the store itself can compare. Elsewhere it is lost. By what it will know its own write again, the
+engine takes from what it wrote, and not from a look at the file afterwards.
+* What a store can tell of a closed text: one that has no room for it tells roughly how long it is, unless the engine
+keeps room for the longest `Contents` before it takes a `Write` on. And an engine that finds a change by comparing
+bytes tells whether two texts are the same, unlike one that goes by the time or the version in the store.
+* How many entries and outcomes an engine keeps does not depend on how long the texts in them are, or else a `Gap` or a
+`KeySpent` would tell.
+
+=== Calls
+
+[source,rust]
+----
+let mut me = gang.operator().await?;
+let task = me.enqueue("Fix the build").await?;
+
+let mut ada = gang.join("ada").await?;
+ada.claim(task, ["src"]).await?;
+let page = ada.read("src/lib.rs").await?;
+let write = ada.write(task, &page, "fn main() {}").await?;
+let page = ada.wait(&write).await?;
+ada.finish(task).await?;
+----
+
+That is all that most callers see. `Engine` is what stands behind it: a trait of nine async functions, for whoever has
+the sockets and the clock. `wolves` has neither, and no runtime.
+
+* To await a `Call` is to wait until the engine has decided, and for nothing more. An error can also say that there was
+nothing to send, or that nobody knows what the engine did. What is not over by then the caller holds in hand, as an
+`UnderWay`. If one call waited for both, nobody could see which of the two it still waits for, and
+it would take another call for whoever does not want to wait.
+* A `Call` is one ask, under one key that nobody chooses. It can be awaited, dropped, and awaited again, and asks under
+that key each time. So a timeout is `timeout(SECOND, &mut call)`, which drops only the waiting and keeps the call. To
+make a call anew is another ask, as it reads. What cannot be asked, such as a text that is too long, uses no key and has
+no name, and to await it says why.
+* An `UnderWay` is a plain value: the gang, the name of the ask, and what it takes to read its end. For a write that is
+the place, the state that the writer had read, and the text. It borrows nobody and knows no engine, so there can be many
+at once. To wait for it asks for nothing, so whoever loses the connection waits for the same again. The compiler warns
+whoever drops it at once.
+* Whoever waits for one gets a text, so an `Operator` or an `Agent` does it, and their trail rises. That can be another
+one of the same gang than the one who asked. So the engine keeps in mind that an agent has read what it waited for, or
+its next answer would not descend from that. In another gang it is `Elsewhere`, and nobody is asked, because an ask of
+the same name can be there too. `OtherGang` would be wrong, because that says that nothing was done, and this goes on.
+* Whether one can ask anew and nothing is done twice, `CallError::nothing_was_done` says. It holds where the engine has
+refused, where a write has left the file `Untouched`, and where there was nothing to ask.
+* Whoever loses a reply does not know what came of it, and a dropped future is a lost reply. So `Lost` says just that,
+and once something was sent, no error says that nothing was done unless the engine did.
+* The reply can be lost, and the start dismissed before the call is awaited again. So an engine looks first at what it
+still keeps under that key, and only then whether whoever asks is over. That gets nothing done for a start that is over.
+It only tells. What the engine does not keep for whoever asks again, `Gang::wait` may still give by the name of the ask.
+* To which message a reply belongs, the connection knows, and a call cannot: `Claimed` is the same for every task. So a
+call tells a refusal as it was said, and gives `WrongReply` only for what can be no reply to it.
+* Every function of `Engine` can say no. If only `Lost` were left for that, whoever may not be the operator would try
+again for ever. A no to whoever asks, because they are over or this line may not speak for them, is an `Unheard`, so
+that a program looks for it in one place. As a refusal of `wait`, that would say that nothing was done, while a `Say` is
+under way. A `Refusal` is only about what is asked for, such as a place that whoever asks may not read. To begin again
+does not help with that, and whoever is told to do so would end one start of theirs after the other.
+* The error of all nine is `Missed`: `Lost` from the connection, or `Unheard` from the engine. There is no third way. A
+`Refusal` or a `Gap` is no part of it. It is in what a function gives, so by its type no `wait` can be refused, and only
+a `watch` finds a `Gap`. `CallError` has all of them, because whoever makes a call looks in one place.
+* The futures of `Engine` have no names, so there is no `dyn Engine`. Whoever learns only at run time which connection
+it is makes one type of two, with an enum that passes each call on. Its error is one of its own, and `Missed::map_lost`
+puts that in.
+* A connection outlasts the line beneath it, because an `Operator` or an `Agent` begins again over the one that it has.
+An engine can give a start, or the keys of an operator, to one line alone. Over a new one they hear `NotYours` then
+until they `rejoin` or `resume`, and that does not say whether they are over. From `wait` too it is about whoever waits,
+and every other `Unheard` about the ask.
+* The connection repeats a message by itself, because it has the clock, and repeats it as it is. What gives out keys is
+the call, so nothing that is repeated ever gets another one.
+* The engine takes up what one author asks in the order of the keys. So a call borrows whoever makes it, and to have two
+at once from one `Operator` or `Agent` does not compile. Two programs of the operator can still both ask, and each has
+keys of its own for that. Many things can go on at once besides, because a call ends as soon as the engine has decided.
+Whoever waits for several ends at once does it by their names, with `Gang::wait`, which needs neither of the two.
+* The operator and an agent are two types, since each can do what the other never can. One type would have to make up a
+refusal that no engine gave.
+* A `read` and a `wait` raise the trail and then give the text, so no caller has to remember it. `watch` and
+`Gang::wait` give closed texts, because an entry can be about anybody, and whoever follows the gang would soon descend
+from all of it.
+* An answer comes with what it has cost, and so does the reason that there is none, because each pair is in one parcel.
+* The end of a `write` gives the page as it was when that landed, so the next one needs no read.
+* A `note` gives only its name, because hardly anybody wants to know how it ends, and the compiler had better not warn
+all others. Whoever does want to know waits for the name.
+* An answer is waited for by the name of the ask, with `Engine::wait`. By `watch` alone, whoever loses the connection
+for long enough finds a `Gap`, and never gets an answer that they have paid for. An ask that nobody has made has no end
+to wait for, and `Unused` says so. That is no certain no, because it may still be on its way.
+* Every future can go to another thread, since most services want that. A connection that cannot, such as one in a
+browser, needs a wrapper. On a target without atomic pointers there are only the words.
+* What a connection shows of itself, or why it gave up, can have a password in it. So no `Debug` shows a connection or
+needs it to have one, and none shows what is in `Lost`. A `CallError` has it only as its source.
+* The trait can grow. After a `Gap` one more call has to give the present state. That comes in a later version, with a
+default that says `Unsupported`. So whoever has a connection by then loses nothing.
+* A start is heard by whatever it asks for, and for as long as it waits. So `wait` and `watch` say who waits. An agent
+that has no work yet watches until there is some, and does not fall silent. An operator who waits for the end of what an
+agent has asked does not keep that agent alive. Whoever is not in the gang can wait and watch too, by the `Gang`. That
+lets nobody be heard, so an agent that waits like this also sends a `beat`.
+* One program at a time is the operator, and the last one is heard. Each has 2^32 keys of its own above those of all
+before, or as many as are left, and asks under no other. If two had a key in common, both could add a task with the same
+title, and each would hear that it is there, but there would be one. Later versions can have operators with names, each
+with a sequence of its own, so `Author` may get more variants.
+* Whoever begins again, because another program was the operator or a start is over, goes on with `resume` or `rejoin`.
+A program has not forgotten what it has read, and a new `Operator` or `Agent` would say so without its lineage.
+* A `Page` knows its `Gang`. Two gangs can both have a file at `E1:5`, with different texts, and no engine can see from
+that number which one the writer has read.
+* A join needs a key too, and the history that it is for, but the connection has both, so no caller has to know. Without
+them a first try that comes late would end the start that the second one gave. A copy that comes too late is `Unheard`
+like that of a command, because the first may have begun a start.
+
+=== What is not here
+
+* What a watcher reads after a `Gap`: the present state and the revision that it is from, both of one moment. It has to
+give the `AskId` of each task, since two can have the same title, what is under way, and what each barrier shuts.
+* How an engine reads a file. It gives the text, and the revision that stands for the state with this very text. One
+that cannot take both at once makes sure of that before it answers, and else reads again or gives an error. To take the
+revision first is not enough: the file can change before the bytes are read, and back again after.
+* Where an engine keeps the lineage of a file. A file has none, and without one a text that is written and read again
+would lose where it came from. So the engine keeps the lineage of what landed there last, joined with that of each write
+since that may have landed, and of what came from outside since. It keeps that over a restart too, and in the next
+history, or gives the highest one.
+* Tables, clocks, how much money there is, and how a write that was given up is kept from landing later. They are the
+engine's.
+* Removing and renaming files.
+* Roles: what an agent may do is its `PolicyGrant`.
+* Conversations. What was said to one start is one, and a frontend groups them as it likes, by their `AskId`.
+* A serialized form, because nobody stores or sends these yet. Each value can be built from its parts by anyone.
+* In Python, the messages between a program and an engine, such as `Command` and `Change`. They come with the calls,
+which need a design of their own there.
+
+=== Laws
+
+G1:: Every `AgentId` is a `PrincipalId` with the same text, and each grammar admits exactly what it says.
+G2:: Two incarnations are equal exactly when their epochs, agents, and generations are.
+G3:: `TaskTitle::new`, `Prompt::new`, `Answer::new`, and `Contents::new` keep every byte. Each refuses exactly what is
+too long, the first two what is blank, the first what is not one line or has a hidden character, and the last what is
+not UTF-8.
+G4:: `is_over` holds for `Ended`, for `Finished`, and for `OtherHistory` if the one that was meant is the earlier one. It
+holds for no other `Refusal` and no other `Unheard`.
+G5:: What `Debug`, `Display`, and the errors show of a text, or of what holds one, depends on it only by its length and
+by what is wrong with it.
+G6:: After a start has ended, an engine that compares incarnations takes nothing up that it asks, whatever task it
+names, and a claim for it gives nothing to the next one. A `LeaseTable` does not tell the two apart. A write is taken up
+only for the start that holds the task, and only while it does. It may still land after that, also when a copy comes too
+late to hear of it (G11). No start holds a task twice.
+G7:: Code outside the crate can take every value apart and build an equal one.
+G8:: Where an engine keeps to the meaning of `Unknown`, a command that was once over never succeeds later for the same
+author, under any key.
+G9:: Revisions are ordered as the pairs of their numbers, epoch first.
+G10:: What a `TaskId`, a `GangEpoch`, an `Incarnation`, a `Barrier`, or a `Revision` shows is read as that name, and
+whatever is read as one is what it shows. Nothing reads an `Author`, an `AskId`, or a `Key`.
+G11:: Where an engine keeps the last outcome of each author, also of one that is over, and the last join of each name, a
+message that was taken up is taken up once. No copy of it changes anything, whenever it arrives. It gets the first
+reply, or hears that it is too late.
+G12:: There, a message that arrives after a later one of the same author was taken up is as good as lost. What came too
+early was not taken up. A copy of it can be, and it stops no earlier message.
+G13:: Where the store compares as it writes, and a read gives the bytes of the state that its revision stands for, no
+write lands over another state than the one that `seen` stands for, and no revision stands for two states of a file.
+Whoever is told `Changed` and reads again gets through, unless the file is changed or forgotten in between, or something
+else stands in the way, such as `Full`.
+G14:: No two writes are under way in one place, and none behind a barrier. Nobody claims a place there either, because
+they would begin to work on what they could not write. A lease that is there before the barrier stays. When the `Unknown`
+of a write or a `Quarantined` is entered, it names a barrier that is in force there, so whoever clears that one opens the
+place again, if no other shuts it. A copy that comes later can still get the name of one that was cleared.
+G15:: Where an engine compares epochs, what was asked of an earlier history goes `Unheard` in the current one, and
+changes nothing there. What is asked in the current one and names a start, a task, or a barrier of another is refused.
+So nothing of it is done, but it uses up its key and is entered like every refusal. Where the engine also begins with a
+barrier over every place, nobody claims or writes there before the operator has looked.
+G16:: Whoever goes `Unheard` and looks before they ask under a new key finds the outcome of the first copy, or that
+nothing was done, or that nothing tells. After `Unknown`, `Unused`, `NotYours`, and an `OtherHistory` where the current
+one is the earlier, that holds only once their start or their history is over, or a higher key of theirs was used. Until
+then a copy can still come, and they ask again under the same key. Whoever asks under a new key only where nothing was
+done never gets twice what they asked for. Whoever does not keep to that can.
+G17:: A place gives a `Gap` if not all after it is kept, if it lies ahead, or if it is of another history. Whoever goes
+on from the revision of the state that they read then misses nothing, or is told so by another `Gap`, and sees nothing
+again that is in the state.
+G18:: Where an engine opens no text to decide, courses of events that differ only in their texts, with the same lineages
+and at the same cost, have the same replies and the same entries, but for the texts in them, and the same gaps.
+`KeyReused` is the one exception, and changes nothing that a watcher sees.
+G19:: As long as a history lasts, each `Say`, each `Note`, and each `Write` that is `UnderWay` is open or has one end,
+which names it, in whatever order they come, also when its task or its start is over. What the end of a `Say` tells has
+the join of the lineage of the prompt and of those of all that the agent had read. What it says or writes itself shows
+by its lineage what it had read, so that counts too, and so does what is told by an end that it has waited for as
+itself, and a note from when it is under way.
+G20:: What goes `Unheard` changes nothing. Whoever gets an `Outcome` gets the one that was entered in the history, and
+for each ask only one ever is.
+G21:: Whoever has all entries of a history can say at each point which task each start holds and with which scopes, and
+which `Landed` was the last for each file. One that ended `Unknown` may be there too, and no entry tells. Where an
+engine looks right before each write, and forgets no file in which one is under way, there is a `Found` whenever it sees
+a file in another state than the one that it knew.
+G22:: A `Call` is one ask. However often whoever awaits it stops, or loses the reply, and awaits it again, the history
+has at most one `Asked` for it. When the connection works again, and may still speak for its author, it gives what the
+engine decided, for as long as the engine keeps that for its author, also when the author is over by then. To wait for
+what is `UnderWay` asks for nothing. However often anybody of its gang does who may speak there, it gives the one end of
+that ask, if the engine still has it, and so does `Gang::wait` by the name.
+G23:: No call and no wait makes up a no. Where the connection gives each message its own reply, the `Refused` of a call,
+and the `Untouched`, `MaybeWritten`, and `Unanswered` of a wait, say what the history has for this ask. `Text`, `Scope`,
+`OtherGang`, `OutOfKeys`, and `Elsewhere` come before anything is sent. No other error says what was done.
+`nothing_was_done` holds for `Refused`, `Untouched`, `Text`, `Scope`, `OtherGang`, and `OutOfKeys`, and for no other.
+G24:: What a call says goes out with the lineage of all that its `Operator` or `Agent` had read when it was made. Before
+a caller gets a text or a reason, the trail of whoever read or waited has the lineage that came with it. That this is
+the right one is for the engine to see to. To await a call raises no trail, nor does it to stop waiting, to `watch`, or
+to wait by a name, and to `resume` or `rejoin` does not lower it.
+G25:: Under the conditions of G13, a `write` lands only over what its page shows, and the page that its end gives shows
+what is there when it lands. So whoever writes twice in a row needs no read in between, unless the file is changed or
+forgotten. A page that comes from another `Gang` is not even sent, and nobody waits here for what is under way there.
+G26:: A call believes its engine. What that decides, and whether its history is as these laws have it, nobody checks
+here again. A call and a wait see only to what follows, and where it is not so, they give no value and no refusal, but
+`WrongReply`. What was done is something that its command can come to, and all that is named there is of the history of
+the ask. So it is in each entry that it gives, where every name is of the history that it stands in, or of one that the
+refused command names. Nothing is entered at 0. Whoever waits gets the end of that ask, and whoever watches the very
+next entry, which is of their own history if they are one of the gang. A page that is read is of the history that whoever
+reads it is of, and one that a write gives is of that of the write, which ends after the state that its page had shown.
+Whoever waits by a name alone sees neither which kind of end it has to be, nor over which page. Whoever joins gets a start
+of that agent, and whoever begins again a later one, or, in the same history, keys above all that they had. That a reply
+is the one to this message is for the connection to see to.
+G27:: As long as the history lasts, a `Note` ends as `Given` exactly when the start that it is for watches as itself from
+its entry or from later on, and the engine has given it that entry by a watch before. It ends as `Unknown` exactly when
+that start is over before. Then it comes right after the entry that says so, one after the other if there are several.
+No other watch counts, nor one that ends in a `Gap` because it lies ahead or is of another history.
+
+== `lineage`
+
+A `Spoor` names its sources by number, and `Spoor` is pinned. A number means something only within the
+registry that assigned it, so what is written to a ledger, a receipt, or a peer needs names. That is a
+`Lineage`, which is what the literature on information flow calls a label.
+
+The module has a `Trail` and a `Clearance` of its own. All other modules take these, and so does whatever leaves a
+process. Those of `lineage::compact` are for decisions of a host inside of one process.
+
+A host that keeps both, numbers to decide by and names to write, has to hold them in step at every
+place, and loses names whenever it has more sources than numbers. So names are the record, and they decide:
+
+[source,rust]
+----
+pub struct Sources { /* at most 512 names, or every source */ }
+impl Sources {
+    pub const EMPTY: Self;
+    pub const ALL: Self;
+    pub fn names(&self) -> Option<&[SourceName]>; // None is every source
+    pub fn union(&self, other: &Self) -> Self;
+    pub fn intersect(&self, other: &Self) -> Self;
+}
+impl From<SourceName> for Sources { .. }
+
+pub struct Lineage { /* confidentiality, integrity, sources */ }
+impl Lineage {
+    pub const PRISTINE: Self;
+    pub const TOP: Self;
+    pub fn join(&self, other: &Self) -> Self;
+    pub fn flows_to(&self, other: &Self) -> bool;
+}
+
+pub struct Trail { /* the current lineage, which only rises */ }
+impl Trail {
+    pub const fn new(floor: Lineage) -> Self;
+    pub const fn current(&self) -> &Lineage;
+    pub fn raise(&mut self, lineage: &Lineage) -> Option<Lineage>; // from before, if it rose
+}
+
+pub struct Clearance { /* max_confidentiality, min_integrity, barred_sources, reach */ }
+impl Clearance {
+    pub const STRICTEST: Self;
+    pub fn attenuate(&self, other: &Self) -> Self;
+    pub fn admit(&self, lineage: &Lineage) -> Result<(), FlowDenial>;
+}
+----
+
+* `Sources` has every source as a state of its own. More than 512 names become that state, and the
+other axes stay exact. Nothing else in the crate says "every source" in another way.
+* `Clearance::admit` finds the barred sources that the lineage has. The pinned `compact::Clearance::admit` then
+decides, and learns only whether there are any. So the rules are written once, and a clearance bars a name
+that nobody has heard of as well as any other.
+* A denial has the barred sources that the lineage has, and no other source. A peer may have chosen those
+names, so the text of a denial only counts them. They are in the violation, for a host that asks.
+* What a host decides, reports, or asks a person about comes from `Trail::current`, or from its `join`
+with a lineage that is about to be read. A trail is not cloned, because a copy taken before a read would know
+less.
+* `raise` depends on the lineages and not on their order or on how they were grouped, on either side of the limit.
+
+=== Numbers
+
+`SourceRegistry` is for a host that has numbers, and translates at its edge:
+
+[source,rust]
+----
+pub struct SourceName(/* 1..=64 bytes of [a-z0-9_.-] */);
+
+pub struct SourceRegistry { /* at most 127 names, in the order of their numbers */ }
+impl SourceRegistry {
+    pub fn new(names: impl IntoIterator<Item = SourceName>) -> Result<Self, LineageError>;
+    pub fn learn<'a>(&mut self, names: impl IntoIterator<Item = &'a SourceName>) -> bool;
+    pub fn select<N: AsRef<str>>(&self, names: impl IntoIterator<Item = N>) -> Result<SourceSet, LineageError>;
+    pub fn names_of(&self, sources: SourceSet) -> Sources;
+    pub fn describe(&self, spoor: Spoor) -> Lineage;
+    pub fn resolve(&self, lineage: &Lineage) -> Spoor;
+}
+----
+
+Two cases have no exact answer, and each rises:
+
+* A number that the registry does not know has lost its name. `describe` returns every source.
+* A name that the registry does not know has no number. `resolve` returns all the numbers that the
+registry does not use. Sinks that bar registered sources decide as if the name were absent, which is
+right, since they do not bar it. A sink that bars every source refuses it. A registry holds one name
+less than there are numbers, so that such a number always exists.
+
+`select` is for configuration and not for evidence. There an unknown name is a mistake, and rising would
+bar what nobody asked to bar, so it is refused with the position of the name. It takes as many names as a
+registry does, counted as given.
+
+`resolve` loses what an unknown name was, and `describe` then says every source. One such name would then
+spread to everything that the host writes. A host that passes lineages on therefore lets the registry
+`learn` the names of a lineage first:
+
+* The new names get the next numbers, in sorted order, and no number changes. A trail or a clearance from
+before stays valid: what stood for an unknown name includes the number that the name gets later.
+* All of the names are learned or, if they do not fit, none. `learn` then returns `false`, and the lineage
+rises as it would have without it. The spare number never gets a name.
+* `learn` takes as many names as a lineage has, counted as given, and learns none of a longer list.
+* Whoever writes the lineages can use up the numbers, which costs precision and not safety. The names that
+the host itself bars or reports go to `new`, and it learns only from peers that it has authenticated.
+
+=== Written form
+
+A lineage is an object with the fields `confidentiality`, `integrity`, and `sources`, and a clearance one with
+`max_confidentiality`, `min_integrity`, `barred_sources`, and `reach`. The names are sorted, and `null`
+stands for every source. A lineage is evidence, as a `Spoor` is, so nothing here raises a trail by itself.
+`Spoor::TOP` and `Lineage::TOP` are for a record that cannot be read. A violation is written with the
+names that it has, and is not read back.
+
+`DataClassification`, `Integrity`, and `Reach` read back the words that they are written as, through
+`FromStr`. Letter case counts, and any other text is an `UnknownLevel`. That is in `policy`, because
+`DataClassification` is.
+
+=== Laws
+
+L1:: `Lineage::join` is the least upper bound of `flows_to`: associative, commutative, idempotent,
+and with `PRISTINE` below and `TOP` above every lineage.
+L2:: `spoor` flows to `resolve(describe(spoor))`, and the two are equal if every source has a name.
+L3:: `lineage` flows to `describe(resolve(lineage))`.
+L4:: `resolve` keeps order, and it keeps every join that fits in 512 names.
+L5:: A clearance that bars registered sources, or every source, decides on `resolve(lineage)` as it
+would under a registry that knows every name.
+L6:: `describe(resolve(lineage))` is `lineage` if the registry has all of its names, whether from `new` or
+from `learn`. If a clearance and a trail have a name in common, the clearance refuses the trail, whatever was
+learned before, between, or after they were made.
+L7:: `Clearance` decides on a lineage as `compact::Clearance` does on `resolve` of it, for the same reasons, if every
+name has a number. Its meet admits what both admit, unless they bar more than 512 names together. Then it admits
+only what descends from nothing.
+
+=== `Parcel`
+
+Whoever sees a value has read it, and their trail has to rise by its lineage. A host that keeps the two side by
+side can forget this at every place where it hands a value over. So they are one value:
+
+[source,rust]
+----
+pub struct Parcel<T> { /* lineage: Lineage, value: T */ }
+impl<T> Parcel<T> {
+    pub const fn new(lineage: Lineage, value: T) -> Self;
+    pub const fn lineage(&self) -> &Lineage;
+    pub fn open(self, trail: &mut Trail) -> T;  // the trail rises first
+    pub fn map<U>(self, f: fn(T) -> U) -> Parcel<U>; // the lineage stays
+    pub fn raised(self, by: &Lineage) -> Self;
+    pub fn zip<U>(self, other: Parcel<U>) -> Parcel<(T, U)>; // joins the lineages
+}
+----
+
+It has the discipline of a labeled value in LIO (Stefan et al., 2011), where to read one raises the label of
+the reader.
+
+* It promises that a value and its lineage stay together, and it promises no secrecy. The value is plain in
+memory, because a model or a tool needs it plain. Whoever can read that memory, a dump of it, or a page of it
+that was swapped to disk, can read the value. Keeping others from that is for the operating system and the
+host.
+* Only `open` gives the value: there is no accessor, no `Deref`, and no comparison. `Debug` shows the levels of
+the lineage and counts its sources, and shows neither the value nor a name.
+* It has no serialized form, because there nothing would keep the two together. A host that stores a value or
+sends it to another process opens it, and there still has to keep the two together by hand.
+* `map` takes a plain function, or a closure that captures nothing. A closure that captured something could
+keep the value, or put another into the result that the lineage does not know of, and neither would show. So
+both are errors of the compiler. What else the work needs goes in by `zip`, with its own lineage. A later
+version could take more here, and never less.
+* That is all the compiler sees to. The function gets the value and no trail rises, so it must not show the value,
+nor by a panic: `Result::unwrap` prints an error that may quote it. Work that can fail returns its `Result`, which
+stays in the parcel.
+* It stops a mistake, and not a host that means to cheat. A function still reaches what is global, and a host
+can `zip` in a place to write to, or open a parcel with a new trail that nobody keeps.
+* What an agent says has the lineage of its trail. So has its choice of a parcel to hand on, which is therefore
+a parcel in a parcel: whoever only learns which one it was has not read what is in it.
+* The lineage is there for anybody to see. If what a scanner found in a value raised its lineage, whoever sees the
+lineage learns that much about the value.
+* `Relay::delegate` takes the same trail, so what an agent has opened goes on to whom it instructs.
+
+=== Laws of `Parcel`
+
+P1:: `open` raises the trail by exactly the lineage, and gives the value that went in.
+P2:: `map` keeps a lineage. That of `raised` and `zip` is the join of what went in.
+P3:: Whatever agents open, say, hand on, scan, join, and copy, the lineage of every value and of every trail is
+the join of the lineages of all that it was made from.
+
+== `affordance`
+
+A host asks two things before a tool gets anything: may this agent use it, and may what the agent has read go there.
+`policy::evaluate` and `lineage::Clearance::admit` answer them. But a host has to ask both, with a class, a size, and a
+boundary that fit each other, and then send exactly what it asked about. In `lupum` that is written by hand in four
+places, which differ. So the two questions and the sending are one act:
+
+[source,rust]
+----
+pub struct Means<H> { /* name, accepts: Clearance, emits: Lineage, requires, handle: H */ }
+impl<H> Means<H> {
+    pub fn new(name, accepts, emits, handle) -> Result<Self, ToolPolicyError>;
+    pub fn requiring(self, CapabilitySet) -> Self; // besides `ToolInvoke`, and `DataEgress` if it leaves
+    pub fn affords<'a>(&self, &'a PolicyGrant, &'a Trail, call: NonZeroU32) -> Affordance<'_, 'a, H>;
+}
+pub struct Affordance<'t, 'a, H> { /* borrows the means, the grant, and the trail */ }
+impl Affordance {
+    pub fn is_open(&self) -> bool;  // policy() and flow() say why not
+    pub fn send<T, R>(self, impl Letter<T>, fn(&H, T) -> Result<R, Unsent<T>>) -> Result<Parcel<R>, Unsent<T>>;
+    pub async fn send_async(self, impl Letter<T>, fn(&'t H, T) -> F) -> Result<Parcel<R>, Unsent<T>>;
+}
+pub struct Unsent<T> { /* the reasons, and the letter in its parcel */ }
+----
+
+* *It takes the place of a check and is not one more.* It has no rule of its own, and asks nobody. Where a host takes
+it up and keeps its own check of the same beside it, it has done harm. What a call costs it does not know, so a host with
+a ceiling for cost or tokens still asks about those.
+* A call has two sides. `Means` are the tool's: how it is reached, what it accepts, and what it adds. They are the same for
+every agent. The agent's are its grant, its trail, and the number of the call. An `Affordance` is the two together, for
+one call and no longer.
+* An agent can look before it acts: a host asks when it tells the agent what there is to do. `affords` judges the least that anybody could send, which is nothing. So what is
+closed there is closed for every letter, and a host can show an agent only what is open to it.
+* `send` judges anew, with the size of the letter and with its lineage joined with that of the trail. Nobody states the
+class, the size, or whether the letter leaves the boundary.
+* A letter is what this agent says, as it is, or a parcel of what comes from elsewhere. Both get the lineage of the
+trail joined in, so nobody has to see to that for what an agent says. A host that takes a value from elsewhere out of
+its parcel and sends it as if the agent had said it has lost its lineage, and nothing notices.
+* Nobody gets a yes to keep, because it would go stale: the agent reads on, or loses a permission. An `Affordance`
+borrows the trail, so in Rust an agent that reads on has to look again. Whoever has to wait keeps the parcel, and looks again. That judges the agent,
+and not whether the letter is still true.
+* It is for one act, because it holds the number of the call.
+* A delivery returns `Ok` once it has touched the tool. An error of the tool is an answer, and has its lineage. To
+hand the letter back before it has touched anything, it returns `Err(Unsent::new(letter))`. An engine needs that,
+which may learn only there that it has to say "not yet". No other error is taken for it, not even one of the type of
+the letter. Else what was half done would look undone, and be done twice.
+* The compiler does not see whether a delivery touched something, or whether what it hands back is the letter that came
+in. Both are for its author to keep.
+* A delivery gets the handle, and must not let it out by its answer, neither a copy nor a reference. The compiler refuses
+only to read it out of `Means`.
+* A delivery is the end of the way. It gets the letter without its lineage, as the work of `Parcel::map` does. If it
+sent that on to other `Means`, those would judge it without what it descends from. So a letter is sent on in its parcel,
+from outside, and an answer too comes as a parcel that can be sent.
+* The policy judges the bytes that a letter shows by `AsRef<[u8]>`. They have to be the whole of what the delivery gives
+to the tool, and the compiler does not see to that. A structured letter is written out first.
+* A tool that remembers what one agent sent and tells it to another has to have that in `emits`.
+* `send_async` begins with the first poll, and its future borrows the trail until the answer is there. So several calls
+can be under way together, and the agent reads on after them. If it could read on before, a future that was judged and
+not yet polled would be a yes to keep, and whether it is polled could tell the tool what was read. A call that is to go
+on while the agent does is started by the delivery of `send`, which answers with what waits for its end. To stop such a
+call tells the tool so.
+* How a send ends is something read, too. It descends from the letter that was sent, since it depends on the length of
+that and on what the delivery makes of it. If the delivery passed on the `Unsent` of another `send`, it also
+descends from what that one judged. The parcel of an `Unsent` has both in its lineage. If a delivery decided by what
+only its tool knows, such as whether it is busy, it also descends from the `emits` of that tool. Whatever a host does
+because of it has these lineages. Before it tells the agent of an `Unsent`, it raises the trail of that agent by the
+lineage of the parcel in there, and before it tells of an answer, by that of the parcel that was sent, if there was one,
+which it reads before the send. In both cases it also raises it by `emits`, if a delivery decided so. Before it sends
+the letter to another tool instead, it raises the parcel by `emits`; the same tool knows already. That `is_handed_back`
+is false does not show that the delivery never ran, since it can have passed on what another `send` refused. The letter
+that is handed back does not descend from the tool, so its own lineage leaves `emits` out, and it can go to the same
+tool again. F4 rests on this. Its test has no `send` within a delivery, and for the rest it finds a leak if a host
+leaves out any of these lineages.
+* It believes the host: it does not notice the trail of another agent or a wrong count. It stops a mistake, and not a
+host that means to cheat or that keeps another way to the tool.
+* What a scanner says is not in it yet. So nothing `Confidential` leaves the boundary by this way, since only masking
+allows that, and a host acts on a scanner that blocks by itself.
+* It takes the grant within the bounds of a `Relay`. The scopes and the clearance there stay with the host.
+
+=== Laws
+
+F1:: What is closed stays closed, whatever else the agent reads, however its grant shrinks, and for every later call.
+F2:: A way is open exactly if the least letter may be delivered: an empty one that descends from nothing.
+F3:: A letter is delivered exactly if `evaluate` and `admit` both let it. Its delivery can still hand it
+back. The answer has the lineage that was judged, joined with that of the tool. What is not delivered comes back
+unchanged, with the lineage that was judged.
+F4:: Whatever arrives at a tool, everything that it was made from may go there, and so may all that the agent had read.
+F5:: What an agent says goes, or does not, as it would in a parcel with the lineage of its trail.
+
+== `relay`
+
+=== Bounds
+
+`Bounds` is everything that limits one principal:
+
+[source,rust]
+----
+pub struct Bounds { /* grant: PolicyGrant, writes: ScopeSet, clearance: Clearance, floor: Lineage */ }
+impl Bounds {
+    pub fn attenuate(&self, narrower: &Self) -> Result<Self, RelayError>;
+    pub fn excess_over(&self, outer: &Self) -> impl Iterator<Item = Axis>;
+    pub fn is_within(&self, outer: &Self) -> bool; // no excess
+}
+----
+
+The budget is the one in the grant, and the principal is the one in the grant. Neither is stored
+twice, so they cannot disagree. `write_lease()` builds the lease for that principal.
+
+`Bounds::new` validates the grant, allows at most `MAX_BOUNDS_TOOLS = 256` named tools, and rewrites
+an empty allowlist as `DenyAll` so that equal authority has one form.
+
+Two of the axes can outgrow their limit in a meet: scopes as described above, and tools because the
+meet of two denylists is their union. `attenuate`, and so `delegate`, then refuses with
+`RelayError::TooManyScopes` or `RelayError::TooManyTools`. Dropping a denied name would widen the
+result.
+
+The sources outgrow theirs too, and there every source is a value above all others. So nothing is refused:
+
+* Bounds name at most `MAX_BOUNDS_SOURCES = 127` sources in the floor, and bar at most as many by name. A floor or a
+barred set that a meet, a trail, or an admission would make longer is every source. The delegate then has read more
+than it has, or is barred from more, and never less.
+* The two are counted apart. If one limit held for both together, the meet of three bounds would depend on the order.
+* `Bounds::new` refuses a clearance that bars more by name, with `RelayError::TooManySources`. That is a list that a host
+wrote, and to bar everything instead would be a surprise. A floor is what somebody has read, so it rises.
+* A `Trail` holds up to 512 names, and keeps them. Only what is passed on has the lower limit, so that the longest claim
+fits into `MAX_RELAY_BYTES`. With 512 names on each side it would have about 165 KiB.
+
+`attenuate` is the meet on every axis at once, using each type's own operation. The floor is the
+one axis that moves up: its meet is `Lineage::join`, because a higher floor permits fewer flows.
+
+[cols="1,2"]
+|===
+|`Axis` |Narrower means
+
+|`Capabilities` |subset
+|`Egress` |lower ceiling
+|`Tools` |fewer tools, smaller argument limit
+|`Budget` |every limit at most as high, and none lifted
+|`Writes` |fewer covered paths
+|`Clearance` |every bound at least as strict: confidentiality, integrity, barred sources, and reach
+|`Floor` |higher lineage
+|===
+
+The order on `Clearance` is that of `Clearance::attenuate`, bound by bound, and not that of what it admits. A
+narrower clearance never admits more, but the converse fails: `Restricted` with `External` reach and `Confidential`
+with `Local` reach admit the same today. A claim that turns the first into the second is refused, because it drops a
+bound that the delegator set.
+
+A clearance says which data a sink may get, and permits no operation. `External` is the narrower reach,
+because it admits less, so a delegate of a `Local` delegator may have it. Sending data out takes
+`Capability::DataEgress` in the grant, whatever the reach is.
+
+=== Delegation
+
+[source,rust]
+----
+impl Relay {
+    pub fn root(bounds: Bounds) -> Self; // issuer and delegate are the same principal
+    pub fn delegate(&self, trail: &Trail, request: &Bounds) -> Result<Relay, RelayError>;
+    pub fn start_trail(&self) -> Trail; // at the floor, a new one each time
+}
+----
+
+`delegate` narrows: the result is the meet of the delegator's bounds and the request, issued by the
+delegator to the principal of the request.
+
+The floor also joins the delegator's current trail, and the trail is a required argument. A session
+that has read confidential mail and then instructs a delegate has passed that mail on. Inheriting
+only the floor the delegator started from would forget that. In the other direction, the
+host raises the delegator's trail by the delegate's when it reads the result.
+
+Budgets are ceilings, not allotments. Two delegates of one parent may each spend up to the
+parent's ceiling. Dividing a budget needs an account of what was spent, which is the host's.
+
+=== Claims
+
+A `Relay` is neither written nor read. Bytes are evidence, not authority. What travels is a `RelayClaim`:
+
+[source,rust]
+----
+impl Relay {
+    pub fn claim(&self) -> RelayClaim;
+}
+impl RelayClaim {
+    pub fn issuer(&self) -> &PrincipalId;
+    pub fn principal(&self) -> &PrincipalId;
+    pub fn admit(self, parent: &Relay, trail: &Trail) -> Result<Relay, RelayError>;
+}
+----
+
+It holds the same as a `Relay`, and is a type of its own for one reason: nobody can mistake it for one. It does not give
+its bounds, it delegates nothing, and starts no trail. `admit` is the only way on, and takes the parent that the host
+holds.
+
+Sources are named, and a name means the same on both sides, so neither needs a `SourceRegistry`. A host that goes by
+numbers for itself resolves the floor of what it has admitted.
+
+`admit` refuses unless the claim's issuer is the parent's delegate and every axis other than the
+floor is within the parent's bounds. The refusal lists each axis that is not. The floor is joined
+with the parent's floor and trail instead, because raising it is always safe. The issuer is checked
+first. Limits were checked when the claim was decoded.
+
+A claim is not authenticated. A sender could omit a floor that the delegator added on request.
+Hosts that rely on one sign the envelope.
+
+A claim is read from a peer, and that boundary has two sides:
+
+* The decoder keeps no text longer and no sequence larger than the type that it becomes allows, and
+refuses unknown and repeated fields. `ToolAccessMode` in `capability.rs` decodes sets of any size, so
+a claim reads tool names through its own bounded reader and yields the same type. An error raised
+while it runs is replaced by a fixed one.
+* The host parses the format, which this crate does not. A parser may buffer a string before the
+decoder sees it, and it reports what follows the claim, such as trailing bytes, by itself. The host
+therefore refuses more than `MAX_RELAY_BYTES` = 128 KiB before it parses, and does not pass the
+parser's messages on. The compact JSON of every claim is within that limit, also of one that was read.
+A claim that names more sources than bounds hold is refused, because nobody has written it so.
+
+The Python package parses JSON itself, so it does the host's side as well.
+
+=== Laws
+
+R1:: `Bounds::attenuate` is associative, idempotent, and, apart from the principal, commutative,
+wherever it succeeds.
+R2:: A delegate's bounds are within its delegator's on every axis, for chains of any length.
+R3:: A delegate's floor is at or above the delegator's floor and its trail at that moment.
+R4:: Whatever `evaluate`, `covers`, or `Clearance::admit` permits under a delegate's bounds,
+it permits under the delegator's.
+R5:: For a relay delegated under a trail, writing its claim, reading it, and admitting it under the same
+parent and trail gives an equal relay.
+R6:: Changing any axis of a claim to exceed the parent refuses it, or for the floor raises it back.
+R7:: The floor of an admitted relay is the join of the one that was claimed, that of the parent, and the trail, with every
+source if that has more names than bounds hold. All else is as it was claimed.
+R8:: R1, R3, and R5 hold as well where sources outgrow their limit. There too a claim is admitted exactly if all of it but
+the floor is within the parent.
+
+== Python package
+
+=== Layout
+
+[source]
+----
+py/
+  Cargo.toml        wolves-py, cdylib, publish = false, its own [workspace]
+  pyproject.toml    maturin, requires-python >= 3.10, MIT OR Apache-2.0
+  licenses/         copies of the two license texts, for the wheel
+  THIRD-PARTY-NOTICES.txt    for the crates and the Rust runtime inside the wheel
+  src/              convert, error, class, and one file per Rust module
+  stack/            wolves-stack, publish = false: date, assessment, and stack, its own [workspace]
+  python/wolves/
+    __init__.py     what 0.1.3 had at the root of the Rust crate
+    lineage.py  affordance.py  scope.py  gang.py  assessment.py  relay.py  stack.py  date.py
+    _native.pyi     every type, written once
+    py.typed
+  tests/
+----
+
+The build follows `rhapsode/py`: PyO3 with `abi3-py310`, `unsafe_code = "deny"`,
+`clippy::all = "deny"`, overflow checks on in release, and a pinned `maturin`. The binding depends
+on `wolves` by the in-repository path `..`, and the core crate knows nothing of Python.
+
+`py/stack` compiles `src/decode.rs` of the core as a source of its own, by its path, so that the readers
+stay private in `wolves`. Its tests need crates that are not in the wheel. A lock file of its own keeps them
+out of the one that `THIRD-PARTY-NOTICES.txt` covers.
+
+Python modules mirror the Rust modules of the two crates, so a name is found in the same place in both
+languages. The exception is the package itself: what Python has of `policy`, `security`, and `lineage::compact` is in
+`wolves`, where the published 0.1.3 has it, and `policy::evaluate` is `wolves.evaluate_policy`. That one takes no report
+of a scanner, because Python has none.
+
+Stubs live in `_native.pyi` only. The package modules re-export from it, and a test compares the stubs with the
+runtime. A second copy in `__init__.pyi` could drift. All classes are in one native module, where `Trail`,
+`Clearance`, and `FlowViolation` of `lineage` are `LineageTrail`, `LineageClearance`, and `LineageFlowViolation`. Only
+there: `wolves.lineage` has them by their names, and that is what they call themselves.
+
+=== Values
+
+A Rust type that only validates a name or a number has no class. Python code passes the plain value,
+and the kernel validates it where it is used. Those of `gang` have one, because a name there has parts and an
+order of its own, and a text is not to be shown by accident.
+
+[cols="3,3"]
+|===
+|Rust |Python
+
+|`PrincipalId`, `SourceName`, `ScopePath`, `PathScope`, `RuleId`, `PackageName`, `CapabilityDomain` |`str`
+|`SourceId`, and `SourceSet` |`int`, and `frozenset` of `int`
+|`Sources` |`tuple` of `str`, or `None` for every source
+|`CapabilitySet` |`frozenset` of `Capability`
+|`CalendarDate` |`datetime.date`. A `datetime.datetime` is refused, because its day depends on a time zone
+|`Location` |`path` and `line` of the `Finding`
+|`Completion` |`complete`, a `bool` that has no default
+|`GangEpoch`, `AgentId`, `TaskId`, `Barrier`, `Incarnation`, `Revision` |A class that is made from the text of the name,
+as in `TaskId("E1:T1")`. `str` gives that back, and the parts have the names that they have in Rust
+|`TaskTitle`, `Prompt`, `Answer`, `Contents` |A class that gives what was written as `text`, or that of `Contents` as
+`data`, which is `bytes`
+|An enum without fields |A class with one member for each variant. `Severity("high")` makes one from its name in JSON
+|`WolfgangConfig` and the report types of `security` |Not exposed, because their producers are Rust crates. `Severity` is, because a `Finding` has one
+|===
+
+Every class of values has `to_json`, a `str` of the same compact JSON that `serde_json` writes in
+Rust. The exceptions are the enums, which have their name as `value`, and `PolicyRequest`, `Parcel`, `Means`,
+`Affordance`, `SourceRegistry`, and the names and texts of `gang`, which Rust does not serialize either. A host stores a
+name of `gang` as its `str`. That of a `Relay` is what its claim writes, so Python has no `claim()`.
+
+What a host stores or receives has `from_json`, which takes `str` or `bytes`: `PolicyGrant`, `Lineage`,
+`lineage.Clearance`, and `RelayClaim` up to `MAX_RELAY_BYTES`, `LeaseTable` up to 17 MiB, and `ScopeSet`, `WriteLease`,
+`DateWindow`, `Finding`, `Assessment`, `Waiver`, `GatePolicy`, `PackageEntry`, `OwnershipEntry`,
+`ExceptionEntry`, and `StackLedger` up to 2 MiB. What the kernel concludes has none, because a decision,
+a violation, a verdict, or a finding of an audit is to be reached again and not to be believed. Neither have `Bounds`
+and `Relay`, which come from a parent, nor `Spoor` and the `Clearance` of `wolves` itself, whose source numbers mean
+nothing elsewhere.
+
+`tests/wire.golden` has values of every such type as JSON. Rust reads and writes each line, in the crate that
+has the type, and Python builds the same values from their parts.
+All of this JSON is ASCII, so a `str` with other text is refused before CPython encodes it.
+Every value that Python holds is accepted again after `to_json`. A parser error says at which line and
+column, and not on what. The other refusals name the limit, or the ASCII that was expected.
+
+For that, a `ToolPolicy` in Python has at most `MAX_BOUNDS_TOOLS` tools, like the `Bounds` that it goes
+into. Rust alone has no such limit. More tools are refused by constructors, by `from_json`, and by
+`attenuate` when two denylists grow past it.
+
+`PolicyGrant.from_json` uses the decoder of the pinned module. That also reads a list in place of an
+object, checks a name after it copied it, and drops repeated tools before they are counted. So its bound
+is on the input: JSON of more than `MAX_RELAY_BYTES` is refused before it is parsed, and what the decoder
+allocates is in proportion to that. The decoders of the other types stop at the limit of each name and list.
+
+=== Command line
+
+The command `wolves`, or `python -m wolves`, is a host of the package. It judges files, and nothing in
+the package imports it. In a directory with files of others, only the first is safe, because `python -m`
+also imports from there.
+
+[cols="2,3,2"]
+|===
+|Command |Answer |Status
+
+|`audit LEDGER` |The findings of a `StackLedger`, or with `--json` its `Assessment` |1 if there are any
+|`brief LEDGER` |The brief of a `StackLedger` |0
+|`gate ASSESSMENT [--policy POLICY]` |What blocks, or with `--json` the `Verdict`. Without a policy, every
+finding blocks |1 if it does not pass
+|===
+
+* The status is 2 if nothing was judged: the command is wrong, a file cannot be read or decoded, or the
+answer cannot be written. If Python itself fails, for example to load the package, it is 1 as for any
+script. So 0 from `audit` or `gate` means that nothing is wrong and that the answer was written. A mere
+request for help has it too.
+* `--today` is required, because the package reads no clock, and is exactly `YYYY-MM-DD`. No option is
+taken twice, and `--help` only alone or right after a command.
+* No more than 2 MiB of a file is judged, and never only a part. That goes for the standard input too,
+which is `-`: if it does not block and has not ended, the status is 2.
+* The answer is ASCII. An error names the file and never quotes what is in it. The status is the same if
+nobody can read the error.
+
+=== Boundary rules
+
+* Every class is final, frozen, and compared by value, with a `__hash__` where the Rust type has one.
+The exceptions are `Trail`, `lineage.Trail`, `Raiser`, `LeaseTable`, `SourceRegistry`, `Parcel`, `Means`, and
+`Affordance`, which have identity, `RelayClaim`, which is not to be compared before it is admitted, and
+`lineage.FlowViolation`, which has no `__hash__`.
+* A `__repr__` shows the JSON of a value, or the name of a member of an enum. That of a
+`PolicyRequest` does not show the tool name, which is untrusted, and those of `Bounds`, `Relay`, and
+`RelayClaim` show only the principals. That of a `Parcel` shows its lineage without the names, and that of a
+`lineage.FlowViolation` counts them. Those of `Means` and `Affordance` are the `Debug` of Rust, which shows no name. So
+are those of the texts of `gang`, which show only a length, and `str` is the same there, so that an f-string shows no
+text.
+* `Trail` and `lineage.Trail` expose `current` and `raise_`. They have no setter and cannot be subclassed, copied,
+or pickled: a copy taken before a raise would be a lower trail for the same session.
+* `Parcel.open` returns the very object that went in, as often as it is asked, because Python cannot give a value
+away. Whoever put in one that can change still can change it. Nothing else gives the object, but Python cannot
+hide what an object refers to, so whoever digs finds it.
+* `Parcel.map` takes any callable, because Python cannot tell what one captures or keeps. So there it is up to
+the work to do neither.
+* An `Exception` that the work raises is dropped, and the parcel then has no value. After the trail has risen, `open`
+raises a plain `WolvesError` with the code `work_failed`. The exception is not kept, because it is an object of the
+host's that can change: it may quote the value, it refers to whatever the caller was handling, all who open the
+parcel would share it, and its class can run code. Work that wants to say why it failed returns a code or a text
+that it makes from the value alone, and never the exception. Any other `BaseException`, such as a
+`KeyboardInterrupt`, is about the program and passes through.
+* An `Affordance` holds the `lineage.Trail` object, and looks at it whenever it is asked something. Rust's borrow keeps
+an agent from reading on meanwhile, and here the answer changes instead. The binding holds no borrow while a delivery
+runs, so that can open a parcel with the same trail.
+* Rust's `send` takes the `Affordance` away. In Python a second act raises a `WolvesError` with the code
+`affordance_used`, also from another thread or from within the delivery. An argument of the wrong type does not use it
+up.
+* A delivery is any callable. It gets the handle and the bare letter, an exact `str` or `bytes`, and Python cannot
+refuse an answer that lets the handle out. Its `Exception` is an answer without a value, as with `Parcel.map`.
+* A delivery in Rust captures nothing, and in Python it can be any callable. In neither does anything see what else it goes
+by, such as global state. If it does, the host sends the parcel raised by the lineage of whatever that is.
+* To hand the letter back, it says `raise Unsent`, without the letter, which `send` still has. `send` raises a new one:
+the first has a traceback, and its frames have the bare letter. If that one is of another `send`, its reasons are kept
+and its lineage is joined. Anybody can change its attributes, so whatever is not of the right type counts as absent. So
+does a tuple that is longer than there are kinds of violation, since the kernel names each at most once. If reasons are
+left and their parcel is not, nobody knows with which lineage they were judged, so the new one gets `Lineage.TOP`. A
+delivery that puts another parcel in the place of the first answers for the lineage of that.
+* A text of more characters than any policy allows bytes is not encoded. It counts as one byte past that limit, and is
+refused as every letter that is too long.
+* A letter without a value, because the work of `map` failed, is judged as an empty one and is not delivered. The answer
+then has no value either. Its `repr` does not show that, and `open` does. Nor is it hidden from the host, which can see
+that the delivery did not run, or that one which hands every letter back gave an answer this time. How a send ends is
+something read, and the lineage of the answer covers this too.
+* `send_async` returns a coroutine of Python. So a second `await`, a `throw`, a cancellation, and the end of one that still
+waits are as for any other, and Python warns of one that nobody awaited. The stable ABI has no way to make one, so the
+binding compiles a few lines of Python with a single `await` in them, when it is imported. Before that, the first step uses up the
+`Affordance`, looks at the trail, judges, and calls the delivery. After it, the answer gets its lineage. If the call
+were judged any earlier, that would be a yes to keep, and which of two calls is awaited could tell a tool what was read
+since. After the first step the agent can read on.
+A delivery can wait before it touches the tool, so from then on the host drives the call whatever the agent reads:
+whether it goes on or is cancelled must not depend on what the agent has read since. The future of the kernel is not
+used for this, because it borrows the trail until the end.
+* An `Exception` that comes out of a delivery is dropped, also while its call is closed, so nobody is shown the letter. If
+it is an `Unsent` while the call is closed, that goes where Python puts it, with the letter in its parcel.
+* What Python reports by itself, to `sys.unraisablehook`, does not come out of the delivery, so the binding cannot drop it.
+It does so if a host lets go of a call that it has neither awaited nor closed, since in a cycle Python may end the
+delivery first. It does so if a delivery waits for something while it is closed, or awaits an object of its own that
+cannot be closed cleanly, and for what a delivery starts and leaves behind, such as a task. A delivery has the bare letter
+and is code of the host, so what it says itself is its own.
+* `send` refuses an answer whose type has `__await__`, and `send_async` one whose type has not, unless it is a generator
+that `types.coroutine` made. An answer that is refused stays as it is, for it can belong to a task. So Python may
+warn that nobody awaited it. The binding looks for `__await__` where Python does, in the `__dict__` of each class in the
+MRO, and asks no metaclass. This finds the usual mistake. Whatever else `await` refuses is an error of the delivery, so
+the answer has no value.
+* Python drops what an object holds by recursion, and before 3.14 a long chain overflows the stack. So `Parcel` and
+`Means` leave what they hold to the first that is dropped. Calls of `send_async` that await each other count towards
+Python's limit on recursion, as all coroutines do.
+* Parcels within parcels are dropped one after the other. Before 3.14, Python would overflow the stack with some
+40,000 of them.
+* `Raiser` holds the `Trail` object and offers only `current` and `raise_`. Rust's borrow has no
+equivalent in Python, so the guarantee there is that no attribute reaches the trail.
+* Arguments are exact `str`, `int`, `bytes`, and `bool`. An integer out of range, a `bool` given as
+an integer, and a lone surrogate are refused before Rust sees a value.
+* A Python iterable is read to one past its limit, repeats included, so an endless generator ends in
+an error. A `str` is refused where an iterable is expected.
+* `RelayClaim.from_json` checks `MAX_RELAY_BYTES` first and raises an error without any input.
+* Code that an iterable runs may use the object that it is an argument for. The iterable is read before
+that object is borrowed.
+* A `str` argument is measured before it is encoded or copied, because CPython keeps the bytes of
+text that is not ASCII. Only a tool name that somebody asks for may be of any length: the request
+keeps the Python string, and one that is longer than any valid name is denied without being read.
+* The message of an `InvalidInput` may state a limit, a length, or a position, and never the refused
+value. The one kernel message that repeats a number is replaced.
+* No input makes the binding panic. Every fallible path returns a `PyResult`.
+* The extension supports the main interpreter of a GIL build, like `rhapsode`.
+
+=== Exceptions
+
+[source]
+----
+Exception
+  WolvesError             .code: a stable string for every refusal
+    InvalidInput          also a ValueError: a constructor or decoder refused, or a meet
+                          outgrew a limit
+    LeaseConflict         .holder, .held, .requested
+    FlowDenied            .violations
+    RelayRefused          .axes
+    Unsent                .parcel, .policy, .flow, .is_handed_back
+----
+
+A `LeaseTable` that is full raises a plain `WolvesError`, because the lease itself is valid. So does a `Parcel`
+without a value, and an `Affordance` that was used. An `Unsent` that a delivery makes has no attributes, and those of the
+one that comes out of `send` are always there.
+
+An argument of the wrong type is a `TypeError`, which names the type that was expected. Python and PyO3
+raise the others of the call itself, for an unknown keyword or an object that is not iterable. They name
+the keyword or the type, as for any Python function, and are not refusals of the kernel. What an
+iterable of the caller raises passes through as it is.
+
+Decisions that are answers and not failures are values:
+`evaluate_policy` returns a `PolicyDecision`, and `GatePolicy.evaluate` returns a `Verdict`.
+`evaluate_policy` takes no `SecurityReport`, since that type is not exposed, so it allows or denies.
+A Python object is true unless it says otherwise, so `if verdict:` would accept a refusal.
+`PolicyDecision`, `Verdict`, and `Outcome` therefore define `__bool__` to raise `TypeError` for every
+value, and callers ask `is_allowed` or `passes`.
+
+== Verification
+
+[cols="1,3"]
+|===
+|Kind |What
+
+|Unit |Every bound at its limit and one past it, for names as well as counts, every refusal, and every
+meet that outgrows a limit, such as two disjoint denylists of `MAX_BOUNDS_TOOLS`
+|Property |Every law above, by its label, against a naive model where one exists. For P3 that is the list of
+what each value was made from, kept while agents open, say, and hand on at random. For F4 it is the same list, kept for
+whatever arrives at a tool. G4 and G7 are not properties but
+tables of every variant, in which every part varies. For G6, G8, G11 to G21, and G27 there is a small engine in
+`tests/gang.rs`, with a store that loses its reply, stops half way, and is changed from outside. It gets courses of
+messages. After each one, G14, G19, G20, G21, and G27 are checked on all that this history ever had, G21 against what the
+engine holds and what the store has shown it. Then a copy of each message that was taken up so far arrives and leaves
+all as it is, so the rest of the course does not depend on how many copies there are (G11). A second read or watch, or a second
+change of a file, is no copy but another act. Each course is played again with each message
+lost, with each one late, after any number of the next ones, and with the shortest and the longest texts in the place of
+theirs. All that a watcher sees of those is compared after each message (G18). For G13, two that have read one file go
+through every course of five steps, with the same checks and no copies, in which it is written, changed, removed, and
+forgotten, and a start or the history ends. Only where a step leaves all as it was, none is taken after it, because the
+same can follow without it. G8, G16, and G17 have courses of their own, each played once: G8 asks after each message for
+every kind of command, with what was, what is, and what is still to come. G16 loses the command or only the reply, and
+G17 goes on from each kind of `Gap`. For G22 to G27 the calls ask the same engine, in `tests/gang/calls.rs`, over a
+connection that loses, repeats, and delays what it is given, and each call, and each wait after it, is dropped at each
+point at which it waits
+|Refused by the compiler |Taking the value out of a `Parcel`, also by a closure that captures, using one as its value,
+and comparing two. `==` between two of `Command`, `Change`, or `Entry`. Reading on and then using an old `Affordance`,
+or while a call is awaited, using one twice, reading the handle out of `Means`, and passing off an error of a tool as a
+letter that did not go. Two calls of one author at once
+|Hostile |Arbitrary text through every constructor and JSON through every decoder: no panic, and no
+echo of the input from a constructor or from the fields of a claim. The largest claim against
+`MAX_RELAY_BYTES`
+|Stress |`tests/stress.rs`: fifty agents that compete for leases, a claim that passes through fifty hosts,
+a full table of leases, and lists one past their limit. The unit tests of `relay` have the limits of a claim
+|Pinned |`tests/spoor_extraction.rs` unchanged and passing
+|Targets |macOS arm64, Linux x86_64, and `wasm32-unknown-unknown` with `--no-default-features --features alloc`. That
+it compiles for `thumbv6m-none-eabi`, which has no atomic pointers
+|Examples |`tests/examples.rs` and `py/tests/test_examples.py` run every example, and each asserts what it
+shows
+|`py/stack` |Its own unit, property, stress, wire, and example tests, by `cargo test --all-features` in that directory
+|Python |The built wheel: parity with Rust, reference counts, garbage collection, stubs against
+runtime, and `bool()` of every kind of decision, verdict, and outcome
+|===
+
+== Slices
+
+[cols="1,3,2"]
+|===
+|Slice |Lands |Depends on
+
+|1 |`scope` |
+|2 |`date`, `assessment`, priority names on `Severity` |1
+|3 |`relay` |1
+|4 |`stack` |2
+|5a |`py/`: the package, its boundary, and grants |1 to 4
+|5b |`py/`: decisions and labels |5a
+|5c |`py/`: `scope`, `date`, `assessment` |5b
+|5d |`py/`: `relay`, `stack` |5c
+|6 |Examples and export verification |1 to 5
+|8a-1 |`lineage` |
+|8a-2a |`LeaseTable` in `serde`, and one spelling for every type |8a-1
+|8a-2b |Claims that name their sources, and `py/`: `lineage` |8a-2a
+|8a-3 |`grant` in a full table, and the stress tests |8a-2b
+|9b |`py/`: a reader for everything that a host stores or receives, and lines shared with Rust |8a-3
+|10 |`py/`: the command `wolves`, and three short examples |9b
+|11 |Registries that learn names, and names for a set of sources, also in `py/` |8a-2b
+|12 |Clearances and trails that go by name, also in `py/` |11
+|13 |`Parcel`, also in `py/` |12
+|14 |`affordance`, also in `py/` |13
+|15 |`date`, `assessment`, `stack`, and the priority names leave the crate for `py/stack` |4, 5a
+|16 |`gang` |1, 13
+|17 |`gang`: a small engine that acts out the laws |16
+|18 |`gang`: the calls, tried on that engine |17
+|19 |`py/`: the names, the texts, and two small words of `gang` |5a, 13, 16
+|20 |`relay` by names, also in `py/` |3, 8a-2b, 12
+|===
+
+The version stays `0.1.3` until a release is ordered.
+
+== Sync with `lupum-pub`
+
+`wolves` is developed in its own repository and distributed from `engine/wolves` in `lupum-pub`.
+Changes flow one way. A fix made in the monorepo lands here first and is then exported.
+
+[cols="2,3"]
+|===
+|Path |In `engine/wolves`
+
+|`Cargo.toml`, `README.md`, `src/`, `tests/`, `examples/`, `docs/`, `py/` |Copied, byte for byte
+|`Cargo.lock`, `rust-toolchain.toml`, `LICENSE-*`, `.gitignore` |Not copied. The monorepo root has its own
+|`AGENTS.md`, `.codex/`, `.helen/` |Not copied. They describe this checkout
+|===
+
+An export:
+
+. Starts from a clean commit here whose gate passed, and records that commit in its message.
+. Replaces each copied path as a whole, so that a file deleted here is deleted there.
+. Compares both trees over the copied paths and finds no difference.
+. Updates the monorepo's `Cargo.lock` with `cargo check -p wolves`, and finds no change in it but the
+crate's own entry. For 0.1.4 that is the test dependency `serde_json`.
+. Runs the crate's tests in the workspace, with `cargo test --locked -p wolves --all-features`. `tests/spoor_extraction.rs` finds the monorepo's
+manifest there and checks all five extraction entries instead of the two pinned here.
+. Runs `cargo test --locked --all-features` in the exported `py/stack/`.
+. Builds the wheel from the exported `py/`, and runs `py/tests` on it. Its own `[workspace]` keeps
+it out of the monorepo's.
+
+The crate and the source archive of the Python package leave out what describes this checkout, by
+`exclude` in `Cargo.toml`. The archive holds the crate too, since the binding is built from it.

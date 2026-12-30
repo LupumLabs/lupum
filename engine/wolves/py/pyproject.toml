@@ -1,0 +1,48 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "wolves"
+# From `Cargo.toml`. A `readme` here would name the root crate's in the source archive.
+dynamic = ["version", "readme"]
+description = "Deterministic fail-closed policy kernel for agents: capabilities, egress, taint, leases, gates, and delegation"
+authors = [{ name = "Lupum", email = "hello@lupum.io" }]
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+# The source archive puts the root crate's own licenses beside this file.
+license-files = ["licenses/LICENSE-MIT", "licenses/LICENSE-APACHE", "THIRD-PARTY-NOTICES.txt"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+
+[project.scripts]
+wolves = "wolves.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/LupumLabs/lupum"
+
+[tool.maturin]
+module-name = "wolves._native"
+python-source = "python"
+compatibility = "pypi"
+locked = true
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "README.md" },
+    { file = "licenses/*" },
+    { file = "THIRD-PARTY-NOTICES.txt" },
+    { file = "src/**/*.rs" },
+    { file = "python/**/*" },
+    { file = "stack/Cargo.toml" },
+    { file = "stack/src/**/*.rs" },
+    { file = "../Cargo.toml" },
+    { file = "../src/**/*.rs" },
+]

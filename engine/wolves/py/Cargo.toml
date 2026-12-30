@@ -1,0 +1,38 @@
+[package]
+name = "wolves-py"
+version = "0.1.4"
+edition = "2024"
+rust-version = "1.98"
+description = "CPython bindings for the wolves policy kernel"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+exclude = ["/dist", "/.venv*", "/target", "**/__pycache__", "*.so", "*.pyd"]
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
+serde = "1"
+serde_json = "1"
+wolves = { path = "..", version = "0.1.4", features = ["serde"] }
+wolves-stack = { path = "stack", version = "0.1.4", features = ["serde"] }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+overflow-checks = true
+panic = "unwind"
+
+[workspace]
+resolver = "3"
+# Its tests need crates that the wheel does not contain, so it has a lock file of its own.
+exclude = ["stack"]

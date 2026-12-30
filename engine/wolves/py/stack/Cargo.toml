@@ -1,0 +1,31 @@
+[package]
+name = "wolves-stack"
+version = "0.1.4"
+edition = "2024"
+rust-version = "1.98"
+description = "Findings, gates, dates, and declared stacks for the Python package of wolves"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LupumLabs/lupum"
+publish = false
+
+[features]
+serde = ["dep:serde", "wolves/serde"]
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
+wolves = { path = "../..", version = "0.1.4", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"
+
+# Of its own, so that what only the tests need stays out of the lock file of the wheel.
+[workspace]
+resolver = "3"

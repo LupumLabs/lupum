@@ -325,39 +325,6 @@ pub enum EncodeError {
     },
 }
 
-#[cfg(test)]
-mod encode_plan_tests {
-    use super::{EncodeError, V1EncodePlan};
-
-    #[test]
-    fn plan_accepts_exact_host_limit() {
-        let plan = V1EncodePlan::for_entries(1, 17).expect("one row fits exactly");
-        assert_eq!(plan.entry_count, 1);
-        assert_eq!(plan.encoded_len, 17);
-    }
-
-    #[test]
-    fn plan_refuses_frame_past_host_limit() {
-        assert_eq!(
-            V1EncodePlan::for_entries(1, 16),
-            Err(EncodeError::FrameTooLarge {
-                entries: 1,
-                max_bytes: 16,
-            })
-        );
-    }
-
-    #[cfg(target_pointer_width = "64")]
-    #[test]
-    fn plan_refuses_entry_count_past_wire_limit() {
-        let entries = usize::try_from(u64::from(u32::MAX) + 1).expect("64-bit usize");
-        assert_eq!(
-            V1EncodePlan::for_entries(entries, usize::MAX),
-            Err(EncodeError::EntryCountOverflow { entries })
-        );
-    }
-}
-
 /// Decode failure for a [`VersionVector`] wire frame (PRD 0007).
 ///
 /// Distinct from [`kairos::DecodeError`](crate::kairos::DecodeError): canonical form is
@@ -395,4 +362,37 @@ pub enum DecodeError {
         /// The offending `station_id`, not strictly greater than `previous`.
         found: u32,
     },
+}
+
+#[cfg(test)]
+mod encode_plan_tests {
+    use super::{EncodeError, V1EncodePlan};
+
+    #[test]
+    fn plan_accepts_exact_host_limit() {
+        let plan = V1EncodePlan::for_entries(1, 17).expect("one row fits exactly");
+        assert_eq!(plan.entry_count, 1);
+        assert_eq!(plan.encoded_len, 17);
+    }
+
+    #[test]
+    fn plan_refuses_frame_past_host_limit() {
+        assert_eq!(
+            V1EncodePlan::for_entries(1, 16),
+            Err(EncodeError::FrameTooLarge {
+                entries: 1,
+                max_bytes: 16,
+            })
+        );
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn plan_refuses_entry_count_past_wire_limit() {
+        let entries = usize::try_from(u64::from(u32::MAX) + 1).expect("64-bit usize");
+        assert_eq!(
+            V1EncodePlan::for_entries(entries, usize::MAX),
+            Err(EncodeError::EntryCountOverflow { entries })
+        );
+    }
 }

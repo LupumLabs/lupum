@@ -1,13 +1,6 @@
-use minerva::metis::{Composer, Dot, DotSet, DotStore, Dotted};
+use minerva::metis::{Dot, DotSet, Dotted};
 
-use crate::{ElementId, Error, Identity, Limits, Resource, SyncLimits, SyncMode, Writer};
-
-#[derive(Debug)]
-pub(crate) struct Owner<S> {
-    pub(crate) identity: Identity,
-    pub(crate) limits: Limits,
-    pub(crate) composer: Composer<S>,
-}
+use crate::common::{Error, Limits, Resource};
 
 pub(crate) fn ensure_count(resource: Resource, required: u128, limit: usize) -> Result<(), Error> {
     if required > limit as u128 {
@@ -19,14 +12,6 @@ pub(crate) fn ensure_count(resource: Resource, required: u128, limit: usize) -> 
     } else {
         Ok(())
     }
-}
-
-pub(crate) fn context_len(context: &DotSet) -> u128 {
-    context
-        .stations()
-        .map(|station| u128::from(station.floor()))
-        .sum::<u128>()
-        + context.exceptions_len() as u128
 }
 
 pub(crate) fn check_context(context: &DotSet, limits: Limits) -> Result<(), Error> {
@@ -94,113 +79,6 @@ fn preflight_local_context(
         limits.context_exceptions,
     )?;
     ensure_count(Resource::LiveBindings, live_after, limits.live_bindings)
-}
-
-pub(crate) fn check_identity(expected: Identity, received: Identity) -> Result<(), Error> {
-    if expected == received {
-        Ok(())
-    } else {
-        Err(Error::IdentityMismatch { expected, received })
-    }
-}
-
-impl<S: DotStore + Clone> Owner<S> {
-    pub(crate) fn new(identity: Identity, writer: Writer, limits: Limits) -> Self {
-        Self {
-            identity,
-            limits,
-            composer: Composer::new(writer.station()),
-        }
-    }
-
-    pub(crate) fn adopt(
-        identity: Identity,
-        writer: Writer,
-        limits: Limits,
-        state: Dotted<S>,
-    ) -> Self {
-        Self {
-            identity,
-            limits,
-            composer: Composer::adopt(writer.station(), state),
-        }
-    }
-
-    pub(crate) fn next(composer: &Composer<S>) -> Result<(), Error> {
-        let station = composer.station();
-        if composer.state().context().high_water_of(station) == u64::MAX {
-            Err(Error::CounterExhausted { station })
-        } else {
-            Ok(())
-        }
-    }
-
-    /// Checks a direct edit before publication against its fresh candidate dot.
-    ///
-    /// The caller computes the exact post-edit live count after `next_local_dot`
-    /// has preserved counter-error precedence. This method then checks the
-    /// canonical projected context before live bindings, matching `check_state`.
-    pub(crate) fn preflight_local_event(&self, dot: Dot, live_after: u128) -> Result<(), Error> {
-        preflight_local_context(
-            self.composer.state().context(),
-            self.limits,
-            dot,
-            live_after,
-        )
-    }
-
-    /// Reads the exact next event dot only after refusing a saturated counter.
-    pub(crate) fn next_local_dot(&self) -> Result<Dot, Error> {
-        Self::next(&self.composer)?;
-        Ok(self.composer.state().next_dot(self.composer.station()))
-    }
-
-    pub(crate) fn receive_frontier(&self, context: &DotSet) -> Result<(), Error> {
-        let station = self.composer.station();
-        let held = self.composer.state().context().high_water_of(station);
-        let incoming = context.high_water_of(station);
-        if incoming > held {
-            Err(Error::WriterAhead {
-                station,
-                held,
-                incoming,
-            })
-        } else {
-            Ok(())
-        }
-    }
-
-    pub(crate) fn element(&self, dot: Dot) -> ElementId {
-        ElementId::new(self.identity, dot)
-    }
-
-    pub(crate) fn sync(
-        &self,
-        identity: Identity,
-        context: &DotSet,
-        live: usize,
-        limits: SyncLimits,
-    ) -> Result<(Dotted<S>, SyncMode), Error> {
-        check_identity(self.identity, identity)?;
-        check_context(context, self.limits)?;
-        // novel_to visits support, support() visits it again, and frame_delta
-        // visits logical context plus selected support. A conservative bound
-        // avoids traversing a prefix merely to discover that it is too large.
-        let state = self.composer.state();
-        let visits = context_len(state.context()) + 3 * live as u128;
-        if visits <= limits.delta_dot_visits as u128 {
-            let delta = state.delta_for(context);
-            // A delta leaves out the prefixes that the peer holds, so each dot past
-            // one can cost it an exception that the full state does not need.
-            if check_context(delta.context(), limits.output).is_ok() {
-                // The family's caller checks surviving bindings, which the full
-                // state holds as well.
-                return Ok((delta, SyncMode::Delta));
-            }
-        }
-        check_state(state, live as u128, limits.output)?;
-        Ok((state.clone(), SyncMode::FullState))
-    }
 }
 
 // Owned admission contacts preserve the original input on every ordinary result.

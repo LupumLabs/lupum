@@ -103,58 +103,6 @@ pub enum InvalidEpochAddress {
     },
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use proptest::prelude::*;
-
-    #[test]
-    fn durable_address_parts_rehydrate_only_when_generation_and_counter_are_nonzero() {
-        let address = EpochAddress::try_from_parts(7, (3, 11)).unwrap();
-        assert_eq!(address.generation(), 7);
-        assert_eq!(address.declaration(), Dot::from_parts(3, 11).unwrap());
-        assert_eq!(
-            EpochAddress::try_from_parts(0, (3, 11)),
-            Err(InvalidEpochAddress::ZeroGeneration)
-        );
-        assert_eq!(
-            EpochAddress::try_from_parts(7, (3, 0)),
-            Err(InvalidEpochAddress::ZeroDeclarationCounter { station: 3 })
-        );
-        // Station zero stays a decodable station id: the nonzero-station
-        // rule is the consumer's boundary law, not this type's (R-91).
-        let wide = EpochAddress::try_from_parts(7, (0, 1)).unwrap();
-        assert_eq!(wide.declaration().station(), 0);
-    }
-
-    proptest! {
-        #[test]
-        fn durable_address_rehydration_matches_its_coordinate_invariants(
-            generation: u64,
-            station: u32,
-            counter: u64,
-        ) {
-            match EpochAddress::try_from_parts(generation, (station, counter)) {
-                Err(InvalidEpochAddress::ZeroGeneration) => {
-                    prop_assert_eq!(generation, 0);
-                }
-                Err(InvalidEpochAddress::ZeroDeclarationCounter { station: refused }) => {
-                    prop_assert_ne!(generation, 0);
-                    prop_assert_eq!(counter, 0);
-                    prop_assert_eq!(refused, station);
-                }
-                Ok(address) => {
-                    prop_assert_ne!(generation, 0);
-                    prop_assert_ne!(counter, 0);
-                    prop_assert_eq!(address.generation(), generation);
-                    prop_assert_eq!(address.declaration().station(), station);
-                    prop_assert_eq!(address.declaration().counter(), counter);
-                }
-            }
-        }
-    }
-}
-
 /// Holds native traffic until this replica adopts its declaration.
 ///
 /// One buffer spans one transition. Before adoption every event waits;
@@ -367,5 +315,57 @@ impl<T> Ideal<T, EpochGate> {
         let requested = validate_epoch_adoption(*self.progress(), adopted)?;
         self.advance_progress(requested.declaration().station(), &requested);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn durable_address_parts_rehydrate_only_when_generation_and_counter_are_nonzero() {
+        let address = EpochAddress::try_from_parts(7, (3, 11)).unwrap();
+        assert_eq!(address.generation(), 7);
+        assert_eq!(address.declaration(), Dot::from_parts(3, 11).unwrap());
+        assert_eq!(
+            EpochAddress::try_from_parts(0, (3, 11)),
+            Err(InvalidEpochAddress::ZeroGeneration)
+        );
+        assert_eq!(
+            EpochAddress::try_from_parts(7, (3, 0)),
+            Err(InvalidEpochAddress::ZeroDeclarationCounter { station: 3 })
+        );
+        // Station zero stays a decodable station id: the nonzero-station
+        // rule is the consumer's boundary law, not this type's (R-91).
+        let wide = EpochAddress::try_from_parts(7, (0, 1)).unwrap();
+        assert_eq!(wide.declaration().station(), 0);
+    }
+
+    proptest! {
+        #[test]
+        fn durable_address_rehydration_matches_its_coordinate_invariants(
+            generation: u64,
+            station: u32,
+            counter: u64,
+        ) {
+            match EpochAddress::try_from_parts(generation, (station, counter)) {
+                Err(InvalidEpochAddress::ZeroGeneration) => {
+                    prop_assert_eq!(generation, 0);
+                }
+                Err(InvalidEpochAddress::ZeroDeclarationCounter { station: refused }) => {
+                    prop_assert_ne!(generation, 0);
+                    prop_assert_eq!(counter, 0);
+                    prop_assert_eq!(refused, station);
+                }
+                Ok(address) => {
+                    prop_assert_ne!(generation, 0);
+                    prop_assert_ne!(counter, 0);
+                    prop_assert_eq!(address.generation(), generation);
+                    prop_assert_eq!(address.declaration().station(), station);
+                    prop_assert_eq!(address.declaration().counter(), counter);
+                }
+            }
+        }
     }
 }

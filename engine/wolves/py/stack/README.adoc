@@ -1,0 +1,308 @@
+= wolves-stack: findings, gates, dates, and declared stacks
+:toc: macro
+
+Design record for `date`, `assessment`, and `stack`, which the Python package has as `wolves.date`,
+`wolves.assessment`, and `wolves.stack`.
+
+They were modules of `wolves` until slice 15 of link:../../docs/design-0.1.4.adoc[its design record]. The rules
+there that are common to every module hold here too.
+
+toc::[]
+
+== Purview
+
+. Does this body of findings pass the gate today? (`assessment`)
+. Is the set of packages coherent in ownership and licensing? (`stack`)
+
+[cols="1,3,3"]
+|===
+|Module |Adds |Builds on
+
+|`date`
+|`CalendarDate`, `DateWindow`, `DateError`
+|nothing
+
+|`assessment`
+|`RuleId`, `Location`, `Finding`, `Completion`, `Assessment`, `Waiver`, `GatePolicy`, `Verdict`, `Outcome`, `AssessmentError`
+|`security::Severity`, `scope`, `date`
+
+|`stack`
+|`PackageName`, `CapabilityDomain`, `LicenseClass`, `PackageEntry`, `OwnershipEntry`, `ExceptionEntry`, `ExceptionSubject`, `StackLedger`, `StackFinding`, `StackError`, `render_brief`
+|`assessment`, `date`
+|===
+
+`date` is its own module because `assessment` and `stack` both need it and neither
+should depend on the other for a calendar.
+
+Names that a neighbour also uses, such as `Assessment` and `Verdict`, stay in their module. Nothing is
+re-exported at the root.
+
+Three of the common rules have more to say here:
+
+Private fields, checked construction:: A result, such as a `Verdict` or a `StackFinding`, has no public
+constructor.
+No silent omission:: Only the two reports of `stack` may leave something out, and both say so:
+`assess` by `Completion::Incomplete`, and `render_brief` by an exact count.
+One spelling:: A field which is `null` may be left out, and so may the waivers of a gate that has none.
+`tests/wire.rs` holds every type to this.
+
+== `date`
+
+[source,rust]
+----
+pub struct CalendarDate { /* year 1..=9999, month, day */ }
+impl CalendarDate {
+    pub const fn new(year: u16, month: u8, day: u8) -> Result<Self, DateError>;
+    pub fn parse(text: &str) -> Result<Self, DateError>; // exactly YYYY-MM-DD
+}
+
+pub struct DateWindow { /* first..=last */ }
+impl DateWindow {
+    pub fn new(first: CalendarDate, last: CalendarDate) -> Result<Self, DateError>;
+    pub fn contains(&self, day: CalendarDate) -> bool;
+}
+----
+
+Dates are proleptic Gregorian. `Ord` is chronological, and `Display` is the inverse of `parse`.
+
+Anything that expires carries a `DateWindow`, never a bare expiry. `today` comes from the host, and
+a host with an unset clock usually says 1970. With only an expiry, that would revive every exception
+ever granted. With a window, a date before the first day activates nothing. The crate cannot tell a
+wrong date from a right one: a window that covers 1970 holds on a day in 1970, and a host that cannot
+trust its clock must not ask. A window that ends before it begins is refused.
+
+== `assessment`
+
+=== Severity
+
+`security::Severity` stays the one scale. `priority` and `from_priority` give the review vocabulary as a second
+spelling:
+
+[cols="1,1"]
+|===
+|`Severity` |Priority
+
+|`Critical` |`P0`
+|`High` |`P1`
+|`Medium` |`P2`
+|`Low` |`note`
+|===
+
+=== Evidence
+
+[source,rust]
+----
+pub struct Finding { /* rule: RuleId, severity: Severity, location: Option<Location> */ }
+pub struct Location { /* path: ScopePath, line: Option<NonZeroU32> */ }
+pub enum Completion { Complete, Incomplete }
+pub struct Assessment { /* completion, findings: at most MAX_FINDINGS = 1024 */ }
+----
+
+A `RuleId` has 1 to 128 bytes of `[A-Za-z0-9._:@/-]`, the alphabet and limit of a `PrincipalId`. That
+admits names such as `clippy::all`, `E0616`, and `@scope/no-any`.
+
+A finding holds no prose. Free text from a reviewer or scanner may quote the secret it found, and no
+kernel can check that it does not. The host keeps the prose and joins it on rule and location.
+
+An empty list of findings is evidence only if the assessor finished. `Completion` has no default,
+so the caller has to say. More than `MAX_FINDINGS` findings is an error, and a host that truncates
+must say `Incomplete`.
+
+An assessment does not name what was assessed. The host binds it to a revision and discards it when
+the revision changes.
+
+=== Gate
+
+[source,rust]
+----
+pub struct Waiver { /* rule, scope: PathScope, max_severity, window: DateWindow, approver */ }
+pub struct GatePolicy { /* tolerated, waivable: Option<Severity>, waivers: at most MAX_WAIVERS = 256 */ }
+impl GatePolicy {
+    pub const STRICT: Self; // the default
+    pub const fn tolerating(severity: Severity) -> Self;
+    pub fn with_waivers(self, waivable: Severity, waivers) -> Result<Self, AssessmentError>;
+    pub fn evaluate(&self, assessment: &Assessment, today: CalendarDate) -> Verdict;
+}
+pub struct Verdict { /* completion, blocking: Vec<Finding>, waived: usize */ }
+impl Verdict {
+    pub fn outcome(&self) -> Outcome;
+    pub fn passes(&self) -> bool; // any outcome but Block
+    pub const fn completion(&self) -> Completion;
+    pub fn blocking(&self) -> &[Finding];
+    pub const fn waived(&self) -> usize;
+}
+pub enum Outcome { Pass, PassWithWaivers, Block }
+----
+
+Only `evaluate` makes a `Verdict`. Its outcome is computed from what it holds, so a verdict cannot
+block without a reason or pass with one.
+
+Findings are ordered by severity from the highest, then rule, then location. Two findings that agree
+on all three are one finding.
+
+`tolerated` is the highest severity that passes without a waiver. `waivable` is the highest that a
+waiver can excuse. `None` means no severity does, and is the default for both. `with_waivers` sets
+`waivable` together with the waivers, and a decoder refuses waivers without it.
+
+Each finding is exactly one of these, tried in this order:
+
+. Tolerated: its severity is at most `tolerated`. Waivers are not consulted.
+. Excused: some waiver has an equal rule, a scope that covers the location, a `max_severity` at least
+as high, and a window that contains `today`, and the severity is at most `waivable`. A finding
+without a location is excused only by a waiver on the root.
+. Blocking: neither.
+
+The outcome is `Block` if the assessment is incomplete or any finding blocks. Otherwise it is
+`PassWithWaivers` if any finding is excused. Otherwise it is `Pass`. `blocking` lists exactly the
+blocking findings in canonical order, and `waived` counts the excused findings, not the waivers.
+Both are filled in whatever the outcome is.
+
+=== Laws
+
+A1:: An incomplete assessment never passes.
+A2:: A complete assessment passes exactly when every finding is tolerated or excused.
+A3:: Adding a finding, lowering a ceiling, or removing a waiver never turns `Block` into a pass.
+A4:: The verdict does not depend on the order or repetition of findings or waivers.
+A5:: Outside every window, a policy decides as it would with no waivers.
+
+== `stack`
+
+=== Licenses
+
+[source,rust]
+----
+pub enum LicenseClass {
+    Permissive, WeakCopyleft, StrongCopyleft, NetworkCopyleft, Proprietary, Unknown,
+}
+impl LicenseClass { pub const fn may_depend_on(self, dependency: Self) -> bool; }
+----
+
+[cols="1,3"]
+|===
+|Dependent |May depend on
+
+|`Permissive` |`Permissive`
+|`WeakCopyleft` |the above, `WeakCopyleft`
+|`StrongCopyleft` |the above, `StrongCopyleft`
+|`NetworkCopyleft` |the above, `NetworkCopyleft`
+|`Proprietary` |`Permissive`, `Proprietary`
+|`Unknown` |nothing, and nothing may depend on it
+|===
+
+The table is stricter than license law in places, and an `ExceptionEntry` records where a project
+decided otherwise. It is a project invariant and not legal advice. The host maps its license texts
+to classes, and what it cannot map is `Unknown`.
+
+An unknown license is not a broken invariant but a missing fact. It is reported once for the package,
+at a lower severity, and the edges to and from that package are not judged until the license is
+known. A host that declares an external dependency without knowing its license thus gets one finding
+for it, and its `GatePolicy` says whether that blocks.
+
+The relation is transitive, so in a ledger without exceptions and without unknown licenses, checking
+each edge checks the whole graph. An exception excuses one edge and does not reclassify the
+dependent. Its approver answers for the packages above it as well. An unknown license hides whatever
+lies on its other side, which is why it has a finding of its own.
+
+=== Ledger
+
+[source,rust]
+----
+pub struct PackageEntry { /* name, license, dependencies */ }
+pub struct OwnershipEntry { /* domain: CapabilityDomain, owner: PackageName */ }
+pub enum ExceptionSubject {
+    License { dependent: PackageName, dependency: PackageName },
+    Ownership { domain: CapabilityDomain, owner: PackageName },
+}
+pub struct ExceptionEntry { /* subject, window: DateWindow, approver: PrincipalId */ }
+
+impl StackLedger {
+    pub fn new(packages, ownership, exceptions) -> Result<Self, StackError>;
+    pub fn audit(&self, today: CalendarDate) -> Vec<StackFinding>;
+    pub fn assess(&self, today: CalendarDate) -> Assessment;
+}
+pub fn render_brief(ledger: &StackLedger, today: CalendarDate) -> String;
+----
+
+At most 512 packages, 8192 dependency edges, 512 ownership entries, and 256 exceptions. One package
+has at most 512 dependencies, as many as a ledger can declare. A decoder counts packages and
+dependencies while it reads them, repeats included, and stops at the package that passes a limit.
+
+A package has one entry. A second one with the same name is refused with
+`StackError::DuplicatePackage`, equal or not, because an edge to that name needs one license.
+Ownership entries and exceptions are sets, so repeats of those reduce. Several exceptions may name
+one subject, and any of them in its window excuses it.
+
+A `PackageName` is `name` or `@scope/name`, at most 128 bytes, where each part is `[A-Za-z0-9._-]`,
+begins with a letter, digit, or `_`, and does not end with `.`. A `CapabilityDomain` is one such
+part, at most 64 bytes. Both are therefore valid `ScopePath` text, and since only a scope begins with
+`@`, a sequence of names joined by `/` splits in one way.
+
+The window is the only condition of an exception that this crate can check. A host that waits for
+something else, such as a release, records that beside the ledger and drops the exception when it
+happens. A condition stored here and never checked would look like one that is.
+
+The audit makes at most one finding for each edge, ownership entry, domain, cycle, and unknown
+license:
+
+[cols="2,3,2"]
+|===
+|`StackFinding` |One for each |Location
+
+|`ContestedDomain` |domain with more than one unexcused owner |`domain`
+|`DependencyCycle` |strongly connected component that has an edge inside it, so also a package that
+depends on itself |its least package
+|`IncompatibleLicense` |edge between declared packages of known license that `may_depend_on` refuses
+|`dependent/dependency`
+|`UndeclaredDependency` |edge to a package that the ledger does not declare |`dependent/dependency`
+|`UndeclaredOwner` |ownership entry whose owner the ledger does not declare |`domain/owner`
+|`UnknownLicense` |declared package whose license is `Unknown` |`package`
+|===
+
+Components are disjoint, so there are never more cycle findings than packages, however many simple
+cycles the graph contains. The finding holds the least package and the number of members.
+
+An exception in its window excuses exactly the edge or the owner that it names. No exception can
+excuse a cycle, an unknown license, or an undeclared name. An owner that is undeclared still counts as
+an owner of its domain, and excusing it as an additional owner does not declare it.
+
+`assess` states each finding as an `assessment::Finding`, so the `GatePolicy` that gates a review
+gates the stack:
+
+* The rule is `stack.` and the variant in kebab case, such as `stack.incompatible-license`.
+* The severity is `Medium` for an unknown license and `High` for the rest, which are broken
+invariants and not a matter of degree.
+* The location is the one in the table, without a line.
+
+Distinct stack findings thus stay distinct. A gate waiver on `stack.incompatible-license` excuses one
+edge when its scope is `dependent/dependency`, every edge of a package when it is `dependent`, and
+all of them when it is the root.
+
+The audit is in the order of an `Assessment`: by severity from the highest, then by rule, then by
+location. If there are more than `MAX_FINDINGS`, `assess` keeps the first of them in that order and
+the assessment is `Incomplete`, so it blocks whatever the waivers.
+
+=== Brief
+
+`render_brief` gives printable ASCII and newlines, at most `MAX_BRIEF_BYTES = 4096`. Findings come
+first, then the exceptions in force by last day, then the owners, then the packages. Every section
+states its full count, which for exceptions includes how many are not in force. Nothing is left out
+if everything fits. Otherwise the earlier sections get the room, and one that does not fit ends with
+the exact number of lines left out. A line is never cut. To verify a brief, render it again and
+compare bytes.
+
+=== Laws
+
+K1:: `may_depend_on` is transitive, and reflexive for every class but `Unknown`.
+K2:: The audit and the brief do not depend on the order of the entries.
+K3:: The brief of any ledger is ASCII and within the limit, and its counts add up to the ledger's. It
+leaves lines out exactly when all of them would not fit.
+K4:: Outside every window, the audit is that of the ledger with no exceptions.
+
+== Verification
+
+`cargo test --locked --all-features` in this directory runs all of it, and without the features what does not
+need `serde`. Every law above has a test by its label. `tests/stress.rs` has fifty crates with one bad
+crate or cycle at every place, and lists one past their limit. `tests/examples.rs` runs the example.
+
+The lines of `tests/wire.golden` at the root of the repository are shared with `wolves` and with
+`py/tests/test_wire.py`. Each crate reads and writes those of its own types.

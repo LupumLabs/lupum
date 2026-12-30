@@ -377,7 +377,7 @@ fn test_structural_composition_refuses_a_minted_ceiling_overflow() {
 proptest! {
     /// The fundamental theorem on arbitrary two-boundary lineages: the
     /// composite resolves exactly as the chain at every probe, and the
-    /// closed form spells its ceilings (comp_translate, comp_lawful).
+    /// closed form spells its ceilings (`comp_translate`, `comp_lawful`).
     #[test]
     fn prop_structural_composition_agrees_with_the_chain(
         first_seeds in proptest::collection::vec(seed_strategy(), 0..12),

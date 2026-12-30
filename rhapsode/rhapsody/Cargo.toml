@@ -1,19 +1,22 @@
 [package]
 name = "rhapsody"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.98"
-description = "Owned register and observed-set frontends over Minerva's causal stores"
+description = "Replicated registers, sets and maps over one causal store, without I/O"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 readme = "README.md"
 keywords = ["crdt", "causality", "replication", "no-std"]
 categories = ["data-structures", "no-std"]
+include = ["/src", "/tests", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
 
 [dependencies]
-minerva = { version = "0.3.14", default-features = false }
+minerva = { version = "0.3.141", default-features = false }
+thiserror = { version = "2.0.12", default-features = false }
 
 [dev-dependencies]
+allocation-counter = "0.8.1"
 proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
 
 [lints.rust]

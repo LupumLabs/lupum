@@ -3,7 +3,7 @@ import {
   copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 
 const rust = "1.98.0";
 const host = `${process.platform}-${process.arch}`;
@@ -87,6 +87,51 @@ function notices() {
   writeFileSync("dist/THIRD-PARTY-NOTICES.txt", sections.join("\n\n"));
 }
 
+function buildWasm() {
+  const log = output(
+    "cargo",
+    "build",
+    "--manifest-path",
+    "../wasm/Cargo.toml",
+    "--locked",
+    "--target",
+    "wasm32-unknown-unknown",
+    "--release",
+    "--message-format=json-render-diagnostics",
+    "--target-dir",
+    process.env.CARGO_TARGET_DIR || "target",
+  );
+  let wasmSrc = null;
+  for (const line of log.split("\n")) {
+    if (!line.startsWith("{")) continue;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (msg.reason === "compiler-artifact" && Array.isArray(msg.filenames)) {
+      const found = msg.filenames.find(name => name.endsWith("rhapsode_wasm.wasm"));
+      if (found) wasmSrc = found;
+    }
+  }
+  if (!wasmSrc) {
+    throw new Error("Missing rhapsode_wasm.wasm artifact from ../wasm/Cargo.toml");
+  }
+
+  mkdirSync("dist/wasm", { recursive: true });
+  const temporary = join("dist/wasm", `rhapsode_wasm.wasm.${process.pid}.tmp`);
+  copyFileSync(wasmSrc, temporary);
+  renameSync(temporary, join("dist/wasm", "rhapsode_wasm.wasm"));
+
+  execFileSync(
+    process.execPath,
+    [resolve("node_modules/typescript/bin/tsc"), "-p", "../wasm/tsconfig.json", "--outDir", resolve("dist/wasm")],
+    { stdio: "inherit" },
+  );
+  writeFileSync("dist/wasm/package.json", JSON.stringify({ type: "module" }, null, 2) + "\n");
+}
+
 mkdirSync("dist", { recursive: true });
 const addons = distribution ? {
   "darwin-arm64": compile("darwin-arm64.node", "aarch64-apple-darwin"),
@@ -95,6 +140,7 @@ const addons = distribution ? {
   "linux-x64": compile("linux-x64.node", "x86_64-unknown-linux-gnu.2.28"),
   "win32-x64": compile("win32-x64.node", "x86_64-pc-windows-gnu"),
 } : { [host]: compile("rhapsode.node") };
+buildWasm();
 createRequire(import.meta.url)(`./dist/${addons[host]}`);
 if (packing) notices();
 writeFileSync("dist/target.json", JSON.stringify(addons, null, 2) + "\n");

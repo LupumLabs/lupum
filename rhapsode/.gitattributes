@@ -1,0 +1,7 @@
+# `git archive` gives the public copy. These describe one machine or are working notes.
+/.cargo export-ignore
+/.codex export-ignore
+/.helen export-ignore
+/.gitattributes export-ignore
+/AGENTS.md export-ignore
+/docs export-ignore

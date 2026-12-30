@@ -48,7 +48,7 @@ proptest! {
         }
     }
 
-    /// The DotSet store override agrees with the pure survivor merge on
+    /// The `DotSet` store override agrees with the pure survivor merge on
     /// arbitrary covered pairs, including mid-prefix removals (the floor
     /// retraction path).
     #[test]

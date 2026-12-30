@@ -5,13 +5,14 @@ use std::io;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use minerva::metis::SnapshotDecodeError;
+use minerva::metis::Dot;
 use proptest::prelude::*;
 use rhapsode::durable::{
-    CodecError, CommitStatus, DurableError, DurableWriter, HistoryError, Manifest, ManifestError,
-    OperationId, Store,
+    CommitStatus, DurableError, DurableText, HistoryError, Manifest, ManifestError, OperationId,
+    Store,
 };
-use rhapsode::{DocumentId, Error, FrameError, Limits, Rhapsode, Writer};
+use rhapsode::text::{DocumentId, TextError, TextLimits};
+use rhapsode::{FrameError, Text, Writer};
 
 #[derive(Clone, Default)]
 struct MemoryStore(Rc<RefCell<Slot>>);
@@ -57,6 +58,10 @@ impl Store for MemoryStore {
             _ => Ok(CommitStatus::Committed),
         }
     }
+
+    fn append(&mut self, _: &[u8], _: &[u8]) -> Result<bool, Self::Error> {
+        Ok(false)
+    }
 }
 
 #[derive(Default)]
@@ -99,6 +104,10 @@ impl Store for UniqueStore {
         }
         Ok(CommitStatus::Committed)
     }
+
+    fn append(&mut self, _: &[u8], _: &[u8]) -> Result<bool, Self::Error> {
+        Ok(false)
+    }
 }
 
 fn id(number: u32) -> OperationId {
@@ -109,7 +118,7 @@ fn manifest(capacity: u32, decisions: u32) -> Manifest {
     Manifest::empty(
         DocumentId(1),
         [(1, capacity)].into(),
-        Limits::at_most(capacity as usize),
+        TextLimits::MAX.with_max_retained(capacity as usize),
         decisions,
     )
     .unwrap()
@@ -119,9 +128,20 @@ fn manifest(capacity: u32, decisions: u32) -> Manifest {
 fn a_station_outside_the_roster_is_refused_without_a_write() {
     let authority = manifest(2, 2);
     let store = MemoryStore::default();
-    for start in [DurableWriter::create, DurableWriter::open] {
-        let error = start(&authority, Writer::assume_exclusive(2), store.clone()).unwrap_err();
-        assert!(matches!(error.cause(), DurableError::UnknownWriter(2)));
+    for start in [DurableText::create, DurableText::open] {
+        let error = start(
+            authority.clone(),
+            Writer::assume_exclusive(2),
+            store.clone(),
+        )
+        .unwrap_err();
+        assert!(matches!(error.cause(), DurableError::NotEnrolled(2)));
+        assert_eq!(error.code(), "NotEnrolled");
+        // The cause alone holds no store.
+        assert_eq!(Rc::strong_count(&store.0), 2);
+        let cause = DurableError::from(error);
+        assert!(matches!(cause, DurableError::NotEnrolled(2)));
+        assert_eq!(Rc::strong_count(&store.0), 1);
     }
     assert!(store.0.borrow().head.is_none());
 }
@@ -133,15 +153,15 @@ fn an_interrupted_initialization_retries_only_after_confirming_absence() {
         interrupt: Some(InitializationInterruption::BeforeCommit),
         ..UniqueStore::default()
     };
-    let error = DurableWriter::create(&authority, Writer::assume_exclusive(1), store).unwrap_err();
-    let (cause, assignment, store) = error.into_parts();
+    let error = DurableText::create(authority, Writer::assume_exclusive(1), store).unwrap_err();
+    let (cause, authority, assignment, store) = error.into_parts();
     assert!(matches!(cause, DurableError::OutcomeUnknown(_)));
 
-    let error = DurableWriter::open(&authority, assignment, store).unwrap_err();
-    let (cause, assignment, store) = error.into_parts();
+    let error = DurableText::open(authority, assignment, store).unwrap_err();
+    let (cause, authority, assignment, store) = error.into_parts();
     assert!(matches!(cause, DurableError::MissingCheckpoint));
 
-    let writer = DurableWriter::create(&authority, assignment, store).unwrap();
+    let writer = DurableText::create(authority, assignment, store).unwrap();
     assert_eq!(writer.view_version().revision, 0);
 }
 
@@ -153,15 +173,15 @@ fn a_committed_initialization_recovers_the_same_authority_through_a_load_failure
         refuse_next_load: true,
         ..UniqueStore::default()
     };
-    let error = DurableWriter::create(&authority, Writer::assume_exclusive(1), store).unwrap_err();
-    let (cause, assignment, store) = error.into_parts();
+    let error = DurableText::create(authority, Writer::assume_exclusive(1), store).unwrap_err();
+    let (cause, authority, assignment, store) = error.into_parts();
     assert!(matches!(cause, DurableError::OutcomeUnknown(_)));
 
-    let error = DurableWriter::open(&authority, assignment, store).unwrap_err();
-    let (cause, assignment, store) = error.into_parts();
-    assert!(matches!(cause, DurableError::Load(_)));
+    let error = DurableText::open(authority, assignment, store).unwrap_err();
+    let (cause, authority, assignment, store) = error.into_parts();
+    assert!(matches!(cause, DurableError::LoadFailed(_)));
 
-    let mut writer = DurableWriter::open(&authority, assignment, store).unwrap();
+    let mut writer = DurableText::open(authority, assignment, store).unwrap();
     let view = writer.view_version();
     assert_eq!(view.revision, 0);
     let receipt = writer.insert(id(1), view, 0, "a").unwrap();
@@ -179,23 +199,26 @@ fn an_error_chain_says_each_thing_once() {
         refuse_next_load: true,
         ..UniqueStore::default()
     };
-    let start = DurableWriter::open_owned(manifest(1, 1), Writer::assume_exclusive(1), store);
+    let start = DurableText::open(manifest(1, 1), Writer::assume_exclusive(1), store);
     let load = "cannot read the authoritative checkpoint";
     assert_eq!(told(&start.unwrap_err()), [load, "temporary load failure"]);
 
-    let cause = SnapshotDecodeError::UnknownVersion(9);
-    let decode = Error::SequenceDecode(cause.clone());
-    let whole = [decode.to_string(), cause.to_string()];
-    assert_eq!(told(&FrameError::Invalid(decode)), whole);
+    let gap = TextError::HistoryGap { station: 1 };
+    assert_eq!(told(&FrameError::Invalid(gap.clone())), [gap.to_string()]);
 }
 
 #[test]
 fn a_stale_writer_cannot_spend_or_overwrite_a_committed_operation() {
     let authority = manifest(2, 3);
     let store = MemoryStore::default();
-    let mut first =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
-    let mut stale = DurableWriter::open(&authority, Writer::assume_exclusive(1), store).unwrap();
+    let mut first = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
+    let mut stale =
+        DurableText::open(authority.clone(), Writer::assume_exclusive(1), store).unwrap();
     let view = first.view_version();
     let receipt = first.insert(id(1), view, 0, "a").unwrap();
 
@@ -212,7 +235,7 @@ fn a_stale_writer_cannot_spend_or_overwrite_a_committed_operation() {
     assert_eq!(stale.text(), "a");
     assert!(matches!(
         stale.receipt(id(1), view, &(0..0), "b"),
-        Err(DurableError::IntentConflict(1))
+        Err(DurableError::OperationReused(1))
     ));
     assert_eq!(
         stale.receipt(id(1), view, &(0..0), "a").unwrap(),
@@ -221,7 +244,7 @@ fn a_stale_writer_cannot_spend_or_overwrite_a_committed_operation() {
     assert_eq!(stale.insert(id(1), view, 0, "a").unwrap(), receipt);
     assert!(matches!(
         stale.insert(id(1), view, 0, "b"),
-        Err(DurableError::IntentConflict(1))
+        Err(DurableError::OperationReused(1))
     ));
     assert_eq!(
         stale
@@ -240,27 +263,32 @@ fn an_undecided_range_requires_rebasing_after_a_peer_receive() {
     let authority = Manifest::empty(
         DocumentId(9),
         [(1, 2), (2, 1)].into(),
-        Limits::at_most(3),
+        TextLimits::MAX.with_max_retained(3),
         4,
     )
     .unwrap();
     let store = MemoryStore::default();
-    let mut writer =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut writer = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     writer
         .insert(id(1), writer.view_version(), 0, "ab")
         .unwrap();
-    let mut stale = DurableWriter::open(&authority, Writer::assume_exclusive(1), store).unwrap();
+    let mut stale =
+        DurableText::open(authority.clone(), Writer::assume_exclusive(1), store).unwrap();
     let planned = stale.view_version();
-    let mut peer = DurableWriter::create(
-        &authority,
+    let mut peer = DurableText::create(
+        authority.clone(),
         Writer::assume_exclusive(2),
         MemoryStore::default(),
     )
     .unwrap();
-    peer.receive(writer.snapshot()).unwrap();
+    peer.receive(&writer.snapshot().into()).unwrap();
     peer.insert(id(1), peer.view_version(), 0, "x").unwrap();
-    writer.receive(peer.snapshot()).unwrap();
+    writer.receive(&peer.snapshot().into()).unwrap();
     assert_eq!(writer.text(), "xab");
 
     assert!(matches!(
@@ -280,7 +308,7 @@ fn an_undecided_range_requires_rebasing_after_a_peer_receive() {
         Err(DurableError::ViewChanged { .. })
     ));
     assert_eq!(stale.text(), "xab");
-    stale.receive(peer.snapshot()).unwrap();
+    stale.receive(&peer.snapshot().into()).unwrap();
     assert_eq!(stale.view_version(), current);
     stale.delete(id(2), current, 1..2).unwrap();
     assert_eq!(stale.text(), "xb");
@@ -290,8 +318,12 @@ fn an_undecided_range_requires_rebasing_after_a_peer_receive() {
 fn a_peer_witness_fences_a_recovered_old_checkpoint_until_the_store_catches_up() {
     let authority = manifest(2, 3);
     let store = MemoryStore::default();
-    let mut writer =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut writer = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     let backup = store.0.borrow().head.clone();
     let view = writer.view_version();
     let receipt = writer.insert(id(1), view, 0, "a").unwrap();
@@ -301,15 +333,22 @@ fn a_peer_witness_fences_a_recovered_old_checkpoint_until_the_store_catches_up()
 
     // Restoring the whole slot violates Store's nonrollback premise. Here a
     // genuine peer witness makes that failure observable to the new handle.
-    let mut recovered =
-        DurableWriter::open(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut recovered = DurableText::open(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     assert!(matches!(
-        recovered.receive(&witness),
-        Err(DurableError::Edit(Error::WriterAhead { incoming: 1, .. }))
+        recovered.receive(&(&witness).into()),
+        Err(DurableError::Edit(TextError::WriterBehind {
+            incoming: 1,
+            ..
+        }))
     ));
     assert!(matches!(
         recovered.reload(),
-        Err(DurableError::RecoveryBehind)
+        Err(DurableError::CheckpointBehind)
     ));
     assert!(matches!(
         recovered.insert(id(1), recovered.view_version(), 0, "b"),
@@ -325,68 +364,79 @@ fn a_peer_witness_fences_a_recovered_old_checkpoint_until_the_store_catches_up()
 #[test]
 fn a_peer_change_commits_once_and_fences_like_a_snapshot() {
     let document = DocumentId(3);
-    let limits = Limits::at_most(8);
+    let limits = TextLimits::MAX.with_max_retained(8);
     let authority = Manifest::empty(document, [(1, 4), (2, 4)].into(), limits, 8).unwrap();
     let store = MemoryStore::default();
-    let mut writer =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
-    let mut peer = Rhapsode::new(document, Writer::assume_exclusive(2), limits);
+    let mut writer = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
+    let mut peer = Text::new(document, Writer::assume_exclusive(2), limits);
     let first = peer.insert(0, "ab").unwrap();
     let second = peer.delete(0..1).unwrap();
 
     let before = store.0.borrow().head.clone();
     assert!(matches!(
-        writer.receive_change(&second),
-        Err(DurableError::Edit(Error::Premature { .. }))
+        writer.receive(&second),
+        Err(DurableError::Edit(TextError::Premature { .. }))
     ));
     assert_eq!(store.0.borrow().head, before);
     let owed = peer.changes_since(&writer.claim()).unwrap();
-    assert!(writer.receive_change(&owed).unwrap().changed());
+    assert!(writer.receive(&owed).unwrap());
     let view = writer.view_version();
     for repeat in [&owed, &first, &second] {
-        assert!(!writer.receive_change(repeat).unwrap().changed());
+        assert!(!writer.receive(repeat).unwrap());
         assert_eq!(writer.view_version(), view);
     }
     let backup = store.0.borrow().head.clone();
     writer.insert(id(1), view, 1, "!").unwrap();
-    peer.receive_change(&writer.changes_since(&peer.claim()).unwrap())
+    peer.receive(&writer.changes_since(&peer.claim()).unwrap())
         .unwrap();
     assert_eq!(peer.text(), "b!");
     assert_eq!(peer.snapshot(), writer.snapshot());
 
     for (station, text, refusal) in [
-        (3, "x", HistoryError::Station(3)),
+        (3, "x", HistoryError::NotEnrolled(3)),
         (
             2,
             "abcde",
-            HistoryError::Quota {
+            HistoryError::QuotaExceeded {
                 station: 2,
                 ceiling: 4,
             },
         ),
     ] {
-        let mut outside = Rhapsode::new(document, Writer::assume_exclusive(station), limits);
+        let mut outside = Text::new(document, Writer::assume_exclusive(station), limits);
         let change = outside.insert(0, text).unwrap();
         assert!(matches!(
-            writer.receive_change(&change),
+            writer.receive(&change),
             Err(DurableError::History(error)) if error == refusal
         ));
     }
 
     // Only the peer still holds the local insertion after a rollback.
     let witness =
-        peer.changes_since(&Rhapsode::new(document, Writer::assume_exclusive(4), limits).claim());
+        peer.changes_since(&Text::new(document, Writer::assume_exclusive(4), limits).claim());
     drop(writer);
     let latest = std::mem::replace(&mut store.0.borrow_mut().head, backup);
-    let mut recovered =
-        DurableWriter::open(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut recovered = DurableText::open(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     assert!(matches!(
-        recovered.receive_change(&witness.unwrap()),
-        Err(DurableError::Edit(Error::WriterAhead { incoming: 1, .. }))
+        recovered.receive(&witness.unwrap()),
+        Err(DurableError::Edit(TextError::WriterBehind {
+            incoming: 1,
+            ..
+        }))
     ));
     assert!(matches!(
         recovered.reload(),
-        Err(DurableError::RecoveryBehind)
+        Err(DurableError::CheckpointBehind)
     ));
     store.0.borrow_mut().head = latest;
     recovered.reload().unwrap();
@@ -396,17 +446,22 @@ fn a_peer_change_commits_once_and_fences_like_a_snapshot() {
 #[test]
 fn an_anchor_or_a_claim_alone_fences_a_rolled_back_writer() {
     let document = DocumentId(3);
-    let limits = Limits::at_most(8);
+    let limits = TextLimits::MAX.with_max_retained(8);
     let authority = Manifest::empty(document, [(1, 4), (2, 4)].into(), limits, 8).unwrap();
     let store = MemoryStore::default();
-    let open =
-        |start: fn(_, _, _) -> _| start(&authority, Writer::assume_exclusive(1), store.clone());
-    let mut writer = open(DurableWriter::create).unwrap();
+    let open = |start: fn(_, _, _) -> _| {
+        start(
+            authority.clone(),
+            Writer::assume_exclusive(1),
+            store.clone(),
+        )
+    };
+    let mut writer = open(DurableText::create).unwrap();
     let backup = store.0.borrow().head.clone();
     writer.insert(id(1), writer.view_version(), 0, "a").unwrap();
-    let mut peer = Rhapsode::new(document, Writer::assume_exclusive(2), limits);
+    let mut peer = Text::new(document, Writer::assume_exclusive(2), limits);
     let owed = writer.changes_since(&peer.claim()).unwrap();
-    peer.receive_change(&owed).unwrap();
+    peer.receive(&owed).unwrap();
     let anchored = peer.insert(1, "b").unwrap();
     drop(writer);
     let latest = std::mem::replace(&mut store.0.borrow_mut().head, backup);
@@ -414,27 +469,33 @@ fn an_anchor_or_a_claim_alone_fences_a_rolled_back_writer() {
     let ahead = |refusal: Option<DurableError<_>>| {
         assert!(matches!(
             refusal,
-            Some(DurableError::Edit(Error::WriterAhead { incoming: 1, .. }))
+            Some(DurableError::Edit(TextError::WriterBehind {
+                incoming: 1,
+                ..
+            }))
         ));
     };
-    let mut by_anchor = open(DurableWriter::open).unwrap();
-    ahead(by_anchor.receive_change(&anchored).err());
-    let mut by_claim = open(DurableWriter::open).unwrap();
+    let mut by_anchor = open(DurableText::open).unwrap();
+    ahead(by_anchor.receive(&anchored).err());
+    let mut by_claim = open(DurableText::open).unwrap();
     ahead(by_claim.changes_since(&peer.claim()).err());
     for fenced in [&mut by_anchor, &mut by_claim] {
         assert!(matches!(
             fenced.insert(id(1), fenced.view_version(), 0, "x"),
             Err(DurableError::Inactive)
         ));
-        assert!(matches!(fenced.reload(), Err(DurableError::RecoveryBehind)));
+        assert!(matches!(
+            fenced.reload(),
+            Err(DurableError::CheckpointBehind)
+        ));
         // Other peers can still learn the confirmed history.
-        let fresh = Rhapsode::new(document, Writer::assume_exclusive(2), limits);
+        let fresh = Text::new(document, Writer::assume_exclusive(2), limits);
         assert!(fenced.changes_since(&fresh.claim()).unwrap().is_empty());
     }
     store.0.borrow_mut().head = latest;
     for fenced in [&mut by_anchor, &mut by_claim] {
         fenced.reload().unwrap();
-        fenced.receive_change(&anchored).unwrap();
+        fenced.receive(&anchored).unwrap();
         assert_eq!(fenced.text(), "ab");
     }
 }
@@ -442,13 +503,18 @@ fn an_anchor_or_a_claim_alone_fences_a_rolled_back_writer() {
 #[test]
 fn an_inactive_writer_still_records_stronger_witnesses() {
     let document = DocumentId(3);
-    let limits = Limits::at_most(8);
+    let limits = TextLimits::MAX.with_max_retained(8);
     let authority = Manifest::empty(document, [(1, 4), (2, 4)].into(), limits, 8).unwrap();
     let store = MemoryStore::default();
-    let open =
-        |start: fn(_, _, _) -> _| start(&authority, Writer::assume_exclusive(1), store.clone());
-    let mut writer: DurableWriter<_> = open(DurableWriter::create).unwrap();
-    let mut peer = Rhapsode::new(document, Writer::assume_exclusive(2), limits);
+    let open = |start: fn(_, _, _) -> _| {
+        start(
+            authority.clone(),
+            Writer::assume_exclusive(1),
+            store.clone(),
+        )
+    };
+    let mut writer: DurableText<_> = open(DurableText::create).unwrap();
+    let mut peer = Text::new(document, Writer::assume_exclusive(2), limits);
     let mut heads = vec![store.0.borrow().head.clone()];
     let mut witnesses = Vec::new();
     for (number, text) in [(1, "a"), (2, "b"), (3, "c")] {
@@ -457,31 +523,34 @@ fn an_inactive_writer_still_records_stronger_witnesses() {
             .unwrap();
         heads.push(store.0.borrow().head.clone());
         let change = writer.changes_since(&peer.claim()).unwrap();
-        peer.receive_change(&change).unwrap();
+        peer.receive(&change).unwrap();
         witnesses.push((change, peer.snapshot().clone(), peer.claim()));
     }
     drop(writer);
 
     // The first witness fences the writer. A later one of each kind raises
     // what recovery has to cover.
-    type Witness<'a> = &'a dyn Fn(&mut DurableWriter<'_, MemoryStore>) -> bool;
+    type Witness<'a> = &'a dyn Fn(&mut DurableText<MemoryStore>) -> bool;
     let ahead = |refusal: Option<DurableError<_>>| {
-        matches!(refusal, Some(DurableError::Edit(Error::WriterAhead { .. })))
+        matches!(
+            refusal,
+            Some(DurableError::Edit(TextError::WriterBehind { .. }))
+        )
     };
     let later: [Witness<'_>; 3] = [
-        &|writer| ahead(writer.receive_change(&witnesses[1].0).err()),
-        &|writer| ahead(writer.receive(&witnesses[1].1).err()),
+        &|writer| ahead(writer.receive(&witnesses[1].0).err()),
+        &|writer| ahead(writer.receive(&(&witnesses[1].1).into()).err()),
         &|writer| ahead(writer.changes_since(&witnesses[1].2).err()),
     ];
     for witness in later {
         store.0.borrow_mut().head = heads[0].clone();
-        let mut restored = open(DurableWriter::open).unwrap();
-        assert!(ahead(restored.receive_change(&witnesses[0].0).err()));
+        let mut restored = open(DurableText::open).unwrap();
+        assert!(ahead(restored.receive(&witnesses[0].0).err()));
         assert!(witness(&mut restored));
         store.0.borrow_mut().head = heads[1].clone();
         assert!(matches!(
             restored.reload(),
-            Err(DurableError::RecoveryBehind)
+            Err(DurableError::CheckpointBehind)
         ));
         store.0.borrow_mut().head = heads[2].clone();
         restored.reload().unwrap();
@@ -492,31 +561,33 @@ fn an_inactive_writer_still_records_stronger_witnesses() {
 #[test]
 fn sync_records_must_fit_the_manifest() {
     let document = DocumentId(3);
-    let limits = Limits::at_most(8);
-    let mut seed = Rhapsode::new(document, Writer::assume_exclusive(1), limits);
+    let limits = TextLimits::MAX.with_max_retained(8);
+    let mut seed = Text::new(document, Writer::assume_exclusive(1), limits);
     seed.insert(0, "a").unwrap();
     let authority = Manifest::new(seed.snapshot().clone(), [(1, 2)].into(), limits, 8).unwrap();
     let store = MemoryStore::default();
-    let mut writer =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut writer = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     writer.delete(id(1), writer.view_version(), 0..1).unwrap();
     let head = store.0.borrow().head.clone();
 
     // The writer no longer holds the base character, but the manifest does.
-    let replica = |station| Rhapsode::new(document, Writer::assume_exclusive(station), limits);
+    let replica = |station| Text::new(document, Writer::assume_exclusive(station), limits);
     let conflict = replica(1).insert(0, "b").unwrap();
     assert!(matches!(
-        writer.receive_change(&conflict),
-        Err(DurableError::History(HistoryError::Base(_)))
+        writer.receive(&conflict),
+        Err(DurableError::History(HistoryError::BaseMismatch(_)))
     ));
-    writer
-        .receive_change(&replica(1).insert(0, "a").unwrap())
-        .unwrap();
+    writer.receive(&replica(1).insert(0, "a").unwrap()).unwrap();
 
-    let foreign = Rhapsode::new(DocumentId(4), Writer::assume_exclusive(1), limits);
+    let foreign = Text::new(DocumentId(4), Writer::assume_exclusive(1), limits);
     assert!(matches!(
-        writer.receive(foreign.snapshot()),
-        Err(DurableError::History(HistoryError::Document {
+        writer.receive(&foreign.snapshot().into()),
+        Err(DurableError::History(HistoryError::DocumentMismatch {
             expected: DocumentId(3),
             received: DocumentId(4)
         }))
@@ -525,13 +596,13 @@ fn sync_records_must_fit_the_manifest() {
     stranger.insert(0, "x").unwrap();
     assert!(matches!(
         writer.changes_since(&stranger.claim()),
-        Err(DurableError::History(HistoryError::Station(3)))
+        Err(DurableError::History(HistoryError::NotEnrolled(3)))
     ));
     let mut over = replica(1);
     over.insert(0, "abcd").unwrap();
     assert!(matches!(
         writer.changes_since(&over.claim()),
-        Err(DurableError::History(HistoryError::Quota {
+        Err(DurableError::History(HistoryError::QuotaExceeded {
             ceiling: 3,
             ..
         }))
@@ -544,15 +615,22 @@ fn sync_records_must_fit_the_manifest() {
 fn recovery_cannot_forget_a_confirmed_zero_debit_decision() {
     let authority = manifest(1, 3);
     let store = MemoryStore::default();
-    let mut writer =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut writer = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     writer.insert(id(1), writer.view_version(), 0, "x").unwrap();
     let backup = store.0.borrow().head.clone();
     let view = writer.view_version();
     let receipt = writer.delete(id(2), view, 0..1).unwrap();
     assert_eq!(receipt.debit(), 0);
     let latest = std::mem::replace(&mut store.0.borrow_mut().head, backup);
-    assert!(matches!(writer.reload(), Err(DurableError::RecoveryBehind)));
+    assert!(matches!(
+        writer.reload(),
+        Err(DurableError::CheckpointBehind)
+    ));
     assert!(matches!(
         writer.delete(id(2), writer.view_version(), 0..1),
         Err(DurableError::Inactive)
@@ -568,15 +646,23 @@ fn recovery_cannot_forget_a_confirmed_zero_debit_decision() {
 fn recovery_rejects_corruption_in_a_tombstoned_insertion_intent() {
     let authority = manifest(1, 2);
     let store = MemoryStore::default();
-    let mut writer =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut writer = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     let view = writer.view_version();
     let receipt = writer.insert(id(1), view, 0, "a").unwrap();
     writer.delete(id(2), writer.view_version(), 0..1).unwrap();
     drop(writer);
 
-    let reopened =
-        DurableWriter::open(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let reopened = DurableText::open(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     assert!(reopened.text().is_empty());
     assert_eq!(
         reopened.receipt(id(1), view, &(0..0), "a").unwrap(),
@@ -587,17 +673,19 @@ fn recovery_rejects_corruption_in_a_tombstoned_insertion_intent() {
     {
         let mut slot = store.0.borrow_mut();
         let checkpoint = slot.head.as_mut().unwrap();
-        // The insertion byte precedes the deletion header and checksum.
-        let tail = size_of::<u64>() + 6 * size_of::<u32>();
+        // The insertion byte precedes the deletion header, a snapshot of one
+        // removed run, and the checksum.
+        let tail = size_of::<u64>() + 5 * size_of::<u32>() + (4 + 26 + 4) + 4;
         let intent_byte = checkpoint.len() - tail - 1;
         assert_eq!(checkpoint[intent_byte], b'a');
         checkpoint[intent_byte] ^= 2;
         assert_eq!(checkpoint[intent_byte], b'c');
     }
-    let error = DurableWriter::open(&authority, Writer::assume_exclusive(1), store).unwrap_err();
+    let error =
+        DurableText::open(authority.clone(), Writer::assume_exclusive(1), store).unwrap_err();
     assert!(matches!(
         error.cause(),
-        DurableError::Codec(CodecError::ChecksumMismatch)
+        DurableError::Codec(FrameError::ChecksumMismatch)
     ));
 }
 
@@ -610,8 +698,12 @@ fn an_unknown_commit_resolves_to_one_durable_edit_or_an_unspent_id() {
     ] {
         let authority = manifest(3, 3);
         let store = MemoryStore::default();
-        let mut writer =
-            DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+        let mut writer = DurableText::create(
+            authority.clone(),
+            Writer::assume_exclusive(1),
+            store.clone(),
+        )
+        .unwrap();
         let view = writer.view_version();
         store.0.borrow_mut().fault = Some(fault);
         let try_edit = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -633,7 +725,7 @@ fn an_unknown_commit_resolves_to_one_durable_edit_or_an_unspent_id() {
         drop(writer);
 
         let mut writer =
-            DurableWriter::open(&authority, Writer::assume_exclusive(1), store).unwrap();
+            DurableText::open(authority.clone(), Writer::assume_exclusive(1), store).unwrap();
         let recovered = writer.text();
         assert_eq!(
             recovered,
@@ -662,11 +754,31 @@ fn an_unknown_commit_resolves_to_one_durable_edit_or_an_unspent_id() {
 }
 
 #[test]
+fn an_edit_past_its_quota_is_told_what_is_left() {
+    let assignment = Writer::assume_exclusive(1);
+    let mut writer =
+        DurableText::create(manifest(2, 1), assignment, MemoryStore::default()).unwrap();
+    let view = writer.view_version();
+    let error = writer.insert(id(1), view, 0, "abc").unwrap_err();
+    assert!(matches!(
+        error,
+        DurableError::QuotaExhausted { remaining: 2 }
+    ));
+    let message = "the edit inserts more than the 2 characters left of its quota";
+    assert_eq!(error.to_string(), message);
+    writer.insert(id(1), view, 0, "ab").unwrap();
+}
+
+#[test]
 fn replay_resolves_before_range_checks_and_consumes_no_new_quota_or_slots() {
     let authority = manifest(1, 3);
     let store = MemoryStore::default();
-    let mut writer =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+    let mut writer = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        store.clone(),
+    )
+    .unwrap();
     assert!(matches!(
         writer.insert(id(2), writer.view_version(), 0, "x"),
         Err(DurableError::OutOfOrder {
@@ -682,22 +794,23 @@ fn replay_resolves_before_range_checks_and_consumes_no_new_quota_or_slots() {
     assert_eq!(deletion.first_dot(), None);
     drop(writer);
 
-    let mut writer = DurableWriter::open(&authority, Writer::assume_exclusive(1), store).unwrap();
+    let mut writer =
+        DurableText::open(authority.clone(), Writer::assume_exclusive(1), store).unwrap();
     assert_eq!(writer.next_operation(), Some(id(3)));
     assert!(writer.text().is_empty());
     assert_eq!(writer.delete(id(2), deletion_view, 0..1).unwrap(), deletion);
     assert_eq!(writer.insert(id(1), initial, 0, "λ").unwrap(), a);
     assert!(matches!(
         writer.delete(id(2), deletion_view, 0..0),
-        Err(DurableError::IntentConflict(2))
+        Err(DurableError::OperationReused(2))
     ));
     assert!(matches!(
         writer.delete(id(2), writer.view_version(), 0..1),
-        Err(DurableError::IntentConflict(2))
+        Err(DurableError::OperationReused(2))
     ));
     assert!(matches!(
         writer.insert(id(3), writer.view_version(), 0, "y"),
-        Err(DurableError::NoRights { remaining: 0 })
+        Err(DurableError::QuotaExhausted { remaining: 0 })
     ));
     let empty_view = writer.view_version();
     let empty = writer.delete(id(3), empty_view, 0..0).unwrap();
@@ -712,8 +825,8 @@ fn replay_resolves_before_range_checks_and_consumes_no_new_quota_or_slots() {
 #[test]
 fn fixed_quotas_share_one_charged_base_and_refuse_outside_histories() {
     let document = DocumentId(2);
-    let limits = Limits::at_most(3);
-    let mut original = Rhapsode::new(document, Writer::assume_exclusive(10), limits);
+    let limits = TextLimits::MAX.with_max_retained(3);
+    let mut original = Text::new(document, Writer::assume_exclusive(10), limits);
     original.insert(0, "x").unwrap();
     original.delete(0..1).unwrap();
     let base = original.into_snapshot();
@@ -721,50 +834,57 @@ fn fixed_quotas_share_one_charged_base_and_refuse_outside_histories() {
         let quotas = [(1, quota), (2, 1), (10, 0)].into();
         assert!(matches!(
             Manifest::new(base.clone(), quotas, limits, 5),
-            Err(ManifestError::Capacity { limit: 3, required }) if required == needed
+            Err(ManifestError::LimitExceeded { limit: 3, required }) if required == needed
         ));
     }
     let authority =
         Manifest::new(base.clone(), [(1, 1), (2, 1), (10, 0)].into(), limits, 5).unwrap();
     let a_store = MemoryStore::default();
-    let mut a =
-        DurableWriter::create(&authority, Writer::assume_exclusive(1), a_store.clone()).unwrap();
-    let mut b = DurableWriter::create(
-        &authority,
+    let mut a = DurableText::create(
+        authority.clone(),
+        Writer::assume_exclusive(1),
+        a_store.clone(),
+    )
+    .unwrap();
+    let mut b = DurableText::create(
+        authority.clone(),
         Writer::assume_exclusive(2),
         MemoryStore::default(),
     )
     .unwrap();
     a.insert(id(1), a.view_version(), 0, "a").unwrap();
     b.insert(id(1), b.view_version(), 0, "b").unwrap();
-    let left = a.snapshot().clone();
-    let right = b.snapshot().clone();
+    let left = a.snapshot().into();
+    let right = b.snapshot().into();
     for changed in [true, false] {
-        assert_eq!(a.receive(&right).unwrap().changed(), changed);
-        assert_eq!(b.receive(&left).unwrap().changed(), changed);
+        assert_eq!(a.receive(&right).unwrap(), changed);
+        assert_eq!(b.receive(&left).unwrap(), changed);
     }
     assert_eq!(a.snapshot(), b.snapshot());
     assert_eq!(a.snapshot().sequence().skeleton_len(), 3);
     let merged = a.snapshot().clone();
     drop(a);
-    let mut a = DurableWriter::open(&authority, Writer::assume_exclusive(1), a_store).unwrap();
+    let mut a = DurableText::open(authority.clone(), Writer::assume_exclusive(1), a_store).unwrap();
     assert_eq!(a.snapshot(), &merged);
 
-    let mut extra = Rhapsode::restore(Writer::assume_exclusive(2), base, limits).unwrap();
+    let mut extra = Text::restore(base, Writer::assume_exclusive(2), limits).unwrap();
     extra.insert(0, "bc").unwrap();
     assert!(matches!(
-        a.receive(extra.snapshot()),
-        Err(DurableError::History(HistoryError::Quota {
+        a.receive(&extra.snapshot().into()),
+        Err(DurableError::History(HistoryError::QuotaExceeded {
             station: 2,
             ceiling: 1
         }))
     ));
     assert_eq!(a.snapshot(), &merged);
 
-    let missing_base = Rhapsode::new(document, Writer::assume_exclusive(2), limits);
+    // Another base shows once it says something else of the same element.
+    let mut other_base = Text::new(document, Writer::assume_exclusive(10), limits);
+    assert!(!a.receive(&other_base.snapshot().into()).unwrap());
+    other_base.insert(0, "y").unwrap();
     assert!(matches!(
-        a.receive(missing_base.snapshot()),
-        Err(DurableError::History(HistoryError::Base(_)))
+        a.receive(&other_base.snapshot().into()),
+        Err(DurableError::History(HistoryError::BaseMismatch(_)))
     ));
 }
 
@@ -773,22 +893,20 @@ fn an_existing_slot_cannot_be_reinitialized_or_recovered_under_another_allocatio
     let authority = manifest(2, 2);
     let other = manifest(2, 3);
     let store = UniqueStore::default();
-    let mut writer = DurableWriter::create(&authority, Writer::assume_exclusive(1), store).unwrap();
+    let mut writer =
+        DurableText::create(authority.clone(), Writer::assume_exclusive(1), store).unwrap();
     let view = writer.view_version();
     let receipt = writer.insert(id(1), view, 0, "a").unwrap();
-    let error = DurableWriter::create(&authority, Writer::assume_exclusive(1), writer.into_store())
+    let error = DurableText::create(authority, Writer::assume_exclusive(1), writer.into_store())
         .unwrap_err();
-    let (cause, assignment, store) = error.into_parts();
+    let (cause, authority, assignment, store) = error.into_parts();
     assert!(matches!(cause, DurableError::AlreadyInitialized));
 
-    let error = DurableWriter::open(&other, assignment, store).unwrap_err();
-    let (cause, assignment, store) = error.into_parts();
-    assert!(matches!(
-        cause,
-        DurableError::Codec(CodecError::IdentityMismatch)
-    ));
+    let error = DurableText::open(other, assignment, store).unwrap_err();
+    let (cause, _, assignment, store) = error.into_parts();
+    assert!(matches!(cause, DurableError::ManifestMismatch));
 
-    let writer = DurableWriter::open(&authority, assignment, store).unwrap();
+    let writer = DurableText::open(authority, assignment, store).unwrap();
     assert_eq!(
         writer.receipt(id(1), view, &(0..0), "a").unwrap(),
         Some(receipt)
@@ -819,8 +937,8 @@ fn file_reopen_preserves_dot_allocation_and_retry_decisions() -> io::Result<()> 
     let dir = TempDirectory(dir);
     std::fs::File::open(std::env::temp_dir())?.sync_all()?;
     let authority = manifest(3, 3);
-    let mut writer = DurableWriter::create(
-        &authority,
+    let mut writer = DurableText::create(
+        authority.clone(),
         Writer::assume_exclusive(1),
         FileStore::open(&dir.0, 65_536)?,
     )
@@ -830,8 +948,8 @@ fn file_reopen_preserves_dot_allocation_and_retry_decisions() -> io::Result<()> 
     writer.delete(id(2), writer.view_version(), 0..1).unwrap();
     drop(writer);
 
-    let mut writer = DurableWriter::open(
-        &authority,
+    let mut writer = DurableText::open(
+        authority.clone(),
         Writer::assume_exclusive(1),
         FileStore::open(&dir.0, 65_536)?,
     )
@@ -862,7 +980,7 @@ proptest! {
     ) {
         let authority = manifest(22, 22);
         let store = MemoryStore::default();
-        let mut writer = DurableWriter::create(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+        let mut writer = DurableText::create(authority.clone(), Writer::assume_exclusive(1), store.clone()).unwrap();
         let mut high_water = 0u64;
         let mut expected = String::new();
         for (index, (add, character)) in edits.into_iter().enumerate() {
@@ -882,7 +1000,7 @@ proptest! {
             prop_assert_eq!(receipt.first_dot().map(|dot| dot.counter()), add.then_some(high_water));
             let snapshot = writer.snapshot().clone();
             drop(writer);
-            writer = DurableWriter::open(&authority, Writer::assume_exclusive(1), store.clone()).unwrap();
+            writer = DurableText::open(authority.clone(), Writer::assume_exclusive(1), store.clone()).unwrap();
             prop_assert_eq!(writer.replace(operation, view, range, &new_text).unwrap(), receipt);
             prop_assert_eq!(writer.snapshot(), &snapshot);
             prop_assert_eq!(writer.text(), expected.as_str());
@@ -891,25 +1009,95 @@ proptest! {
 }
 
 #[test]
-fn owned_and_borrowed_manifests_reopen_the_same_checkpoint() {
-    let mut owned = DurableWriter::create_owned(
-        manifest(4, 2),
-        Writer::assume_exclusive(1),
-        UniqueStore::default(),
-    )
-    .unwrap();
-    let view = owned.view_version();
-    let receipt = owned.insert(id(1), view, 0, "🦉").unwrap();
-    let allocation = manifest(4, 2);
-    let borrowed =
-        DurableWriter::open(&allocation, Writer::assume_exclusive(1), owned.into_store()).unwrap();
-    assert_eq!(borrowed.text(), "🦉");
-    let mut resumed = DurableWriter::open_owned(
-        allocation.clone(),
-        Writer::assume_exclusive(1),
-        borrowed.into_store(),
-    )
-    .unwrap();
-    assert_eq!(resumed.insert(id(1), view, 0, "🦉").unwrap(), receipt);
-    assert_eq!(resumed.text(), "🦉");
+fn a_writer_tells_what_it_was_started_with_and_a_failed_start_only_why() {
+    type Failure = DurableError<io::Error>;
+    let start = |station| -> Result<_, Failure> {
+        let writer = Writer::assume_exclusive(station);
+        let store = UniqueStore::default();
+        Ok(DurableText::create(manifest(4, 2), writer, store)?)
+    };
+    let mut writer = start(1).unwrap();
+    writer
+        .insert(id(1), writer.view_version(), 0, "🦉")
+        .unwrap();
+    assert_eq!((writer.document(), writer.station()), (DocumentId(1), 1));
+    assert_eq!(writer.limits().max_retained(), 4);
+    assert_eq!((writer.len(), writer.is_empty()), (1, false));
+
+    let refused = start(9).unwrap_err();
+    assert!(matches!(refused, DurableError::NotEnrolled(9)));
+    assert_eq!(refused.code(), "NotEnrolled");
+}
+
+#[test]
+fn a_code_is_the_name_of_the_variant_or_of_what_it_holds() {
+    fn named<E: std::fmt::Debug>(error: E, code: &str) {
+        let shown = format!("{error:?}");
+        assert_eq!(shown.split([' ', '(']).next(), Some(code));
+    }
+    let failure = || io::Error::other("");
+    let dot = Dot::from_parts(1, 1).unwrap();
+    for error in [
+        DurableError::NotEnrolled(1),
+        DurableError::AlreadyInitialized,
+        DurableError::MissingCheckpoint,
+        DurableError::QuotaExhausted { remaining: 1 },
+        DurableError::JournalFull,
+        DurableError::OperationReused(1),
+        DurableError::ViewMismatch,
+        DurableError::ViewChanged {
+            provided: 1,
+            current: 2,
+        },
+        DurableError::RevisionExhausted,
+        DurableError::OutOfOrder {
+            expected: 1,
+            provided: 2,
+        },
+        DurableError::InconsistentHistory,
+        DurableError::ManifestMismatch,
+        DurableError::LoadFailed(failure()),
+        DurableError::CheckpointBehind,
+        DurableError::Stale,
+        DurableError::OutcomeUnknown(failure()),
+        DurableError::Inactive,
+    ] {
+        let code = error.code();
+        named(error, code);
+    }
+    for error in [
+        HistoryError::DocumentMismatch {
+            expected: DocumentId(1),
+            received: DocumentId(2),
+        },
+        HistoryError::NotEnrolled(1),
+        HistoryError::QuotaExceeded {
+            station: 1,
+            ceiling: 2,
+        },
+        HistoryError::BaseMismatch(dot),
+    ] {
+        let code = error.code();
+        named(&error, code);
+        assert_eq!(DurableError::<io::Error>::History(error).code(), code);
+    }
+    for error in [
+        ManifestError::RosterSize,
+        ManifestError::OperationLimit,
+        ManifestError::NotEnrolled(1),
+        ManifestError::LimitExceeded {
+            limit: 1,
+            required: 2,
+        },
+    ] {
+        let code = error.code();
+        named(error, code);
+    }
+    let gap = TextError::HistoryGap { station: 1 };
+    let held = [
+        DurableError::<io::Error>::Edit(gap.clone()).code(),
+        DurableError::<io::Error>::Codec(gap.clone().into()).code(),
+        ManifestError::Encoding(gap.clone().into()).code(),
+    ];
+    assert_eq!(held, [gap.code(); 3]);
 }

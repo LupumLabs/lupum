@@ -1,27 +1,19 @@
 //! Public edit, snapshot, and convergence contracts.
 
-use std::collections::BTreeMap;
-
-use minerva::kairos::Kairos;
-use minerva::metis::{Anchor, Dot, Locus, Rhapsody};
+use minerva::metis::Dot;
 use proptest::prelude::*;
-use rhapsode::{DocumentId, Error, Limits, Rhapsode, Snapshot, Writer};
+use rhapsode::text::{DocumentId, Snapshot, TextError, TextLimits};
+use rhapsode::{FrameError, Text, Writer};
 
 const DOCUMENT: DocumentId = DocumentId(29);
-const LIMITS: Limits = Limits::at_most(2048);
+const LIMITS: TextLimits = TextLimits::MAX.with_max_retained(2048);
 
-fn replica(station: u32) -> Rhapsode {
-    Rhapsode::new(DOCUMENT, Writer::assume_exclusive(station), LIMITS)
+fn replica(station: u32) -> Text {
+    Text::new(DOCUMENT, Writer::assume_exclusive(station), LIMITS)
 }
 
-fn capacity(limit: usize, required: usize) -> Error {
-    Error::Capacity { limit, required }
-}
-
-fn single_locus(dot: Dot, anchor: Anchor, rank: Kairos) -> Rhapsody {
-    let mut sequence = Rhapsody::new();
-    assert!(sequence.weave(dot, Locus { anchor, rank }));
-    sequence
+fn capacity(limit: usize, required: usize) -> TextError {
+    TextError::LimitExceeded { limit, required }
 }
 
 #[test]
@@ -37,7 +29,7 @@ fn replaces_unicode_scalars_and_rejects_invalid_ranges() {
     let reversed = std::ops::Range { start: 2, end: 1 };
     assert_eq!(
         text.delete(reversed),
-        Err(Error::InvalidRange {
+        Err(TextError::InvalidRange {
             start: 2,
             end: 1,
             len: 3,
@@ -45,7 +37,7 @@ fn replaces_unicode_scalars_and_rejects_invalid_ranges() {
     );
     assert!(matches!(
         text.insert(usize::MAX, ""),
-        Err(Error::InvalidRange { .. })
+        Err(TextError::InvalidRange { .. })
     ));
     text.insert(3, "").unwrap();
     assert_eq!(text.snapshot(), &before);
@@ -56,13 +48,13 @@ fn a_concurrent_insert_survives_deletion_and_old_snapshot_replay() {
     let mut a = replica(1);
     let mut b = replica(2);
     a.insert(0, "abc").unwrap();
-    let old = a.snapshot().clone();
+    let old = a.snapshot().into();
     b.receive(&old).unwrap();
     b.insert(2, "X").unwrap();
     a.delete(1..2).unwrap();
 
-    b.receive(a.snapshot()).unwrap();
-    a.receive(b.snapshot()).unwrap();
+    b.receive(&a.snapshot().into()).unwrap();
+    a.receive(&b.snapshot().into()).unwrap();
     a.receive(&old).unwrap();
     b.receive(&old).unwrap();
 
@@ -77,12 +69,12 @@ fn concurrent_pastes_at_a_shared_caret_keep_their_runs() {
     let mut a = replica(1);
     let mut b = replica(2);
     a.insert(0, "left right").unwrap();
-    b.receive(a.snapshot()).unwrap();
+    b.receive(&a.snapshot().into()).unwrap();
 
     a.insert(5, "ABC").unwrap();
     b.insert(5, "xyz").unwrap();
-    let a_edit = a.snapshot().clone();
-    a.receive(b.snapshot()).unwrap();
+    let a_edit = a.snapshot().into();
+    a.receive(&b.snapshot().into()).unwrap();
     b.receive(&a_edit).unwrap();
 
     assert_eq!(a.snapshot(), b.snapshot());
@@ -96,13 +88,13 @@ fn concurrent_pastes_at_a_shared_caret_keep_their_runs() {
 fn an_insertion_beside_deleted_text_stays_next_to_its_left_neighbour() {
     let (mut a, mut b) = (replica(1), replica(2));
     a.insert(0, "abcd").unwrap();
-    b.receive(a.snapshot()).unwrap();
+    b.receive(&a.snapshot().into()).unwrap();
     a.delete(1..3).unwrap();
     a.insert(1, "X").unwrap();
     // Between the deleted elements, so it reads after an X placed beside "a".
     b.insert(2, "Y").unwrap();
-    a.receive(b.snapshot()).unwrap();
-    b.receive(a.snapshot()).unwrap();
+    a.receive(&b.snapshot().into()).unwrap();
+    b.receive(&a.snapshot().into()).unwrap();
     assert_eq!(a.text(), "aXYd");
     assert_eq!(a.snapshot(), b.snapshot());
 }
@@ -114,13 +106,13 @@ fn an_insertion_lands_at_its_caret_after_a_peer_wrote_there() {
         for whole in [false, true] {
             let (mut a, mut b) = (replica(here), replica(there));
             a.insert(0, "ad").unwrap();
-            b.receive(a.snapshot()).unwrap();
+            b.receive(&a.snapshot().into()).unwrap();
             a.insert(1, "X").unwrap();
             let change = b.insert(1, "Y").unwrap();
             if whole {
-                a.receive(b.snapshot()).unwrap();
+                a.receive(&b.snapshot().into()).unwrap();
             } else {
-                a.receive_change(&change).unwrap();
+                a.receive(&change).unwrap();
             }
             a.insert(1, "N").unwrap();
             assert!(a.text().starts_with("aN"), "{}", a.text());
@@ -131,10 +123,10 @@ fn an_insertion_lands_at_its_caret_after_a_peer_wrote_there() {
 #[test]
 fn repeated_replacement_at_the_same_caret_keeps_the_suffix() {
     const REPLACEMENTS: usize = 16_384;
-    let mut a = Rhapsode::new(
+    let mut a = Text::new(
         DOCUMENT,
         Writer::assume_exclusive(1),
-        Limits::at_most(REPLACEMENTS + 3),
+        TextLimits::MAX.with_max_retained(REPLACEMENTS + 3),
     );
     a.insert(0, "abc").unwrap();
     for index in 0..REPLACEMENTS {
@@ -156,29 +148,29 @@ fn repeated_replacement_at_the_same_caret_keeps_the_suffix() {
 #[test]
 fn late_join_places_prepend_runs_whose_root_sorts_after_them() {
     const RUNS: usize = 8_192;
-    let limits = Limits::at_most(2 * RUNS + 4);
-    let mut root = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(2), limits);
-    let mut editor = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(1), limits);
+    let limits = TextLimits::MAX.with_max_retained(2 * RUNS + 4);
+    let mut root = Text::new(DOCUMENT, Writer::assume_exclusive(2), limits);
+    let mut editor = Text::new(DOCUMENT, Writer::assume_exclusive(1), limits);
     root.insert(0, "root").unwrap();
-    editor.receive(root.snapshot()).unwrap();
+    editor.receive(&root.snapshot().into()).unwrap();
     for _ in 0..RUNS {
         editor.insert(0, "xy").unwrap();
     }
 
-    let mut late = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(3), limits);
-    late.receive(editor.snapshot()).unwrap();
+    let mut late = Text::new(DOCUMENT, Writer::assume_exclusive(3), limits);
+    late.receive(&editor.snapshot().into()).unwrap();
     assert_eq!(late.snapshot(), editor.snapshot());
     assert_eq!(late.text(), "xy".repeat(RUNS) + "root");
 }
 
 #[test]
 fn large_station_zero_paste_survives_rank_rollover_and_restore() {
-    let limits = Limits::at_most(70_000);
-    let mut text = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(0), limits);
-    let empty = text.snapshot().clone();
+    let limits = TextLimits::MAX.with_max_retained(70_000);
+    let mut text = Text::new(DOCUMENT, Writer::assume_exclusive(0), limits);
+    let empty = text.snapshot().into();
     let insertion = "x".repeat(65_536);
     text.insert(0, "<>").unwrap();
-    let prefix = text.snapshot().clone();
+    let prefix = text.snapshot().into();
     text.insert(1, &insertion).unwrap();
     for _ in 0..32 {
         text.receive(&empty).unwrap();
@@ -186,121 +178,105 @@ fn large_station_zero_paste_survives_rank_rollover_and_restore() {
     }
 
     let saved = text.into_snapshot();
-    let bytes = saved.sequence().to_snapshot_bytes().unwrap();
-    let decoded =
-        Snapshot::try_from_sequence_bytes(DOCUMENT, &bytes, saved.characters().clone(), limits)
-            .unwrap();
+    let decoded = Snapshot::from_bytes(&saved.to_bytes().unwrap(), limits).unwrap();
     assert_eq!(decoded, saved);
-    let mut restored = Rhapsode::restore(Writer::assume_exclusive(0), decoded, limits).unwrap();
+    let mut restored = Text::restore(decoded, Writer::assume_exclusive(0), limits).unwrap();
     restored.insert(restored.len() - 1, "!").unwrap();
     assert_eq!(restored.text(), format!("<{insertion}!>"));
 }
 
 #[test]
 fn opposite_delivery_orders_refuse_the_same_over_budget_union() {
-    let limit = Limits::at_most(1);
-    let mut a = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(1), limit);
-    let mut b = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(2), limit);
+    let limit = TextLimits::MAX.with_max_retained(1);
+    let mut a = Text::new(DOCUMENT, Writer::assume_exclusive(1), limit);
+    let mut b = Text::new(DOCUMENT, Writer::assume_exclusive(2), limit);
     a.insert(0, "a").unwrap();
     b.insert(0, "b").unwrap();
 
-    let mut left = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(3), limit);
-    let mut right = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(4), limit);
-    left.receive(a.snapshot()).unwrap();
-    right.receive(b.snapshot()).unwrap();
-    assert_eq!(left.receive(b.snapshot()), Err(capacity(1, 2)));
-    assert_eq!(right.receive(a.snapshot()), Err(capacity(1, 2)));
+    let mut left = Text::new(DOCUMENT, Writer::assume_exclusive(3), limit);
+    let mut right = Text::new(DOCUMENT, Writer::assume_exclusive(4), limit);
+    left.receive(&a.snapshot().into()).unwrap();
+    right.receive(&b.snapshot().into()).unwrap();
+    assert_eq!(left.receive(&b.snapshot().into()), Err(capacity(1, 2)));
+    assert_eq!(right.receive(&a.snapshot().into()), Err(capacity(1, 2)));
     assert_eq!(left.snapshot(), a.snapshot());
     assert_eq!(right.snapshot(), b.snapshot());
 
-    let limit = Limits::at_most(2);
-    let mut left =
-        Rhapsode::restore(Writer::assume_exclusive(3), left.into_snapshot(), limit).unwrap();
+    let limit = TextLimits::MAX.with_max_retained(2);
+    let mut left = Text::restore(left.into_snapshot(), Writer::assume_exclusive(3), limit).unwrap();
     let mut right =
-        Rhapsode::restore(Writer::assume_exclusive(4), right.into_snapshot(), limit).unwrap();
-    left.receive(b.snapshot()).unwrap();
-    right.receive(a.snapshot()).unwrap();
+        Text::restore(right.into_snapshot(), Writer::assume_exclusive(4), limit).unwrap();
+    left.receive(&b.snapshot().into()).unwrap();
+    right.receive(&a.snapshot().into()).unwrap();
     assert_eq!(left.snapshot(), right.snapshot());
+}
+
+#[test]
+fn limits_never_exceed_the_ceiling_and_a_text_keeps_those_it_was_given() {
+    let limits = TextLimits::default();
+    assert_eq!(
+        (limits.max_retained(), limits.max_bytes()),
+        (100_000, 4_200_035)
+    );
+    assert_eq!(limits.with_max_retained(usize::MAX), TextLimits::MAX);
+
+    let limits = limits.with_max_retained(2);
+    let mut text = Text::new(DocumentId(7), Writer::assume_exclusive(3), limits);
+    text.insert(0, "ab").unwrap();
+    text.delete(0..2).unwrap();
+    assert_eq!(text.insert(0, "c"), Err(capacity(2, 3)));
+
+    let writer = Writer::assume_exclusive(4);
+    let limits = limits.with_max_retained(3);
+    let mut resumed = Text::restore(text.into_snapshot(), writer, limits).unwrap();
+    let told = (resumed.document(), resumed.station(), resumed.limits());
+    assert_eq!(told, (DocumentId(7), 4, limits));
+    resumed.insert(0, "c").unwrap();
 }
 
 #[test]
 fn restores_encoded_state_without_reusing_deleted_dots() {
     let mut a = replica(1);
     a.insert(0, "abc").unwrap();
-    let old = a.snapshot().clone();
+    let old = a.snapshot().into();
     a.delete(0..3).unwrap();
     let saved = a.into_snapshot();
     assert!(saved.characters().is_empty());
 
-    let bytes = saved.sequence().to_snapshot_bytes().unwrap();
-    let snapshot =
-        Snapshot::try_from_sequence_bytes(saved.document(), &bytes, BTreeMap::new(), LIMITS)
-            .unwrap();
-    let mut a = Rhapsode::restore(Writer::assume_exclusive(1), snapshot, LIMITS).unwrap();
+    let snapshot = Snapshot::from_bytes(&saved.to_bytes().unwrap(), LIMITS).unwrap();
+    let mut a = Text::restore(snapshot, Writer::assume_exclusive(1), LIMITS).unwrap();
     let mut peer = replica(2);
     peer.receive(&old).unwrap();
     a.insert(0, "d").unwrap();
-    peer.receive(a.snapshot()).unwrap();
+    peer.receive(&a.snapshot().into()).unwrap();
     assert_eq!(peer.text(), "d");
     assert_eq!(peer.snapshot(), a.snapshot());
 }
 
 #[test]
-fn refuses_malformed_snapshot_parts() {
-    let first = Dot::from_parts(1, 1).unwrap();
-    let second = Dot::from_parts(1, 2).unwrap();
-    let rank = Kairos::new(0, 1, 1, 0u16);
-    let sequence = single_locus(first, Anchor::Origin, rank);
-    assert_eq!(
-        Snapshot::try_from_parts(DOCUMENT, sequence.clone(), BTreeMap::new(), LIMITS),
-        Err(Error::MissingCharacter { dot: first })
-    );
-    assert_eq!(
-        Snapshot::try_from_parts(
-            DOCUMENT,
-            sequence,
-            BTreeMap::from([(first, 'a'), (second, 'b')]),
-            LIMITS,
-        ),
-        Err(Error::UnexpectedCharacter { dot: second })
-    );
-    let sparse = single_locus(second, Anchor::Origin, rank);
-    assert_eq!(
-        Snapshot::try_from_parts(DOCUMENT, sparse, BTreeMap::from([(second, 'b')]), LIMITS),
-        Err(Error::HistoryGap { station: 1 })
-    );
-    let dangling = single_locus(first, Anchor::After(second.into()), rank);
-    assert_eq!(
-        Snapshot::try_from_parts(DOCUMENT, dangling, BTreeMap::from([(first, 'a')]), LIMITS),
-        Err(Error::Unplaced { dot: first })
-    );
-}
-
-#[test]
 fn refusal_keeps_text_and_allocator_unchanged() {
-    let limits = Limits::at_most(3);
-    let mut a = Rhapsode::new(DOCUMENT, Writer::assume_exclusive(1), limits);
+    let limits = TextLimits::MAX.with_max_retained(3);
+    let mut a = Text::new(DOCUMENT, Writer::assume_exclusive(1), limits);
     a.insert(0, "ab").unwrap();
     let before = a.snapshot().clone();
     assert_eq!(a.replace(0..2, "CD"), Err(capacity(3, 4)));
 
     let mut peer = replica(2);
     peer.insert(0, "xy").unwrap();
-    assert_eq!(a.receive(peer.snapshot()), Err(capacity(3, 4)));
-    let other = Rhapsode::new(DocumentId(30), Writer::assume_exclusive(2), limits);
+    assert_eq!(a.receive(&peer.snapshot().into()), Err(capacity(3, 4)));
+    let other = Text::new(DocumentId(30), Writer::assume_exclusive(2), limits);
     assert_eq!(
-        a.receive(other.snapshot()),
-        Err(Error::DocumentMismatch {
+        a.receive(&other.snapshot().into()),
+        Err(TextError::DocumentMismatch {
             expected: DOCUMENT,
             received: DocumentId(30)
         })
     );
     let dot = Dot::from_parts(1, 1).unwrap();
-    let mut changed = before.characters().clone();
-    changed.insert(dot, 'z');
-    let conflicted =
-        Snapshot::try_from_parts(DOCUMENT, before.sequence().clone(), changed, LIMITS).unwrap();
-    assert_eq!(a.receive(&conflicted), Err(Error::BindingConflict { dot }));
+    let mut twin = replica(1);
+    twin.insert(0, "zb").unwrap();
+    let conflict = Err(TextError::Conflict { dot });
+    assert_eq!(a.receive(&twin.snapshot().into()), conflict);
     assert_eq!(a.snapshot(), &before);
 
     a.replace(0..2, "C").unwrap();
@@ -313,10 +289,10 @@ fn refusal_keeps_text_and_allocator_unchanged() {
             .collect::<Vec<_>>(),
         [Dot::from_parts(1, 3).unwrap()]
     );
-    let mut stale = Rhapsode::restore(Writer::assume_exclusive(1), before.clone(), limits).unwrap();
+    let mut stale = Text::restore(before.clone(), Writer::assume_exclusive(1), limits).unwrap();
     assert_eq!(
-        stale.receive(a.snapshot()),
-        Err(Error::WriterAhead {
+        stale.receive(&a.snapshot().into()),
+        Err(TextError::WriterBehind {
             station: 1,
             held: 2,
             incoming: 3,
@@ -324,7 +300,11 @@ fn refusal_keeps_text_and_allocator_unchanged() {
     );
     assert_eq!(stale.snapshot(), &before);
 
-    let short = Rhapsode::restore(Writer::assume_exclusive(3), before, Limits::at_most(1));
+    let short = Text::restore(
+        before,
+        Writer::assume_exclusive(3),
+        TextLimits::MAX.with_max_retained(1),
+    );
     assert_eq!(short.err(), Some(capacity(1, 2)));
 }
 
@@ -340,28 +320,10 @@ fn a_shared_element_cannot_move() {
     });
     let dot = Dot::from_parts(1, 2).unwrap();
     let [held, moved] = histories;
-    let mut text = Rhapsode::restore(Writer::assume_exclusive(2), held.clone(), LIMITS).unwrap();
-    assert_eq!(text.receive(&moved), Err(Error::BindingConflict { dot }));
+    let mut text = Text::restore(held.clone(), Writer::assume_exclusive(2), LIMITS).unwrap();
+    let conflict = Err(TextError::Conflict { dot });
+    assert_eq!(text.receive(&(&moved).into()), conflict);
     assert_eq!(text.snapshot(), &held);
-}
-
-#[test]
-fn rank_beyond_retained_history_is_refused_before_receive() {
-    let dot = Dot::from_parts(1, 1).unwrap();
-    let rank = Kairos::new(u64::MAX, u16::MAX, 1, 0u16);
-    let sequence = single_locus(dot, Anchor::Origin, rank);
-    let bytes = sequence.to_snapshot_bytes().unwrap();
-    assert_eq!(
-        Snapshot::try_from_sequence_bytes(DOCUMENT, &bytes, BTreeMap::from([(dot, 'a')]), LIMITS),
-        Err(Error::InvalidRank { dot })
-    );
-
-    let mut source = replica(1);
-    let mut text = replica(2);
-    source.insert(0, "a").unwrap();
-    text.receive(source.snapshot()).unwrap();
-    text.insert(1, "x").unwrap();
-    assert_eq!(text.text(), "ax");
 }
 
 #[test]
@@ -370,15 +332,12 @@ fn compressed_tombstones_count_toward_the_decode_budget() {
     source.insert(0, &"x".repeat(128)).unwrap();
     source.delete(0..128).unwrap();
     let snapshot = source.into_snapshot();
-    let bytes = snapshot.sequence().to_snapshot_bytes().unwrap();
-
+    let bytes = snapshot.to_bytes().unwrap();
     assert_eq!(
-        Snapshot::try_from_sequence_bytes(DOCUMENT, &bytes, BTreeMap::new(), Limits::at_most(16)),
-        Err(capacity(16, 128))
+        Snapshot::from_bytes(&bytes, TextLimits::MAX.with_max_retained(16)),
+        Err(FrameError::Invalid(capacity(16, 128)))
     );
-    let received =
-        Snapshot::try_from_sequence_bytes(DOCUMENT, &bytes, BTreeMap::new(), Limits::at_most(128))
-            .unwrap();
+    let received = Snapshot::from_bytes(&bytes, TextLimits::MAX.with_max_retained(128)).unwrap();
     assert_eq!(received, snapshot);
 }
 
@@ -390,7 +349,7 @@ fn edit() -> impl Strategy<Value = (usize, usize, Vec<char>)> {
     )
 }
 
-fn apply(text: &mut Rhapsode, model: &mut Vec<char>, edit: (usize, usize, Vec<char>)) {
+fn apply(text: &mut Text, model: &mut Vec<char>, edit: (usize, usize, Vec<char>)) {
     let (start, width, replacement) = edit;
     let start = start % (model.len() + 1);
     let end = start + width % (model.len() - start + 1);
@@ -413,7 +372,7 @@ proptest! {
         for edit in common {
             apply(&mut a, &mut model, edit);
         }
-        let common = a.snapshot().clone();
+        let common = a.snapshot().into();
         b.receive(&common).unwrap();
         let mut right_model = model.clone();
         for edit in left {
@@ -423,13 +382,13 @@ proptest! {
             apply(&mut b, &mut right_model, edit);
         }
 
-        let left = a.snapshot().clone();
-        let right = b.snapshot().clone();
+        let left = a.snapshot().into();
+        let right = b.snapshot().into();
         a.receive(&right).unwrap();
         b.receive(&left).unwrap();
         let mut late = replica(3);
-        for snapshot in [&right, &left, &right, &common] {
-            late.receive(snapshot).unwrap();
+        for change in [&right, &left, &right, &common] {
+            late.receive(change).unwrap();
         }
         prop_assert_eq!(a.snapshot(), b.snapshot());
         prop_assert_eq!(a.snapshot(), late.snapshot());

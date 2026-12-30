@@ -7,10 +7,11 @@ root = File.expand_path("..", __dir__)
 Gem::Specification.new do |spec|
   spec.name = "rhapsode"
   spec.version = File.read("#{__dir__}/Cargo.toml")[/^version = "(.+)"$/, 1]
-  spec.summary = "Replicated text, multi-value registers and observed sets"
+  spec.summary = "Replicated text, multi-value registers, observed sets and maps"
   spec.description = "Edit replicas independently, exchange immutable bytes and converge. " \
                      "Backed by Rust and compiled on installation."
-  spec.authors = ["LUPUM"]
+  spec.authors = ["Lupum"]
+  spec.email = ["hello@lupum.io"]
   spec.homepage = "https://github.com/LupumLabs/lupum"
   spec.licenses = %w[MIT Apache-2.0]
   spec.metadata = { "rubygems_mfa_required" => "true", "source_code_uri" => spec.homepage }
@@ -19,7 +20,7 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir.glob(%w[
     Cargo.toml LICENSE-APACHE LICENSE-MIT src/**/*.rs
-    rhapsody/Cargo.toml rhapsody/WIRE.md rhapsody/src/**/*.rs
+    rhapsody/Cargo.toml rhapsody/src/**/*.rs
     rb/Cargo.lock rb/Cargo.toml rb/README.md rb/lib/**/*.rb rb/src/**/*.rs
   ], base: root)
   spec.require_paths = ["rb/lib"]

@@ -1,6 +1,6 @@
 [package]
 name = "wolves"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.98"
 description = "LUPUM deterministic fail-closed policy kernel for capability grants, egress ceilings, and tool authorization"
@@ -10,8 +10,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["policy", "security", "capabilities", "no-std", "fail-closed"]
 categories = ["no-std", "algorithms", "authentication"]
-# Reads the Lean extraction, which lives outside the published crate.
-exclude = ["tests/spoor_extraction.rs"]
+# The test reads the Lean extraction, which lives outside the published crate. The rest is for those who
+# work in this repository. The source archive of the Python package leaves out the same files.
+exclude = ["/.codex", "/.helen", "/AGENTS.md", "tests/spoor_extraction.rs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -26,7 +27,12 @@ serde = { version = "1", default-features = false, features = ["derive", "alloc"
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
 sha2 = "0.10"
+
+[[example]]
+name = "delegated_swarm"
+required-features = ["alloc"]
 
 [lints.rust]
 unsafe_code = "forbid"

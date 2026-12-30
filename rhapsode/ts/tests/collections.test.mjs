@@ -1,212 +1,306 @@
+// Collections at the JavaScript boundary. conformance.test.mjs covers their behaviour.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { test } from "node:test";
-import { MultiValueRegister, ObservedSet, Text } from "rhapsode";
+import { MultiValueRegister, ObservedMap, ObservedSet, RhapsodeError, Text, peek } from "rhapsode";
 
-const identity = { object: (1n << 128n) - 1n, domain: 1n << 100n, generation: (1n << 64n) - 1n };
+const scope = { object: (1n << 128n) - 1n, domain: 1n << 100n, generation: (1n << 64n) - 1n };
 const bytes = (...values) => Uint8Array.of(...values);
 const options = (exclusiveStation, limits) => ({ exclusiveStation, limits });
-const code = name => ({ code: "ERR_RHAPSODE_" + name });
+const counters = applied => applied.events.map(event => event.counter);
+const held = owner => [owner.snapshot(), owner.claim(), owner.limits];
 
-test("equal concurrent writes remain separate until observed resolution", () => {
-  const a = new MultiValueRegister(identity, options(0));
-  const b = new MultiValueRegister(identity, options(0xffff_ffff));
-  assert.deepEqual(a.read(), { kind: "empty" });
-  const x = a.assign(bytes(1));
-  const y = b.assign(bytes(1));
-  assert.deepEqual(x.events, [{ identity, station: 0, counter: 1n }]);
-  assert.deepEqual(b.receive(x.change), { identity, changed: true });
-  assert.equal(b.receive(x.change).changed, false);
-  a.receive(y.change);
-  assert.deepEqual(a.read(), { kind: "concurrent", versions: 2 });
-  assert.deepEqual(a.versions(), b.versions());
-  assert.deepEqual(a.versions().map(v => v.element.station), [0, 0xffff_ffff]);
-  const resolved = a.assign(bytes(2));
-  b.receive(resolved.change);
-  assert.deepEqual(b.read(), { kind: "one", element: resolved.events[0], value: bytes(2) });
-  b.receive(a.clear().change);
-  b.receive(y.change);
-  assert.deepEqual(b.read(), { kind: "empty" });
-});
+/** Makes an edit by its method. */
+const edit = (owner, { kind, ...operands }) => owner[kind](...Object.values(operands));
 
-test("golden frames match every binding", () => {
-  const path = new URL("../../tests/fixtures/collections-v1.txt", import.meta.url);
-  const golden = Object.fromEntries(readFileSync(path, "utf8").trimEnd().split(/\r?\n/)
-    .filter(line => !line.startsWith("#")).map(line => line.split(" ")));
-  const scope = { object: 0x000102030405060708090a0b0c0d0e0fn, domain: 7n, generation: 3n };
-  const pair = Family => [0x10111213, 7].map(station => new Family(scope, options(station)));
-  const frames = {};
-
-  let [ada, bea] = pair(MultiValueRegister);
-  frames["register-assign"] = ada.assign(Buffer.from("draft")).change;
-  frames["register-concurrent"] = bea.assign(bytes(0xff, 0)).change;
-  ada.receive(frames["register-concurrent"]);
-  bea.receive(frames["register-assign"]);
-  frames["register-claim"] = bea.claim();
-  frames["register-batch"] = ada.applyBatch([
-    { kind: "clear" }, { kind: "assign", value: bytes() },
-  ]).change;
-  frames["register-delta"] = ada.changesSince(frames["register-claim"]).change;
-  frames["register-snapshot"] = ada.snapshot();
-  frames["register-latest"] = ada.assign(Buffer.from("final")).change;
-
-  [ada, bea] = pair(ObservedSet);
-  frames["set-insert"] = ada.insert(Buffer.from("k")).change;
-  bea.receive(frames["set-insert"]);
-  frames["set-concurrent"] = bea.insert(Buffer.from("k")).change;
-  frames["set-batch"] = ada.applyBatch([
-    { kind: "remove", key: Buffer.from("k") },
-    { kind: "insert", key: Buffer.from("k\0") },
-    { kind: "insert", key: bytes() },
-  ]).change;
-  frames["set-claim"] = bea.claim();
-  frames["set-delta"] = ada.changesSince(frames["set-claim"]).change;
-  ada.receive(frames["set-concurrent"]);
-  frames["set-snapshot"] = ada.snapshot();
-  const actual = Object.entries(frames).map(([name, frame]) => [name, Buffer.from(frame).toString("hex")]);
-  assert.deepEqual(Object.fromEntries(actual), golden);
-});
-
-test("a lost middle assignment leaves no superseded version", () => {
-  const a = new MultiValueRegister(1n, options(0));
-  const b = new MultiValueRegister(1n, options(1, { contextExceptions: 0 }));
-  b.receive(a.assign(bytes(1)).change);
-  a.assign(bytes(2));
-  b.receive(a.assign(bytes(3)).change);
-  assert.deepEqual(b.read().value, bytes(3));
-  assert.deepEqual(b.snapshot(), a.snapshot());
-});
-
-test("set observes additions per key and iteration is lexicographic by bytes", () => {
-  const a = new ObservedSet(3n, options(1));
-  const b = new ObservedSet(3n, options(2));
-  const key = bytes(5);
-  const insert = a.insert(key);
-  b.receive(insert.change);
-  const second = b.insert(key);
-  assert.equal(b.size, 1);
-  assert.equal(b.additions(key).length, 2);
-  const remove = a.remove(key);
-  a.receive(second.change);
-  b.receive(remove.change);
-  b.receive(insert.change);
-  assert.deepEqual(a.additions(key), second.events);
-  assert.deepEqual(b.snapshot(), a.snapshot());
-  a.insert(bytes(5, 0));
-  a.insert(bytes());
-  assert.deepEqual(a.keys(), [bytes(), key, bytes(5, 0)]);
-  assert.equal(a.has(key), true);
-});
-
-for (const Family of [MultiValueRegister, ObservedSet]) {
-  test(Family.name + " snapshots, claims, bounded fallback and restoration", () => {
-    const a = new Family(identity, options(1));
-    const b = new Family(identity, options(2));
-    const edit = doc => doc instanceof ObservedSet ? doc.insert(bytes(3)) : doc.assign(bytes(3));
-    edit(a);
-    const first = a.snapshot();
-    const restored = Family.restore(first, options(1));
-    assert.deepEqual(restored.identity, identity);
-    assert.equal(edit(restored).events[0].counter, 2n);
-    const delta = restored.changesSince(b.claim());
-    const full = restored.changesSince(b.claim(), { deltaDotVisits: 0 });
-    assert.equal(delta.mode, "delta");
-    assert.equal(full.mode, "fullState");
-    assert.throws(() => restored.changesSince(b.claim(), { deltaDotVisits: 0, output: { liveBindings: 0 } }),
-      code("LIMIT_EXCEEDED"));
-    b.receive(delta.change);
-    assert.equal(b.receive(full.change).changed, false);
-    assert.deepEqual(b.snapshot(), restored.snapshot());
-    const c = new Family(identity, options(3));
-    c.receive(restored.snapshot());
-    assert.deepEqual(c.snapshot(), b.snapshot());
-    assert.throws(() => a.receive(restored.snapshot()), code("WRITER_AHEAD"));
-    assert.throws(() => a.receive(a.claim()), code("WIRE"));
-    assert.throws(() => a.receive(new Text(1n, { exclusiveStation: 1 }).snapshot()), code("WIRE"));
-    assert.throws(() => Family.restore(delta.change, options(7)), code("WIRE"));
-    assert.throws(() => a.receive(new Family(0n, options(4)).snapshot()), code("IDENTITY_MISMATCH"));
-    assert.deepEqual(a.snapshot(), first);
+// The most bytes that the last payload of the addition can have.
+for (const [Family, max, add, remove] of [
+  [MultiValueRegister, 4_096, { kind: "assign", value: bytes(1) }, { kind: "clear" }],
+  [ObservedSet, 4_096, { kind: "insert", key: bytes(1) }, { kind: "remove", key: bytes(1) }],
+  [ObservedMap, 4_091, { kind: "put", key: bytes(1), value: bytes(2) }, { kind: "remove", key: bytes(1) }],
+]) {
+  test(`${Family.name} checks numbers, never rounds or clamps them`, () => {
+    for (const object of [-1n, 1n << 128n]) {
+      assert.throws(() => new Family(object, options(0)), RangeError);
+      assert.throws(() => new Family({ ...scope, object }, options(0)), RangeError);
+      assert.throws(() => new Family({ ...scope, domain: object }, options(0)), RangeError);
+    }
+    for (const generation of [-1n, 1n << 64n]) {
+      assert.throws(() => new Family({ ...scope, generation }, options(0)), RangeError);
+    }
+    assert.throws(() => new Family(1, options(0)), TypeError);
+    for (const station of [NaN, -1, 2 ** 32, 0.1]) {
+      assert.throws(() => new Family(1n, options(station)), RangeError);
+    }
+    const owner = new Family(1n, options(0));
+    for (const [name, usual, cap] of [
+      ["maxLive", 16_384, 16_384], ["maxStations", 1_024, 4_096], ["maxRuns", 65_536, 65_536],
+      ["maxKeys", 16_384, 16_384], ["maxVersions", 1_024, 16_384],
+    ]) {
+      assert.equal(owner.limits[name], usual);
+      owner.setLimits({ [name]: cap });
+      for (const wrong of [cap + 1, 0.5, -1]) {
+        assert.throws(() => owner.setLimits({ [name]: wrong }), RangeError);
+        assert.throws(() => new Family(1n, options(0, { [name]: wrong })), RangeError);
+      }
+      assert.throws(() => owner.setLimits({ [name]: null }), TypeError);
+      assert.equal(owner.limits[name], cap);
+    }
   });
 
-  test(Family.name + " refuses an intermediate limit violation and preserves next ID", () => {
-    const a = new Family(0n, options(0, { liveBindings: 0 }));
-    const edits = a instanceof ObservedSet
-      ? [{ kind: "insert", key: bytes(1) }, { kind: "remove", key: bytes(1) }]
-      : [{ kind: "assign", value: bytes(1) }, { kind: "clear" }];
-    const before = a.snapshot();
-    assert.throws(() => a.applyBatch(edits), { ...code("LIMIT_EXCEEDED"), resource: "liveBindings", required: 1n });
-    assert.throws(() => a.applyBatch([...edits, edits[1]], 1),
-      { ...code("LIMIT_EXCEEDED"), name: "Error", resource: "batchOperations", limit: 1, required: 3n });
+  test(`${Family.name} reads a batch once and only if every edit is well-formed`, () => {
+    // No edit is tried before all are counted and read, so having no room for one never shows.
+    const owner = new Family(1n, options(0, { maxLive: 0 }));
+    const before = held(owner), edits = [remove, add];
     const lying = new Proxy(edits, { get: (list, key) => key === "length" ? NaN : list[key] });
-    assert.throws(() => a.applyBatch(lying), TypeError);
-    assert.throws(() => a.applyBatch([...edits, { kind: "bad" }]), TypeError);
-    assert.deepEqual(a.snapshot(), before);
-    a.setLimits({ liveBindings: 1 });
-    assert.deepEqual(a.applyBatch(edits).events.map(e => e.counter), [1n, 2n]);
-    assert.deepEqual(a.applyBatch([]).events, []);
-    assert.throws(() => a.setLimits({ contextStations: 0 }), code("LIMIT_EXCEEDED"));
-    assert.equal(a.limits.contextStations, 1024);
+    for (const wrong of [lying, new Set(edits), undefined, ...[
+      { kind: "bad" }, { ...add, extra: 1 }, { ...remove, extra: 1 }, { ...remove, value: bytes(1) }, { kind: add.kind },
+      { ...add, kind: [add.kind] }, null,
+    ].map(edit => [...edits, edit])]) {
+      assert.throws(() => owner.applyBatch(wrong), TypeError);
+    }
+    assert.throws(() => owner.applyBatch(edits), { resource: "live", limit: 0, required: 1n });
+    assert.deepEqual(held(owner), before);
+    owner.setLimits({ maxLive: 1 });
+    assert.deepEqual(counters(owner.applyBatch(edits)), [1n]);
+    assert.deepEqual(owner.applyBatch([]).events, []);
+  });
+
+  test(`${Family.name} never reads payloads through other views, shared memory or a detached buffer`, () => {
+    const owner = new Family(1n, options(1));
+    const before = held(owner);
+    const detached = bytes(1);
+    structuredClone(detached, { transfer: [detached.buffer] });
+    for (const wrong of [undefined, null, ["a"], detached, new Uint8Array(new SharedArrayBuffer(4))]) {
+      for (const field of Object.keys(add).slice(1)) {
+        assert.throws(() => edit(owner, { ...add, [field]: wrong }), TypeError);
+        assert.throws(() => owner.applyBatch([add, { ...add, [field]: wrong }]), TypeError);
+      }
+      for (const read of ["has", "get", "additions"]) {
+        if (read in owner) assert.throws(() => owner[read](wrong), TypeError);
+      }
+      for (const call of [
+        () => owner.receive(wrong), () => owner.changesSince(wrong), () => Family.restore(wrong, options(2)),
+      ]) assert.throws(call, TypeError);
+    }
+    assert.deepEqual(held(owner), before);
+  });
+
+  test(`${Family.name} takes payloads and frames up to their bounds`, () => {
+    const owner = new Family(1n, options(1)), before = held(owner);
+    const field = Object.keys(add).at(-1);
+    const long = { ...add, [field]: new Uint8Array(max + 1) };
+    assert.throws(() => edit(owner, long), RangeError);
+    assert.throws(() => owner.applyBatch([add, long]), RangeError);
+    // The README tells hosts to cap what they read at this length.
+    assert.throws(() => owner.receive(new Uint8Array(70_336_572)), RangeError);
+    assert.throws(() => owner.receive(new Uint8Array(70_336_571)), { code: "InvalidFormat" });
+    assert.deepEqual(held(owner), before);
+    long[field] = new Uint8Array(max);
+    assert.deepEqual(counters(edit(owner, long)), [1n]);
+    assert.deepEqual(held(Family.restore(owner.snapshot(), options(2))), held(owner));
+  });
+
+  test(`${Family.name} makes a failed edit or batch in no part`, () => {
+    const owner = new Family(1n, options(1));
+    edit(owner, add);
+    edit(owner, remove);
+    owner.setLimits({ maxLive: 0 });
+    const before = held(owner);
+    const refused = { code: "LimitExceeded", resource: "live", limit: 0, required: 1n };
+    assert.throws(() => edit(owner, add), refused);
+    assert.throws(() => owner.applyBatch([add, remove, add]), refused);
+    assert.deepEqual(held(owner), before);
+    owner.setLimits({ maxLive: 1 });
+    assert.deepEqual(counters(edit(owner, add)), [3n]);
+    const after = held(owner);
+    assert.throws(() => owner.setLimits({ maxKeys: 5, maxVersions: 0 }), { resource: "versions", limit: 0, required: 1n });
+    assert.deepEqual(held(owner), after);
+  });
+
+  test(`${Family.name} refuses an argument that it would ignore`, () => {
+    const [owner, untried] = [1, 1].map(station => new Family(1n, options(station)));
+    edit(owner, add);
+    edit(untried, add);
+    const before = held(owner);
+    for (const limit of [0, 1, undefined]) {
+      assert.throws(() => owner.applyBatch([add], limit), TypeError);
+      assert.throws(() => owner.changesSince(owner.claim(), limit), TypeError);
+    }
+    assert.deepEqual(held(owner), before);
+    assert.deepEqual(owner.applyBatch([add]), untried.applyBatch([add]));
+  });
+
+  test(`${Family.name} takes a batch of any length`, () => {
+    const owner = new Family(scope, options(3));
+    edit(owner, add);
+    // The first edit ends what is there and adds, and no later one meets anything but its own.
+    const { change, events } = owner.applyBatch(Array(5_000).fill([add, remove]).flat());
+    const removal = Family === MultiValueRegister ? 0 : 1;
+    assert.equal(events.length, 5_000 + removal);
+    events.forEach((event, i) => assert.deepEqual(event, { scope, station: 3, counter: BigInt(i + 2) }));
+    const peer = new Family(scope, options(4));
+    assert.equal(peer.receive(owner.snapshot()), true);
+    assert.equal(peer.receive(change), false);
+    assert.deepEqual(held(peer), held(owner));
   });
 }
 
-test("identity and writer arguments reject lossy conversions and misspelled options", () => {
-  for (const id of [-1n, 1n << 128n]) assert.throws(() => new MultiValueRegister(id, options(0)), RangeError);
-  assert.throws(() => new ObservedSet({ ...identity, generation: 1n << 64n }, options(0)), RangeError);
-  assert.throws(() => new Text(1, { exclusiveStation: 0 }), TypeError);
+test("iteration shows what was there at its start", () => {
+  const set = new ObservedSet(1n, options(1)), map = new ObservedMap(1n, options(1));
+  for (const key of [bytes(2), bytes(1)]) {
+    set.insert(key);
+    map.put(key, key);
+  }
+  const [keys, entries] = [set[Symbol.iterator](), map[Symbol.iterator]()];
+  for (const owner of [set, map]) owner.remove(bytes(1));
+  assert.deepEqual([...keys], [bytes(1), bytes(2)]);
+  assert.deepEqual(Array.from(entries, ([key, read]) => [key, read.value]), [[bytes(1), bytes(1)], [bytes(2), bytes(2)]]);
+  assert.deepEqual([[...set], [...map]], [[bytes(2)], [[bytes(2), map.get(bytes(2))]]]);
+});
+
+test("a refusal is an error of its own, with fields that describe it alone", () => {
+  assert.throws(() => new Text(1n, { exclusiveStation: 1 }).insert(1, "x"), error => {
+    assert.ok(error instanceof RhapsodeError && error instanceof Error);
+    assert.deepEqual({ ...error }, { code: "InvalidRange", start: 1, end: 1, length: 0 });
+    assert.match(error.stack, /^RhapsodeError: .+\n.+ at /);
+    return error.name === "RhapsodeError" && !("station" in error) && !Object.hasOwn(error, "name");
+  });
+});
+
+test("peek reads the start of any frame", () => {
+  // Records have no type here, but a frame of a Rust peer can hold them. Nothing is verified.
+  const header = Buffer.concat([Buffer.from("RHAP\x01\x05\x04", "latin1"), Buffer.alloc(39), Buffer.of(3)]);
+  const told = { family: "records", kind: "abridged_claim", scope: { object: 0n, domain: 0n, generation: 3n } };
+  for (const frame of [header, Buffer.concat([header, bytes(1)])]) assert.deepEqual(peek(frame), told);
+  for (const wrong of [bytes(), header.subarray(0, 46), header.subarray(1)]) {
+    assert.throws(() => peek(wrong), { code: "InvalidFormat" });
+  }
+  for (const wrong of [undefined, "RHAP", [...header]]) assert.throws(() => peek(wrong), TypeError);
+});
+
+// As a test runner does, while the addon stays loaded.
+test("an error is a RhapsodeError to every load of the package", () => {
+  const require = createRequire(import.meta.url), path = require.resolve("rhapsode"), first = require(path);
+  delete require.cache[path];
+  const again = require(path);
+  require.cache[path].exports = first;
+  assert.equal(first.RhapsodeError, RhapsodeError);
+  assert.notEqual(again.RhapsodeError, RhapsodeError);
+  const known = error => error instanceof RhapsodeError && error instanceof again.RhapsodeError;
+  for (const load of [first, again]) {
+    assert.throws(() => new load.Text(1n, { exclusiveStation: 1 }).delete(0, 1), known);
+    assert.throws(() => load.peek(bytes()), known);
+  }
+  // Only a refusal has a code, so nothing else may pass for one.
+  const { prototype } = RhapsodeError;
+  for (const other of [undefined, null, "RhapsodeError", new Error(), new RhapsodeError("made"), prototype, Object.create(prototype)]) {
+    assert.ok(!(other instanceof RhapsodeError) && !(other instanceof again.RhapsodeError));
+  }
+});
+
+// In a fresh process, because the first load of the package settles where its errors are known.
+test("no prototype can take the errors of the package", () => {
+  execFileSync(process.execPath, ["-e", `
+    const assert = require("node:assert"), path = process.argv[1];
+    Object.defineProperty(Object.prototype, "refusals", { __proto__: null, get: () => [], set() {} });
+    const loads = [0, 1].map(() => (delete require.cache[path], require(path)));
+    for (const { Text } of loads) {
+      assert.throws(() => new Text(1n, { exclusiveStation: 1 }).delete(0, 1),
+        error => loads.every(({ RhapsodeError }) => error instanceof RhapsodeError));
+    }
+  `, createRequire(import.meta.url).resolve("rhapsode")]);
+});
+
+test("payloads are copied on the way in and out", () => {
+  const register = new MultiValueRegister(1n, options(1));
+  const data = Buffer.from([0, 1, 2]);
+  register.assign(data.subarray(1)).change.fill(0);
+  data.fill(3);
+  register.read().value.fill(9);
+  register.versions()[0].value.fill(9);
+  assert.deepEqual(register.read().value, bytes(1, 2));
+  const set = new ObservedSet(1n, options(1));
+  set.insert(bytes(1));
+  set.keys()[0].fill(9);
+  assert.deepEqual(set.keys(), [bytes(1)]);
+  const map = new ObservedMap(1n, options(1)), key = bytes(1);
+  map.put(key, data);
+  key.fill(9);
+  data.fill(9);
+  map.get(bytes(1)).value.fill(9);
+  assert.deepEqual(map.get(bytes(1)).value, bytes(3, 3, 3));
+});
+
+test("a map keeps each key apart, and says who gave its value", () => {
+  const map = new ObservedMap(scope, options(1)), peer = new ObservedMap(scope, options(2));
+  const [key, value] = [bytes(1, 2), bytes(3)];
+  // The spelling of an entry tells these from the next.
+  assert.deepEqual(counters(map.put(key, value)), [1n]);
+  peer.put(bytes(1), bytes(2, 3));
+  assert.equal(map.receive(peer.snapshot()), true);
+  assert.deepEqual(map.keys(), [bytes(1), key]);
+  assert.equal(map.size, 2);
+  assert.deepEqual(map.get(key), { kind: "one", versions: 1, element: { scope, station: 1, counter: 1n }, value });
+  assert.deepEqual(map.versions(bytes(1)), [{ element: { scope, station: 2, counter: 1n }, value: bytes(2, 3) }]);
+  assert.deepEqual(counters(map.remove(key)), [2n]);
+  assert.deepEqual([map.has(key), map.has(bytes(1)), map.get(key)], [false, true, { kind: "empty", versions: 0 }]);
+  assert.deepEqual(map.remove(key).events, []);
+});
+
+test("a key and its value share one bound", () => {
+  const map = new ObservedMap(1n, options(1));
+  for (const length of [0, 1, 4_092]) {
+    const key = new Uint8Array(length), before = held(map);
+    const put = extra => ({ kind: "put", key, value: new Uint8Array(4_092 - length + extra) });
+    assert.throws(() => edit(map, put(1)), RangeError);
+    assert.throws(() => map.applyBatch([put(0), put(1)]), RangeError);
+    assert.deepEqual(held(map), before);
+    edit(map, put(0));
+  }
+  assert.deepEqual(held(ObservedMap.restore(map.snapshot(), options(2))), held(map));
+});
+
+test("owners, their scope and their limits are frozen", () => {
+  const owner = new ObservedSet(scope, options(1));
+  for (const record of [owner, owner.scope, owner.limits]) assert.ok(Object.isFrozen(record));
+});
+
+test("options are plain records, so nothing misspelled or inherited selects a default", () => {
   assert.throws(() => new ObservedSet(1n, { exclusiveStation: 0, limit: 3 }), TypeError);
   assert.throws(() => new ObservedSet(1n, Object.create(options(0))), TypeError);
-  for (const station of [NaN, -1, 2 ** 32, 0.1]) {
-    assert.throws(() => new ObservedSet(1n, options(station)), RangeError);
+  assert.throws(() => new ObservedSet(1n, new Proxy(options(0), {})), TypeError);
+  assert.throws(() => new ObservedSet(1n, { get exclusiveStation() { return 0; } }), TypeError);
+  assert.throws(() => new MultiValueRegister(1n, options(0, Object.create({ maxLive: 0 }))), TypeError);
+  // None of these is an `Object.prototype`, though each has no prototype or says that it is one.
+  const hiding = { has: () => false, getPrototypeOf: () => null };
+  const posing = { __proto__: null, limits: { maxLive: 0 }, constructor: Object };
+  function Forged() {}
+  Forged.prototype = posing;
+  for (const prototype of [
+    { __proto__: null }, new Proxy({ __proto__: null, limits: { maxLive: 0 } }, hiding), new Proxy(Object.prototype, hiding),
+    posing, { ...posing, __proto__: null, constructor: Forged },
+  ]) {
+    assert.throws(() => new ObservedSet(1n, { __proto__: prototype, exclusiveStation: 0 }), /expected a plain record/);
   }
-});
-
-test("payloads are copied, bounded, and never read through detached or shared views", () => {
-  const a = new MultiValueRegister(1n, options(1));
-  const data = Buffer.from([0, 1, 2]);
-  a.assign(data.subarray(1)).change.fill(0);
-  data.fill(3);
-  a.read().value.fill(9);
-  assert.deepEqual(a.read().value, bytes(1, 2));
-  const detached = bytes(1);
-  structuredClone(detached, { transfer: [detached.buffer] });
-  for (const invalid of [undefined, null, ["a"], detached, new Uint8Array(new SharedArrayBuffer(4))]) {
-    assert.throws(() => a.assign(invalid), TypeError);
-    assert.throws(() => a.applyBatch([{ kind: "assign", value: invalid }]), TypeError);
-  }
-  assert.throws(() => a.assign(new Uint8Array(4097)), RangeError);
-  assert.equal(a.assign(new Uint8Array(4096)).events[0].counter, 2n);
-});
-
-test("partial policies retain omitted and undefined ceilings", () => {
-  const a = new ObservedSet(44n, options(0, { liveBindings: 2, contextStations: 1 }));
-  a.setLimits({ liveBindings: undefined, contextExceptions: 3 });
-  assert.deepEqual(a.limits, { liveBindings: 2, contextStations: 1, contextExceptions: 3 });
-  a.insert(bytes(1));
-  const peer = new ObservedSet(44n, options(1, { liveBindings: 0 }));
-  const frame = a.snapshot();
-  assert.throws(() => peer.receive(frame), code("LIMIT_EXCEEDED"));
-  peer.setLimits({ liveBindings: 1 });
-  assert.equal(peer.receive(frame).changed, true);
-});
-
-test("a retained dot cannot silently change its binding", () => {
-  const a = new MultiValueRegister(1n, options(1));
-  const b = new MultiValueRegister(1n, options(1));
-  const held = a.assign(bytes(1));
-  const conflict = b.assign(bytes(2));
-  assert.throws(() => a.receive(conflict.change), {
-    ...code("BINDING_CONFLICT"), element: held.events[0],
-  });
-  assert.deepEqual(a.read().value, bytes(1));
-});
-
-test("inherited configuration cannot silently select defaults", () => {
-  const inherited = Object.assign(Object.create({ maxRetained: 0 }), { exclusiveStation: 1 });
-  assert.throws(() => new Text(1n, inherited), TypeError);
-  assert.throws(() => new MultiValueRegister(1n, options(0, Object.create({ liveBindings: 0 }))), TypeError);
+  assert.equal(new ObservedSet(1n, { __proto__: null, exclusiveStation: 0 }).limits.maxLive, 16_384);
   const set = new ObservedSet(1n, options(0));
-  assert.throws(() => set.setLimits(Object.create({ contextStations: 0 })), TypeError);
-  assert.equal(set.limits.contextStations, 1024);
+  assert.throws(() => set.setLimits(Object.create({ maxStations: 0 })), TypeError);
+  assert.equal(set.limits.maxStations, 1024);
+  Object.prototype.limits = { maxLive: 0 };
+  try {
+    assert.throws(() => new ObservedSet(1n, { exclusiveStation: 0 }), TypeError);
+  } finally {
+    delete Object.prototype.limits;
+  }
+});
+
+test("an undefined ceiling is an omitted one", () => {
+  const owner = new ObservedSet(44n, options(0, { maxLive: 2, maxStations: undefined }));
+  owner.setLimits({ maxLive: undefined, maxRuns: 3 });
+  assert.deepEqual(owner.limits,
+    { maxLive: 2, maxStations: 1_024, maxRuns: 3, maxKeys: 16_384, maxVersions: 1_024 });
 });
 
 test("receipt fields bypass inherited setters for single and batch edits", () => {
@@ -224,7 +318,48 @@ test("receipt fields bypass inherited setters for single and batch edits", () =>
   assert.equal(batch.events[0].counter, 2n);
 });
 
-test("receipt allocation failure rolls back both the edit and its event allocation", () => {
+test("no inherited setter takes a field of what the package returns or throws", () => {
+  const limits = { maxLive: 2, maxStations: 3, maxRuns: 4, maxKeys: 5, maxVersions: 6 };
+  const [map, peer, set, full, other] = [
+    new ObservedMap(1n, { exclusiveStation: 1, limits }), new ObservedMap(1n, options(2)),
+    new ObservedSet(1n, options(1)), new ObservedSet(1n, options(3, { maxLive: 0 })), new ObservedSet(2n, options(4)),
+  ];
+  const key = bytes(1), damaged = set.snapshot().fill(9, 40);
+  map.put(key, bytes(2));
+  set.insert(key);
+  const thrown = act => {
+    try { act(); } catch (error) { return { ...error }; }
+    return assert.fail("nothing was thrown");
+  };
+  const show = () => [
+    map.limits, new ObservedMap({ object: 1n, domain: 2n, generation: 3n }, options(9, limits)).scope,
+    map.get(key), map.get(bytes(9)), map.versions(key), map.keys(), set.additions(key), peer.get(key), peer.versions(key),
+    thrown(() => full.insert(key)), thrown(() => other.receive(set.snapshot())), thrown(() => set.receive(damaged)),
+    thrown(() => new Text(1n, { exclusiveStation: 1 }).delete(0, 1)),
+  ];
+  peer.receive(map.snapshot());
+  peer.receive(new ObservedMap(1n, options(5)).put(key, bytes(3)).change);
+  const plain = show();
+  const names = [
+    ...Object.keys(limits), "kind", "versions", "element", "value", "scope", "object", "domain", "generation", "station", "counter",
+    "code", "resource", "limit", "required", "expected", "received", "start", "end", "length", "0", "1",
+  ];
+  let kept;
+  try {
+    for (const name of names) Object.defineProperty(Object.prototype, name, { __proto__: null, configurable: true, set() {} });
+    kept = show();
+  } finally {
+    for (const name of names) delete Object.prototype[name];
+  }
+  assert.deepEqual(kept, plain);
+  assert.deepEqual(plain[0], limits);
+  assert.equal(plain[7].versions, 2);
+  assert.deepEqual(plain.slice(9).map(({ code }) => code), [
+    "LimitExceeded", "ScopeMismatch", "ChecksumMismatch", "InvalidRange",
+  ]);
+});
+
+test("without a receipt no edit is made", () => {
   const reg = new MultiValueRegister(42n, options(1));
   const set = new ObservedSet(43n, options(1));
   reg.assign(bytes(1));
@@ -232,7 +367,6 @@ test("receipt allocation failure rolls back both the edit and its event allocati
   const snapshots = [reg.snapshot(), set.snapshot()];
   const Counters = BigUint64Array;
   try {
-    // Simulate an undersized output buffer after native encoding succeeds.
     globalThis.BigUint64Array = class extends Counters { constructor() { super(0); } };
     assert.throws(() => reg.clear(), /invalid receipt buffer/);
     assert.throws(() => set.applyBatch([

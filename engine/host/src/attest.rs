@@ -19,7 +19,7 @@ pub struct AttestSignRequest {
     pub subject_name: String,
     /// Subject UTF-8 payload (or precomputed digest text) to attest.
     pub subject_payload: String,
-    /// Builder identity URI (for example `"https://lupum.io/builders/halina-boston"`).
+    /// Builder identity URI (for example `"https://lupum.io/builders/ci-runner"`).
     #[serde(default = "default_builder_id")]
     pub builder_id: String,
     /// Input material labels/digests hashed into the Merkle provenance tree.

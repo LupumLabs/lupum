@@ -1,9 +1,10 @@
-Rhapsode 0.2.0 for Python
+Rhapsode 0.3.0 for Python
 =========================
 
 The project and its local Rust crates use MIT OR Apache-2.0.
 See LICENSE-MIT and LICENSE-APACHE. The following notices cover the
-locked dependencies of rhapsode-py and the Rust 1.98.0 native runtime.
+locked dependencies of rhapsode-py, the Rust 1.98.0 native runtime and,
+in the Windows wheel, the MinGW-w64 runtime.
 
 Locked crates
 -------------
@@ -11,7 +12,7 @@ affectus 0.2.0  MIT OR Apache-2.0
 heck 0.5.0  MIT OR Apache-2.0
 issy 0.2.0  MIT OR Apache-2.0
 libc 0.2.191  MIT OR Apache-2.0
-minerva 0.3.14  MIT OR Apache-2.0
+minerva 0.3.141  MIT OR Apache-2.0
 once_cell 1.21.4  MIT OR Apache-2.0
   Aleksey Kladov <aleksey.kladov@gmail.com>
 portable-atomic 1.15.0  Apache-2.0 OR MIT
@@ -31,9 +32,9 @@ pyo3-macros-backend 0.30.1  MIT OR Apache-2.0
   PyO3 Project and Contributors <https://github.com/PyO3>
 quote 1.0.47  MIT OR Apache-2.0
   David Tolnay <dtolnay@gmail.com>
-rhapsode 0.2.0  MIT OR Apache-2.0
-rhapsode-py 0.2.0  MIT OR Apache-2.0
-rhapsody 0.2.0  MIT OR Apache-2.0
+rhapsode 0.3.0  MIT OR Apache-2.0
+rhapsode-py 0.3.0  MIT OR Apache-2.0
+rhapsody 0.3.0  MIT OR Apache-2.0
 syn 3.0.10  MIT OR Apache-2.0
   David Tolnay <dtolnay@gmail.com>
 target-lexicon 0.13.6  Apache-2.0 WITH LLVM-exception
@@ -55,6 +56,53 @@ Unicode data in core: Copyright 1991-2024 Unicode, Inc. Unicode-3.0 (see LICENSE
 gimli: Copyright (c) 2015 The Rust Project Developers (see heck LICENSE-MIT).
 libc uses the MIT text below. adler2 uses the 0BSD text below.
 rustc-literal-escaper: The Rust Project Developers (see once_cell LICENSE-MIT).
+
+MinGW-w64 runtime from Zig 0.14.1, in the Windows wheel
+-------------------------------------------------------
+
+With exception of certain parts that are prominently marked as being
+in the Public Domain, BSD, or LGPL this Software is provided under the
+Zope Public License (ZPL) Version 2.1.
+
+Copyright (c) 2009 - 2013 by the mingw-w64 project
+
+See the AUTHORS file for the list of contributors to the mingw-w64 project.
+
+This license has been certified as open source. It has also been designated
+as GPL compatible by the Free Software Foundation (FSF).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+   1. Redistributions in source code must retain the accompanying copyright
+      notice, this list of conditions, and the following disclaimer.
+   2. Redistributions in binary form must reproduce the accompanying
+      copyright notice, this list of conditions, and the following disclaimer
+      in the documentation and/or other materials provided with the
+      distribution.
+   3. Names of the copyright holders must not be used to endorse or promote
+      products derived from this software without prior written permission
+      from the copyright holders.
+   4. The right to distribute this software or to use it for any purpose does
+      not give you the right to use Servicemarks (sm) or Trademarks (tm) of
+      the copyright holders.  Use of them is covered by separate agreement
+      with the copyright holders.
+   5. If any files are modified, you must cause the modified files to carry
+      prominent notices stating that you changed the files and the date of
+      any change.
+
+Disclaimer
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ``AS IS'' AND ANY EXPRESSED
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO
+EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,
+OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 License texts
 -------------

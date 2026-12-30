@@ -56,17 +56,27 @@ function checkAddon(platform, file) {
 }
 
 function inspect() {
-  const files = [
+  const topFiles = [
     "index.js", "index.d.ts", "target.json", "LICENSE-APACHE", "LICENSE-MIT",
     "THIRD-PARTY-NOTICES.txt", "COPYRIGHT-library.html", ...Object.values(addons),
-  ].sort();
+  ];
+  const wasmFiles = ["index.d.ts", "index.js", "package.json", "rhapsode_wasm.wasm"];
   assert.deepEqual(readdirSync(root).sort(), ["README.md", "dist", "package.json"]);
-  assert.deepEqual(readdirSync(dist).sort(), files);
+  assert.deepEqual(readdirSync(dist).sort(), [...topFiles, "wasm"].sort());
+  assert.deepEqual(readdirSync(join(dist, "wasm")).sort(), wasmFiles);
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   assert.equal(manifest.name, "rhapsode");
   assert.equal(manifest.version, JSON.parse(readFileSync("package.json", "utf8")).version);
   assert.equal(manifest.license, "(MIT OR Apache-2.0)");
-  assert.deepEqual(manifest.files.sort(), files.map(file => "dist/" + file));
+  assert.deepEqual(
+    manifest.files.sort(),
+    [...topFiles.map(file => "dist/" + file), ...wasmFiles.map(file => "dist/wasm/" + file)].sort(),
+  );
+  assert.deepEqual(manifest.exports["./wasm"], {
+    types: "./dist/wasm/index.d.ts",
+    import: "./dist/wasm/index.js",
+  });
+  assert.equal(manifest.exports["./wasm/rhapsode_wasm.wasm"], "./dist/wasm/rhapsode_wasm.wasm");
   assert.equal(manifest.dependencies, undefined);
   if (release) {
     for (const key of ["private", "scripts", "devDependencies"]) assert.equal(manifest[key], undefined);
@@ -84,7 +94,7 @@ function inspect() {
     assert.equal(text(join(dist, file)), text(join("..", file)));
   }
   const notices = text(join(dist, "THIRD-PARTY-NOTICES.txt"));
-  for (const name of ["rhapsody", "minerva", "issy", "affectus", "potentia", "neon", "libloading", "unicode-ident"]) {
+  for (const name of ["minerva", "issy", "affectus", "potentia", "neon", "libloading", "unicode-ident"]) {
     assert.match(notices, new RegExp(`^${name} [0-9]`, "m"));
   }
   assert.match(notices, /UNICODE LICENSE V3/);
@@ -99,9 +109,9 @@ try {
   inspect();
   // Keep the repository layout, so the suites find their shared fixtures.
   const tests = name => join("ts/tests", name);
-  const suites = ["text.test.mjs", "durable.test.mjs", "collections.test.mjs"].map(tests);
+  const suites = ["conformance", "text", "durable", "collections"].map(name => tests(`${name}.test.mjs`));
   const types = ["consumer.cts", "consumer.mts"].map(tests);
-  const fixtures = ["text-v1.txt", "collections-v1.txt"].map(name => join("tests/fixtures", name));
+  const fixtures = ["conformance", "frames"].map(name => `tests/fixtures/${name}.json`);
   for (const file of [...suites, ...types, ...fixtures]) {
     mkdirSync(join(consumer, dirname(file)), { recursive: true });
     copyFileSync(join("..", file), join(consumer, file));
@@ -111,6 +121,30 @@ try {
     const doc = new Text(42n, { exclusiveStation: 1 });
     doc.insert(0, "café");
     require("node:assert/strict").equal(doc.text(), "café");
+  `);
+  run("--input-type=module", "--eval", `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import { createRequire } from "node:module";
+    import { Text as NativeText } from "rhapsode";
+    import { initSync, Text as WasmText } from "rhapsode/wasm";
+
+    const require = createRequire(import.meta.url);
+    const wasmBytes = readFileSync(require.resolve("rhapsode/wasm/rhapsode_wasm.wasm"));
+    initSync(wasmBytes);
+
+    const nativeDoc = new NativeText(42n, { exclusiveStation: 1 });
+    const change = nativeDoc.insert(0, "café");
+    const wasmDoc = new WasmText(42n, { exclusiveStation: 2 });
+    try {
+      assert.equal(wasmDoc.receive(change), true);
+      const reply = wasmDoc.insert(4, "!");
+      assert.equal(nativeDoc.receive(reply), true);
+      assert.equal(wasmDoc.text(), "café!");
+      assert.equal(nativeDoc.text(), "café!");
+    } finally {
+      wasmDoc.close();
+    }
   `);
   run("--test", ...suites);
   run(resolve("node_modules/typescript/bin/tsc"),

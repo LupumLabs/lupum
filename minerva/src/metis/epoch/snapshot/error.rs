@@ -92,63 +92,6 @@ impl EpochLedgerVectorField {
     }
 }
 
-#[cfg(test)]
-mod collection_tests {
-    extern crate alloc;
-
-    use alloc::string::ToString;
-
-    use super::{EpochLedgerCollection, EpochLedgerVectorField};
-
-    #[test]
-    fn diagnostic_labels_are_stable() {
-        let cases = [
-            (EpochLedgerCollection::AdmissionBase, "admission base"),
-            (EpochLedgerCollection::AdmissionJoiners, "admission joiners"),
-            (EpochLedgerCollection::ArrivalFamily, "arrival family"),
-            (
-                EpochLedgerCollection::DepartureProposals,
-                "departure proposals",
-            ),
-            (EpochLedgerCollection::FixedWinner, "fixed winner"),
-            (EpochLedgerCollection::Family, "family"),
-            (
-                EpochLedgerCollection::HistoricalDepartures,
-                "historical departures",
-            ),
-            (EpochLedgerCollection::Lineage, "lineage"),
-            (EpochLedgerCollection::Roster, "roster"),
-            (EpochLedgerCollection::SealedCandidates, "sealed candidates"),
-            (
-                EpochLedgerCollection::SealedDeclaration,
-                "sealed declaration",
-            ),
-            (EpochLedgerCollection::SealedProtocol, "sealed protocol"),
-            (EpochLedgerCollection::WindowCandidates, "window candidates"),
-            (EpochLedgerCollection::WindowProtocol, "window protocol"),
-        ];
-        for (collection, expected) in cases {
-            assert_eq!(collection.to_string(), expected);
-        }
-    }
-
-    #[test]
-    fn vector_field_labels_are_stable() {
-        let cases = [
-            (
-                EpochLedgerVectorField::CandidateAdoptions,
-                "candidate adoptions",
-            ),
-            (EpochLedgerVectorField::CandidateCut, "candidate cut"),
-            (EpochLedgerVectorField::Confirmations, "confirmations"),
-            (EpochLedgerVectorField::SealedJoin, "sealed join"),
-        ];
-        for (field, expected) in cases {
-            assert_eq!(field.to_string(), expected);
-        }
-    }
-}
-
 /// Encode failure for an [`EpochLedgerSnapshot`](super::EpochLedgerSnapshot).
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -385,4 +328,61 @@ pub enum EpochLedgerDecodeError {
     /// Cross-field state could not have been produced by [`Epochs`](crate::metis::Epochs).
     #[error("invalid epoch-ledger state: {0}")]
     InvalidState(&'static str),
+}
+
+#[cfg(test)]
+mod collection_tests {
+    extern crate alloc;
+
+    use alloc::string::ToString;
+
+    use super::{EpochLedgerCollection, EpochLedgerVectorField};
+
+    #[test]
+    fn diagnostic_labels_are_stable() {
+        let cases = [
+            (EpochLedgerCollection::AdmissionBase, "admission base"),
+            (EpochLedgerCollection::AdmissionJoiners, "admission joiners"),
+            (EpochLedgerCollection::ArrivalFamily, "arrival family"),
+            (
+                EpochLedgerCollection::DepartureProposals,
+                "departure proposals",
+            ),
+            (EpochLedgerCollection::FixedWinner, "fixed winner"),
+            (EpochLedgerCollection::Family, "family"),
+            (
+                EpochLedgerCollection::HistoricalDepartures,
+                "historical departures",
+            ),
+            (EpochLedgerCollection::Lineage, "lineage"),
+            (EpochLedgerCollection::Roster, "roster"),
+            (EpochLedgerCollection::SealedCandidates, "sealed candidates"),
+            (
+                EpochLedgerCollection::SealedDeclaration,
+                "sealed declaration",
+            ),
+            (EpochLedgerCollection::SealedProtocol, "sealed protocol"),
+            (EpochLedgerCollection::WindowCandidates, "window candidates"),
+            (EpochLedgerCollection::WindowProtocol, "window protocol"),
+        ];
+        for (collection, expected) in cases {
+            assert_eq!(collection.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn vector_field_labels_are_stable() {
+        let cases = [
+            (
+                EpochLedgerVectorField::CandidateAdoptions,
+                "candidate adoptions",
+            ),
+            (EpochLedgerVectorField::CandidateCut, "candidate cut"),
+            (EpochLedgerVectorField::Confirmations, "confirmations"),
+            (EpochLedgerVectorField::SealedJoin, "sealed join"),
+        ];
+        for (field, expected) in cases {
+            assert_eq!(field.to_string(), expected);
+        }
+    }
 }

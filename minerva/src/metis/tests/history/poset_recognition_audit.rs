@@ -1515,11 +1515,10 @@ fn grouped(g: u32, k: u32, q: u32, front: bool) -> PosetGate {
         let core = |place: u32| place > q;
         if high.2 == 0 {
             low.0 == high.0 && low.1 < high.1 && core(low.2)
-        } else if core(high.2) {
-            (low.0 == high.0 && low.1 == high.1 && !core(low.2) && low.2 > 0)
-                || (low.0 < high.0 && core(low.2))
         } else {
-            false
+            core(high.2)
+                && ((low.0 == high.0 && low.1 == high.1 && !core(low.2) && low.2 > 0)
+                    || (low.0 < high.0 && core(low.2)))
         }
     })
 }

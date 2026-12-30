@@ -377,8 +377,8 @@ fn content_mismatched_reports_refuse_without_state_or_durable_effect() {
 }
 
 #[test]
+#[allow(clippy::cognitive_complexity)]
 #[expect(
-    clippy::cognitive_complexity,
     clippy::too_many_lines,
     reason = "the terminal-window falsifier keeps lifecycle order explicit"
 )]

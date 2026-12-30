@@ -28,9 +28,9 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "minerva"
-version = "0.3.14"
+version = "0.3.141"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d49b2cf60eaff3a28dad3e86b936db207246c42653c3087323e016df2738676c"
+checksum = "7362edfa161722d572bdae3104d46da0af105704836bd335ea077f35440a750b"
 dependencies = [
  "issy",
  "portable-atomic",
@@ -136,26 +136,27 @@ dependencies = [
 
 [[package]]
 name = "rhapsode"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minerva",
+ "rhapsody",
  "thiserror",
 ]
 
 [[package]]
 name = "rhapsode-py"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pyo3",
  "rhapsode",
- "rhapsody",
 ]
 
 [[package]]
 name = "rhapsody"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minerva",
+ "thiserror",
 ]
 
 [[package]]

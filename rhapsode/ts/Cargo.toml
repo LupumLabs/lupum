@@ -1,9 +1,9 @@
 [package]
 name = "rhapsode-node"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.98"
-description = "Node-API bindings for Minerva replicated collections"
+description = "Node-API bindings for replicated text, multi-value registers, observed sets and maps"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -13,13 +13,15 @@ test = false
 doctest = false
 
 [dependencies]
-rhapsode = { path = "..", version = "0.2.0", default-features = false, features = ["std"] }
-rhapsody = { path = "../rhapsody", version = "0.2.0" }
+rhapsode = { path = "..", version = "0.3.0", default-features = false, features = ["std"] }
 neon = "1.1.1"
 
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"
+# With `cargo rustc -- --cfg unreported_edits`, for tests alone, no edit in memory can encode its change.
+# It is no feature, or a build with all of them would have it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(unreported_edits)"] }
 
 [lints.clippy]
 all = "deny"

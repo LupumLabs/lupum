@@ -2,20 +2,21 @@
 
 use minerva::kairos::Kairos;
 use minerva::metis::{Anchor, Dot, Locus};
-use rhapsode::{DocumentId, Limits, Rhapsode, Writer};
+use rhapsode::text::{DocumentId, TextLimits};
+use rhapsode::{Text, Writer};
 
 #[test]
 fn a_paste_across_logical_rollover_matches_individual_inserts() {
-    let limits = Limits::at_most(65_537);
-    let mut seed = Rhapsode::new(DocumentId(7), Writer::assume_exclusive(0), limits);
+    let limits = TextLimits::MAX.with_max_retained(65_537);
+    let mut seed = Text::new(DocumentId(7), Writer::assume_exclusive(0), limits);
     seed.insert(0, &"x".repeat(65_533)).unwrap();
 
     // The fresh station starts at counter one but inherits the peer's rank.
     let station = u32::MAX;
     let fork = || {
-        Rhapsode::restore(
-            Writer::assume_exclusive(station),
+        Text::restore(
             seed.snapshot().clone(),
+            Writer::assume_exclusive(station),
             limits,
         )
         .unwrap()
@@ -51,11 +52,7 @@ fn a_paste_across_logical_rollover_matches_individual_inserts() {
 #[test]
 fn large_paste_avoids_per_scalar_temporary_allocations_across_rollovers() {
     let text = "x".repeat(131_072);
-    let mut owner = Rhapsode::new(
-        DocumentId(8),
-        Writer::assume_exclusive(1),
-        Limits::default(),
-    );
+    let mut owner = Text::new(DocumentId(8), Writer::assume_exclusive(1), TextLimits::MAX);
     let usage = allocation_counter::measure(|| {
         owner.insert(0, &text).unwrap();
     });
@@ -70,7 +67,7 @@ fn interior_removals_step_over_each_retained_character_once() {
     let text = "x".repeat(20_000);
     let costs = |offsets: &mut dyn Iterator<Item = usize>| -> Vec<u64> {
         let writer = Writer::assume_exclusive(1);
-        let mut owner = Rhapsode::new(DocumentId(9), writer, Limits::default());
+        let mut owner = Text::new(DocumentId(9), writer, TextLimits::MAX);
         owner.insert(0, &text).unwrap();
         let mut delete = |at| {
             allocation_counter::measure(|| {

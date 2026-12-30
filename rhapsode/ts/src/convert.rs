@@ -4,18 +4,16 @@ use std::rc::Rc;
 
 use neon::{
     prelude::*,
-    types::{JsBigInt, buffer::TypedArray},
+    types::{JsBigInt, JsFloat64Array, buffer::TypedArray},
 };
-use rhapsody::{ElementId, Identity, Limits, SyncLimits, wire::WireLimits};
+use rhapsode::FrameError;
+use rhapsode::collections::{CollectionLimits, FrameLimits};
+use rhapsode::domain::{Dot, Scope};
+use rhapsode::text::TextLimits;
+
+use crate::record::record;
 
 pub type Bytes = Rc<[u8]>;
-
-pub const MAX_BATCH: usize = 1_024;
-const MAX_ITEM: usize = 4_096;
-const MAX_LIMITS: Limits = Limits::new(16_384, 4_096, 65_536);
-// A saturated store holds at most 64 MiB of payloads. Allow room for
-// framing, station rows, sparse contexts and live dots.
-const MAX_FRAME: usize = 72 << 20;
 
 pub fn count(cx: &mut FunctionContext, index: usize, field: &str, max: usize) -> NeonResult<usize> {
     let n = cx.argument::<JsNumber>(index)?.value(cx);
@@ -25,32 +23,51 @@ pub fn count(cx: &mut FunctionContext, index: usize, field: &str, max: usize) ->
     Ok(n as usize)
 }
 
-pub fn identity(cx: &mut FunctionContext) -> NeonResult<Identity> {
-    let object = bigint(cx, 0, "object")?;
-    let domain = bigint(cx, 1, "domain")?;
-    let generation = cx
-        .argument::<JsBigInt>(2)?
-        .to_u64(cx)
-        .or_else(|_| cx.throw_range_error("generation must fit u64"))?;
-    Ok(Identity::new(object, domain, generation))
+pub fn given_scope(cx: &mut FunctionContext, index: usize) -> NeonResult<Scope> {
+    Ok(Scope {
+        object: bigint(cx, index, "object")?,
+        domain: bigint(cx, index + 1, "domain")?,
+        generation: cx
+            .argument::<JsBigInt>(index + 2)?
+            .to_u64(cx)
+            .or_else(|_| cx.throw_range_error("generation must fit u64"))?,
+    })
 }
 
-pub fn limits(cx: &mut FunctionContext, i: usize) -> NeonResult<Limits> {
-    Ok(Limits::new(
-        count(cx, i, "liveBindings", MAX_LIMITS.live_bindings)?,
-        count(cx, i + 1, "contextStations", MAX_LIMITS.context_stations)?,
-        count(
-            cx,
-            i + 2,
-            "contextExceptions",
-            MAX_LIMITS.context_exceptions,
-        )?,
-    ))
+/// The ceilings in the order of their arguments, each with the most that a caller may give. Keys
+/// and versions are never more than live bindings.
+fn ceilings(limits: &mut CollectionLimits) -> [(&'static str, &mut usize, usize); 5] {
+    let most = FrameLimits::default();
+    [
+        ("maxLive", &mut limits.max_live, most.max_live),
+        ("maxStations", &mut limits.max_stations, most.max_stations),
+        ("maxRuns", &mut limits.max_runs, most.max_runs),
+        ("maxKeys", &mut limits.max_keys, most.max_live),
+        ("maxVersions", &mut limits.max_versions, most.max_live),
+    ]
 }
 
-pub fn sync_limits(cx: &mut FunctionContext) -> NeonResult<SyncLimits> {
-    let visits = count(cx, 2, "deltaDotVisits", 1_048_576)?;
-    Ok(SyncLimits::new(visits, limits(cx, 3)?))
+/// Replaces the ceilings that are given.
+pub fn limits(
+    cx: &mut FunctionContext,
+    index: usize,
+    mut held: CollectionLimits,
+) -> NeonResult<CollectionLimits> {
+    for (index, (name, ceiling, most)) in (index..).zip(ceilings(&mut held)) {
+        if !cx.argument::<JsValue>(index)?.is_a::<JsUndefined, _>(cx) {
+            *ceiling = count(cx, index, name, most)?;
+        }
+    }
+    Ok(held)
+}
+
+/// The ceilings held, in the order in which `limits` takes them.
+pub fn held_limits<'a>(
+    cx: &mut Cx<'a>,
+    mut held: CollectionLimits,
+) -> JsResult<'a, JsFloat64Array> {
+    let held = ceilings(&mut held).map(|(_, ceiling, _)| *ceiling as f64);
+    JsFloat64Array::from_slice(cx, &held)
 }
 
 fn bytes<'a>(cx: &'a mut Cx, view: Handle<JsUint8Array>, max: usize) -> NeonResult<&'a [u8]> {
@@ -64,51 +81,59 @@ fn bytes<'a>(cx: &'a mut Cx, view: Handle<JsUint8Array>, max: usize) -> NeonResu
     Ok(view.as_slice(cx))
 }
 
-pub fn item(cx: &mut Cx, view: Handle<JsUint8Array>) -> NeonResult<Bytes> {
-    bytes(cx, view, MAX_ITEM).map(Bytes::from)
+/// What a frame says it is.
+pub fn peek(mut cx: FunctionContext) -> JsResult<JsObject> {
+    let view = cx.argument::<JsUint8Array>(0)?;
+    let header = rhapsode::peek(bytes(&mut cx, view, usize::MAX)?);
+    let header = header.or_else(|e| crate::error::frame(&mut cx, e))?;
+    let family = cx.string(header.family.name()).upcast();
+    let kind = cx.string(header.kind.name()).upcast();
+    let scope = scope(&mut cx, header.scope)?.upcast();
+    record(
+        &mut cx,
+        &[("family", family), ("kind", kind), ("scope", scope)],
+    )
 }
 
+pub fn item(cx: &mut Cx, view: Handle<JsUint8Array>) -> NeonResult<Bytes> {
+    bytes(cx, view, FrameLimits::default().max_item_bytes).map(Bytes::from)
+}
+
+/// Reads a frame of a collection.
 pub fn decode<T>(
     cx: &mut FunctionContext,
     index: usize,
-    limits: Limits,
-    parse: fn(&[u8], WireLimits) -> Result<T, rhapsody::wire::WireError>,
+    parse: impl FnOnce(&[u8], FrameLimits) -> Result<T, FrameError>,
 ) -> NeonResult<T> {
+    let bounds = FrameLimits::default();
     let view = cx.argument::<JsUint8Array>(index)?;
-    let frame = bytes(cx, view, MAX_FRAME)?;
-    parse(frame, WireLimits::new(MAX_FRAME, MAX_ITEM, limits))
-        .or_else(|e| crate::error::wire(cx, e))
+    let frame = bytes(cx, view, bounds.max_bytes())?;
+    parse(frame, bounds).or_else(|e| crate::error::frame(cx, e))
 }
 
-pub fn scope<'a>(cx: &mut Cx<'a>, id: Identity) -> JsResult<'a, JsObject> {
-    let out = cx.empty_object();
-    let object = JsBigInt::from_u128(cx, id.object());
-    let domain = JsBigInt::from_u128(cx, id.domain());
-    let generation = JsBigInt::from_u64(cx, id.generation());
-    out.set(cx, "object", object)?;
-    out.set(cx, "domain", domain)?;
-    out.set(cx, "generation", generation)?;
-    Ok(out)
+pub fn scope<'a>(cx: &mut Cx<'a>, id: Scope) -> JsResult<'a, JsObject> {
+    let object = JsBigInt::from_u128(cx, id.object).upcast();
+    let domain = JsBigInt::from_u128(cx, id.domain).upcast();
+    let generation = JsBigInt::from_u64(cx, id.generation).upcast();
+    record(
+        cx,
+        &[
+            ("object", object),
+            ("domain", domain),
+            ("generation", generation),
+        ],
+    )
 }
 
-pub fn element<'a>(cx: &mut Cx<'a>, id: ElementId) -> JsResult<'a, JsObject> {
-    let out = cx.empty_object();
-    let identity = scope(cx, id.identity())?;
-    let station = cx.number(id.station());
-    let counter = JsBigInt::from_u64(cx, id.counter());
-    out.set(cx, "identity", identity)?;
-    out.set(cx, "station", station)?;
-    out.set(cx, "counter", counter)?;
-    Ok(out)
-}
-
-pub fn events<'a>(cx: &mut Cx<'a>, ids: &[ElementId]) -> JsResult<'a, JsArray> {
-    let array = JsArray::new(cx, ids.len());
-    for (i, &id) in ids.iter().enumerate() {
-        let value = element(cx, id)?;
-        array.set(cx, i as u32, value)?;
-    }
-    Ok(array)
+/// A dot within the scope of its replica.
+pub fn element<'a>(cx: &mut Cx<'a>, id: Scope, dot: Dot) -> JsResult<'a, JsObject> {
+    let scope = scope(cx, id)?.upcast();
+    let station = cx.number(dot.station()).upcast();
+    let counter = JsBigInt::from_u64(cx, dot.counter()).upcast();
+    record(
+        cx,
+        &[("scope", scope), ("station", station), ("counter", counter)],
+    )
 }
 
 pub fn bigint(cx: &mut FunctionContext, index: usize, field: &str) -> NeonResult<u128> {
@@ -129,7 +154,7 @@ pub fn string(cx: &mut FunctionContext, index: usize, max_units: usize) -> NeonR
 }
 
 pub fn replacement(cx: &mut FunctionContext, index: usize) -> NeonResult<String> {
-    let max = rhapsode::Limits::MAX_RETAINED;
+    let max = TextLimits::MAX.max_retained();
     let text = string(cx, index, 2 * max)?;
     if text.chars().nth(max).is_some() {
         return cx.throw_range_error("replacement exceeds 1,000,000 characters");
@@ -140,61 +165,37 @@ pub fn replacement(cx: &mut FunctionContext, index: usize) -> NeonResult<String>
 pub fn snapshot(
     cx: &mut FunctionContext,
     index: usize,
-    limits: rhapsode::Limits,
-) -> NeonResult<rhapsode::Snapshot> {
+    limits: TextLimits,
+) -> NeonResult<rhapsode::text::Snapshot> {
     let view = cx.argument::<JsUint8Array>(index)?;
-    let frame = bytes(cx, view, rhapsode::Snapshot::MAX_BYTES)?;
-    rhapsode::Snapshot::from_bytes(frame, limits).or_else(|e| crate::error::frame(cx, e))
+    let frame = bytes(cx, view, TextLimits::MAX.max_bytes())?;
+    rhapsode::text::Snapshot::from_bytes(frame, limits).or_else(|e| crate::error::frame(cx, e))
 }
 
-pub fn update(
+pub fn change(
     cx: &mut FunctionContext,
     index: usize,
-    limits: rhapsode::Limits,
-) -> NeonResult<rhapsode::Update> {
+    limits: TextLimits,
+) -> NeonResult<rhapsode::text::Change> {
     let view = cx.argument::<JsUint8Array>(index)?;
-    let frame = bytes(cx, view, rhapsode::Update::MAX_BYTES)?;
-    rhapsode::Update::from_bytes(frame, limits).or_else(|e| crate::error::frame(cx, e))
+    let frame = bytes(cx, view, TextLimits::MAX.max_bytes())?;
+    rhapsode::text::Change::from_bytes(frame, limits).or_else(|e| crate::error::frame(cx, e))
 }
 
 pub fn claim(
     cx: &mut FunctionContext,
     index: usize,
-    limits: rhapsode::Limits,
-) -> NeonResult<rhapsode::Claim> {
+    limits: TextLimits,
+) -> NeonResult<rhapsode::text::Claim> {
     let view = cx.argument::<JsUint8Array>(index)?;
-    let frame = bytes(cx, view, rhapsode::Claim::MAX_BYTES)?;
-    rhapsode::Claim::from_bytes(frame, limits).or_else(|e| crate::error::frame(cx, e))
+    let frame = bytes(cx, view, TextLimits::MAX.max_claim_bytes())?;
+    rhapsode::text::Claim::from_bytes(frame, limits).or_else(|e| crate::error::frame(cx, e))
 }
 
 pub fn encoded<'a>(
     cx: &mut Cx<'a>,
-    frame: Result<Vec<u8>, rhapsode::FrameError>,
+    frame: Result<Vec<u8>, FrameError>,
 ) -> JsResult<'a, JsUint8Array> {
     let bytes = frame.or_else(|e| crate::error::frame(cx, e))?;
     JsUint8Array::from_slice(cx, &bytes)
-}
-
-// A snapshot can be merged as a full change. Only restore installs it as
-// recovery state. Ordinary receive still enforces the local writer frontier.
-pub fn register_input(
-    frame: &[u8],
-    limits: WireLimits,
-) -> Result<rhapsody::RegisterChange<Bytes>, rhapsody::wire::WireError> {
-    use rhapsody::wire::*;
-    match decode_register_change(frame, limits) {
-        Err(WireError::WrongKind) => decode_register_snapshot(frame, limits).map(Into::into),
-        result => result,
-    }
-}
-
-pub fn set_input(
-    frame: &[u8],
-    limits: WireLimits,
-) -> Result<rhapsody::SetChange<Bytes>, rhapsody::wire::WireError> {
-    use rhapsody::wire::*;
-    match decode_set_change(frame, limits) {
-        Err(WireError::WrongKind) => decode_set_snapshot(frame, limits).map(Into::into),
-        result => result,
-    }
 }

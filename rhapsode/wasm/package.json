@@ -1,0 +1,43 @@
+{
+  "name": "@rhapsode/wasm",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Freestanding WebAssembly bindings for Rhapsode CRDTs (bundled into the rhapsode npm package as rhapsode/wasm)",
+  "author": "Lupum <hello@lupum.io>",
+  "license": "(MIT OR Apache-2.0)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LupumLabs/lupum.git",
+    "directory": "rhapsode/wasm"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./rhapsode_wasm.wasm": "./dist/rhapsode_wasm.wasm"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "README.md",
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/rhapsode_wasm.wasm",
+    "dist/LICENSE-MIT",
+    "dist/LICENSE-APACHE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs && tsc",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test tests/size.test.mjs tests/conformance.test.mjs tests/usability.test.mjs tests/faults.test.mjs tests/browser.test.mjs && npm run test:types",
+    "test:types": "tsc --strict --noEmit --target ES2022 --module NodeNext tests/consumer.mts tests/consumer-dom.mts && tsc --strict --noEmit --target ES2022 --lib ES2022,ESNext.Disposable --types node --module NodeNext tests/consumer.mts"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  }
+}

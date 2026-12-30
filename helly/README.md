@@ -4,7 +4,7 @@ Bounded agreement certificates for immutable partial assignments. `helly` is `#!
 
 ## Overview
 
-A `Binding` constrains a key to a single value. A family of bindings agrees when every pair with equal keys also has equal values—in which case their union extends to a joint partial assignment. Equivalently, the sets of total assignments extending these constraints satisfy the **2-Helly property**: pairwise consistency suffices for a common extension.
+A `Binding` constrains a key to a single value. A family of bindings agrees when every pair with equal keys also has equal values, in which case their union extends to a joint partial assignment. Equivalently, the sets of total assignments extending these constraints satisfy the **2-Helly property**: pairwise consistency suffices for a common extension.
 
 ```rust
 use helly::{Binding, Outcome, check};

@@ -1,286 +1,225 @@
 //! Synchronous Node-API owners. Parse inputs before borrowing a replica and
-//! release every borrow before constructing JavaScript output.
+//! release every borrow before anything that can run JavaScript.
 
 use std::cell::RefCell;
 
 use neon::prelude::*;
-use rhapsody::{
-    Applied, Identity, Limits, MultiValueRegister, ObservedSet, RegisterEdit, SetEdit, SyncMode,
-    SyncResponse, Writer,
-    wire::{self, WireError},
+use rhapsode::collections::{
+    Change, Claim, CollectionError, CollectionLimits, Frame, FrameLimits, MultiValueRegister,
+    ObservedMap, ObservedSet, Snapshot,
 };
+use rhapsode::domain::{Scope, Writer};
 
 mod convert;
 #[cfg(unix)]
 mod durable;
+mod edit;
 mod error;
 mod read;
+mod record;
 mod text;
 
-use convert::{Bytes, MAX_BATCH, count, decode, item, limits, scope, sync_limits};
+use convert::{Bytes, count, decode, encoded};
 
 type Register = MultiValueRegister<Bytes>;
 type Set = ObservedSet<Bytes>;
+type Map = ObservedMap<Bytes, Bytes>;
 
 enum Replica {
     Register(RefCell<Register>),
     Set(RefCell<Set>),
+    Map(RefCell<Map>),
 }
 
 impl Finalize for Replica {}
 type Owner = JsBox<Replica>;
 
-impl Replica {
-    fn limits(&self) -> Limits {
-        match self {
-            Self::Register(r) => r.borrow().limits(),
-            Self::Set(s) => s.borrow().limits(),
+/// Does the same with a replica of any type.
+macro_rules! each {
+    ($owner:expr, $replica:ident => $do:expr) => {
+        match $owner {
+            Replica::Register($replica) => $do,
+            Replica::Set($replica) => $do,
+            Replica::Map($replica) => $do,
         }
+    };
+}
+
+impl Replica {
+    fn scope(&self) -> Scope {
+        each!(self, r => r.borrow().scope())
     }
 
-    fn identity(&self) -> Identity {
-        match self {
-            Self::Register(r) => r.borrow().identity(),
-            Self::Set(s) => s.borrow().identity(),
-        }
+    fn limits(&self) -> CollectionLimits {
+        each!(self, r => r.borrow().limits())
     }
 }
 
-fn authority(cx: &mut FunctionContext, index: usize) -> NeonResult<(Writer, Limits)> {
-    let station = count(cx, index, "exclusiveStation", u32::MAX as usize)?;
-    Ok((
-        Writer::assume_exclusive(station as u32),
-        limits(cx, index + 1)?,
-    ))
+/// Goes on from a snapshot, or starts empty under a scope.
+fn open<T, R, F>(
+    cx: &mut FunctionContext,
+    new: fn(Scope, Writer, CollectionLimits) -> T,
+    restore: fn(Snapshot<R, F>, Writer, CollectionLimits) -> Result<T, CollectionError>,
+) -> NeonResult<RefCell<T>>
+where
+    Snapshot<R, F>: Frame,
+{
+    let restores = cx.argument::<JsBoolean>(0)?.value(cx);
+    let station = count(cx, 1, "exclusiveStation", u32::MAX as usize)?;
+    let writer = Writer::assume_exclusive(station as u32);
+    let limits = convert::limits(cx, 2, CollectionLimits::default())?;
+    let replica = if restores {
+        let snapshot = decode(cx, 7, Snapshot::from_bytes)?;
+        let id = snapshot.scope();
+        restore(snapshot, writer, limits).or_else(|e| error::collection(cx, id, e))?
+    } else {
+        new(convert::given_scope(cx, 7)?, writer, limits)
+    };
+    Ok(RefCell::new(replica))
 }
 
 fn register(mut cx: FunctionContext) -> JsResult<Owner> {
-    let id = convert::identity(&mut cx)?;
-    let (writer, limits) = authority(&mut cx, 3)?;
-    Ok(cx.boxed(Replica::Register(RefCell::new(Register::new(
-        id, writer, limits,
-    )))))
+    let replica = open(&mut cx, Register::new, Register::restore)?;
+    Ok(cx.boxed(Replica::Register(replica)))
 }
 
 fn set(mut cx: FunctionContext) -> JsResult<Owner> {
-    let id = convert::identity(&mut cx)?;
-    let (writer, limits) = authority(&mut cx, 3)?;
-    Ok(cx.boxed(Replica::Set(RefCell::new(Set::new(id, writer, limits)))))
+    let replica = open(&mut cx, Set::new, Set::restore)?;
+    Ok(cx.boxed(Replica::Set(replica)))
 }
 
-fn resume_register(mut cx: FunctionContext) -> JsResult<Owner> {
-    let (writer, limits) = authority(&mut cx, 1)?;
-    let snapshot = decode(&mut cx, 0, limits, wire::decode_register_snapshot)?;
-    let r = Register::resume(snapshot, writer, limits).or_else(|e| error::domain(&mut cx, e))?;
-    Ok(cx.boxed(Replica::Register(RefCell::new(r))))
+fn map(mut cx: FunctionContext) -> JsResult<Owner> {
+    let replica = open(&mut cx, Map::new, Map::restore)?;
+    Ok(cx.boxed(Replica::Map(replica)))
 }
 
-fn resume_set(mut cx: FunctionContext) -> JsResult<Owner> {
-    let (writer, limits) = authority(&mut cx, 1)?;
-    let snapshot = decode(&mut cx, 0, limits, wire::decode_set_snapshot)?;
-    let s = Set::resume(snapshot, writer, limits).or_else(|e| error::domain(&mut cx, e))?;
-    Ok(cx.boxed(Replica::Set(RefCell::new(s))))
-}
-
-fn identity(mut cx: FunctionContext) -> JsResult<JsObject> {
+fn scope(mut cx: FunctionContext) -> JsResult<JsObject> {
     let owner = cx.argument::<Owner>(0)?;
-    let id = owner.identity();
-    scope(&mut cx, id)
+    convert::scope(&mut cx, owner.scope())
+}
+
+fn limits(mut cx: FunctionContext) -> JsResult<JsFloat64Array> {
+    let owner = cx.argument::<Owner>(0)?;
+    convert::held_limits(&mut cx, owner.limits())
 }
 
 fn set_limits(mut cx: FunctionContext) -> JsResult<JsUndefined> {
     let owner = cx.argument::<Owner>(0)?;
-    let next = limits(&mut cx, 1)?;
-    let result = match &**owner {
-        Replica::Register(r) => r.borrow_mut().set_limits(next),
-        Replica::Set(s) => s.borrow_mut().set_limits(next),
-    };
-    result.or_else(|e| error::domain(&mut cx, e))?;
+    let next = convert::limits(&mut cx, 1, owner.limits())?;
+    each!(&**owner, r => r.borrow_mut().set_limits(next))
+        .or_else(|e| error::collection(&mut cx, owner.scope(), e))?;
     Ok(cx.undefined())
-}
-
-fn encoded<'a>(cx: &mut Cx<'a>, frame: Result<Vec<u8>, WireError>) -> JsResult<'a, JsUint8Array> {
-    let bytes = frame.or_else(|e| error::wire(cx, e))?;
-    JsUint8Array::from_slice(cx, &bytes)
-}
-
-// Stage on a private copy of this writer's current record. No other writer
-// handle escapes. Only publish after the encoded change and counters fit.
-fn finish<'a, C>(
-    cx: &mut FunctionContext<'a>,
-    result: Result<Applied<C>, rhapsody::Error>,
-    encode: fn(&C) -> Result<Vec<u8>, WireError>,
-) -> JsResult<'a, JsUint8Array> {
-    use neon::types::buffer::TypedArray;
-
-    let applied = result.or_else(|e| error::domain(cx, e))?;
-    let change = encoded(cx, encode(applied.change()))?;
-    let mut counters = cx.argument::<JsBigUint64Array>(3)?;
-    let buffer: Handle<JsValue> = counters.buffer(cx).upcast();
-    if !buffer.is_a::<JsArrayBuffer, _>(cx) || counters.len(cx) != applied.events().len() {
-        return cx.throw_type_error("invalid receipt buffer");
-    }
-    for (counter, event) in counters.as_mut_slice(cx).iter_mut().zip(applied.events()) {
-        *counter = event.counter();
-    }
-    Ok(change)
-}
-
-fn batch(mut cx: FunctionContext) -> JsResult<JsUint8Array> {
-    let owner = cx.argument::<Owner>(0)?;
-    let edits = cx.argument::<JsArray>(1)?;
-    let max = count(&mut cx, 2, "maxOperations", MAX_BATCH)?;
-    let len = edits.len(&mut cx);
-    if len as usize > max {
-        return error::domain(
-            &mut cx,
-            rhapsody::Error::LimitExceeded {
-                resource: rhapsody::Resource::BatchOperations,
-                limit: max,
-                required: len.into(),
-            },
-        );
-    }
-    match &**owner {
-        Replica::Register(r) => {
-            let mut parsed = Vec::with_capacity(len as usize);
-            for i in 0..len {
-                let value: Handle<JsValue> = edits.get(&mut cx, i)?;
-                parsed.push(if value.is_a::<JsNull, _>(&mut cx) {
-                    RegisterEdit::Clear
-                } else {
-                    let view = value.downcast_or_throw::<JsUint8Array, _>(&mut cx)?;
-                    RegisterEdit::Assign(item(&mut cx, view)?)
-                });
-            }
-            let draft = {
-                let current = r.borrow();
-                Register::resume(
-                    current.snapshot(),
-                    Writer::assume_exclusive(current.writer_station()),
-                    current.limits(),
-                )
-            };
-            let mut draft = draft.or_else(|e| error::domain(&mut cx, e))?;
-            let result = draft.apply_batch(parsed, max);
-            let change = finish(&mut cx, result, wire::encode_register_change)?;
-            *r.borrow_mut() = draft;
-            Ok(change)
-        }
-        Replica::Set(s) => {
-            let mut parsed = Vec::with_capacity(len as usize);
-            for i in 0..len {
-                let pair: Handle<JsArray> = edits.get(&mut cx, i)?;
-                let insert: Handle<JsBoolean> = pair.get(&mut cx, 0)?;
-                let view: Handle<JsUint8Array> = pair.get(&mut cx, 1)?;
-                let key = item(&mut cx, view)?;
-                parsed.push(if insert.value(&mut cx) {
-                    SetEdit::Insert(key)
-                } else {
-                    SetEdit::Remove(key)
-                });
-            }
-            let draft = {
-                let current = s.borrow();
-                Set::resume(
-                    current.snapshot(),
-                    Writer::assume_exclusive(current.writer_station()),
-                    current.limits(),
-                )
-            };
-            let mut draft = draft.or_else(|e| error::domain(&mut cx, e))?;
-            let result = draft.apply_batch(parsed, max);
-            let change = finish(&mut cx, result, wire::encode_set_change)?;
-            *s.borrow_mut() = draft;
-            Ok(change)
-        }
-    }
 }
 
 fn snapshot(mut cx: FunctionContext) -> JsResult<JsUint8Array> {
     let owner = cx.argument::<Owner>(0)?;
-    let frame = match &**owner {
-        Replica::Register(r) => wire::encode_register_snapshot(&r.borrow().snapshot()),
-        Replica::Set(s) => wire::encode_set_snapshot(&s.borrow().snapshot()),
-    };
+    let frame = each!(&**owner, r => r.borrow().snapshot().to_bytes(FrameLimits::default()));
     encoded(&mut cx, frame)
 }
 
 fn claim(mut cx: FunctionContext) -> JsResult<JsUint8Array> {
     let owner = cx.argument::<Owner>(0)?;
-    let frame = match &**owner {
-        Replica::Register(r) => wire::encode_register_claim(&r.borrow().claim()),
-        Replica::Set(s) => wire::encode_set_claim(&s.borrow().claim()),
-    };
+    let frame = each!(&**owner, r => r.borrow().claim().to_bytes(FrameLimits::default()));
     encoded(&mut cx, frame)
 }
 
-fn response<'a, C>(
-    cx: &mut Cx<'a>,
-    result: Result<SyncResponse<C>, rhapsody::Error>,
-    encode: fn(&C) -> Result<Vec<u8>, WireError>,
-) -> JsResult<'a, JsObject> {
-    let reply = result.or_else(|e| error::domain(cx, e))?;
-    let change = encoded(cx, encode(reply.change()))?;
-    let out = cx.empty_object();
-    let mode = match reply.mode() {
-        SyncMode::Delta => "delta",
-        SyncMode::FullState => "fullState",
-        _ => "unknown",
-    };
-    out.prop(cx, "mode").set(mode)?;
-    out.set(cx, "change", change)?;
-    Ok(out)
-}
-
-fn changes_since(mut cx: FunctionContext) -> JsResult<JsObject> {
+fn changes_since(mut cx: FunctionContext) -> JsResult<JsUint8Array> {
     let owner = cx.argument::<Owner>(0)?;
-    let sync = sync_limits(&mut cx)?;
-    let limits = owner.limits();
-    match &**owner {
-        Replica::Register(r) => {
-            let claim = decode(&mut cx, 1, limits, wire::decode_register_claim)?;
-            let result = r.borrow().changes_since(&claim, sync);
-            response(&mut cx, result, wire::encode_register_change)
-        }
-        Replica::Set(s) => {
-            let claim = decode(&mut cx, 1, limits, wire::decode_set_claim)?;
-            let result = s.borrow().changes_since(&claim, sync);
-            response(&mut cx, result, wire::encode_set_change)
-        }
-    }
+    let frame = each!(&**owner, r => {
+        let claim = decode(&mut cx, 1, Claim::from_bytes)?;
+        let change = r.borrow().changes_since(&claim);
+        change
+            .or_else(|e| error::collection(&mut cx, owner.scope(), e))?
+            .to_bytes(FrameLimits::default())
+    });
+    encoded(&mut cx, frame)
 }
 
 fn receive(mut cx: FunctionContext) -> JsResult<JsBoolean> {
     let owner = cx.argument::<Owner>(0)?;
-    let limits = owner.limits();
-    let result = match &**owner {
-        Replica::Register(r) => {
-            let change = decode(&mut cx, 1, limits, convert::register_input)?;
-            r.borrow_mut().receive(&change)
-        }
-        Replica::Set(s) => {
-            let change = decode(&mut cx, 1, limits, convert::set_input)?;
-            s.borrow_mut().receive(&change)
-        }
+    let result = each!(&**owner, r => {
+        let change = decode(&mut cx, 1, Change::from_bytes)?;
+        r.borrow_mut().receive(&change)
+    });
+    let received = result.or_else(|e| error::collection(&mut cx, owner.scope(), e))?;
+    Ok(cx.boolean(received))
+}
+
+fn set_receive_delta(mut cx: FunctionContext) -> JsResult<JsObject> {
+    let owner = cx.argument::<Owner>(0)?;
+    let scope = owner.scope();
+    let Replica::Set(s) = &**owner else {
+        return cx.throw_type_error("expected ObservedSet");
     };
-    let receipt = result.or_else(|e| error::domain(&mut cx, e))?;
-    Ok(cx.boolean(receipt.changed()))
+    let change = decode(&mut cx, 1, Change::from_bytes)?;
+    let result = s.borrow_mut().receive_delta(&change);
+    let delta = result.or_else(|e| error::collection(&mut cx, scope, e))?;
+    cx.try_catch(|cx| {
+        let added = record::array(cx, delta.added, |cx, key| {
+            JsUint8Array::from_slice(cx, &key)
+        })?
+        .upcast();
+        let removed = record::array(cx, delta.removed, |cx, key| {
+            JsUint8Array::from_slice(cx, &key)
+        })?
+        .upcast();
+        let out = record::record(cx, &[("added", added), ("removed", removed)])?;
+        #[cfg(unreported_edits)]
+        {
+            let _ = out;
+            return cx.throw_error("injected delta build failure");
+        }
+        #[cfg(not(unreported_edits))]
+        Ok(out)
+    })
+    .or_else(|_| error::delta_unavailable(&mut cx))
+}
+
+fn map_receive_delta(mut cx: FunctionContext) -> JsResult<JsObject> {
+    let owner = cx.argument::<Owner>(0)?;
+    let scope = owner.scope();
+    let Replica::Map(m) = &**owner else {
+        return cx.throw_type_error("expected ObservedMap");
+    };
+    let change = decode(&mut cx, 1, Change::from_bytes)?;
+    let result = m.borrow_mut().receive_delta(&change);
+    let delta = result.or_else(|e| error::collection(&mut cx, scope, e))?;
+    cx.try_catch(|cx| {
+        let changes = record::array(cx, delta.changes, |cx, entry| {
+            let key = JsUint8Array::from_slice(cx, &entry.key)?.upcast();
+            let change = read::shown(cx, scope, entry.change.into())?.upcast();
+            record::record(cx, &[("key", key), ("change", change)])
+        })?
+        .upcast();
+        let out = record::record(cx, &[("changes", changes)])?;
+        #[cfg(unreported_edits)]
+        {
+            let _ = out;
+            return cx.throw_error("injected delta build failure");
+        }
+        #[cfg(not(unreported_edits))]
+        Ok(out)
+    })
+    .or_else(|_| error::delta_unavailable(&mut cx))
 }
 
 #[neon::main]
 fn main(mut cx: ModuleContext) -> NeonResult<()> {
+    cx.export_function("setMakers", record::set_makers)?;
+    cx.export_function("peek", convert::peek)?;
     cx.export_function("register", register)?;
     cx.export_function("set", set)?;
-    cx.export_function("resumeRegister", resume_register)?;
-    cx.export_function("resumeSet", resume_set)?;
-    cx.export_function("identity", identity)?;
+    cx.export_function("map", map)?;
+    cx.export_function("scope", scope)?;
+    cx.export_function("limits", limits)?;
     cx.export_function("setLimits", set_limits)?;
-    cx.export_function("batch", batch)?;
+    cx.export_function("batch", edit::batch)?;
     cx.export_function("snapshot", snapshot)?;
     cx.export_function("claim", claim)?;
     cx.export_function("changesSince", changes_since)?;
     cx.export_function("receive", receive)?;
+    cx.export_function("setReceiveDelta", set_receive_delta)?;
+    cx.export_function("mapReceiveDelta", map_receive_delta)?;
     read::export(&mut cx)?;
     #[cfg(unix)]
     durable::export(&mut cx)?;
