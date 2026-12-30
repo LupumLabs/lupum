@@ -17,6 +17,14 @@
 //!   `content.approve == true`, and exact constant-time match on the single-use token.
 
 use core::fmt;
+#[cfg(not(any(unix, test)))]
+use std::io;
+#[cfg(any(unix, test))]
+use std::{
+    fs::File,
+    io::{self, Read as _},
+    path::Path,
+};
 
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -26,6 +34,32 @@ use crate::{canon::Digest, policy::SourceRegistry};
 
 const PREFIX: &str = "release:";
 const TOKEN_DOMAIN: &[u8] = b"wolfgang-mcp:release-token:v1";
+
+/// Fills `out` with cryptographically secure bytes from the operating system, failing closed
+/// when OS entropy is unavailable instead of degrading to a non-cryptographic fallback.
+pub fn fill_os_random(out: &mut [u8]) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        fill_os_random_from(Path::new("/dev/urandom"), out)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = out;
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "operating system CSPRNG requires /dev/urandom on this target",
+        ))
+    }
+}
+
+#[cfg(any(unix, test))]
+fn fill_os_random_from(path: &Path, out: &mut [u8]) -> io::Result<()> {
+    if out.is_empty() {
+        return Ok(());
+    }
+    let mut file = File::open(path)?;
+    file.read_exact(out)
+}
 
 /// Single-use operator approval token for one held `tools/call`.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -348,5 +382,29 @@ mod tests {
                 prop_assert_eq!(parsed.to_string(), raw);
             }
         }
+    }
+
+    #[test]
+    fn fill_os_random_reads_entropy_and_fails_closed_when_source_missing_or_short() {
+        let mut buf = [0u8; 32];
+        #[cfg(unix)]
+        {
+            fill_os_random(&mut buf).unwrap();
+            let mut other = [0u8; 32];
+            fill_os_random(&mut other).unwrap();
+            assert_ne!(buf, other);
+        }
+
+        let dir =
+            std::env::temp_dir().join(format!("wolfgang-mcp-release-rng-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing");
+        assert!(fill_os_random_from(&missing, &mut buf).is_err());
+
+        let short = dir.join("short");
+        std::fs::write(&short, [1u8; 4]).unwrap();
+        assert!(fill_os_random_from(&short, &mut buf).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

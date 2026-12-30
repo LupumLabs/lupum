@@ -437,6 +437,126 @@ fn every_data_bearing_client_request_is_egress() {
 }
 
 #[test]
+fn resources_read_refuses_malformed_control_or_traversal_uris() {
+    let mut h = Harness::new(&policy());
+    for bad in [
+        json!({}),
+        json!({"uri": 42}),
+        json!({"uri": ""}),
+        json!({"uri": "../etc/passwd"}),
+        json!({"uri": "1bad://host/a"}),
+        json!({"uri": "file:///workspace/../etc/passwd"}),
+        json!({"uri": "file:///workspace/%2e%2e/etc/passwd"}),
+        json!({"uri": "file:///workspace/%252e%252e/etc/passwd"}),
+        json!({"uri": "file:///workspace/..%2fetc/passwd"}),
+        json!({"uri": "file:///workspace/..%5cetc/passwd"}),
+        json!({"uri": "file://../etc/passwd"}),
+        json!({"uri": "file:///workspace\\..\\etc\\passwd"}),
+        json!({"uri": "file:///etc/passwd%00.txt"}),
+        json!({"uri": "file:///etc/passwd\nEvil: 1"}),
+    ] {
+        let fx =
+            h.client(json!({"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": bad}));
+        assert!(fx.to_server.is_empty(), "must refuse {bad}");
+        assert_eq!(client_values(&fx)[0]["error"]["code"], -32602, "bad {bad}");
+        assert!(
+            fx.receipts
+                .iter()
+                .any(|r| r.reasons.contains(&"invalid_resource_uri")),
+            "expected invalid_resource_uri receipt for {bad}"
+        );
+    }
+
+    // Legitimate resource URIs (including filenames with embedded `..`) still pass.
+    for ok_uri in [
+        "file:///workspace/a..b/notes.md",
+        "file://localhost/tmp/data.json",
+        "mail://inbox/1",
+        "custom+v1://store/item?ref=..kept-in-query",
+    ] {
+        let fx = h.client(
+            json!({"jsonrpc": "2.0", "id": ok_uri, "method": "resources/read",
+            "params": {"uri": ok_uri}}),
+        );
+        assert_eq!(server_values(&fx)[0]["params"]["uri"], ok_uri, "{ok_uri}");
+        let _ = h.answer(&fx, json!({"contents": [{"uri": ok_uri, "text": "ok"}]}));
+    }
+
+    // Valid-scheme resources/read still enforces policy.arguments_too_large and masked-key
+    // collision checks downstream of URI validation.
+    let mut bounded = policy();
+    bounded["grant"]["tool_policy"]["max_arg_bytes"] = json!(64);
+    let mut bh = Harness::new(&bounded);
+    let long_valid_uri = format!("mail://inbox/{}", "a".repeat(100));
+    let fx = bh.client(json!({
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "resources/read",
+        "params": {"uri": long_valid_uri}
+    }));
+    assert!(fx.to_server.is_empty());
+    assert_eq!(client_values(&fx)[0]["error"]["code"], -32001);
+    assert!(
+        fx.receipts
+            .iter()
+            .any(|r| r.reasons.contains(&"policy.arguments_too_large"))
+    );
+
+    let fx = h.client(json!({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "resources/read",
+        "params": {
+            "uri": "mail://inbox/1",
+            "x": {"123-45-6789": 1, "234-56-7890": 2}
+        }
+    }));
+    assert!(fx.to_server.is_empty());
+    assert_eq!(client_values(&fx)[0]["error"]["code"], -32001);
+    assert!(
+        fx.receipts
+            .iter()
+            .any(|r| r.reasons.contains(&"policy.arguments_invalid_json"))
+    );
+}
+
+#[test]
+fn oversized_json_rpc_batch_is_refused_without_amplification() {
+    let mut h = Harness::new(&policy());
+    let huge = format!(
+        "[{}]",
+        std::iter::repeat_n("1", 1000).collect::<Vec<_>>().join(",")
+    );
+    let fx = h.fw.on_client_line(huge.as_bytes());
+    assert!(fx.to_server.is_empty());
+    assert!(
+        fx.to_client.len() <= 1,
+        "oversized batch must not amplify into per-element error frames, got {}",
+        fx.to_client.len()
+    );
+    assert!(
+        fx.receipts.len() <= 1,
+        "oversized batch must not amplify into per-element receipts, got {}",
+        fx.receipts.len()
+    );
+
+    let huge_objs = format!(
+        "[{}]",
+        std::iter::repeat_n("{}", 1000)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let fx_objs = h.fw.on_client_line(huge_objs.as_bytes());
+    assert!(fx_objs.to_server.is_empty());
+    assert!(
+        fx_objs.to_client.len() <= wolfgang_mcp::frame::MAX_SALVAGED,
+        "oversized object batch errors must stay bounded by MAX_SALVAGED, got {}",
+        fx_objs.to_client.len()
+    );
+    assert_eq!(fx_objs.receipts.len(), 1);
+}
+
+#[test]
 fn tasks_are_never_relayed() {
     let mut h = Harness::new(&policy());
     h.list(&[tool("read_inbox")]);

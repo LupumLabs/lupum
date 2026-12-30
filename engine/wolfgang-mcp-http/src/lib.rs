@@ -29,10 +29,7 @@ mod persistence;
 
 use std::{
     collections::{BTreeSet, HashMap, VecDeque},
-    fmt,
-    fs::File,
-    hash::{BuildHasher, Hasher},
-    io::{self, Read as _},
+    fmt, io,
     path::PathBuf,
     sync::{
         Arc,
@@ -43,7 +40,6 @@ use std::{
 
 use reqwest::header::{HeaderMap, HeaderName as ReqHeaderName, HeaderValue as ReqHeaderValue};
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader},
     sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore, watch},
@@ -54,6 +50,7 @@ use wolfgang_mcp::{
     frame::{Frame, FrameKind, FrameLimits, RequestId},
     ledger::TAMPERED,
     policy::Policy,
+    release::fill_os_random,
     roster::definition_digest,
     runtime::Survey,
     streamable_http::{
@@ -328,7 +325,7 @@ where
         session.add_header(name, value)?;
     }
 
-    let (nonce, release_seed) = generate_session_secrets();
+    let (nonce, release_seed) = generate_session_secrets()?;
     let mut firewall = Firewall::new(options.policy, nonce)
         .map_err(|e| RemoteMcpError::Enforcer(e.to_string()))?
         .with_release_seed(release_seed);
@@ -2474,28 +2471,14 @@ fn extract_response_head(resp: &reqwest::Response) -> Result<HttpResponseHead, H
     Ok(HttpResponseHead::new(resp.status().as_u16(), headers))
 }
 
-fn generate_session_secrets() -> (u64, [u8; 32]) {
+fn generate_session_secrets() -> Result<(u64, [u8; 32]), RemoteMcpError> {
     let mut raw = [0u8; 40];
-    let filled = File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut raw))
-        .is_ok();
-    if !filled {
-        for (idx, chunk) in raw.chunks_mut(8).enumerate() {
-            let mut hasher = Sha256::new();
-            hasher.update(b"wolfgang-mcp-http:seed:v1");
-            hasher.update(std::process::id().to_be_bytes());
-            hasher.update((idx as u64).to_be_bytes());
-            let mut rs = std::collections::hash_map::RandomState::new().build_hasher();
-            rs.write_usize(idx);
-            hasher.update(rs.finish().to_be_bytes());
-            let digest = hasher.finalize();
-            chunk.copy_from_slice(&digest[..chunk.len()]);
-        }
-    }
-    let nonce = u64::from_le_bytes(raw[..8].try_into().expect("8 bytes"));
+    fill_os_random(&mut raw).map_err(RemoteMcpError::Io)?;
+    let mut nonce_bytes = [0u8; 8];
+    nonce_bytes.copy_from_slice(&raw[..8]);
     let mut seed = [0u8; 32];
     seed.copy_from_slice(&raw[8..40]);
-    (nonce, seed)
+    Ok((u64::from_le_bytes(nonce_bytes), seed))
 }
 
 #[cfg(test)]

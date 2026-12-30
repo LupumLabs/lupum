@@ -48,7 +48,7 @@ use wolfgang_mcp::{
     firewall::{
         Effects, Firewall, KNOWN_VERSIONS, MAX_CURSOR_BYTES, MAX_DEFERRED_BYTES,
         MAX_EXPANSIONS_PER_LINE, MAX_PROGRESS_TOKEN_BYTES, RELAYED_VERSION, SPOOR_TOOL,
-        UNSEAL_TOOL,
+        UNSEAL_TOOL, is_safe_resource_uri,
     },
     frame::{
         Envelope, Frame, FrameError, FrameKind, FrameLimits, IdEvidence, Inbound, RequestId,
@@ -802,6 +802,9 @@ impl<'f> Walk<'_, 'f> {
         match method {
             CALL => self.admits_call(asked, waits),
             "initialize" | "server/discover" | "ping" => Ok(()),
+            "resources/read" if !is_safe_resource_uri(param(asked, "uri")) => {
+                Err(Bar::Unseen("invalid_resource_uri"))
+            }
             _ if EGRESS.contains(&method) => Ok(()),
             _ if LISTS.contains(&method) => {
                 let Some(cursor) = param(asked, "cursor") else {
@@ -2782,7 +2785,9 @@ fn refusal(asked: &Frame, why: &str) -> Option<i64> {
         "duplicate_id" => RpcErrorCode::InvalidRequest,
         "method_not_relayed" => RpcErrorCode::MethodNotFound,
         "pending_full" => RpcErrorCode::Refused,
-        "invalid_task" | "unknown_cursor" | "unknown_task" => RpcErrorCode::InvalidParams,
+        "invalid_resource_uri" | "invalid_task" | "unknown_cursor" | "unknown_task" => {
+            RpcErrorCode::InvalidParams
+        }
         "task_operation_pending" | "task_result_pending" => RpcErrorCode::InvalidParams,
         // A call that names no tool.
         _ if tool(asked).is_none() && asked.method() == Some(CALL) => RpcErrorCode::InvalidParams,

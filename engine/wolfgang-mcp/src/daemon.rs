@@ -22,7 +22,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
-    hash::{BuildHasher, Hasher},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
@@ -33,13 +32,13 @@ use std::{
 use std::fs::OpenOptions;
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest as _, Sha256};
 use wolves::{DataClassification, Integrity, MAX_SOURCES, SourceSet, Spoor};
 
 use crate::{
     canon::Digest,
     ledger::{CatchUp, LedgerError, MAX_LINE_BYTES, TAMPERED},
     policy::{SourceRegistry, is_valid_source_name},
+    release::fill_os_random,
     strict::{self, JsonLimits},
 };
 
@@ -107,29 +106,15 @@ fn is_valid_incarnation(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn generate_incarnation() -> String {
+fn generate_incarnation() -> io::Result<String> {
     let mut bytes = [0u8; 16];
-    let filled = File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut bytes))
-        .is_ok();
-    if !filled {
-        let mut hasher = Sha256::new();
-        hasher.update(b"wolfgang-mcp:daemon-incarnation:v1");
-        hasher.update(std::process::id().to_be_bytes());
-        for i in 0u64..4 {
-            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-            h.write_u64(i);
-            hasher.update(h.finish().to_be_bytes());
-        }
-        let digest = hasher.finalize();
-        bytes.copy_from_slice(&digest[..16]);
-    }
+    fill_os_random(&mut bytes)?;
     let mut out = String::with_capacity(32);
     for byte in bytes {
         use core::fmt::Write as _;
         let _ = write!(out, "{byte:02x}");
     }
-    out
+    Ok(out)
 }
 
 /// Wire spoor representation carried between wrappers and the ledger daemon.
@@ -278,9 +263,10 @@ fn is_symlink_loop(_err: &io::Error) -> bool {
     false
 }
 
-/// Opens a regular file without following symlinks and verifies the resulting descriptor refers
-/// to a regular file matching the directory entry.
-fn open_regular_nofollow(
+/// Opens a regular file without following symlinks (enforcing `O_NOFOLLOW` and mode `0600` on
+/// Unix) and verifies the resulting descriptor refers to a regular file matching the directory
+/// entry.
+pub fn open_regular_nofollow(
     path: &Path,
     read: bool,
     write: bool,
@@ -776,7 +762,7 @@ impl SessionStore {
             None => None,
         };
         Ok(Self {
-            incarnation: generate_incarnation(),
+            incarnation: generate_incarnation()?,
             ledger_dir,
             disk_lock_timeout: DEFAULT_DISK_LOCK_TIMEOUT,
             sessions: Mutex::new(BTreeMap::new()),

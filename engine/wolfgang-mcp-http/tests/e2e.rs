@@ -3133,10 +3133,37 @@ async fn large_notification_batch_fails_closed_synchronously_on_overload() {
     .await;
     let _ = recv_rpc(&mut client_rx).await;
 
-    // A single legal JSON-RPC batch with 300 `notifications/roots/list_changed` exceeds the
-    // default concurrency semaphore (`max_pending + 16` = 272) and must fail closed synchronously
-    // inside `process_effects_locked` before spawning a single notification exchange.
-    let batch: Vec<Value> = (0..300)
+    // An oversized JSON-RPC batch (300 > MAX_BATCH_ELEMENTS = 64) is rejected at framing before
+    // entering dispatch: error frames are bounded by MAX_SALVAGED (64), zero notifications are
+    // forwarded upstream, and the session remains healthy.
+    let oversized: Vec<Value> = (0..300)
+        .map(|_| json!({ "jsonrpc": "2.0", "method": "notifications/roots/list_changed" }))
+        .collect();
+    send_rpc(&mut client_tx, &Value::Array(oversized)).await;
+    send_rpc(
+        &mut client_tx,
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }),
+    )
+    .await;
+    let mut framing_errors = 0usize;
+    loop {
+        let msg = recv_rpc(&mut client_rx).await;
+        if msg.get("id") == Some(&json!(2)) {
+            break;
+        }
+        assert_eq!(msg["error"]["code"], -32600);
+        framing_errors += 1;
+        assert!(
+            framing_errors <= wolfgang_mcp::frame::MAX_SALVAGED,
+            "oversized batch errors must stay bounded by MAX_SALVAGED"
+        );
+    }
+    assert!(framing_errors > 0);
+
+    // A single legal JSON-RPC batch with 48 `notifications/roots/list_changed` (within
+    // `MAX_BATCH_ELEMENTS = 64`) exceeds `MAX_CONCURRENT_HTTP_EXCHANGES` (32) and must fail closed
+    // synchronously inside `process_effects_locked` before spawning a single notification exchange.
+    let batch: Vec<Value> = (0..48)
         .map(|_| json!({ "jsonrpc": "2.0", "method": "notifications/roots/list_changed" }))
         .collect();
     send_rpc(&mut client_tx, &Value::Array(batch)).await;

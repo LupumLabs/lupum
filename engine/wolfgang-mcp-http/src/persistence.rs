@@ -7,7 +7,7 @@
 //! receipt formats.
 
 use std::{
-    fs::{File, OpenOptions},
+    fs::File,
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
@@ -25,6 +25,7 @@ use tokio::sync::oneshot;
 use wolfgang_mcp::daemon::DaemonLedger;
 use wolfgang_mcp::{
     canon::{Digest, canonical_bytes},
+    daemon::open_regular_nofollow,
     ledger::{CatchUp, MAX_LINE_BYTES, TAMPERED},
     policy::SourceRegistry,
     receipt::{Receipt, label_json},
@@ -760,47 +761,7 @@ fn open_regular_file(
     append: bool,
     create: bool,
 ) -> io::Result<File> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) if !meta.file_type().is_file() => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "persistence path is not a regular file",
-            ));
-        }
-        Ok(_) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-        Err(err) => return Err(err),
-    }
-    let mut opts = OpenOptions::new();
-    opts.read(read).write(write).append(append).create(create);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    let file = opts.open(path)?;
-    let fd_meta = file.metadata()?;
-    if !fd_meta.file_type().is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "opened persistence descriptor is not a regular file",
-        ));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let link_meta = std::fs::symlink_metadata(path)?;
-        if !link_meta.file_type().is_file()
-            || link_meta.dev() != fd_meta.dev()
-            || link_meta.ino() != fd_meta.ino()
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "persistence path changed during open",
-            ));
-        }
-    }
-    Ok(file)
+    open_regular_nofollow(path, read, write, append, create)
 }
 
 fn lock_shared_bounded(
@@ -1310,7 +1271,7 @@ mod tests {
         .unwrap();
 
         // Hold an exclusive lock on `<session>.spoor.lock` past `op_timeout`.
-        let lock_file = OpenOptions::new()
+        let lock_file = std::fs::OpenOptions::new()
             .create(true)
             .write(true)
             .truncate(false)
