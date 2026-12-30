@@ -18,6 +18,10 @@ Edit replicas independently, offline or across processes, and exchange compact `
 - **Serves LUPUM hosts and runtimes:** provides deterministic replicated documents and state buffers for LUPUM editors, `wolfgang` workspaces, browser and edge WebAssembly apps (`rhapsode/wasm`), and polyglot harnesses (`lupum-plugin`, `maximus`).
 - **Cleanly decoupled from sibling crates:** `rhapsode` does not own causal messaging or transport (`fora`, `polis`), general-purpose WAL or storage engines (`plethos`), or security and redaction policy (`beowulf`). Applications compose `rhapsode` frames over whichever transport, auth, and storage layers they choose.
 
+> **Standalone Use & Dependencies (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`):**
+> Use `rhapsode` standalone via `cargo add rhapsode@0.3.0` (or `pip`/`npm`/`gem install rhapsode`) for replicated plain text, registers, sets, maps, and portable byte frames.
+> Sibling dependencies (all `MIT OR Apache-2.0`): `rhapsody` (zero-I/O causal replicated collections) and `minerva` (hybrid logical clocks and causal dot sets), plus `thiserror`.
+
 ## Install
 
 ```toml

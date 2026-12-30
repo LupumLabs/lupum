@@ -3,6 +3,10 @@
 Deterministic fault injection for Rust: write a test body once, then sweep, seed, replay,
 shrink and fuzz the faults it meets. `#![no_std]`, no runtime dependencies, no unsafe code.
 
+> **Standalone Use & Dependencies (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`):**
+> Use `dogfood` standalone via `cargo add --dev dogfood@0.1.0` for deterministic fault sweeping, seeded exploration, shrinking, and ticket replay.
+> Zero runtime crate dependencies; works in any Rust project with no sibling crates or host runtime required.
+
 ## The law
 
 Every fault is a choice, and way 0 is the world behaving. A test body asks its `Service`

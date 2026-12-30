@@ -1,9 +1,11 @@
 # Cubical
 
 `cubical` provides mathematical primitives for cubical theory. It is
-`no_std`, allocation-free, has no dependencies and requires Rust 1.98. The
-Boolean Agda and Rzk contract pilot that used this name now lives in Issy's
-command line and [corpus](../issy/tests/agda/README.md).
+`no_std`, allocation-free, has no dependencies and requires Rust 1.98.
+
+> **Standalone Use & Dependencies (`#![no_std]`, no `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`):**
+> Use `cubical` standalone via `cargo add cubical@0.2.0` for finite cubical complexes, marked-box legality, chordality, and Euler count recursion.
+> Zero runtime dependencies; no sibling crates or external services are required.
 
 Today the crate holds one kernel, for finite cubical complexes given as
 marked boxes. A box with `K` axes has positions `0..=extent[i]` on axis `i`.

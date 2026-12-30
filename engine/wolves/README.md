@@ -17,6 +17,10 @@ Policy for agents and their tools: what each may do, what it has read, and where
 | `scope` | Who may write where, and a table in which no two leases overlap |
 | `gang` | Steering a gang of agents through an engine, with idempotency keys and fencing |
 
+> **Standalone Use & Dependencies (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`):**
+> Use `wolves` standalone via `cargo add wolves@0.1.4` for capability policies, path-scope leases, and information-flow taint lattices (`wolves::lineage` / `spoor`).
+> Zero required runtime dependencies (`serde` is optional via `--features serde`); no sibling crates or host runtime required.
+
 ## Install
 
 ```toml

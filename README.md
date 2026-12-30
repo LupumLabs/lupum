@@ -76,8 +76,9 @@ migration details.
   gateway, covering `wolves::spoor` trust-boundary policy, model routing,
   metered autopilot runs, RLVR evaluation, and replayable episode logs.
 - **Deterministic Replay Bench ([lupum.io/bench](https://lupum.io/bench/)):**
-  Browser verification workbench running `loup`, `lupe`, `lupo`, and `hce` in
-  WebAssembly.
+  Browser verification workbench running the rollout log (`loup`), metered step
+  executor (`lupe`), exact advantage scorer (`lupo`), and work-budget kernel
+  (`hce`) in WebAssembly.
 - **MerCI Receipt Ledger ([lupum.io/merci](https://lupum.io/merci/)):**
   WebCrypto-verifiable RFC 9162 CI receipt ledger and cross-host quorum viewer.
 
@@ -92,11 +93,14 @@ For commercial hosting, support, or licensing questions, contact
   `maximus` (`lupum` CLI), and `lupi`, plus native Python, Node.js/TypeScript,
   and Ruby SDKs.
 - **Zero-`unsafe` security, RLVR & infrastructure kernels (`engine/`, `minerva/`, `cubical/`, `hce/`, `anna/`, `titania/`):**
-  `wolves` (policy + `spoor` information-flow lattice), `beowulf` (secret
-  masking and exploit/injection scanner), `loup`, `lupe`, `lupo`, `loopem`,
-  `hce`, `anna`, `wolfgang-mcp`, `wolfgang-mcp-http`, `minerva` (causal
-  delivery), `cubical` (`0.2.0`), `plethos` (append-only ledger), and
-  `titania`.
+  `wolves` (capability policy and `spoor` flow lattice), `beowulf` (secret
+  masking and injection scanner), `wolfgang-mcp` / `wolfgang-mcp-http` (MCP
+  security firewalls), `loup` (partitioned rollout log), `lupe` (metered step
+  executor), `lupo` (exact-sum advantage scorer), `loopem` (closed-loop
+  campaign controller), `hce` (work budgets and exact `f64` sums), `anna`
+  (bounded prefix discrimination), `dogfood` (deterministic fault injection),
+  `minerva` (causal concurrency), `cubical` (`0.2.0`, finite cubical complexes),
+  `plethos` (append-only ledger), and `titania` (RFC 8785/9162 commitments).
 - **Gateway RLVR verifiers (`maximus`):** Built-in design and receipt verifiers
   for Marcellus physics (`max`, `navier`, `mhd`; see
   [engine/examples/marcellus-physics-rlvr-gateway.json](engine/examples/marcellus-physics-rlvr-gateway.json)),
