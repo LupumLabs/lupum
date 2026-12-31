@@ -6,6 +6,7 @@ rust-version = "1.98"
 description = "Bounded Rust fragments for Boolean lowering, dependent captures, and owned sequencing"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io"
 readme = "README.md"
 keywords = ["formal-methods", "verification", "lowering", "agda"]
 categories = ["development-tools", "mathematics"]

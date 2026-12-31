@@ -7,7 +7,7 @@ use alloc::{
 };
 
 mod package_json;
-pub(crate) use package_json::{is_named_package_json, npm_copyleft};
+pub(crate) use package_json::npm_copyleft;
 
 /// How deep the parentheses of a license may be.
 const MOST_NESTED: usize = 32;

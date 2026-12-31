@@ -44,7 +44,7 @@
     "artifacts": "napi artifacts",
     "build": "napi build --platform --release --js index.js --dts index.d.ts",
     "build:debug": "napi build --platform --js index.js --dts index.d.ts",
-    "prepublishOnly": "napi prepublish -t npm",
+    "prepublishOnly": "napi pre-publish -t npm",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
     "version": "napi version"

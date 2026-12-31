@@ -323,21 +323,30 @@ impl SearchEngine {
 
         let inspector = WolfgangInspector::new(WolfgangConfig::audit_preset())
             .map_err(|_| "search masking configuration is invalid")?;
-        let (redacted_body, report) = inspector.inspect_text(&req.body);
-        let redaction_count = report.redactions.len();
+        let (redacted_title, title_report) = inspector.inspect_text(title);
+        let (redacted_body, body_report) = inspector.inspect_text(&req.body);
+        let mut redaction_count = title_report.redactions.len() + body_report.redactions.len();
 
         let tags: Vec<String> = req
             .tags
             .iter()
-            .map(|t| t.trim().to_ascii_lowercase())
-            .filter(|t| !t.is_empty() && t.len() <= 48)
+            .filter_map(|t| {
+                let trimmed = t.trim();
+                if trimmed.is_empty() || trimmed.len() > 48 {
+                    return None;
+                }
+                let (redacted, tag_report) = inspector.inspect_text(trimmed);
+                redaction_count += tag_report.redactions.len();
+                let normalized = redacted.trim().to_ascii_lowercase();
+                (!normalized.is_empty() && normalized.len() <= 48).then_some(normalized)
+            })
             .collect::<BTreeSet<_>>()
             .into_iter()
             .take(16)
             .collect();
 
         let (replaced, token_count, body_sha256) =
-            self.insert_internal(id, title, &redacted_body, tags, false)?;
+            self.insert_internal(id, redacted_title.trim(), &redacted_body, tags, false)?;
 
         Ok(SearchIndexOutcome {
             id: id.to_owned(),
@@ -651,7 +660,8 @@ fn build_snippet(body: &str, matched_terms: &[String]) -> String {
     if start > 0 {
         // Snap forward to next whitespace so snippet does not cut a word in half.
         if let Some(ws) = body[start..].find(char::is_whitespace) {
-            let next = start + ws + 1;
+            let ws_len = body[start + ws..].chars().next().map_or(1, char::len_utf8);
+            let next = start + ws + ws_len;
             if next < body.len() && body.is_char_boundary(next) {
                 start = next;
             }
@@ -749,6 +759,48 @@ mod tests {
         assert_eq!(query.hits[0].id, "runbook-r2-incident");
         assert!(!query.hits[0].snippet.contains("sk-proj-"));
         assert!(query.hits[0].snippet.contains("[REDACTED:API_KEY]"));
+    }
+
+    #[test]
+    fn indexing_masks_secrets_in_title_and_tags() {
+        let mut engine = SearchEngine::empty();
+        let outcome = engine
+            .index_document(&SearchIndexRequest {
+                id: "secret-meta".into(),
+                title: "Incident sk-proj-abcdefghijklmnopqrstuvwxyz0123456789 Notes".into(),
+                body: "Operational procedure for vault rotation.".into(),
+                tags: vec![
+                    "sre".into(),
+                    "sk-proj-0123456789abcdefghijklmnopqrstuvwxyz".into(),
+                ],
+            })
+            .expect("index succeeds");
+        assert_eq!(outcome.wolfgang_redactions, 2);
+
+        let query = engine
+            .query(&SearchQueryRequest {
+                query: "vault rotation".into(),
+                tag: Some("sre".into()),
+                top_k: 3,
+            })
+            .expect("query succeeds");
+        assert_eq!(query.hits.len(), 1);
+        assert!(!query.hits[0].title.contains("sk-proj-"));
+        assert!(query.hits[0].title.contains("[REDACTED:API_KEY]"));
+        assert!(query.hits[0].tags.iter().all(|t| !t.contains("sk-proj-")));
+        assert!(
+            query.hits[0]
+                .tags
+                .iter()
+                .any(|t| t.contains("[redacted:api_key]"))
+        );
+    }
+
+    #[test]
+    fn build_snippet_snaps_past_multibyte_whitespace() {
+        let body = format!("{}partial\u{3000}clean vault target", "a".repeat(60));
+        let snippet = build_snippet(&body, &["vault".into()]);
+        assert_eq!(snippet, "...clean vault target");
     }
 
     #[test]

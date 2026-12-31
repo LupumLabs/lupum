@@ -4,11 +4,13 @@
 
 ## Boundary discipline
 
-`proofs/verify-lean.sh` enforces a dedicated `lupum` dependency lane: every
-module under `proofs/Lupum/` may depend only on Lean core, Mathlib, and other
-`Lupum` modules. Imports from `Minerva.*`, `MinervaOrder.*`, `MinervaExtract.*`,
-`Issy.*`, `Vav.*`, or `Minerva.Experiments.*` are rejected. Conversely,
-`Minerva.*` semantic modules and experiments may import `Lupum.*` foundations.
+`merci verify run hygiene --repo-root .` (configured in `proofs/verify.toml`
+and `proofs/boundary-policy.toml`) enforces a dedicated `lupum` dependency
+lane: every module under `proofs/Lupum/` may depend only on Lean core,
+Mathlib, and other `Lupum` modules. Imports from `Minerva.*`,
+`MinervaOrder.*`, `MinervaExtract.*`, `Issy.*`, `Vav.*`, or
+`Minerva.Experiments.*` are rejected. Conversely, `Minerva.*` semantic modules
+and experiments may import `Lupum.*` foundations.
 
 ## Current modules
 
@@ -66,4 +68,4 @@ migrated into `Lupum` one self-contained cluster at a time (e.g.
    `Lupum/<Subtree>.lean` and `Lupum.lean`.
 3. Update downstream callers in `proofs/Minerva/` to import `Lupum.<Subtree>.*`.
 4. Verify with `lake build Lupum` plus the updated callers and
-   `proofs/verify-lean.sh --check-imports-only`.
+   `merci verify run hygiene --repo-root .` (per `proofs/verify.toml`).

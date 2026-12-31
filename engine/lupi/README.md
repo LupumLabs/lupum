@@ -15,7 +15,7 @@ Add as a Rust library dependency:
 
 ```toml
 [dependencies]
-lupi = "0.1.3"
+lupi = "0.1.4"
 ```
 
 Or install the `lupi` terminal monitor binary:

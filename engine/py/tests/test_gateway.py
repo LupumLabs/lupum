@@ -963,3 +963,26 @@ def test_eval_enforces_spoor_floor_per_case_and_flow_denied() -> None:
     assert "SpoorFloorInput" not in stub_text
     assert "cases: Iterable[dict[str, Any]]" in stub_text
     assert "spoor_floor: SpoorFloor | None = None" in stub_text
+
+
+def test_huge_lazy_sequences_and_bytes_do_not_oom_abort() -> None:
+    gw = lupum.Gateway.local_defaults()
+    huge = range(1 << 40)
+
+    with pytest.raises(TypeError):
+        gw.chat(messages=huge)
+
+    with pytest.raises(ValueError):
+        gw.chat("hi", verify=huge)
+
+    with pytest.raises(TypeError):
+        lupum.loup.RoutingPolicy(1, huge)
+
+    with pytest.raises(ValueError):
+        gw.mcp("ping", params=huge)
+
+    with pytest.raises(TypeError):
+        gw.mcp("ping", params={"blob": b"raw-bytes"})
+
+    with pytest.raises(TypeError):
+        gw.mcp("ping", params={"blob": bytearray(b"raw-bytes")})

@@ -11,6 +11,10 @@ Built on [`minerva`](https://docs.rs/minerva) and [`rhapsody`](https://docs.rs/r
 fora = "0.3"
 ```
 
+> **Standalone Use & Dependencies (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`):**
+> Use `fora` standalone via `cargo add fora@0.3.0` for deterministic, bounded causal message boards, threads, labels, and search.
+> Sibling dependencies (all `MIT OR Apache-2.0`): `rhapsody` (zero-I/O causal replicated store) and `minerva` (hybrid logical clocks and causal dot sets), plus `thiserror`.
+
 ## Role in the LUPUM Ecosystem
 
 `fora` lives in [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) (`MIT OR Apache-2.0`) alongside its causal foundations and sibling state libraries:
@@ -205,6 +209,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - Composing `fora` with `plethos` and `wolves`: [composition-with-plethos-and-wolves.adoc](https://github.com/LupumLabs/lupum/blob/main/fora/docs/composition-with-plethos-and-wolves.adoc)
 - Real-time editor integration blueprint (60/120fps polling, O(1) `Absorbed`, status slots, clearance mapping): [editor-integration.adoc](https://github.com/LupumLabs/lupum/blob/main/fora/docs/editor-integration.adoc)
 - Repository: [LupumLabs/lupum](https://github.com/LupumLabs/lupum)
+- Formal proofs for the underlying `minerva` causal layer: [`proofs/README.adoc`](https://github.com/LupumLabs/lupum/blob/main/proofs/README.adoc) and [`proofs/MinervaExtract/README.md`](https://github.com/LupumLabs/lupum/blob/main/proofs/MinervaExtract/README.md)
 - Requires Rust 1.98 or later (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`) and a target with 64-bit atomics (required by `minerva`).
 
 ## License

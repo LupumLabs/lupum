@@ -80,6 +80,15 @@ it cannot sandbox untrusted native code. Untrusted WebAssembly components
 require a separate Wasm host enforcing memory ceilings, fuel, isolation, and
 cancellation.
 
+## Formal Verification
+
+The `LupumLabs/lupum` monorepo maintains Lean 4 proof suites backing core
+platform mathematics and accounting primitives:
+[`proofs/Lupum/`](https://github.com/LupumLabs/lupum/blob/main/proofs/Lupum/README.md),
+[`proofs/tools/gateway-core/`](https://github.com/LupumLabs/lupum/tree/main/proofs/tools/gateway-core),
+and [`proofs/tools/exact-sum/`](https://github.com/LupumLabs/lupum/tree/main/proofs/tools/exact-sum)
+(overview in [`proofs/README.md`](https://github.com/LupumLabs/lupum/blob/main/proofs/README.md)).
+
 ## Ecosystem Repositories
 
 - [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) (`MIT OR Apache-2.0`): `lupum`, `lupum-plugin`, `maximum`, `maximus`, `rhapsody`, `rhapsode` (with bundled `rhapsode/wasm`), `fora`, `wolves`, `cubical`, `minerva`, `beowulf`, `lupo`.

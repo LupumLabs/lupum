@@ -463,8 +463,8 @@ fn many_links_to_one_large_file_are_audited_without_amplification() {
 #[cfg(unix)]
 #[test]
 fn an_aliased_package_json_keeps_strict_json_auditing_regardless_of_order() {
-    // Key and value on separate lines: strict package.json JSON parsing catches GPL-3.0-only,
-    // whereas the weaker line-by-line `*package.json` rule does not.
+    // Key and value on separate lines: every PackageJson artifact (including `*package.json`
+    // aliases) uses strict JSON parsing and catches GPL-3.0-only regardless of traversal order.
     let manifest = "{\n  \"name\": \"a\",\n  \"license\":\n  \"GPL-3.0-only\"\n}\n";
     let folder = Folder::with("pkg-alias", &[("package.json", manifest)]);
     // Sorts lexicographically before `package.json`.
@@ -474,7 +474,10 @@ fn an_aliased_package_json_keeps_strict_json_auditing_regardless_of_order() {
     assert_eq!(report["checked_files"], 2);
     assert_eq!(
         found(&report),
-        [("./package.json", "license.copyleft_detected", Some(4))]
+        [
+            ("./a-package.json", "license.copyleft_detected", Some(4)),
+            ("./package.json", "license.copyleft_detected", Some(4)),
+        ]
     );
 }
 

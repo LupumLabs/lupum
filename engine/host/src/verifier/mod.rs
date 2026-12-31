@@ -514,6 +514,73 @@ mod tests {
             find_forbidden_lean_command("unsafe def bypass : Unit := ()"),
             Some("unsafe")
         );
+
+        // Hardened P1-1 bypass checks: sorryAx, warn.sorry, multiline/commented #eval,
+        // normalized IO.Process / IO.FS / open IO, and metaprogramming/elaborator entry points.
+        assert_eq!(
+            find_forbidden_lean_token("theorem f : False := sorryAx False false"),
+            Some("sorryAx")
+        );
+        assert_eq!(
+            find_forbidden_lean_token(
+                "set_option warn.sorry false\ntheorem f : False := sorryAx False false"
+            ),
+            Some("warn.sorry")
+        );
+        assert_eq!(
+            find_forbidden_lean_token("set_option warn.sorry false\ntheorem ok : True := trivial"),
+            Some("warn.sorry")
+        );
+        assert_eq!(
+            find_forbidden_lean_token(
+                "set_option weak.«warn».«sorry» false\ntheorem ok : True := trivial"
+            ),
+            Some("warn.sorry")
+        );
+        assert_eq!(
+            find_forbidden_lean_token(
+                "set_option warn . sorry false\ntheorem ok : True := trivial"
+            ),
+            Some("warn.sorry")
+        );
+        assert_eq!(find_forbidden_lean_command("#\neval 1 + 1"), Some("#eval"));
+        assert_eq!(
+            find_forbidden_lean_command("# /- c -/ eval 1"),
+            Some("#eval")
+        );
+        assert!(find_forbidden_lean_command("open IO\ndef f := Process.output").is_some());
+        assert_eq!(
+            find_forbidden_lean_command("def x := IO . Process.output"),
+            Some("IO.Process")
+        );
+        assert_eq!(
+            find_forbidden_lean_command("def x := «IO».Process.output"),
+            Some("IO.Process")
+        );
+        assert_eq!(
+            find_forbidden_lean_command("def y := FS.readFile"),
+            Some("IO.FS")
+        );
+        assert_eq!(
+            find_forbidden_lean_command("elab \"x\" : command => pure ()"),
+            Some("elab")
+        );
+        assert_eq!(
+            find_forbidden_lean_command("initialize pure ()"),
+            Some("initialize")
+        );
+        assert_eq!(
+            find_forbidden_lean_command("builtin_initialize pure ()"),
+            Some("builtin_initialize")
+        );
+        assert_eq!(
+            find_forbidden_lean_command("theorem t : True := by run_tac pure ()"),
+            Some("run_tac")
+        );
+        assert_eq!(
+            find_forbidden_lean_command("@[csimp] theorem t : 1 = 1 := rfl"),
+            Some("csimp")
+        );
     }
 
     #[test]

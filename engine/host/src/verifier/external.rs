@@ -23,6 +23,13 @@ static NEXT_TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Configuration for [`LeanProofVerifier`] (Lean 4 / MerCI proof checking).
 ///
+/// # Security / Sandbox Boundary
+///
+/// Lexical pre-screening (`find_forbidden_lean_token`, `find_forbidden_lean_command`) is
+/// defense-in-depth only and cannot substitute for OS-level sandboxing when invoking `lean` on
+/// untrusted model output. Always run `LeanProofVerifier` inside an isolated container or OS
+/// sandbox (unprivileged user, seccomp, read-only filesystem, disabled network, bounded CPU/RAM).
+///
 /// Whoever writes a proof is not trusted, but whoever writes this is. What it names decides what a proof can do:
 ///
 /// - Every module that the program can import is trusted too. None may define a parser that reads what is in a
@@ -66,6 +73,9 @@ impl LeanVerifierConfig {
 
 /// Proof-grounded RLVR verifier invoking Lean 4 / MerCI over a candidate proof
 /// extracted from `response.content`.
+///
+/// Lexical pre-screening is defense-in-depth only; untrusted model outputs must still be checked
+/// inside an OS-level sandbox (unprivileged container, seccomp, read-only FS, no network).
 #[derive(Clone, Debug)]
 pub struct LeanProofVerifier {
     config: LeanVerifierConfig,
@@ -257,17 +267,43 @@ struct TempLeanFile {
 
 impl TempLeanFile {
     fn create(source: &str) -> Result<Self, std::io::Error> {
-        let pid = std::process::id();
-        let seq = NEXT_TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("lupum-lean-{pid}-{seq}.lean"));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
+        use std::collections::hash_map::RandomState;
+        use std::hash::BuildHasher;
         use std::io::Write;
-        file.write_all(source.as_bytes())?;
-        file.flush()?;
-        Ok(Self { path })
+        use std::time::SystemTime;
+
+        let pid = std::process::id();
+        let dir = std::env::temp_dir();
+        let mut last_err = None;
+        for _ in 0..8 {
+            let seq = NEXT_TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+            let now_ns = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0u128, |d| d.as_nanos());
+            let nonce = RandomState::new().hash_one((pid, seq, now_ns, Instant::now()));
+            let path = dir.join(format!("lupum-lean-{pid}-{seq}-{nonce:016x}.lean"));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(mut file) => {
+                    file.write_all(source.as_bytes())?;
+                    file.flush()?;
+                    return Ok(Self { path });
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                    last_err = Some(err);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "failed to allocate unique temporary lean file",
+            )
+        }))
     }
 }
 
@@ -315,7 +351,11 @@ fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSigna
         }
     };
     let mut cmd = Command::new(&cfg.command);
-    cmd.args(&cfg.args).arg(&temp.path);
+    cmd.args(&cfg.args);
+    if cfg.forbid_sorry && lean_invocation_options(cfg).is_some() {
+        cmd.arg("-Dwarn.sorry=true");
+    }
+    cmd.arg(&temp.path);
     if let Some(dir) = &cfg.working_dir {
         cmd.current_dir(dir);
     }
@@ -571,23 +611,30 @@ pub fn extract_lean_source(content: &str) -> &str {
     content.trim()
 }
 
-/// Whether Lean may run what is in the documentation, as the option `doc.verso` has it do. It is only known not
-/// to if Lean itself is called, and neither the `source` nor the options name that one. Another program, such as
-/// `lake lean`, may set it, and so may what Lean loads. By [`LeanVerifierConfig`], what is called `lean` is Lean.
-fn runs_docs(cfg: &LeanVerifierConfig, source: &str) -> bool {
+/// Returns the Lean CLI option slice when `cfg` invokes `lean` directly or via `lake env lean`.
+fn lean_invocation_options(cfg: &LeanVerifierConfig) -> Option<&[String]> {
     let is = |command: &str, names: [&str; 2]| {
         let name = Path::new(command).file_name();
         name.is_some_and(|name| names.iter().any(|it| name == *it))
     };
     let is_lean = |command: &str| is(command, ["lean", "lean.exe"]);
-    let options = match &cfg.args[..] {
-        options if is_lean(&cfg.command) => options,
+    match &cfg.args[..] {
+        options if is_lean(&cfg.command) => Some(options),
         [env, lean, options @ ..]
             if is(&cfg.command, ["lake", "lake.exe"]) && env == "env" && is_lean(lean) =>
         {
-            options
+            Some(options)
         }
-        _ => return true,
+        _ => None,
+    }
+}
+
+/// Whether Lean may run what is in the documentation, as the option `doc.verso` has it do. It is only known not
+/// to if Lean itself is called, and neither the `source` nor the options name that one. Another program, such as
+/// `lake lean`, may set it, and so may what Lean loads. By [`LeanVerifierConfig`], what is called `lean` is Lean.
+fn runs_docs(cfg: &LeanVerifierConfig, source: &str) -> bool {
+    let Some(options) = lean_invocation_options(cfg) else {
+        return true;
     };
     let loads = ["--load-dynlib", "--plugin", "--setup"];
     names_doc_verso(source)
@@ -620,8 +667,8 @@ fn sets_doc_verso(options: &[String]) -> bool {
 }
 
 /// Scans Lean source outside what surely is a comment (`-- ...` or nested `/- ... -/`,
-/// after white space) for forbidden proof-bypassing tokens (`sorry`, `admit`, `axiom`,
-/// `implemented_by`).
+/// after white space) for forbidden proof-bypassing tokens (`sorry`, `sorryAx`, `warn.sorry`,
+/// `admit`, `axiom`, `implemented_by`).
 ///
 /// If the source names the option `doc.verso`, its documentation is no comment. This cannot see whether Lean
 /// is given that option in another way, but [`LeanProofVerifier`] does.
@@ -630,9 +677,13 @@ pub fn find_forbidden_lean_token(source: &str) -> Option<&'static str> {
 }
 
 fn forbidden_token_in(code: &str) -> Option<&'static str> {
+    if names_warn_sorry(code) {
+        return Some("warn.sorry");
+    }
     for token in code.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
         match token {
             "sorry" => return Some("sorry"),
+            "sorryAx" => return Some("sorryAx"),
             "admit" => return Some("admit"),
             "axiom" => return Some("axiom"),
             "implemented_by" => return Some("implemented_by"),
@@ -643,17 +694,18 @@ fn forbidden_token_in(code: &str) -> Option<&'static str> {
 }
 
 /// Scans Lean source, as [`find_forbidden_lean_token`] does, for disallowed metaprogramming, IO, or FFI
-/// execution constructs (`#eval`, `run_cmd`, `IO.Process`, `IO.FS`, `extern_lib`,
-/// `extern`, which is an attribute, `unsafe`) before spawning an external `lean` process.
+/// execution constructs (`#eval`, `run_cmd`, `run_tac`, `elab`, `elab_rules`, `macro`, `macro_rules`,
+/// `syntax`, `initialize`, `builtin_initialize`, `csimp`, `IO.Process`, `IO.FS`, `open IO`,
+/// `extern_lib`, `extern`, which is an attribute, `unsafe`) before spawning an external `lean` process.
 pub fn find_forbidden_lean_command(source: &str) -> Option<&'static str> {
     forbidden_command_in(&lean_code(source, names_doc_verso(source)))
 }
 
 fn forbidden_command_in(code: &str) -> Option<&'static str> {
-    // Check `#eval` (allowing optional spaces between `#` and `eval`).
+    // Check `#eval` (allowing any whitespace or stripped comments between `#` and `eval`).
     let mut rest = code;
     while let Some(hash_idx) = rest.find('#') {
-        let after_hash = rest[hash_idx + 1..].trim_start_matches([' ', '\t']);
+        let after_hash = rest[hash_idx + 1..].trim_start();
         if let Some(after_kw) = after_hash.strip_prefix("eval") {
             let next_is_ident = after_kw
                 .chars()
@@ -666,19 +718,27 @@ fn forbidden_command_in(code: &str) -> Option<&'static str> {
         rest = &rest[hash_idx + 1..];
     }
 
-    // Check dotted IO / FFI module prefixes at identifier boundaries.
-    for needle in ["IO.Process", "IO.FS"] {
-        if contains_bounded_dotted_ident(code, needle) {
-            return Some(needle);
-        }
+    // Check normalized dotted IO/Process/FS paths (`IO.Process`, `IO . Process`, `«IO».Process`,
+    // `Process.output`, `FS.readFile`, ...) and `open IO` clauses in a single linear scan.
+    if let Some(found) = scan_normalized_io_constructs(code) {
+        return Some(found);
     }
 
-    // Check standalone dangerous keywords.
+    // Check standalone dangerous keywords and metaprogramming/elaborator entry points.
     for token in code.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
         match token {
             "run_cmd" => return Some("run_cmd"),
+            "run_tac" => return Some("run_tac"),
+            "elab" => return Some("elab"),
+            "elab_rules" => return Some("elab_rules"),
+            "macro" => return Some("macro"),
+            "macro_rules" => return Some("macro_rules"),
+            "syntax" => return Some("syntax"),
+            "initialize" => return Some("initialize"),
+            "builtin_initialize" => return Some("builtin_initialize"),
             "extern_lib" => return Some("extern_lib"),
             "unsafe" => return Some("unsafe"),
+            "csimp" => return Some("csimp"),
             _ => {}
         }
     }
@@ -694,25 +754,156 @@ fn forbidden_command_in(code: &str) -> Option<&'static str> {
     is_there.then_some("@[extern]")
 }
 
-fn contains_bounded_dotted_ident(haystack: &str, needle: &str) -> bool {
-    let mut from = 0;
-    while let Some(rel) = haystack[from..].find(needle) {
-        let start = from + rel;
-        let end = start + needle.len();
-        let prev_ok = haystack[..start]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'));
-        let next_ok = haystack[end..]
-            .chars()
-            .next()
-            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
-        if prev_ok && next_ok {
-            return true;
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum LeanScanTok<'a> {
+    Word(&'a str),
+    Dot,
+    Newline,
+    Other,
+}
+
+fn next_lean_scan_tok(rest: &str) -> Option<(LeanScanTok<'_>, &str)> {
+    let mut s = rest;
+    loop {
+        let ch = s.chars().next()?;
+        if ch == '\n' {
+            return Some((LeanScanTok::Newline, &s[1..]));
         }
-        from = start + 1;
+        if ch.is_whitespace() {
+            s = &s[ch.len_utf8()..];
+            continue;
+        }
+        if ch == '.' {
+            return Some((LeanScanTok::Dot, &s[1..]));
+        }
+        if ch.is_alphanumeric() || is_in_a_lean_name(ch) || matches!(ch, '«' | '»') {
+            let end = s
+                .find(|c: char| {
+                    !(c.is_alphanumeric() || is_in_a_lean_name(c) || matches!(c, '«' | '»'))
+                })
+                .unwrap_or(s.len());
+            let word = s[..end].trim_matches(['«', '»']);
+            return Some((LeanScanTok::Word(word), &s[end..]));
+        }
+        return Some((LeanScanTok::Other, &s[ch.len_utf8()..]));
+    }
+}
+
+/// Checks whether `code` names the Lean option `warn.sorry` (or `weak.warn.sorry`), including
+/// guillemet-quoted (`«warn».«sorry»`) or dot-spaced (`warn . sorry`) forms.
+fn names_warn_sorry(code: &str) -> bool {
+    let mut rest = code;
+    let mut prev_prev: Option<&str> = None;
+    let mut prev_word: Option<&str> = None;
+    let mut saw_dot = false;
+    while let Some((tok, next)) = next_lean_scan_tok(rest) {
+        rest = next;
+        match tok {
+            LeanScanTok::Word(w) => {
+                if saw_dot && prev_word == Some("warn") && w == "sorry" {
+                    let allowed_prefix = prev_prev.is_none() || prev_prev == Some("weak");
+                    if allowed_prefix {
+                        return true;
+                    }
+                }
+                prev_prev = if saw_dot { prev_word } else { None };
+                prev_word = Some(w);
+                saw_dot = false;
+            }
+            LeanScanTok::Dot => {
+                if prev_word.is_some() {
+                    saw_dot = true;
+                }
+            }
+            LeanScanTok::Newline | LeanScanTok::Other => {
+                prev_prev = None;
+                prev_word = None;
+                saw_dot = false;
+            }
+        }
     }
     false
+}
+
+/// Scans `code` in a single linear pass for normalized `IO.Process` / `IO.FS` references,
+/// unqualified `Process.{spawn,output,run}` / `FS.{readFile,writeFile,lines,Handle,removeFile,createDir,createDirAll}`
+/// calls, and `open IO` namespace directives.
+fn scan_normalized_io_constructs(code: &str) -> Option<&'static str> {
+    let mut rest = code;
+    let mut prev_word: Option<&str> = None;
+    let mut saw_dot = false;
+    let mut in_open_clause = false;
+
+    while let Some((tok, next)) = next_lean_scan_tok(rest) {
+        rest = next;
+        match tok {
+            LeanScanTok::Word(w) => {
+                if saw_dot {
+                    match (prev_word, w) {
+                        (Some("IO"), "Process") => return Some("IO.Process"),
+                        (Some("IO"), "FS") => return Some("IO.FS"),
+                        (Some("Process"), "spawn" | "output" | "run") => {
+                            return Some("IO.Process");
+                        }
+                        (
+                            Some("FS"),
+                            "readFile" | "writeFile" | "lines" | "Handle" | "removeFile"
+                            | "createDir" | "createDirAll",
+                        ) => return Some("IO.FS"),
+                        _ => {}
+                    }
+                }
+                if in_open_clause {
+                    if w == "IO" && !saw_dot {
+                        return Some("open IO");
+                    }
+                    if matches!(
+                        w,
+                        "in" | "hiding"
+                            | "renaming"
+                            | "only"
+                            | "def"
+                            | "theorem"
+                            | "lemma"
+                            | "example"
+                            | "structure"
+                            | "inductive"
+                            | "class"
+                            | "instance"
+                            | "namespace"
+                            | "section"
+                            | "end"
+                            | "private"
+                            | "protected"
+                            | "noncomputable"
+                            | "abbrev"
+                            | "where"
+                    ) {
+                        in_open_clause = false;
+                    }
+                } else if w == "open" && !saw_dot {
+                    in_open_clause = true;
+                }
+                prev_word = Some(w);
+                saw_dot = false;
+            }
+            LeanScanTok::Dot => {
+                if prev_word.is_some() {
+                    saw_dot = true;
+                }
+            }
+            LeanScanTok::Newline => {
+                prev_word = None;
+                saw_dot = false;
+                in_open_clause = false;
+            }
+            LeanScanTok::Other => {
+                prev_word = None;
+                saw_dot = false;
+            }
+        }
+    }
+    None
 }
 
 /// Parses aggregate `(passed, failed)` counts from `cargo test` libtest output.

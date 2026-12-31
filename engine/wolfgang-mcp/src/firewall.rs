@@ -1434,6 +1434,14 @@ impl Firewall {
             }
             "tasks/list" if self.policy.tasks() => self.tasks_list(id, &params, fx),
             "resources/read" => {
+                if !is_safe_resource_uri(params.get("uri")) {
+                    return refuse(
+                        fx,
+                        RpcErrorCode::InvalidParams,
+                        "resources/read requires a valid URI without path traversal or control characters",
+                        "invalid_resource_uri",
+                    );
+                }
                 self.egress_request(id, "resources/read", &params, meta, progress, modern, fx);
             }
             "prompts/get" => {
@@ -5571,6 +5579,121 @@ fn firewall_id(id: &RequestId) -> Option<i64> {
     match id {
         RequestId::Integer(n) => Some(*n),
         RequestId::Text(_) => None,
+    }
+}
+
+/// Maximum length permitted for `resources/read` `params.uri`.
+const MAX_RESOURCE_URI_BYTES: usize = 8192;
+
+/// Validates `resources/read` `params.uri`: requires a non-empty bounded RFC 3986 scheme URI free
+/// of control characters, percent-encoded NUL bytes, backslashes, and raw or percent-encoded
+/// `..` path-traversal segments.
+pub fn is_safe_resource_uri(raw: Option<&Value>) -> bool {
+    let Some(uri) = raw.and_then(Value::as_str) else {
+        return false;
+    };
+    if uri.is_empty() || uri.len() > MAX_RESOURCE_URI_BYTES {
+        return false;
+    }
+    if uri.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return false;
+    }
+    if contains_percent_nul(uri) {
+        return false;
+    }
+    let Some((scheme, after_scheme)) = uri.split_once(':') else {
+        return false;
+    };
+    if !is_valid_uri_scheme(scheme) || after_scheme.is_empty() {
+        return false;
+    }
+    let hier = after_scheme.split(['?', '#']).next().unwrap_or("");
+    if hier.contains('\\') {
+        return false;
+    }
+    let (authority, path_part) = if let Some(after_slashes) = hier.strip_prefix("//") {
+        match after_slashes.find('/') {
+            Some(idx) => (Some(&after_slashes[..idx]), &after_slashes[idx + 1..]),
+            None => (Some(after_slashes), ""),
+        }
+    } else {
+        (None, hier)
+    };
+    if let Some(auth) = authority
+        && has_traversal_segment(auth)
+    {
+        return false;
+    }
+    !has_traversal_segment(path_part)
+}
+
+fn is_valid_uri_scheme(scheme: &str) -> bool {
+    let Some(&first) = scheme.as_bytes().first() else {
+        return false;
+    };
+    first.is_ascii_alphabetic()
+        && scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+}
+
+fn contains_percent_nul(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes
+        .windows(3)
+        .any(|w| w[0] == b'%' && w[1] == b'0' && w[2] == b'0')
+}
+
+fn has_traversal_segment(component: &str) -> bool {
+    let mut current = component.to_owned();
+    for pass in 0..5 {
+        if current.split(['/', '\\']).any(|seg| seg == "..") {
+            return true;
+        }
+        if pass == 4 {
+            break;
+        }
+        let Some(decoded) = decode_percent_once(&current) else {
+            break;
+        };
+        if decoded.bytes().any(|b| b < 0x20 || b == 0x7f) {
+            return true;
+        }
+        current = decoded;
+    }
+    false
+}
+
+fn decode_percent_once(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut changed = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            changed = true;
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    if !changed {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out).into_owned())
+}
+
+const fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
     }
 }
 

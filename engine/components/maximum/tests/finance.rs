@@ -87,7 +87,7 @@ fn builtin_statements_reproduce_the_original_gateway_valuation() {
     assert_eq!(result["margin_of_safety"], 0.2692);
     assert_eq!(
         result["valuation_certificate_sha256"],
-        "783ce5fadb71c4384e7ea7ea0df4e9bd685a745184e892c8654cd44aa18360d9"
+        "b12f083b6ef0d1ef3df8d6f6409deae99edc60b41da00bd75254358ce6004c99"
     );
 }
 

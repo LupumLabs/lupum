@@ -1,16 +1,18 @@
 # Cubical
 
 `cubical` provides mathematical primitives for cubical theory. It is
-`no_std`, allocation-free, has no dependencies and requires Rust 1.98. The
-Boolean Agda and Rzk contract pilot that used this name now lives in Issy's
-command line and [corpus](../issy/tests/agda/README.md).
+`no_std`, allocation-free, has no dependencies and requires Rust 1.98.
+
+> **Standalone Use & Dependencies (`#![no_std]`, no `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`):**
+> Use `cubical` standalone via `cargo add cubical@0.2.0` for finite cubical complexes, marked-box legality, chordality, and Euler count recursion.
+> Zero runtime dependencies; no sibling crates or external services are required.
 
 Today the crate holds one kernel, for finite cubical complexes given as
 marked boxes. A box with `K` axes has positions `0..=extent[i]` on axis `i`.
 A table of marks holds one Boolean per vertex in mixed radix order, axis 0
 least significant; a vertex is legal when it is inside the box and marked.
 This is a vector system `VSys (Fin K)` of
-[`Minerva.Process.Cubes`](../proofs/Minerva/Minerva/Process/Cubes/README.md)
+[`Minerva.Process.Cubes`](https://github.com/LupumLabs/lupum/blob/main/proofs/Minerva/Minerva/Process/Cubes/README.md)
 whose legal set lies in the box. A set of axes is a `u32` mask.
 
 | Function | Meaning | Lean name |
@@ -56,7 +58,7 @@ tests per vertex. That is fine to about six axes.
 ## What is proved, and where
 
 The Lean theory in
-[`proofs/Minerva/Minerva/Process/Cubes/`](../proofs/Minerva/Minerva/Process/Cubes/README.md)
+[`proofs/Minerva/Minerva/Process/Cubes/`](https://github.com/LupumLabs/lupum/blob/main/proofs/Minerva/Minerva/Process/Cubes/README.md)
 is machine-checked. It proves, about the mathematical definitions, that a
 table of the count recursion counts the run classes under the top-filling
 axiom when every pair graph is chordal
@@ -66,7 +68,7 @@ three threads under the top-filling axiom alone
 
 The code is proved through its unpatched translation to Lean with the pinned
 Charon and Aeneas toolchain; the proofs are in
-[`proofs/MinervaExtract/Cubical/`](../proofs/MinervaExtract/Cubical/README.md).
+[`proofs/MinervaExtract/Cubical/`](https://github.com/LupumLabs/lupum/blob/main/proofs/MinervaExtract/Cubical/README.md).
 The translation itself is assumed, not proved. About the translated functions,
 against the vector system of the marked box:
 

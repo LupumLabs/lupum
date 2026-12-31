@@ -18,6 +18,10 @@ Edit replicas independently, offline or across processes, and exchange compact `
 - **Serves LUPUM hosts and runtimes:** provides deterministic replicated documents and state buffers for LUPUM editors, `wolfgang` workspaces, browser and edge WebAssembly apps (`rhapsode/wasm`), and polyglot harnesses (`lupum-plugin`, `maximus`).
 - **Cleanly decoupled from sibling crates:** `rhapsode` does not own causal messaging or transport (`fora`, `polis`), general-purpose WAL or storage engines (`plethos`), or security and redaction policy (`beowulf`). Applications compose `rhapsode` frames over whichever transport, auth, and storage layers they choose.
 
+> **Standalone Use & Dependencies (`#![no_std]` + `alloc`, `#![forbid(unsafe_code)]`, `MIT OR Apache-2.0`):**
+> Use `rhapsode` standalone via `cargo add rhapsode@0.3.0` (or `pip`/`npm`/`gem install rhapsode`) for replicated plain text, registers, sets, maps, and portable byte frames.
+> Sibling dependencies (all `MIT OR Apache-2.0`): `rhapsody` (zero-I/O causal replicated collections) and `minerva` (hybrid logical clocks and causal dot sets), plus `thiserror`.
+
 ## Install
 
 ```toml
@@ -86,27 +90,29 @@ use rhapsode::{
     text::{Bias, DocumentId, TextDelta, TextLimits, coords},
 };
 
-let doc = DocumentId(42);
-let limits = TextLimits::default();
-let mut ada = Text::new(doc, Writer::assume_exclusive(1), limits);
-let mut bea = Text::new(doc, Writer::assume_exclusive(2), limits);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let doc = DocumentId(42);
+    let limits = TextLimits::default();
+    let mut ada = Text::new(doc, Writer::assume_exclusive(1), limits);
+    let mut bea = Text::new(doc, Writer::assume_exclusive(2), limits);
 
-let init = ada.insert(0, "hi 🐺\nworld")?;
-bea.receive(&init)?;
+    let init = ada.insert(0, "hi 🐺\nworld")?;
+    bea.receive(&init)?;
 
-// Anchor sticks to the start of "world" across concurrent edits before it.
-let cursor = bea.anchor_at(5, Bias::Right)?;
-let edit = ada.insert(0, "say ")?;
-let deltas = bea.receive_delta(&edit)?;
-assert_eq!(deltas, vec![TextDelta::Insert { offset: 0, text: "say ".into() }]);
-assert_eq!(bea.resolve_anchor(cursor)?, Some(9));
-assert_eq!(bea.slice(9..14)?, "world");
-assert_eq!(coords::scalar_to_utf16(&bea, 9)?, 10);
+    // Anchor sticks to the start of "world" across concurrent edits before it.
+    let cursor = bea.anchor_at(5, Bias::Right)?;
+    let edit = ada.insert(0, "say ")?;
+    let deltas = bea.receive_delta(&edit)?;
+    assert_eq!(deltas, vec![TextDelta::Insert { offset: 0, text: "say ".into() }]);
+    assert_eq!(bea.resolve_anchor(cursor)?, Some(9));
+    assert_eq!(bea.slice(9..14)?, "world");
+    assert_eq!(coords::scalar_to_utf16(&bea, 9)?, 10);
 
-// Roll live text into a fresh generation without old tombstones.
-let fresh = bea.compact_snapshot(DocumentId(43), 0, limits)?;
-assert_eq!(fresh.document(), DocumentId(43));
-# Ok::<(), Box<dyn std::error::Error>>(())
+    // Roll live text into a fresh generation without old tombstones.
+    let fresh = bea.compact_snapshot(DocumentId(43), 0, limits)?;
+    assert_eq!(fresh.document(), DocumentId(43));
+    Ok(())
+}
 ```
 
 ## Registers, Sets and Maps (`collections`)
@@ -123,35 +129,37 @@ use rhapsode::{
     collections::{CollectionLimits, Frame, FrameLimits, MapChange, MapEdit, Read},
 };
 
-let scope = Scope { object: 42, domain: 7, generation: 0 };
-let limits = CollectionLimits::default();
-let [mut ada, mut bea] =
-    [1, 2].map(|station| ObservedMap::new(scope, Writer::assume_exclusive(station), limits));
-let title = b"title".to_vec();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let scope = Scope { object: 42, domain: 7, generation: 0 };
+    let limits = CollectionLimits::default();
+    let [mut ada, mut bea] =
+        [1, 2].map(|station| ObservedMap::new(scope, Writer::assume_exclusive(station), limits));
+    let title = b"title".to_vec();
 
-// A frame carries each change, within limits that all replicas share.
-let frames = FrameLimits::default();
-let frame = ada.put(title.clone(), b"draft".to_vec())?.change().to_bytes(frames)?;
-bea.receive(&MapChange::from_bytes(&frame, frames)?)?;
+    // A frame carries each change, within limits that all replicas share.
+    let frames = FrameLimits::default();
+    let frame = ada.put(title.clone(), b"draft".to_vec())?.change().to_bytes(frames)?;
+    bea.receive(&MapChange::from_bytes(&frame, frames)?)?;
 
-// Neither knows of the other's edit, so both values stay.
-let a = ada.put(title.clone(), b"final".to_vec())?;
-let b = bea.put(title.clone(), b"review".to_vec())?;
-ada.receive(b.change())?;
-assert_eq!(ada.get(&title), Read::Concurrent { versions: 2 });
+    // Neither knows of the other's edit, so both values stay.
+    let a = ada.put(title.clone(), b"final".to_vec())?;
+    let b = bea.put(title.clone(), b"review".to_vec())?;
+    ada.receive(b.change())?;
+    assert_eq!(ada.get(&title), Read::Concurrent { versions: 2 });
 
-// The change to Bea was lost. Her claim brings it.
-drop(a);
-bea.receive(&ada.changes_since(&bea.claim())?)?;
-assert_eq!(bea.get(&title), Read::Concurrent { versions: 2 });
+    // The change to Bea was lost. Her claim brings it.
+    drop(a);
+    bea.receive(&ada.changes_since(&bea.claim())?)?;
+    assert_eq!(bea.get(&title), Read::Concurrent { versions: 2 });
 
-// A prepared batch changes nothing until it commits, and then it cannot fail.
-let edit = ada.prepare(vec![MapEdit::Put(title.clone(), b"agreed".to_vec())])?;
-let frame = edit.change().to_bytes(frames)?;
-edit.commit();
-bea.receive(&MapChange::from_bytes(&frame, frames)?)?;
-assert_eq!(bea.get(&title).value(), Some(&b"agreed".to_vec()));
-# Ok::<(), Box<dyn std::error::Error>>(())
+    // A prepared batch changes nothing until it commits, and then it cannot fail.
+    let edit = ada.prepare(vec![MapEdit::Put(title.clone(), b"agreed".to_vec())])?;
+    let frame = edit.change().to_bytes(frames)?;
+    edit.commit();
+    bea.receive(&MapChange::from_bytes(&frame, frames)?)?;
+    assert_eq!(bea.get(&title).value(), Some(&b"agreed".to_vec()));
+    Ok(())
+}
 ```
 
 ## Application Records (`domain::Domain`)
@@ -218,37 +226,35 @@ fn main() -> Result<(), DomainError> {
 A store replaces the whole checkpoint or appends the record of one edit to it. `FileStore`, on Unix with the feature `std`, does both and syncs each commit. After `Stale` or `OutcomeUnknown` the writer is inactive. Call `reload`, and ask for the `receipt` of the operation before you retry.
 
 ```rust,no_run
-# #[cfg(all(feature = "std", unix))]
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use std::{num::NonZeroU32, path::Path};
-use rhapsode::{
-    DurableText, Writer,
-    durable::{FileStore, Manifest, OperationId},
-    text::{DocumentId, TextLimits},
-};
+#[cfg(all(feature = "std", unix))]
+fn open_durable() -> Result<(), Box<dyn std::error::Error>> {
+    use std::{num::NonZeroU32, path::Path};
+    use rhapsode::{
+        DurableText, Writer,
+        durable::{FileStore, Manifest, OperationId},
+        text::{DocumentId, TextLimits},
+    };
 
-let manifest = Manifest::empty(
-    DocumentId(43),
-    [(1, 100), (2, 100)].into(),
-    TextLimits::default().with_max_retained(200),
-    1000,
-)?;
-let dir = Path::new("/var/lib/editor/document-43/station-1");
-let store = FileStore::open(dir, 1_048_576)?;
-let mut ada = DurableText::create(manifest.clone(), Writer::assume_exclusive(1), store)?;
+    let manifest = Manifest::empty(
+        DocumentId(43),
+        [(1, 100), (2, 100)].into(),
+        TextLimits::default().with_max_retained(200),
+        1000,
+    )?;
+    let dir = Path::new("/var/lib/editor/document-43/station-1");
+    let store = FileStore::open(dir, 1_048_576)?;
+    let mut ada = DurableText::create(manifest.clone(), Writer::assume_exclusive(1), store)?;
 
-let id = OperationId::new(NonZeroU32::new(1).ok_or("op id")?);
-let view = ada.view_version();
-let accepted = ada.insert(id, view, 0, "café")?;
-drop(ada);
+    let id = OperationId::new(NonZeroU32::new(1).ok_or("op id")?);
+    let view = ada.view_version();
+    let accepted = ada.insert(id, view, 0, "café")?;
+    drop(ada);
 
-let store = FileStore::open(dir, 1_048_576)?;
-let mut ada = DurableText::open(manifest, Writer::assume_exclusive(1), store)?;
-assert_eq!(ada.receipt(id, view, &(0..0), "café")?, Some(accepted));
-# Ok(())
-# }
-# #[cfg(not(all(feature = "std", unix)))]
-# fn main() {}
+    let store = FileStore::open(dir, 1_048_576)?;
+    let mut ada = DurableText::open(manifest, Writer::assume_exclusive(1), store)?;
+    assert_eq!(ada.receipt(id, view, &(0..0), "café")?, Some(accepted));
+    Ok(())
+}
 ```
 
 ## Frames
@@ -263,45 +269,48 @@ use rhapsode::{
     text::{Change, DocumentId, TextLimits},
 };
 
-let document = DocumentId(42);
-let scope = Scope { object: 43, domain: 0, generation: 0 };
-let (limits, frames) = (TextLimits::default(), FrameLimits::default());
-let [(mut note, mut tags), (mut note_copy, mut tags_copy)] = [1, 2].map(|station| {
-    let writer = || Writer::assume_exclusive(station);
-    let tags = ObservedSet::new(scope, writer(), CollectionLimits::default());
-    (Text::new(document, writer(), limits), tags)
-});
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let document = DocumentId(42);
+    let scope = Scope { object: 43, domain: 0, generation: 0 };
+    let (limits, frames) = (TextLimits::default(), FrameLimits::default());
+    let [(mut note, mut tags), (mut note_copy, mut tags_copy)] = [1, 2].map(|station| {
+        let writer = || Writer::assume_exclusive(station);
+        let tags = ObservedSet::new(scope, writer(), CollectionLimits::default());
+        (Text::new(document, writer(), limits), tags)
+    });
 
-let typed = note.insert(0, "café")?.to_bytes()?;
-let tagged = tags.insert(b"menu".to_vec())?.change().to_bytes(frames)?;
-for frame in [typed, tagged] {
-    // Nothing is verified yet. This only finds the replica that the frame is for.
-    let header = peek(&frame)?;
-    let changed = match header.family {
-        Family::Text if header.scope.object == document.0 => {
-            note_copy.receive(&Change::from_bytes(&frame, limits)?)?
-        }
-        Family::Set if header.scope == scope => {
-            tags_copy.receive(&SetChange::from_bytes(&frame, frames)?)?
-        }
-        _ => return Err("not one of ours".into()),
-    };
-    assert!(changed);
+    let typed = note.insert(0, "café")?.to_bytes()?;
+    let tagged = tags.insert(b"menu".to_vec())?.change().to_bytes(frames)?;
+    for frame in [typed, tagged] {
+        // Nothing is verified yet. This only finds the replica that the frame is for.
+        let header = peek(&frame)?;
+        let changed = match header.family {
+            Family::Text if header.scope.object == document.0 => {
+                note_copy.receive(&Change::from_bytes(&frame, limits)?)?
+            }
+            Family::Set if header.scope == scope => {
+                tags_copy.receive(&SetChange::from_bytes(&frame, frames)?)?
+            }
+            _ => return Err("not one of ours".into()),
+        };
+        assert!(changed);
+    }
+    assert_eq!(note_copy.text(), "café");
+    assert!(tags_copy.contains(b"menu".as_slice()));
+    Ok(())
 }
-assert_eq!(note_copy.text(), "café");
-assert!(tags_copy.contains(b"menu".as_slice()));
-# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 A frame names its type and kind, and ends in a CRC-32. There is one format, and until 1.0 a new minor version of this package may change it, see [Limits](#limits). Cap what a transport buffers by `TextLimits::max_bytes` for a text and `FrameLimits::max_bytes` for a register, set or map. For application records the cap is yours to choose, as the argument of `Frames::records`, and a preview copies new records before it counts them. A few bytes can stand for many removed characters, so what a text takes in memory depends on its `TextLimits`, not on the length of its frames. [`WIRE.md`](https://docs.rs/crate/rhapsode/0.3/source/WIRE.md) has the layout.
 
 ## Runnable Examples
 
-Two self-contained examples ship with the crate:
+Two self-contained examples ship with the crate (run inside `rhapsode/` from a
+monorepo checkout, or directly inside a crate checkout):
 
 ```sh
-cargo run --example sync_hub
-cargo run --features std --example durable_recovery
+(cd rhapsode && cargo run -p rhapsode --example sync_hub)
+(cd rhapsode && cargo run -p rhapsode --features std --example durable_recovery)
 ```
 
 - `examples/sync_hub.rs`: multiplexes `Text`, `ObservedMap`, and `ObservedSet` over one queue with `peek()`, repairs dropped/reordered frames via `Premature` -> `claim()` -> `changes_since()`, and handles `WriterBehind`.
@@ -331,5 +340,6 @@ What the library does not do, and what it needs from you:
 - API reference: [docs.rs/rhapsode](https://docs.rs/rhapsode)
 - The engine of registers, sets, maps and records, without frames or files: [`rhapsody`](https://docs.rs/rhapsody)
 - Repository: [LupumLabs/lupum](https://github.com/LupumLabs/lupum), under `rhapsode/`
+- Formal proofs for the underlying `minerva` / `rhapsody` causal cores: [`proofs/README.adoc`](https://github.com/LupumLabs/lupum/blob/main/proofs/README.adoc) and [`proofs/MinervaExtract/README.md`](https://github.com/LupumLabs/lupum/blob/main/proofs/MinervaExtract/README.md)
 - Wire format: [`WIRE.md`](https://docs.rs/crate/rhapsode/0.3/source/WIRE.md), also in the crate
 - Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://opensource.org/licenses/LICENSE-2.0), at your option.

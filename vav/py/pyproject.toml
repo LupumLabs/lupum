@@ -9,6 +9,7 @@ dynamic = ["version"]
 description = "Evaluate Vav's admitted Boolean Rust functions"
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT", "THIRD-PARTY-NOTICES.txt"]
 classifiers = [
     "Programming Language :: Rust",
@@ -18,7 +19,8 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/almanaculum/wills"
+Homepage = "https://lupum.io"
+Repository = "https://github.com/LupumLabs/lupum"
 
 [tool.maturin]
 module-name = "vav._native"

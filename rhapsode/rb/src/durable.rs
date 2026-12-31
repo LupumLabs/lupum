@@ -212,7 +212,7 @@ impl DurableText {
         result.ok_or_else(|| closed(ruby))
     }
 
-    fn document(ruby: &Ruby, this: &Self) -> Integer {
+    fn document(ruby: &Ruby, this: &Self) -> Result<Integer, Error> {
         convert::integer(ruby, this.document.0)
     }
 
@@ -235,7 +235,7 @@ impl DurableText {
 
     fn view_version(ruby: &Ruby, this: &Self) -> Result<Value, Error> {
         let view = this.read(ruby, |writer| writer.view_version())?;
-        let document = convert::integer(ruby, view.document.0);
+        let document = convert::integer(ruby, view.document.0)?;
         records::record(ruby, "ViewVersion", (document, view.station, view.revision))
     }
 

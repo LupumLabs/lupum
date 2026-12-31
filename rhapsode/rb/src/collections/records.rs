@@ -53,8 +53,8 @@ pub(crate) fn header(ruby: &Ruby, header: Header) -> Result<Value, Error> {
 }
 
 pub(crate) fn scope(ruby: &Ruby, scope: Scope) -> Result<Value, Error> {
-    let object = convert::integer(ruby, scope.object);
-    let domain = convert::integer(ruby, scope.domain);
+    let object = convert::integer(ruby, scope.object)?;
+    let domain = convert::integer(ruby, scope.domain)?;
     record(ruby, "Scope", (object, domain, scope.generation))
 }
 

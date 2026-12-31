@@ -316,14 +316,18 @@ pub fn summarize_sse_payload(event_name: &str, data: &str) -> StreamLine {
                 v["turns_executed"].as_u64().unwrap_or(0),
                 sanitize_sse_field(v["status"].as_str().unwrap_or("?"), 32),
             ),
-            Some(other) => format!("{other}: {data}"),
-            None => data.to_owned(),
+            Some(other) => format!(
+                "{}: {}",
+                sanitize_sse_field(other, 32),
+                sanitize_sse_field(data, 160),
+            ),
+            None => sanitize_sse_field(data, 160),
         }
     } else {
-        data.to_owned()
+        sanitize_sse_field(data, 160)
     };
     StreamLine {
-        event: event_name.to_owned(),
+        event: sanitize_sse_field(event_name, 32),
         summary,
     }
 }
@@ -460,5 +464,19 @@ mod tests {
         };
         dash.apply(DashboardEvent::MetricsUpdated(metrics));
         assert!(dash.status_line.contains("spoor_denials 4"));
+
+        // Unknown event kinds and non-JSON fallback payloads are scrubbed and capped.
+        let huge = format!(
+            r#"{{"kind":"custom\u001b[31m","payload":"{}"}}"#,
+            "x".repeat(400)
+        );
+        let unknown = summarize_sse_payload("custom\x1b[2J", &huge);
+        assert!(!unknown.event.chars().any(char::is_control));
+        assert!(!unknown.summary.chars().any(char::is_control));
+        assert!(unknown.summary.chars().count() <= 32 + 2 + 160);
+
+        let raw = summarize_sse_payload("raw", &format!("bad\x1b[31m\n{}", "y".repeat(400)));
+        assert!(!raw.summary.chars().any(char::is_control));
+        assert!(raw.summary.chars().count() <= 160);
     }
 }

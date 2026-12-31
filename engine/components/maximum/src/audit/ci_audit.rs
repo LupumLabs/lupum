@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use super::code::{
     is_in_a_rust_word, lean_char_len, lean_code_without_literals, names_doc_verso, rust_readings,
 };
-use super::license::{cargo_copyleft, is_named_package_json, npm_copyleft};
+use super::license::{cargo_copyleft, npm_copyleft};
 use beowulf::WolfgangInspector;
 use lupum::wolves::{MAX_SCAN_BYTES, WolfgangConfig};
 
@@ -99,15 +99,12 @@ impl CiArtifactKind {
 /// Configurable CI & proof obligation policy.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CiAuditPolicy {
-    /// Block a manifest with a copyleft license. In a `Cargo.toml` or a `package.json`, that is one that names
-    /// the `GPL`, `LGPL` or `AGPL`, unless it leaves a choice of only permissive ones, such as `MIT`,
-    /// `Apache-2.0`, `BSD-3-Clause`, `ISC` or `Zlib`. A license that is not known to be permissive is no such
-    /// choice, but is not blocked by itself. There is none in an expression with more than 32 parentheses around
-    /// another either. A `package.json` that cannot be read as JSON is blocked too.
-    ///
-    /// JSON with another name, or that is only guessed to be of npm by its `"dependencies"`, is not read so. If
-    /// it is audited as a [`CiArtifactKind::PackageJson`] at all, a line about a license is blocked that has
-    /// `agpl` or `gpl-` in it, but neither `mit` nor `apache`.
+    /// Block a manifest with a copyleft license. In a `Cargo.toml` or any artifact audited as
+    /// [`CiArtifactKind::PackageJson`], that is one that names the `GPL`, `LGPL` or `AGPL`, unless it
+    /// leaves a choice of only permissive ones, such as `MIT`, `Apache-2.0`, `BSD-3-Clause`, `ISC` or
+    /// `Zlib`. A license that is not known to be permissive is no such choice, but is not blocked by
+    /// itself. There is none in an expression with more than 32 parentheses around another either. A
+    /// `PackageJson` artifact that cannot be read as JSON is blocked too.
     #[serde(default = "default_true")]
     pub permissive_licenses_only: bool,
     /// Block `unsafe` blocks/functions in Rust source.
@@ -297,13 +294,10 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
         _ => Vec::new(),
     };
     let mut readings: Vec<_> = readings.iter().map(|code| code.lines()).collect();
-    // By the name in the report, so that this says how it was read.
-    let is_named = is_named_package_json(&filename);
-    let is_read_by_line = kind == CiArtifactKind::PackageJson && !is_named;
     let copyleft = match kind {
         _ if !req.policy.permissive_licenses_only => Ok(None),
         CiArtifactKind::CargoToml => Ok(cargo_copyleft(&req.content)),
-        CiArtifactKind::PackageJson if is_named => npm_copyleft(&req.content),
+        CiArtifactKind::PackageJson => npm_copyleft(&req.content),
         _ => Ok(None),
     };
     let (rule_id, message, line) = match copyleft {
@@ -335,7 +329,6 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
     for (idx, line) in req.content.lines().enumerate() {
         let ln = idx + 1;
         let trimmed = line.trim();
-        let lower = trimmed.to_ascii_lowercase();
         let lean_line = lean_lines.next().unwrap_or_default();
 
         match kind {
@@ -344,7 +337,9 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                     verified_item_count += 1;
                 }
                 if req.policy.forbid_sorry_and_axioms {
-                    if contains_word(trimmed, "sorry") || contains_word(trimmed, "admit") {
+                    if contains_lean_word(lean_line, "sorry")
+                        || contains_lean_word(lean_line, "admit")
+                    {
                         findings.push(CiAuditFinding {
                             rule_id: "lean.sorry_hole".into(),
                             severity: CiFindingSeverity::Blocker,
@@ -365,7 +360,7 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                         });
                     }
                 }
-                if trimmed.contains("native_decide") {
+                if contains_lean_word(lean_line, "native_decide") {
                     findings.push(CiAuditFinding {
                         rule_id: "lean.native_decide".into(),
                         severity: CiFindingSeverity::Warn,
@@ -401,22 +396,6 @@ pub fn run_ci_audit(req: &CiAuditRequest) -> Result<CiAuditReport, String> {
                 }
             }
             CiArtifactKind::CargoToml | CiArtifactKind::PackageJson => {
-                if is_read_by_line
-                    && lower.contains("license")
-                    && req.policy.permissive_licenses_only
-                    && (lower.contains("agpl") || lower.contains("gpl-"))
-                    && !lower.contains("mit")
-                    && !lower.contains("apache")
-                {
-                    findings.push(CiAuditFinding {
-                        rule_id: "license.copyleft_detected".into(),
-                        severity: CiFindingSeverity::Blocker,
-                        line: Some(ln),
-                        message:
-                            "copyleft (GPL/AGPL) license violates permissive_licenses_only policy"
-                                .into(),
-                    });
-                }
                 if req.policy.warn_wildcard_versions
                     && (trimmed.contains("\"*\"") || trimmed.contains("version = \"*\""))
                 {
@@ -690,23 +669,6 @@ fn contains_lean_word(haystack: &str, needle: &str) -> bool {
         };
     }
     false
-}
-
-fn contains_word(haystack: &str, needle: &str) -> bool {
-    let bytes = haystack.as_bytes();
-    for (idx, _) in haystack.match_indices(needle) {
-        let before_ok = idx == 0 || !is_ident_byte(bytes[idx - 1]);
-        let end = idx + needle.len();
-        let after_ok = end == bytes.len() || !is_ident_byte(bytes[end]);
-        if before_ok && after_ok {
-            return true;
-        }
-    }
-    false
-}
-
-const fn is_ident_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -1036,19 +998,22 @@ mod tests {
     }
 
     #[test]
-    fn the_name_in_the_report_says_how_json_is_read() {
+    fn every_package_json_artifact_is_read_as_json_regardless_of_name() {
         let mixed = "{\"license\": \"MIT AND GPL-3.0-only\", \"dependencies\": {}}";
         let plain = "{\"license\": \"GPL-3.0-only\"}";
+        let multiline = "{\n  \"license\":\n    \"GPL-3.0-only\",\n  \"dependencies\": {}\n}";
         let (with, package, json) = (mixed.replace("MIT AND ", ""), "package.json", "a.json");
         for (filename, kind, content, reported, is_blocked) in [
             (Some(package), None, mixed, package, true),
             (Some(" package.json\n"), None, plain, package, true),
             (None, Some("npm"), mixed, package, true),
             (Some(" "), Some("package_json"), mixed, package, true),
-            (None, None, mixed, "artifact.json", false),
+            (None, None, mixed, "artifact.json", true),
+            (None, None, multiline, "artifact.json", true),
             (None, None, &*with, "artifact.json", true),
-            (Some(json), Some("npm"), mixed, json, false),
-            (Some(json), None, mixed, json, false),
+            (Some(json), Some("npm"), mixed, json, true),
+            (Some(json), None, mixed, json, true),
+            (Some(json), None, multiline, json, true),
             (Some(json), None, &*with, json, true),
             // Nothing says that these are of npm.
             (Some(json), None, plain, json, false),
@@ -1070,7 +1035,7 @@ mod tests {
     }
 
     #[test]
-    fn the_license_of_npm_is_read_as_json_only_in_a_file_with_its_name() {
+    fn the_license_of_npm_is_read_as_json_for_any_package_json_kind() {
         let rules_of = |filename: &str, content: &str, permissive_licenses_only| {
             let report = run_ci_audit(&CiAuditRequest {
                 filename: Some(filename.into()),
@@ -1090,23 +1055,24 @@ mod tests {
         let half = &gpl[..gpl.len() - 1];
         let copyleft = vec![("license.copyleft_detected".to_owned(), Some(3))];
         let unreadable = vec![("license.unreadable_manifest".to_owned(), Some(4))];
-        for (content, named, other) in [
-            (gpl, &copyleft, &copyleft),
-            (&mixed, &copyleft, &vec![]),
-            (&choice, &vec![], &copyleft),
-            (half, &unreadable, &copyleft),
+        for (content, expected) in [
+            (gpl, &copyleft),
+            (&mixed, &copyleft),
+            (&choice, &vec![]),
+            (half, &unreadable),
         ] {
             assert_eq!(
                 &rules_of("a/package.json", content, true),
-                named,
+                expected,
                 "{content}"
             );
             assert_eq!(
                 &rules_of("a/inventory.json", content, true),
-                other,
+                expected,
                 "{content}"
             );
             assert_eq!(rules_of("a/package.json", content, false), []);
+            assert_eq!(rules_of("a/inventory.json", content, false), []);
         }
         // The report has the name without its blanks, so it is audited by that too.
         for (name, content) in [
@@ -1127,5 +1093,28 @@ mod tests {
             let found = report.findings.into_iter().map(|it| (it.rule_id, it.line));
             assert_eq!(found.collect::<Vec<_>>(), copyleft, "{name:?}");
         }
+    }
+
+    #[test]
+    fn lean_comments_do_not_trigger_sorry_admit_or_native_decide() {
+        let clean = "\
+-- no sorry here
+/- admit and native_decide are banned in proofs -/
+theorem ok (n : Nat) : n = n := rfl -- no sorry, no admit, no native_decide
+def note : String := \"never use sorry or native_decide\"
+";
+        assert_eq!(broken("Clean.lean", clean), []);
+
+        let flagged = "\
+theorem a : True := by admit
+theorem b : True := by native_decide
+";
+        assert_eq!(
+            broken("Flagged.lean", flagged),
+            [
+                ("lean.sorry_hole".to_owned(), Some(1)),
+                ("lean.native_decide".to_owned(), Some(2)),
+            ]
+        );
     }
 }

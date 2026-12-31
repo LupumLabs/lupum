@@ -27,7 +27,6 @@
 //!   directory; isolate it with filesystem permissions or a sandbox.
 
 use std::{
-    fs::{File, OpenOptions},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
@@ -37,7 +36,9 @@ use core::fmt;
 use serde::Deserialize;
 use wolves::{DataClassification, Integrity, SourceSet, Spoor};
 
-use crate::{canon::Digest, policy::SourceRegistry, receipt::label_json};
+use crate::{
+    canon::Digest, daemon::open_regular_nofollow, policy::SourceRegistry, receipt::label_json,
+};
 
 /// Longest ledger line accepted, newline excluded.
 pub const MAX_LINE_BYTES: usize = 64 * 1024;
@@ -112,11 +113,8 @@ impl Ledger {
     /// Opens (creating if needed) the ledger at `path`; nothing is read yet.
     pub fn open(path: &Path) -> Result<Self, LedgerError> {
         let lock_path = path.with_extension("lock");
-        OpenOptions::new().create(true).append(true).open(path)?;
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&lock_path)?;
+        let _ = open_regular_nofollow(path, false, false, true, true)?;
+        let _ = open_regular_nofollow(&lock_path, false, false, true, true)?;
         Ok(Self {
             path: path.to_owned(),
             lock_path,
@@ -127,7 +125,7 @@ impl Ledger {
 
     /// Reads and verifies every line appended since the last call.
     pub fn catch_up(&mut self, registry: &SourceRegistry) -> Result<CatchUp, LedgerError> {
-        let lock = File::open(&self.lock_path)?;
+        let lock = open_regular_nofollow(&self.lock_path, true, false, false, false)?;
         lock.lock_shared()?;
         let result = self.read_new(registry);
         lock.unlock()?;
@@ -140,7 +138,7 @@ impl Ledger {
         spoor: Spoor,
         registry: &SourceRegistry,
     ) -> Result<CatchUp, LedgerError> {
-        let lock = OpenOptions::new().append(true).open(&self.lock_path)?;
+        let lock = open_regular_nofollow(&self.lock_path, false, false, true, false)?;
         lock.lock()?;
         let result = self.read_new(registry).and_then(|caught| {
             let line = serde_json::json!({
@@ -149,7 +147,7 @@ impl Ledger {
             });
             let mut bytes = serde_json::to_vec(&line).unwrap_or_default();
             bytes.push(b'\n');
-            let mut file = OpenOptions::new().write(true).open(&self.path)?;
+            let mut file = open_regular_nofollow(&self.path, false, true, false, false)?;
             // Under the exclusive lock every complete line has been read, so anything past
             // `offset` is the torn tail of a writer that died mid-append: cut it, or the new
             // line would fuse with it.
@@ -168,7 +166,7 @@ impl Ledger {
     }
 
     fn read_new(&mut self, registry: &SourceRegistry) -> Result<CatchUp, LedgerError> {
-        let mut file = File::open(&self.path)?;
+        let mut file = open_regular_nofollow(&self.path, true, false, false, false)?;
         let len = file.metadata()?.len();
         if len < self.offset {
             return Ok(self.tamper());
@@ -363,7 +361,10 @@ mod tests {
             SourceSet::EMPTY,
         );
         writer.append(inbox, &registry).unwrap();
-        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
         file.write_all(br#"{"prev":"sha256:ab"#).unwrap();
         drop(file);
 
@@ -444,5 +445,30 @@ mod tests {
             evidence.sources(),
             SourceSet::single(registry.id("web").unwrap())
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ledger_enforces_0600_and_refuses_symlinks() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let path = scratch("perm-symlink");
+        let _ledger = Ledger::open(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let lock_mode = std::fs::metadata(path.with_extension("lock"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(lock_mode, 0o600);
+
+        let link = scratch("symlink-target");
+        symlink(&path, &link).unwrap();
+        assert!(Ledger::open(&link).is_err());
+
+        let lock_link_base = scratch("lock-symlink");
+        symlink(&path, lock_link_base.with_extension("lock")).unwrap();
+        assert!(Ledger::open(&lock_link_base).is_err());
     }
 }

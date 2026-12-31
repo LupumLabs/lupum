@@ -6,6 +6,7 @@ rust-version = "1.98"
 description = "A façade over finite indexing geometry and the affine execution boundary"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io"
 readme = "README.md"
 keywords = ["effects", "cubical", "category-theory", "no-std"]
 categories = ["mathematics", "no-std"]

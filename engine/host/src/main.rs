@@ -730,15 +730,41 @@ fn read_eval_suite(path: &str) -> Result<EvalSuiteRequest, Box<dyn std::error::E
     Ok(suite)
 }
 
+fn validate_remote_eval_base_url(base_url: &str) -> Result<String, Box<dyn std::error::Error>> {
+    if base_url.chars().any(char::is_control) {
+        return Err("remote eval --url must not contain control characters".into());
+    }
+    let trimmed = base_url.trim();
+    if trimmed.is_empty() || trimmed.contains('#') || trimmed.chars().any(char::is_whitespace) {
+        return Err(
+            "remote eval --url must be a valid http:// or https:// base URL without whitespace, control characters, or fragments"
+                .into(),
+        );
+    }
+    let uri: http::Uri = trimmed
+        .parse()
+        .map_err(|err| format!("remote eval --url is not a valid URI: {err}"))?;
+    let scheme = uri.scheme_str().unwrap_or_default();
+    if !matches!(scheme, "http" | "https") || uri.authority().is_none() {
+        return Err("remote eval --url must use http:// or https:// with an explicit host".into());
+    }
+    if uri.query().is_some() {
+        return Err("remote eval --url must not include a query string".into());
+    }
+    Ok(trimmed.trim_end_matches('/').to_owned())
+}
+
 async fn run_eval_remote(
     base_url: &str,
     token: Option<&str>,
     suite: &EvalSuiteRequest,
 ) -> Result<EvalSuiteReport, Box<dyn std::error::Error>> {
     const MAX_REMOTE_EVAL_BYTES: usize = 4 * 1024 * 1024;
-    let endpoint = format!("{}/v1/evals/run", base_url.trim_end_matches('/'));
+    let base = validate_remote_eval_base_url(base_url)?;
+    let endpoint = format!("{base}/v1/evals/run");
     let payload = serde_json::to_vec(suite)?;
     let client = reqwest::Client::builder()
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(120))
         .build()?;
@@ -767,7 +793,11 @@ async fn run_eval_remote(
     }
     if !status.is_success() {
         let snippet = String::from_utf8_lossy(&body);
-        let trimmed: String = snippet.chars().take(320).collect();
+        let trimmed: String = snippet
+            .chars()
+            .take(320)
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
         return Err(format!("remote eval HTTP {status} from {endpoint}: {trimmed}").into());
     }
     let report: EvalSuiteReport = serde_json::from_slice(&body)?;
@@ -1327,5 +1357,28 @@ mod tests {
 
         server.abort();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remote_eval_base_url_validation_enforces_http_without_query_or_fragment() {
+        assert_eq!(
+            validate_remote_eval_base_url("http://127.0.0.1:8080/").unwrap(),
+            "http://127.0.0.1:8080"
+        );
+        assert_eq!(
+            validate_remote_eval_base_url("https://gateway.example.com/api").unwrap(),
+            "https://gateway.example.com/api"
+        );
+        for bad in [
+            "",
+            "file:///etc/passwd",
+            "ftp://example.com",
+            "http://127.0.0.1:8080?foo=bar",
+            "https://example.com#frag",
+            "http://example.com/a b",
+            "http://example.com/\n",
+        ] {
+            assert!(validate_remote_eval_base_url(bad).is_err(), "{bad}");
+        }
     }
 }

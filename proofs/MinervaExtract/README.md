@@ -68,6 +68,14 @@ actual record witness and returned scratch state, with exact prefix and frame la
 
 ## Layout
 
+> **Verification tooling note:** Historical `.sh` and `.py` extraction/replay
+> script names referenced in the provenance rows below (such as
+> `extract-*.sh`, `emit-prepared-locals.py`, and `build-tools.sh`) were
+> retired under `forbid_scripts = true` in [`proofs/verify.toml`](../verify.toml)
+> and superseded by declarative `merci verify` suites (for example
+> `merci verify run hygiene --repo-root .` and
+> `merci verify run default --repo-root .`).
+
 | Path | Origin | Content |
 | --- | --- | --- |
 | `../../horatio/src/prepared_native.rs`, `../../horatio/source-snapshots/desc-native.json` | hand / recorded | Pre-erasure structural audit of the actual bank event take, reservation-result mapping, cumulative helper, and scalar append. Complete selected bodies retain their declaration/type/trait context, moves, branches, conditional drops, and unwind edges. `extract-desc.sh` requires this audit before translating the same LLBC. It supplies no native ownership or progress theorem. |

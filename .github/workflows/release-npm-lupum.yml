@@ -1,0 +1,148 @@
+name: Release Lupum npm Package (5-Target NAPI-RS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish platform packages and root lupum to npm
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: NAPI (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+            smoke: true
+          - os: macos-14
+            target: x86_64-apple-darwin
+            smoke: false
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            smoke: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            smoke: true
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            smoke: true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: engine/ts
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: engine/ts/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine/ts
+
+      - name: Install devDependencies
+        run: npm ci
+
+      - name: Build release NAPI binary
+        run: npx napi build --platform --release --target ${{ matrix.target }} --js index.js --dts index.d.ts -- --locked
+
+      - name: Run Node tests on native host
+        if: matrix.smoke
+        run: |
+          npm run typecheck
+          npm test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: napi-${{ matrix.target }}
+          path: engine/ts/*.node
+          if-no-files-found: error
+
+  publish:
+    name: Assemble 5 platform packages & publish to npm
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/lupum
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: engine/ts
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: engine/ts/package-lock.json
+
+      - name: Install devDependencies
+        run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: engine/ts/artifacts
+          merge-multiple: true
+
+      - name: Enforce 5-binary completeness & populate npm platform dirs
+        run: |
+          ls -lh artifacts
+          test "$(find artifacts -maxdepth 1 -name '*.node' | wc -l)" -eq 5
+          npx napi create-npm-dirs
+          npx napi artifacts -d artifacts
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.optionalDependencies = {
+              "lupum-darwin-arm64": pkg.version,
+              "lupum-darwin-x64": pkg.version,
+              "lupum-linux-x64-gnu": pkg.version,
+              "lupum-linux-arm64-gnu": pkg.version,
+              "lupum-win32-x64-msvc": pkg.version,
+            };
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          '
+
+      - name: Publish 5 platform packages then root lupum (dry-run unless publish enabled)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.publish }}" = "true" ]; then
+            for dir in npm/*; do
+              (cd "$dir" && npm publish --provenance --access public)
+            done
+            npm publish --provenance --access public --ignore-scripts
+          else
+            for dir in npm/*; do
+              (cd "$dir" && npm pack --dry-run)
+            done
+            npm pack --dry-run
+          fi

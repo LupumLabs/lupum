@@ -1546,24 +1546,37 @@ impl ServicePipeline {
                     let (raw_tx, mut raw_rx) = mpsc::channel::<StreamDelta>(64);
                     let wolfgang_clone = self.wolfgang.clone();
                     let mut sanitizer = tokio::spawn(async move {
+                        let mut stream_sanitizer = StreamingResponseSanitizer::new(wolfgang_clone);
                         while let Some(delta) = raw_rx.recv().await {
-                            // Forward text chunks live (scrubbing secrets when Wolfgang is active);
-                            // hold tool_calls until after Wolfgang's fail-closed tool-arg guard.
-                            if let StreamDelta::Text(mut text) = delta {
-                                if let Some(ref inspector) = wolfgang_clone {
-                                    let _ = inspector.sanitize_response_text(&mut text);
+                            // Forward text chunks live (scrubbing secrets across chunk boundaries
+                            // when Wolfgang response masking is active); hold tool_calls until
+                            // after Wolfgang's fail-closed tool-arg guard.
+                            if let StreamDelta::Text(text) = delta
+                                && let Some(emitted) = stream_sanitizer.push(&text)
+                                && !emitted.is_empty()
+                            {
+                                match tokio::time::timeout_at(
+                                    stream_deadline,
+                                    user_tx.send(StreamDelta::Text(emitted)),
+                                )
+                                .await
+                                {
+                                    Ok(Ok(())) => {}
+                                    Ok(Err(_)) | Err(_) => return false,
                                 }
-                                if !text.is_empty() {
-                                    match tokio::time::timeout_at(
-                                        stream_deadline,
-                                        user_tx.send(StreamDelta::Text(text)),
-                                    )
-                                    .await
-                                    {
-                                        Ok(Ok(())) => {}
-                                        Ok(Err(_)) | Err(_) => return false,
-                                    }
-                                }
+                            }
+                        }
+                        if let Some(tail) = stream_sanitizer.finish()
+                            && !tail.is_empty()
+                        {
+                            match tokio::time::timeout_at(
+                                stream_deadline,
+                                user_tx.send(StreamDelta::Text(tail)),
+                            )
+                            .await
+                            {
+                                Ok(Ok(())) => {}
+                                Ok(Err(_)) | Err(_) => return false,
                             }
                         }
                         true
@@ -3445,6 +3458,267 @@ pub(super) fn elapsed_us(start: Instant) -> u64 {
     start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64
 }
 
+/// Hard ceiling on buffered bytes in [`StreamingResponseSanitizer`] before forcing a bounded flush
+/// or switching an unclosed PEM private key into O(1) end-marker suppression.
+const MAX_STREAM_PENDING_BYTES: usize = 64 * 1024;
+const STREAM_PEM_BEGIN: &str = "-----BEGIN ";
+const STREAM_PEM_PRIVATE_KEY_TAIL: &str = "PRIVATE KEY-----";
+const STREAM_MAX_PEM_LABEL_BYTES: usize = 48;
+
+/// Bounded safe-prefix streaming redactor that prevents Wolfgang secret detectors from being
+/// bypassed when sensitive tokens span multiple SSE `StreamDelta::Text` chunks.
+struct StreamingResponseSanitizer {
+    inspector: Option<crate::wolfgang::WolfgangInspector>,
+    active: bool,
+    pending: String,
+    suppressing_pem_end: Option<String>,
+}
+
+impl StreamingResponseSanitizer {
+    fn new(inspector: Option<crate::wolfgang::WolfgangInspector>) -> Self {
+        let active = inspector
+            .as_ref()
+            .is_some_and(|w| w.config().mask_sensitive && w.config().mask_responses);
+        Self {
+            inspector,
+            active,
+            pending: String::new(),
+            suppressing_pem_end: None,
+        }
+    }
+
+    fn push(&mut self, chunk: &str) -> Option<String> {
+        if chunk.is_empty() {
+            return None;
+        }
+        if !self.active {
+            return Some(chunk.to_owned());
+        }
+
+        let mut emitted = String::new();
+
+        if let Some(end_marker) = self.suppressing_pem_end.clone() {
+            self.pending.push_str(chunk);
+            if let Some(pos) = self.pending.find(&end_marker) {
+                self.pending.drain(..pos + end_marker.len());
+                self.suppressing_pem_end = None;
+            } else {
+                let keep = end_marker.len().saturating_sub(1);
+                if self.pending.len() > keep {
+                    let mut drain_to = self.pending.len() - keep;
+                    while drain_to < self.pending.len() && !self.pending.is_char_boundary(drain_to)
+                    {
+                        drain_to += 1;
+                    }
+                    self.pending.drain(..drain_to);
+                }
+                return None;
+            }
+        } else {
+            self.pending.push_str(chunk);
+        }
+
+        let cut = safe_flush_prefix(&self.pending);
+        if cut > 0 {
+            let mut prefix: String = self.pending.drain(..cut).collect();
+            if let Some(ref inspector) = self.inspector {
+                let _ = inspector.sanitize_response_text(&mut prefix);
+            }
+            emitted.push_str(&prefix);
+        }
+
+        if self.pending.len() > MAX_STREAM_PENDING_BYTES {
+            if let Some((pem_start, end_marker)) = find_unclosed_pem_private_key(&self.pending) {
+                let mut before: String = self.pending.drain(..pem_start).collect();
+                if !before.is_empty() {
+                    if let Some(ref inspector) = self.inspector {
+                        let _ = inspector.sanitize_response_text(&mut before);
+                    }
+                    emitted.push_str(&before);
+                }
+                emitted.push_str("[REDACTED:PRIVATE_KEY]");
+                let keep = end_marker.len().saturating_sub(1);
+                if self.pending.len() > keep {
+                    let mut drain_to = self.pending.len() - keep;
+                    while drain_to < self.pending.len() && !self.pending.is_char_boundary(drain_to)
+                    {
+                        drain_to += 1;
+                    }
+                    self.pending.drain(..drain_to);
+                }
+                self.suppressing_pem_end = Some(end_marker);
+            } else {
+                const OVERLAP_TAIL_BYTES: usize = 512;
+                let mut flush_end = self.pending.len().saturating_sub(OVERLAP_TAIL_BYTES);
+                while flush_end > 0 && !self.pending.is_char_boundary(flush_end) {
+                    flush_end -= 1;
+                }
+                if flush_end > 0 {
+                    let mut part: String = self.pending.drain(..flush_end).collect();
+                    if let Some(ref inspector) = self.inspector {
+                        let _ = inspector.sanitize_response_text(&mut part);
+                    }
+                    emitted.push_str(&part);
+                }
+            }
+        }
+
+        (!emitted.is_empty()).then_some(emitted)
+    }
+
+    fn finish(&mut self) -> Option<String> {
+        if !self.active {
+            return None;
+        }
+        if self.suppressing_pem_end.take().is_some() {
+            self.pending.clear();
+            return None;
+        }
+        if self.pending.is_empty() {
+            return None;
+        }
+        let mut tail = std::mem::take(&mut self.pending);
+        if let Some(ref inspector) = self.inspector {
+            let _ = inspector.sanitize_response_text(&mut tail);
+        }
+        (!tail.is_empty()).then_some(tail)
+    }
+}
+
+/// Finds the earliest unclosed `-----BEGIN <label>PRIVATE KEY-----` header in `text` and returns
+/// `(start_offset, expected_end_marker)`.
+fn find_unclosed_pem_private_key(text: &str) -> Option<(usize, String)> {
+    let mut offset = 0usize;
+    while let Some(rel) = text[offset..].find(STREAM_PEM_BEGIN) {
+        let start = offset + rel;
+        let after_begin = start + STREAM_PEM_BEGIN.len();
+        let mut header_window_end = after_begin
+            .saturating_add(STREAM_MAX_PEM_LABEL_BYTES + STREAM_PEM_PRIVATE_KEY_TAIL.len())
+            .min(text.len());
+        while header_window_end > after_begin && !text.is_char_boundary(header_window_end) {
+            header_window_end -= 1;
+        }
+        if let Some(tail_rel) =
+            text[after_begin..header_window_end].find(STREAM_PEM_PRIVATE_KEY_TAIL)
+        {
+            let label = &text[after_begin..after_begin + tail_rel];
+            if label.len() <= STREAM_MAX_PEM_LABEL_BYTES
+                && !label.contains('\n')
+                && !label.contains('\r')
+            {
+                let body_start = after_begin + tail_rel + STREAM_PEM_PRIVATE_KEY_TAIL.len();
+                let end_marker = format!("-----END {label}{STREAM_PEM_PRIVATE_KEY_TAIL}");
+                if let Some(end_rel) = text[body_start..].find(&end_marker) {
+                    offset = body_start + end_rel + end_marker.len();
+                    continue;
+                }
+                return Some((start, end_marker));
+            }
+        }
+        offset = after_begin;
+    }
+    None
+}
+
+/// Computes the largest UTF-8 byte boundary `cut <= text.len()` such that masking `text[..cut]`
+/// produces the same output regardless of any bytes appended later in the stream.
+fn safe_flush_prefix(text: &str) -> usize {
+    let mut limit = text.len();
+    let mut closed_pems: Vec<(usize, usize)> = Vec::new();
+
+    // 1. Hold back any unclosed PEM private key block or potentially incomplete PEM header, and
+    //    record closed PEM blocks so subsequent walk-back never splits mid-block.
+    let mut offset = 0usize;
+    while let Some(rel) = text[offset..].find(STREAM_PEM_BEGIN) {
+        let start = offset + rel;
+        let after_begin = start + STREAM_PEM_BEGIN.len();
+        let max_hdr = STREAM_MAX_PEM_LABEL_BYTES + STREAM_PEM_PRIVATE_KEY_TAIL.len();
+        let mut header_window_end = after_begin.saturating_add(max_hdr).min(text.len());
+        while header_window_end > after_begin && !text.is_char_boundary(header_window_end) {
+            header_window_end -= 1;
+        }
+        let header_slice = &text[after_begin..header_window_end];
+        if let Some(tail_rel) = header_slice.find(STREAM_PEM_PRIVATE_KEY_TAIL) {
+            let label = &header_slice[..tail_rel];
+            if label.len() <= STREAM_MAX_PEM_LABEL_BYTES
+                && !label.contains('\n')
+                && !label.contains('\r')
+            {
+                let body_start = after_begin + tail_rel + STREAM_PEM_PRIVATE_KEY_TAIL.len();
+                let end_marker = format!("-----END {label}{STREAM_PEM_PRIVATE_KEY_TAIL}");
+                if let Some(end_rel) = text[body_start..].find(&end_marker) {
+                    let end = body_start + end_rel + end_marker.len();
+                    closed_pems.push((start, end));
+                    offset = end;
+                    continue;
+                }
+                limit = start;
+                break;
+            }
+        } else if text.len() - after_begin < max_hdr
+            && !header_slice.contains('\n')
+            && !header_slice.contains('\r')
+        {
+            limit = start;
+            break;
+        }
+        offset = after_begin;
+    }
+
+    // 2. Hold back any trailing partial prefix of `"-----BEGIN "`.
+    let candidate = &text[..limit];
+    for prefix_len in (1..STREAM_PEM_BEGIN.len()).rev() {
+        if candidate.ends_with(&STREAM_PEM_BEGIN[..prefix_len]) {
+            limit -= prefix_len;
+            break;
+        }
+    }
+
+    // 3. Walk back across trailing characters that could extend into a secret across a chunk
+    //    boundary (API keys, JWTs, SSNs, emails, multi-group cards, and `Bearer <token>`).
+    let mut rest = &text[..limit];
+    let mut cut = 0usize;
+    while let Some(last) = rest.chars().next_back() {
+        if matches!(last, ' ' | '\t') {
+            let before_ws = rest.trim_end_matches([' ', '\t']);
+            if before_ws.ends_with(|c: char| c.is_ascii_digit()) {
+                rest = before_ws;
+                continue;
+            }
+            if before_ws.len() >= 6
+                && before_ws.is_char_boundary(before_ws.len() - 6)
+                && before_ws[before_ws.len() - 6..].eq_ignore_ascii_case("bearer")
+                && before_ws[..before_ws.len() - 6]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !c.is_ascii_alphanumeric())
+            {
+                rest = &before_ws[..before_ws.len() - 6];
+                continue;
+            }
+            cut = rest.len();
+            break;
+        } else if last.is_ascii_alphanumeric()
+            || matches!(last, '-' | '_' | '.' | '~' | '+' | '/' | '=' | '@')
+        {
+            rest = &rest[..rest.len() - last.len_utf8()];
+        } else {
+            cut = rest.len();
+            break;
+        }
+    }
+
+    // 4. Never cut strictly inside a closed PEM block (for example when step 2 backs up across
+    //    the trailing `-----` of `-----END ... PRIVATE KEY-----`); snap before the block so it
+    //    flushes atomically once the following delimiter or EOF arrives.
+    for &(start, end) in closed_pems.iter().rev() {
+        if start < cut && cut < end {
+            cut = start;
+        }
+    }
+    cut
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4171,5 +4445,109 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&fence_dir);
+    }
+
+    #[test]
+    fn streaming_response_sanitizer_masks_chunk_split_secrets_and_flushes_prose() {
+        let mut cfg = crate::wolfgang::WolfgangConfig::audit_preset();
+        cfg.mask_sensitive = true;
+        cfg.mask_responses = true;
+        let inspector = crate::wolfgang::WolfgangInspector::new(cfg).unwrap();
+
+        let stream_one_byte_at_a_time = |input: &str| -> (String, Vec<String>) {
+            let mut san = StreamingResponseSanitizer::new(Some(inspector.clone()));
+            let mut chunks = Vec::new();
+            for ch in input.chars() {
+                let mut buf = [0u8; 4];
+                let s = ch.encode_utf8(&mut buf);
+                if let Some(emitted) = san.push(s) {
+                    chunks.push(emitted);
+                }
+            }
+            if let Some(tail) = san.finish() {
+                chunks.push(tail);
+            }
+            (chunks.concat(), chunks)
+        };
+
+        // 1. OpenAI API key split 1 char at a time.
+        let (out, _) =
+            stream_one_byte_at_a_time("Here is sk-proj-abcdefghijklmnopqrstuvwxyz1234567890 done.");
+        assert!(out.contains("[REDACTED:API_KEY]"), "got: {out}");
+        assert!(!out.contains("abcdefghijklmnopqrstuvwxyz"), "got: {out}");
+
+        // 2. Authorization Bearer JWT split 1 char at a time.
+        let jwt =
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature12345678";
+        let (out, _) = stream_one_byte_at_a_time(&format!("Authorization: Bearer {jwt} ok"));
+        assert!(out.contains("[REDACTED:BEARER_TOKEN]"), "got: {out}");
+        assert!(!out.contains("eyJhbGciOiJIUzI1Ni"), "got: {out}");
+        assert!(!out.contains("signature12345678"), "got: {out}");
+
+        // 3. Luhn payment card split across spaces.
+        let (out, _) = stream_one_byte_at_a_time("Pay with 4111 1111 1111 1111 today.");
+        assert!(out.contains("[REDACTED:PAYMENT_CARD]"), "got: {out}");
+        assert!(!out.contains("4111"), "got: {out}");
+
+        // 4. US SSN split at hyphens.
+        let (out, _) = stream_one_byte_at_a_time("SSN 123-45-6789.");
+        assert!(out.contains("[REDACTED:US_SSN]"), "got: {out}");
+        assert!(!out.contains("123-45-6789"), "got: {out}");
+
+        // 5a. Closed PEM private key split 1 char at a time.
+        let pem_closed = "Lead -----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\nTail ";
+        let (out, _) = stream_one_byte_at_a_time(pem_closed);
+        assert_eq!(out, "Lead [REDACTED:PRIVATE_KEY]\nTail ");
+
+        // 5b. Truncated PEM private key at EOF.
+        let pem_trunc = "Lead -----BEGIN PRIVATE KEY-----\nSECRETBODYDATA";
+        let (out, _) = stream_one_byte_at_a_time(pem_trunc);
+        assert_eq!(out, "Lead [REDACTED:PRIVATE_KEY]");
+
+        // 5c. Adversarial > 64 KiB PEM body stays bounded in O(1) memory and resumes after END.
+        let mut big_san = StreamingResponseSanitizer::new(Some(inspector.clone()));
+        let mut big_out = String::new();
+        if let Some(s) = big_san.push("Before -----BEGIN RSA PRIVATE KEY-----\n") {
+            big_out.push_str(&s);
+        }
+        let body_chunk = "A".repeat(4096);
+        for _ in 0..24 {
+            if let Some(s) = big_san.push(&body_chunk) {
+                big_out.push_str(&s);
+            }
+            assert!(
+                big_san.pending.len() <= MAX_STREAM_PENDING_BYTES + body_chunk.len(),
+                "pending buffer grew unbounded: {}",
+                big_san.pending.len()
+            );
+        }
+        if let Some(s) = big_san.push("\n-----END RSA PRIVATE KEY-----\nAfter ") {
+            big_out.push_str(&s);
+        }
+        if let Some(s) = big_san.finish() {
+            big_out.push_str(&s);
+        }
+        assert_eq!(big_out, "Before [REDACTED:PRIVATE_KEY]\nAfter ");
+
+        // 6. Multi-byte UTF-8 text (CJK + emoji) split per scalar never panics and passes intact.
+        let utf8_msg = "Hello 世界 🚀 café résumé!";
+        let (out, _) = stream_one_byte_at_a_time(utf8_msg);
+        assert_eq!(out, utf8_msg);
+
+        // 7. Normal prose with spaces flushes incrementally before EOF.
+        let (out, chunks) = stream_one_byte_at_a_time("Alpha beta gamma delta ");
+        assert_eq!(out, "Alpha beta gamma delta ");
+        assert!(
+            chunks.len() >= 3,
+            "expected incremental flushes before EOF, got {chunks:?}"
+        );
+
+        // 8. Zero buffering when response masking is disabled.
+        let mut off_cfg = crate::wolfgang::WolfgangConfig::audit_preset();
+        off_cfg.mask_responses = false;
+        let off_inspector = crate::wolfgang::WolfgangInspector::new(off_cfg).unwrap();
+        let mut off_san = StreamingResponseSanitizer::new(Some(off_inspector));
+        assert_eq!(off_san.push("sk-proj"), Some("sk-proj".to_owned()));
+        assert_eq!(off_san.finish(), None);
     }
 }

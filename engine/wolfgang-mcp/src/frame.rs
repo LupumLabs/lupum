@@ -25,6 +25,8 @@ use crate::strict::{self, JsonLimits, StrictError};
 pub const DEFAULT_MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 /// Hard ceiling on one line's bytes (64 MiB).
 pub const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
+/// Most elements permitted in one JSON-RPC batch line.
+pub const MAX_BATCH_ELEMENTS: usize = 64;
 
 /// Bounds on one inbound line.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +65,12 @@ pub fn read_line(line: &[u8], limits: FrameLimits) -> Result<Inbound, FrameError
     }
     match strict::parse(line, limits.json).map_err(FrameError::Json)? {
         Value::Array(elements) if elements.is_empty() => Err(FrameError::InvalidShape),
+        Value::Array(elements) if elements.len() > MAX_BATCH_ELEMENTS => {
+            Err(FrameError::BatchTooLarge {
+                len: elements.len(),
+                max: MAX_BATCH_ELEMENTS,
+            })
+        }
         Value::Array(elements) => Ok(Inbound::Batch(elements)),
         value => Frame::from_value(value).map(Inbound::Frame),
     }
@@ -662,6 +670,13 @@ pub enum FrameError {
         /// Applied ceiling.
         max: usize,
     },
+    /// The JSON-RPC batch exceeded [`MAX_BATCH_ELEMENTS`].
+    BatchTooLarge {
+        /// Observed element count.
+        len: usize,
+        /// Applied ceiling.
+        max: usize,
+    },
     /// The line failed strict JSON admission.
     Json(StrictError),
     /// The line was JSON but not an object.
@@ -680,6 +695,7 @@ impl FrameError {
         match self {
             Self::Json(StrictError::Malformed) => RpcErrorCode::ParseError,
             Self::TooLarge { .. }
+            | Self::BatchTooLarge { .. }
             | Self::Json(_)
             | Self::NotAnObject
             | Self::WrongVersion
@@ -693,6 +709,9 @@ impl fmt::Display for FrameError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TooLarge { len, max } => write!(f, "frame of {len} bytes exceeds {max}"),
+            Self::BatchTooLarge { len, max } => {
+                write!(f, "batch of {len} elements exceeds {max}")
+            }
             Self::Json(cause) => write!(f, "frame refused: {cause}"),
             Self::NotAnObject => f.write_str("frame is not a JSON object"),
             Self::WrongVersion => f.write_str("frame lacks jsonrpc \"2.0\""),
@@ -865,6 +884,29 @@ mod tests {
         assert_eq!(
             read_line(b"[]", FrameLimits::DEFAULT),
             Err(FrameError::InvalidShape)
+        );
+        let at_cap = format!(
+            "[{}]",
+            std::iter::repeat_n(r#"{"jsonrpc":"2.0","method":"n"}"#, MAX_BATCH_ELEMENTS)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert!(matches!(
+            read_line(at_cap.as_bytes(), FrameLimits::DEFAULT),
+            Ok(Inbound::Batch(items)) if items.len() == MAX_BATCH_ELEMENTS
+        ));
+        let over_cap = format!(
+            "[{}]",
+            std::iter::repeat_n("1", MAX_BATCH_ELEMENTS + 1)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert_eq!(
+            read_line(over_cap.as_bytes(), FrameLimits::DEFAULT),
+            Err(FrameError::BatchTooLarge {
+                len: MAX_BATCH_ELEMENTS + 1,
+                max: MAX_BATCH_ELEMENTS,
+            })
         );
     }
 

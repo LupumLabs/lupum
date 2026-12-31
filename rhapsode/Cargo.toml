@@ -7,6 +7,7 @@ exclude = ["/py", "/ts", "/rb", "/wasm", "/rhapsody", "/.cargo", "/.codex", "/.h
 description = "Replicated text, registers, sets, maps and causal records over Minerva"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io"
 readme = "README.md"
 keywords = ["crdt", "text", "replication", "no-std"]
 categories = ["data-structures", "no-std"]

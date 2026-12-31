@@ -5,6 +5,9 @@ on:
     branches: [main, dev]
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -36,7 +39,7 @@ jobs:
 
       - name: Clippy
         run: |
-          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo clippy --manifest-path engine/components/Cargo.toml --locked --workspace --all-targets --all-features -- -D warnings
           cargo clippy --manifest-path engine/host/Cargo.toml --locked --all-targets --all-features -- -D warnings
           cargo clippy --manifest-path engine/lupi/Cargo.toml --locked --all-targets -- -D warnings
@@ -45,14 +48,14 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: |
-          cargo doc --workspace --no-deps
+          cargo doc --locked --workspace --no-deps
           cargo doc --manifest-path engine/components/Cargo.toml --locked --workspace --no-deps --all-features
           cargo doc --manifest-path engine/host/Cargo.toml --locked --no-deps --all-features
           cargo doc --manifest-path engine/lupi/Cargo.toml --locked --no-deps
 
       - name: Workspace tests
         run: |
-          cargo test --workspace
+          cargo test --locked --workspace
           cargo test --manifest-path engine/components/Cargo.toml --locked --workspace --all-features
           cargo test --manifest-path engine/host/Cargo.toml --locked --all-features
           cargo test --manifest-path engine/lupi/Cargo.toml --locked
@@ -82,6 +85,39 @@ jobs:
 
       - name: Tests
         run: cargo test --locked --workspace --all-features
+
+  fora:
+    name: Fora (Format, Clippy, Docs, Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fora
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 2
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fora
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --no-deps
+
+      - name: Tests
+        run: cargo test --locked
 
   ruby:
     name: Ruby Gem (Minitest & Gemspec Build)
@@ -124,7 +160,7 @@ jobs:
       - name: Create virtualenv and install build/test tools
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install --upgrade pip "maturin==1.16.0" pytest
+          .venv/bin/python -m pip install "maturin==1.16.0" "pytest==8.3.5"
 
       - name: Build native extension
         env:

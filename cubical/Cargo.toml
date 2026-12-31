@@ -6,6 +6,7 @@ rust-version = "1.98"
 description = "Mathematical primitives for cubical theory: marked boxes, legal cubes and the count recursion"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
+homepage = "https://lupum.io"
 documentation = "https://docs.rs/cubical"
 readme = "README.md"
 keywords = ["cubical", "concurrency", "euler", "chordal", "no-std"]

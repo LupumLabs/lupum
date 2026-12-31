@@ -26,10 +26,9 @@
 //! to drain; an undelivered final answer fails the run. No peer can hold the process open.
 
 use std::{
-    collections::{VecDeque, hash_map::RandomState},
+    collections::VecDeque,
     ffi::OsString,
-    fs::{File, OpenOptions},
-    hash::{BuildHasher, Hasher},
+    fs::File,
     io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
@@ -45,18 +44,18 @@ use std::{
 use core::fmt;
 
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use wolves::Spoor;
 
 #[cfg(unix)]
 use crate::daemon::DaemonLedger;
 use crate::{
     canon::{Digest, canonical_bytes},
-    daemon::is_valid_session_name,
+    daemon::{is_valid_session_name, open_regular_nofollow},
     firewall::{Effects, Firewall, MAX_CURSOR_BYTES},
     frame::{FrameKind, FrameLimits, Inbound, RequestId, read_line, recover_id},
     ledger::{CatchUp, Ledger, LedgerError},
     policy::{Policy, SourceRegistry},
+    release::fill_os_random,
     roster::definition_digest,
 };
 
@@ -131,6 +130,8 @@ pub enum RuntimeError {
     Ledger(LedgerError),
     /// The receipt log could not be written, or its end could not be verified.
     Receipts(io::Error),
+    /// Operating system CSPRNG bytes could not be read for session secrets.
+    Randomness(io::Error),
     /// Both `ledger_dir` and `ledger_socket` were supplied.
     ConflictingLedger,
     /// `ledger_socket` was requested on a platform without Unix domain sockets.
@@ -162,6 +163,7 @@ impl fmt::Display for RuntimeError {
             Self::Firewall(e) => write!(f, "policy rejected: {e}"),
             Self::Ledger(e) => write!(f, "{e}"),
             Self::Receipts(e) => write!(f, "receipt log failed: {e}"),
+            Self::Randomness(e) => write!(f, "could not read OS randomness: {e}"),
             Self::ConflictingLedger => {
                 f.write_str("pass either --ledger or --ledger-socket, not both")
             }
@@ -238,9 +240,10 @@ pub fn run(options: Options) -> Result<ExitStatus, RuntimeError> {
         Some(path) => Some(ReceiptLog::open(path).map_err(RuntimeError::Receipts)?),
         None => None,
     };
-    let mut firewall = Firewall::new(options.policy, nonce())
+    let (session_nonce, seed) = session_secrets().map_err(RuntimeError::Randomness)?;
+    let mut firewall = Firewall::new(options.policy, session_nonce)
         .map_err(RuntimeError::Firewall)?
-        .with_release_seed(release_seed());
+        .with_release_seed(seed);
     if let Some(ledger) = ledger.as_mut() {
         let start = firewall.spoor();
         let caught = if start == Spoor::PRISTINE {
@@ -1175,31 +1178,16 @@ fn default_session() -> Result<String, RuntimeError> {
     Err(RuntimeError::NoSession)
 }
 
-/// A per-process value for sealed-reference namespaces, from the OS-seeded hasher keys.
-fn nonce() -> u64 {
-    let mut hasher = RandomState::new().build_hasher();
-    hasher.write_u32(std::process::id());
-    hasher.finish()
-}
-
-/// Generates an independent 256-bit secret seed for single-use human-release tokens, reading
-/// from `/dev/urandom` when available and mixing fresh `RandomState` entropy as a fallback.
-fn release_seed() -> [u8; 32] {
+/// Generates a fresh per-process sealed-reference nonce and 256-bit human-release seed directly
+/// from the operating system CSPRNG, failing closed when OS entropy is unavailable.
+fn session_secrets() -> io::Result<(u64, [u8; 32])> {
+    let mut raw = [0u8; 40];
+    fill_os_random(&mut raw)?;
+    let mut nonce_bytes = [0u8; 8];
+    nonce_bytes.copy_from_slice(&raw[..8]);
     let mut seed = [0u8; 32];
-    if let Ok(mut urandom) = File::open("/dev/urandom")
-        && urandom.read_exact(&mut seed).is_ok()
-    {
-        return seed;
-    }
-    let mut hasher = Sha256::new();
-    hasher.update(b"wolfgang-mcp:runtime-release-seed:v1");
-    hasher.update(std::process::id().to_be_bytes());
-    for i in 0u64..4 {
-        let mut h = RandomState::new().build_hasher();
-        h.write_u64(i);
-        hasher.update(h.finish().to_be_bytes());
-    }
-    hasher.finalize().into()
+    seed.copy_from_slice(&raw[8..40]);
+    Ok((u64::from_le_bytes(nonce_bytes), seed))
 }
 
 /// Append-only, hash-chained JSONL of receipts.
@@ -1217,11 +1205,8 @@ struct ReceiptLog {
 impl ReceiptLog {
     fn open(path: &Path) -> io::Result<Self> {
         let lock_path = path.with_extension("lock");
-        OpenOptions::new().create(true).append(true).open(path)?;
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&lock_path)?;
+        let _ = open_regular_nofollow(path, false, false, true, true)?;
+        let _ = open_regular_nofollow(&lock_path, false, false, true, true)?;
         Ok(Self {
             path: path.to_owned(),
             lock_path,
@@ -1229,10 +1214,10 @@ impl ReceiptLog {
     }
 
     fn append(&mut self, receipt: &Value) -> io::Result<()> {
-        let lock = OpenOptions::new().append(true).open(&self.lock_path)?;
+        let lock = open_regular_nofollow(&self.lock_path, false, false, true, false)?;
         lock.lock()?;
         let result = (|| {
-            let mut file = OpenOptions::new().read(true).write(true).open(&self.path)?;
+            let mut file = open_regular_nofollow(&self.path, true, true, false, false)?;
             let head = settle_tail(&mut file)?;
             let chain = head.chain(&canonical_bytes(receipt));
             let line = json!({ "chain": chain.to_string(), "receipt": receipt });
@@ -2078,7 +2063,10 @@ mod tests {
         let path = scratch_log("torn");
         let mut log = ReceiptLog::open(&path).unwrap();
         log.append(&json!({ "n": 0 })).unwrap();
-        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
         file.write_all(br#"{"chain":"sha256:ab"#).unwrap();
         drop(file);
         log.append(&json!({ "n": 1 })).unwrap();
@@ -2334,5 +2322,41 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(writer.finish(Duration::from_secs(5)), Drained::Delivered);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn receipt_log_enforces_0600_and_refuses_symlinks() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let dir = std::env::temp_dir().join(format!(
+            "wolfgang-mcp-runtime-receipts-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let path = dir.join("audit.jsonl");
+        let mut log = ReceiptLog::open(&path).unwrap();
+        log.append(&json!({"direction": "c2s", "verdict": "forwarded"}))
+            .unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let lock_mode = std::fs::metadata(path.with_extension("lock"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(lock_mode, 0o600);
+
+        let link = dir.join("symlink.jsonl");
+        symlink(&path, &link).unwrap();
+        assert!(ReceiptLog::open(&link).is_err());
+
+        let lock_link_base = dir.join("lock-link.jsonl");
+        symlink(&path, lock_link_base.with_extension("lock")).unwrap();
+        assert!(ReceiptLog::open(&lock_link_base).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

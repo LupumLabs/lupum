@@ -19,7 +19,7 @@ focused crates under `MIT OR Apache-2.0`:
 | :--- | :--- | :--- |
 | `lupum` | `#![no_std]` + `alloc`, `forbid(unsafe_code)` | Core component SDK: `Component`, `Manifest`, `Limits`, `Event`, `Step`, `Work`, declarative `view`, optional Bevy-mirrored `viewport`, opt-in `host` settlement with `beowulf` masking, and opt-in `rlvr` scoring with `lupo`. |
 | `lupum-plugin` | `#![no_std]` + `alloc`, `forbid(unsafe_code)` | In-process tool adapter (`Adapter`, `Binding`, `Parameter`) exposing an approved `lupum::Component` rollout behind closed JSON schemas and masking, with no ambient registration or I/O. |
-| `maximum` | `#![no_std]` + `alloc`, `forbid(unsafe_code)` | Opt-in deterministic `lupum::Component` implementations and views (`attest`, `audio`, `audit`, `circuits`, `finance`, `media`, `search`, `tabular`), compiled only when selected by feature flag and approved by the host. |
+| `maximum` | `#![no_std]` + `alloc`, `forbid(unsafe_code)` | Opt-in deterministic `lupum::Component` implementations and views (`attest`, `audio`, `audit`, `finance`, `media`, `search`, `tabular`), compiled only when selected by feature flag and approved by the host. |
 | `maximus` | `std`, `forbid(unsafe_code)` | Axum HTTP/SSE routing and verification gateway (111 paths / 116 operations), metered autopilot execution, durable WAL storage, legacy plugin registry, and the `lupum` CLI executable (`lupum`, `lupum proxy`, `lupum eval`, `lupum sbom`, `lupum ci-audit`). |
 
 ### Adopting `lupum::Component` from Sibling Crates
@@ -62,8 +62,9 @@ pin `lupum = "=0.1.3"` and `lupum-plugin = "=0.1.3"`.
 Permissive Rust crates published on
 [crates.io](https://crates.io/users/LupumLabs) include `lupum`, `lupum-plugin`,
 `maximum`, `maximus`, `lupi`, `wolves`, `beowulf`, `loup`, `lupe`, `lupo`,
-`loopem`, `hce`, `anna`, `wolfgang-mcp`, `wolfgang-mcp-http`, `minerva`,
-`cubical`, `rhapsody`, `rhapsode`, and `fora`. See [engine/README.md](engine/README.md),
+`loopem`, `hce`, `anna`, `dogfood`, `titania`, `wolfgang-mcp`,
+`wolfgang-mcp-http`, `minerva`, `cubical`, `rhapsody`, `rhapsode`, and `fora`.
+See [engine/README.md](engine/README.md),
 [engine/CHANGELOG.md](engine/CHANGELOG.md), and
 [engine/host/README.md](engine/host/README.md) for gateway CLI, SDK, and
 migration details.
@@ -75,8 +76,9 @@ migration details.
   gateway, covering `wolves::spoor` trust-boundary policy, model routing,
   metered autopilot runs, RLVR evaluation, and replayable episode logs.
 - **Deterministic Replay Bench ([lupum.io/bench](https://lupum.io/bench/)):**
-  Browser verification workbench running `loup`, `lupe`, `lupo`, and `hce` in
-  WebAssembly.
+  Browser verification workbench running the rollout log (`loup`), metered step
+  executor (`lupe`), exact advantage scorer (`lupo`), and work-budget kernel
+  (`hce`) in WebAssembly.
 - **MerCI Receipt Ledger ([lupum.io/merci](https://lupum.io/merci/)):**
   WebCrypto-verifiable RFC 9162 CI receipt ledger and cross-host quorum viewer.
 
@@ -91,11 +93,14 @@ For commercial hosting, support, or licensing questions, contact
   `maximus` (`lupum` CLI), and `lupi`, plus native Python, Node.js/TypeScript,
   and Ruby SDKs.
 - **Zero-`unsafe` security, RLVR & infrastructure kernels (`engine/`, `minerva/`, `cubical/`, `hce/`, `anna/`, `titania/`):**
-  `wolves` (policy + `spoor` information-flow lattice), `beowulf` (secret
-  masking and exploit/injection scanner), `loup`, `lupe`, `lupo`, `loopem`,
-  `hce`, `anna`, `wolfgang-mcp`, `wolfgang-mcp-http`, `minerva` (causal
-  delivery), `cubical` (`0.2.0`), `plethos` (append-only ledger), and
-  `titania`.
+  `wolves` (capability policy and `spoor` flow lattice), `beowulf` (secret
+  masking and injection scanner), `wolfgang-mcp` / `wolfgang-mcp-http` (MCP
+  security firewalls), `loup` (partitioned rollout log), `lupe` (metered step
+  executor), `lupo` (exact-sum advantage scorer), `loopem` (closed-loop
+  campaign controller), `hce` (work budgets and exact `f64` sums), `anna`
+  (bounded prefix discrimination), `dogfood` (deterministic fault injection),
+  `minerva` (causal concurrency), `cubical` (`0.2.0`, finite cubical complexes),
+  `plethos` (append-only ledger), and `titania` (RFC 8785/9162 commitments).
 - **Gateway RLVR verifiers (`maximus`):** Built-in design and receipt verifiers
   for Marcellus physics (`max`, `navier`, `mhd`; see
   [engine/examples/marcellus-physics-rlvr-gateway.json](engine/examples/marcellus-physics-rlvr-gateway.json)),
@@ -115,10 +120,10 @@ For commercial hosting, support, or licensing questions, contact
 
 | Repository | License | Scope |
 | :--- | :--- | :--- |
-| [**`LupumLabs/lupum`**](https://github.com/LupumLabs/lupum) (this repo) | `MIT OR Apache-2.0` | Permissive core: 4-crate SDK/gateway (`lupum`, `lupum-plugin`, `maximum`, `maximus`, `lupi`), CRDT/messaging (`rhapsody`, `rhapsode`, `fora`), and foundational kernels (`wolves`, `beowulf`, `minerva`, `cubical`, `loup`, `lupe`, `lupo`, `loopem`, `hce`, `anna`, `plethos`, `titania`, `wolfgang-mcp`, `wolfgang-mcp-http`). |
+| [**`LupumLabs/lupum`**](https://github.com/LupumLabs/lupum) (this repo) | `MIT OR Apache-2.0` | Permissive core: 5-crate SDK/gateway (`lupum`, `lupum-plugin`, `maximum`, `maximus`, `lupi`), CRDT/messaging (`rhapsody`, `rhapsode`, `fora`), and foundational kernels (`wolves`, `beowulf`, `minerva`, `cubical`, `dogfood`, `lupo`, `hce`, `anna`, `plethos`, `titania`, `wolfgang-mcp*`). |
 | [**`LupumLabs/marcellus`**](https://github.com/LupumLabs/marcellus) | `AGPL-3.0-only` | Scientific solvers, RLVR environments, ML, and simulation rendering (`max`, `navier`, `stokes`, `mhd`, `fusion`, `helena`, `chiaroscuro`). |
-| [**`LupumLabs/wolfgang`**](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0-only` | IDE, ops-oriented agent runtime, display/conversion, editing, and coordination (`wolfgang`, `luff`, `polis`, `ethos`, `kalos`, `kalos-display`, alongside permissive `ethica`). |
-| [**`LupumLabs/merci`**](https://github.com/LupumLabs/merci) | `AGPL-3.0-only` | Proof-oriented CI, review gates, and remote execution (`merci`, `helen`, `halina`). |
+| [**`LupumLabs/wolfgang`**](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0-only` | Aristotelian ethics/policy runtime and document/media conversion (`ethos`, `kalos`, `kalos-display`, alongside permissive `ethica`). |
+| [**`LupumLabs/merci`**](https://github.com/LupumLabs/merci) | `AGPL-3.0-only` | Proof-oriented CI, RFC 9162 receipt ledgers, and Lean graph tools (`merci`, `mercies`, `merciful`, `merciless`, `merci-ui`). |
 
 ## Building & Testing
 

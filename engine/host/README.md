@@ -16,7 +16,7 @@ For Rust consumers, select the `gateway` feature on the local `maximus` dependen
 import `maximus::LupumBuilder`. The CLI name, configuration, storage and versioned HTTP
 paths retain the 0.1.x gateway contract. To keep the published gateway and standalone
 plugin trait, pin both `lupum` and `lupum-plugin` to `=0.1.3`. See the
-[Rust migration notes](../CHANGELOG.md#breaking-rust-migration-for-014).
+[Rust migration notes](https://github.com/LupumLabs/lupum/blob/main/engine/CHANGELOG.md#breaking-rust-migration-for-014).
 
 ## Quickstart
 
@@ -114,7 +114,7 @@ Inspect the complete machine-readable OpenAPI 3.1 specification at `GET /v1/open
 
 #### Governed Auto Mode
 
-An embedding application can open a campaign for a session so every auto-mode run for that session (`/v1/autopilot/*` or `run_autopilot`) is bounded by explicit ceilings on review debt and stalled work, regardless of how the run starts:
+An embedding application can open a campaign via `maximus::loopem` (the closed-loop campaign controller) so every auto-mode run for that session (`/v1/autopilot/*` or `run_autopilot`) is bounded by explicit ceilings on review debt and stalled work, regardless of how the run starts:
 
 ```rust
 use maximus::loopem::{CampaignLimits, CampaignPhase, CampaignState};
@@ -143,7 +143,7 @@ async fn run_cleared(
 
 - `GET /v1/plugins` & `POST /v1/plugins/{plugin_id}/invoke`: host-enforced 0.1.x plugin discovery and invocation behind `LicensePolicy::permissive_only()`, monotonic `wolves` attenuation, bounded semaphore concurrency, and bidirectional `beowulf` JSON sanitization (defaulting to `WolfgangConfig::strict_preset()` when `GatewayConfig::wolfgang` is unset), preserving exact numeric tokens and rejecting duplicate keys.
 - `POST /v1/wolfgang/inspect`: linear-time sensitive-data masking (PEM keys, API tokens, JWTs, Luhn cards, SSNs), prompt-injection heuristics, and exploit signature scanning.
-- `POST /v1/mcp` & `GET /v1/tools`: Model Context Protocol JSON-RPC 2.0 server and in-process trusted tool registry enforcing `wolves::spoor` clearances, host-attenuated `beowulf::PolicyEnforcer` tool and egress checks, and pre-serialization sanitization when `GatewayConfig::wolfgang` enables masking or scanning.
+- `POST /v1/mcp` & `GET /v1/tools`: Model Context Protocol JSON-RPC 2.0 server and in-process trusted tool registry enforcing `wolves::spoor` information-flow clearances, host-attenuated `beowulf::PolicyEnforcer` tool and egress checks, and pre-serialization sanitization when `GatewayConfig::wolfgang` enables masking or scanning.
 - `POST /v1/agents/run`: bounded multi-step tool-using agent loop with SHA-256 execution traces.
 - `POST /v1/review/patch`: unified-diff parser and patch-safety verifier (`P0` security blockers and `P1` risk findings).
 - `POST /v1/attest/sign`, `POST /v1/attest/verify`, `POST /v1/attest/sbom`, `POST /v1/ci/audit`: HMAC-SHA256 SLSA provenance envelopes, CycloneDX 1.5 SBOMs, and Lean 4 / Rust / SPDX CI audits.
@@ -155,7 +155,7 @@ async fn run_cleared(
 - **Helena audio & alerting (`maximus::helena`):** 4-band Walsh-Haar + MR-STFT waveform verification, PCM-16 WAV export, and live acoustic interaction/conflict cues (`/v1/helena/*`).
 - **Ethos & Mary (`maximus::ethos`, `maximus::mary`):** Decision-audit ledgers, misalignment scoring, perceptual color adaptation, and causal world-model verification (`/v1/ethos/*`, `/v1/mary/*`).
 - **Plethos S3/R2 & Kalos media (`maximus::plethos`, `maximus::kalos`):** Capability-gated Pinax archive, slim S3 API with optional Cloudflare R2 write-through LRU cache (`/v1/s3/*`, `/v1/plethos/*`), and bounded document/image/PDF/DOCX/MP4 inspection (`/v1/kalos/*`).
-- **Ops, Data, Search, Atlantic, Finance, Fabric & Parliament:** Multi-window SRE SLO guards & chaos drills (`/v1/ops/*`), CSV ETL with PII pseudonymization (`/v1/data/*`), Wolfgang-masked Okapi BM25 RAG search (`/v1/search/*`), coastal actuation & Stokes replay (`/v1/atlantic/*`), GAAP/DCF finance (`/v1/finance/*`), accelerator routing (`/v1/fabric/*`), and quorum voting (`/v1/parliament/*`).
+- **Ops, Data, Search, Finance & Specialized Verifiers:** Multi-window SRE SLO guards & chaos drills (`/v1/ops/*`), CSV ETL with PII pseudonymization (`/v1/data/*`), Wolfgang-masked Okapi BM25 RAG search (`/v1/search/*`), GAAP/DCF finance (`/v1/finance/*`), coastal actuation & Stokes replay (`/v1/atlantic/*`), accelerator routing (`/v1/fabric/*`), and quorum voting (`/v1/parliament/*`).
 
 ## Other Languages & Documentation
 

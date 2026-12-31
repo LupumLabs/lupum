@@ -123,14 +123,13 @@ pub fn verify_subject_proof(
     }
     let mut cur = leaf_hash(subject_sha256);
     for step in proof {
+        if !step.sibling_on_right {
+            return false;
+        }
         let Some(sib) = hex_decode_32(&step.sibling_sha256) else {
             return false;
         };
-        cur = if step.sibling_on_right {
-            node_hash(&cur, &sib)
-        } else {
-            node_hash(&sib, &cur)
-        };
+        cur = node_hash(&cur, &sib);
     }
     hex_encode(&cur) == expected_root
 }
@@ -150,7 +149,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn hex_decode_32(s: &str) -> Option<[u8; 32]> {
-    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !is_digest(s) {
         return None;
     }
     let mut out = [0u8; 32];
@@ -254,4 +253,50 @@ pub fn sbom_sha256(root_package: &str, components: &[SbomComponent]) -> String {
         hasher.update(component.purl.as_bytes());
     }
     hex_encode(&hasher.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn rejects_material_leaf_proof_as_subject() {
+        let fake_subject = sha256_hex(b"material-payload");
+        let prov = Provenance::new("real-subject", core::slice::from_ref(&fake_subject))
+            .expect("provenance builds");
+        assert!(verify_subject_proof(
+            &prov.subject_sha256,
+            &prov.subject_merkle_proof,
+            &prov.materials_merkle_root
+        ));
+
+        // Build an authentic Merkle inclusion proof for leaf index 1 (the material leaf).
+        let leaves = vec![leaf_hash(&prov.subject_sha256), leaf_hash(&fake_subject)];
+        let (root, material_proof) = build_merkle_root_and_proof(&leaves, 1);
+        assert_eq!(root, prov.materials_merkle_root);
+        assert!(!material_proof[0].sibling_on_right);
+        assert!(!verify_subject_proof(
+            &fake_subject,
+            &material_proof,
+            &prov.materials_merkle_root
+        ));
+    }
+
+    #[test]
+    fn rejects_uppercase_hex_in_sibling_digest() {
+        let prov =
+            Provenance::new("subject-payload", &["material-0".into()]).expect("provenance builds");
+        let mut proof = prov.subject_merkle_proof.clone();
+        proof[0].sibling_sha256 = proof[0].sibling_sha256.to_ascii_uppercase();
+        assert_ne!(
+            proof[0].sibling_sha256,
+            prov.subject_merkle_proof[0].sibling_sha256
+        );
+        assert!(!verify_subject_proof(
+            &prov.subject_sha256,
+            &proof,
+            &prov.materials_merkle_root
+        ));
+    }
 }

@@ -39,4 +39,4 @@ In the [Lupum](https://github.com/LupumLabs/lupum) repository:
 
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+Dual-licensed under [MIT](https://github.com/LupumLabs/lupum/blob/main/helly/LICENSE-MIT) or [Apache-2.0](https://github.com/LupumLabs/lupum/blob/main/helly/LICENSE-APACHE), at your option.
