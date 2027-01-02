@@ -139,7 +139,7 @@ admission:
 ```sh
 cargo test --locked --manifest-path engine/components/Cargo.toml -p lupum \
   --all-features --example convection --example counterfactual --example tabular \
-  -- --nocapture --skip intuitif_operational_producer_fast_controls
+  -- --nocapture
 ```
 
 - **[Convection](https://github.com/LupumLabs/lupum/blob/main/engine/components/lupum/examples/convection.rs):**

@@ -64,8 +64,8 @@ Permissive Rust crates published on
 [crates.io](https://crates.io/users/LupumLabs) include `lupum`, `maximum`,
 `lupum-plugin`, `maximus`, `lupi`, `anna`, `polisd`, `wolves`, `beowulf`,
 `loup`, `lupe`, `lupo`, `loopem`, `hce`, `dogfood`, `titania`, `wolfgang-mcp`,
-`wolfgang-mcp-http`, `minerva`, `cubical`, `rhapsody`, `rhapsode`, `fora`, and
-`plethos`. See [engine/README.md](engine/README.md),
+`wolfgang-mcp-http`, `minerva`, `cubical`, `rhapsody`, `rhapsode`, and `fora`.
+See [engine/README.md](engine/README.md),
 [engine/CHANGELOG.md](engine/CHANGELOG.md), and
 [engine/host/README.md](engine/host/README.md) for gateway CLI, SDK, and
 migration notes (callers staying on the pre-split 0.1.3 gateway crate can pin
@@ -94,7 +94,7 @@ For commercial hosting, support, or licensing questions, contact
 - **Five-crate SDK and gateway (`engine/`):** `lupum`, `maximum`,
   `lupum-plugin`, `maximus` (`lupum` CLI), and `lupi`, plus native Python,
   Node.js/TypeScript, and Ruby SDKs.
-- **Zero-`unsafe` security, framing, RLVR, and protocol kernels (`engine/`, `anna/`, `hce/`, `minerva/`, `cubical/`, `titania/`):**
+- **Zero-`unsafe` security, framing, RLVR, and protocol kernels (`engine/`, `anna/`, `polisd/`, `hce/`, `minerva/`, `cubical/`, `titania/`):**
   `anna` (`0.2.0`, exact binary/JSON prefix recognition and crash-safe log
   recovery), `polisd` (`0.3.0`, `#![no_std]` coordination wire protocol and
   `UnixDoor` client SDK for the `polis` daemon), `wolves` (capability policy
@@ -104,8 +104,8 @@ For commercial hosting, support, or licensing questions, contact
   `lupo` (exact-sum advantage scorer), `loopem` (closed-loop campaign
   controller), `hce` (work budgets and exact `f64` sums), `dogfood`
   (deterministic fault injection), `minerva` (causal concurrency), `cubical`
-  (`0.2.0`, finite cubical complexes), `plethos` (append-only ledger), and
-  `titania` (RFC 8785/9162 commitments).
+  (`0.2.0`, finite cubical complexes), and `titania` (RFC 8785/9162
+  commitments).
 - **Gateway RLVR verifiers (`maximus`):** Built-in design and receipt verifiers
   for Marcellus physics (`max`, `navier`, `mhd`; see
   [engine/examples/marcellus-physics-rlvr-gateway.json](engine/examples/marcellus-physics-rlvr-gateway.json)),
@@ -124,7 +124,7 @@ For commercial hosting, support, or licensing questions, contact
 
 | Repository | License | Scope |
 | :--- | :--- | :--- |
-| [**`LupumLabs/lupum`**](https://github.com/LupumLabs/lupum) (this repo) | `MIT OR Apache-2.0` | Permissive core: five-crate SDK/gateway (`lupum`, `maximum`, `lupum-plugin`, `maximus`, `lupi`), framing and coordination SDKs (`anna`, `polisd`), CRDT/messaging (`rhapsody`, `rhapsode`, `fora`), and foundational kernels (`wolves`, `beowulf`, `minerva`, `cubical`, `dogfood`, `lupo`, `hce`, `plethos`, `titania`, `wolfgang-mcp*`). |
+| [**`LupumLabs/lupum`**](https://github.com/LupumLabs/lupum) (this repo) | `MIT OR Apache-2.0` | Permissive core: five-crate SDK/gateway (`lupum`, `maximum`, `lupum-plugin`, `maximus`, `lupi`), framing and coordination SDKs (`anna`, `polisd`), CRDT/messaging (`rhapsody`, `rhapsode`, `fora`), and foundational kernels (`wolves`, `beowulf`, `minerva`, `cubical`, `dogfood`, `lupo`, `hce`, `titania`, `wolfgang-mcp*`). |
 | [**`LupumLabs/marcellus`**](https://github.com/LupumLabs/marcellus) | `AGPL-3.0-only` | Scientific solvers, RLVR environments, ML, and simulation rendering (`max`, `navier`, `stokes`, `mhd`, `fusion`, `helena`, `chiaroscuro`). |
 | [**`LupumLabs/wolfgang`**](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0-only` | Local coordination daemon and IDE/editing/ethics stack (`polis`, `luff`, `wolfgang`, `ethos`, `kalos`, `kalos-display`, alongside permissive `ethica`). |
 | [**`LupumLabs/merci`**](https://github.com/LupumLabs/merci) | `AGPL-3.0-only` | Proof-oriented CI, RFC 9162 receipt ledgers, and Lean graph tools (`merci`, `mercies`, `merciful`, `merciless`, `merci-ui`). |

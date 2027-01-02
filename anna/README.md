@@ -3,7 +3,7 @@
 Which messages could still start with these bytes? `anna` is the sans-I/O
 framing, prefix-recognition, and crash-recovery library in the
 [LUPUM](https://lupum.io) stack. It recognizes strict prefixes of binary
-records and compact JSON, splits byte streams under explicit ceilings, and
+frames and compact JSON, splits byte streams under explicit ceilings, and
 classifies what a crash left at the end of an append-only log.
 
 `anna` is `#![no_std]` with `alloc`, carries zero runtime dependencies, and
