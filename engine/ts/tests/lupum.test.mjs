@@ -951,6 +951,8 @@ test("policy versions above Number.MAX_SAFE_INTEGER round-trip losslessly across
           const first = await Promise.race(pending);
           release(2);
           const burst = await Promise.all(pending);
+          // Let slow-a's detached blocking worker finish dropping its gateway permit after returning.
+          await new Promise((r) => setTimeout(r, 50));
           const recovery = await Promise.all(
             Array.from({ length: 16 }, () => post("/v1/plugins/lupum.ops:fast-b/invoke", "ping")),
           );

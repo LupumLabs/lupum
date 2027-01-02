@@ -2711,8 +2711,8 @@ impl Gateway {
                     )
                     .is_err()
                 {
-                    let _ = tx.send(Err(PluginExecutionError::ResourceExhausted));
                     drop(_slot);
+                    let _ = tx.send(Err(PluginExecutionError::ResourceExhausted));
                     return Ok(());
                 }
                 let borrowed = cb_handler_ref
@@ -2725,8 +2725,8 @@ impl Gateway {
                         .map_err(|_| PluginExecutionError::ComputationFailed),
                     Some(Err(_)) | None => Err(PluginExecutionError::InternalError),
                 };
-                let _ = tx.send(outcome);
                 drop(_slot);
+                let _ = tx.send(outcome);
                 Ok(())
             })?;
         let inflight_slots = Arc::clone(&self.js_plugin_slots);
