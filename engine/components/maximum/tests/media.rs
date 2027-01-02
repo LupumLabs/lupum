@@ -3,10 +3,7 @@
 
 mod support;
 
-use lupum::{
-    RolloutError,
-    view::{Layer, Plot},
-};
+use lupum::RolloutError;
 use maximum::media::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -40,7 +37,7 @@ fn lossless(width: u32, height: u32) -> Vec<u8> {
 
 fn inspect(bytes: &[u8]) -> Result<ImageHeader, RolloutError<MediaError>> {
     let mut run = rollout::<Header>(());
-    let receipt = run.prepare(&json!({"bytes":bytes}).to_string())?.commit();
+    let receipt = run.prepare(&json!({"bytes":bytes}).to_string())?.commit()?;
     Ok(serde_json::from_str(receipt.json()).unwrap())
 }
 
@@ -94,11 +91,12 @@ fn jpeg_requires_a_marker_after_each_segment_and_the_exact_sof_descriptor_list()
     let receipt = run
         .prepare(&json!({"bytes":valid}).to_string())
         .unwrap()
-        .commit();
+        .commit()
+        .unwrap();
     let image: ImageHeader = serde_json::from_str(receipt.json()).unwrap();
     assert_eq!((image.image.width, image.image.height), (16, 8));
     let revision = receipt.revision().clone();
-    let scene = run.scene().layers().to_vec();
+    let prior = run.receipt().unwrap().json().to_owned();
     for bytes in [
         [&prefix[..], &frame].concat(),
         [&prefix[..], &[0xff, 0, 0, 2, 0xff], &frame].concat(),
@@ -113,7 +111,7 @@ fn jpeg_requires_a_marker_after_each_segment_and_the_exact_sof_descriptor_list()
         ));
     }
     assert_eq!(run.receipt().unwrap().revision(), &revision);
-    assert_eq!(run.scene().layers(), scene);
+    assert_eq!(run.receipt().unwrap().json(), prior);
 }
 
 #[test]
@@ -183,9 +181,10 @@ fn dimensions_outside_declared_records_cannot_replace_a_measurement() {
     let first = run
         .prepare(&json!({"bytes":png(1,1)}).to_string())
         .unwrap()
-        .commit();
+        .commit()
+        .unwrap();
     let revision = first.revision().clone();
-    let scene = run.scene().layers().to_vec();
+    let prior = run.receipt().unwrap().json().to_owned();
     let mut reject = |bytes| {
         assert!(matches!(
             run.prepare(&json!({"bytes":bytes}).to_string()),
@@ -212,7 +211,7 @@ fn dimensions_outside_declared_records_cannot_replace_a_measurement() {
         reject(bytes);
     }
     assert_eq!(run.receipt().unwrap().revision(), &revision);
-    assert_eq!(run.scene().layers(), scene);
+    assert_eq!(run.receipt().unwrap().json(), prior);
 }
 
 #[test]
@@ -238,9 +237,10 @@ fn invalid_or_cancelled_prefixes_cannot_replace_an_accepted_view() {
         .prepare(&json!({"bytes":png(16,8)}).to_string())
         .unwrap()
         .commit()
+        .unwrap()
         .revision()
         .clone();
-    let layers = run.scene().layers().to_vec();
+    let prior = run.receipt().unwrap().json().to_owned();
     for bad in [
         json!({"bytes":png(0,1)}),
         json!({"bytes":[256]}),
@@ -256,25 +256,17 @@ fn invalid_or_cancelled_prefixes_cannot_replace_an_accepted_view() {
             .unwrap(),
     );
     assert_eq!(run.receipt().unwrap().revision(), &accepted);
-    assert_eq!(run.scene().layers(), layers);
+    assert_eq!(run.receipt().unwrap().json(), prior);
 }
 
 #[test]
 fn saturation_and_strict_shapes_apply_to_nested_channels() {
     let mut run = rollout::<RgbProfile>(());
     let input = json!({"initial_phase":"adjusting","stimulus":{"r":254,"g":251,"b":250},"steps":1});
-    let first = run.prepare(&input.to_string()).unwrap().commit();
+    let first = run.prepare(&input.to_string()).unwrap().commit().unwrap();
     let result: Value = serde_json::from_str(first.json()).unwrap();
     assert_eq!(result["matched_profile"], json!({"r":255,"g":255,"b":255}));
     assert_eq!(result["final_phase"], "settled");
-    assert_eq!(
-        run.scene().layers(),
-        &[Layer::Plot(
-            "Matched RGB channels",
-            Plot::Bars,
-            vec![255.0; 3]
-        )]
-    );
     for (field, value) in [
         ("stimulus", json!({"r":1,"g":1,"b":1,"opacity":75})),
         ("stimulus", json!([254, 251, 250])),
@@ -325,7 +317,7 @@ proptest! {
         let wanted=(0..steps).fold(phase,|p,_| p.advance());
         let mut run=rollout::<RgbProfile>(());
         let input=json!({"initial_phase":phase,"stimulus":rgb,"steps":steps}).to_string();
-        let result:Profile=serde_json::from_str(run.prepare(&input).unwrap().commit().json()).unwrap();
+        let result:Profile=serde_json::from_str(run.prepare(&input).unwrap().commit().unwrap().json()).unwrap();
         prop_assert_eq!(result.final_phase,wanted);
         prop_assert_eq!(result.matched_profile,rgb.add_sat(wanted.rgb_gain()));
     }

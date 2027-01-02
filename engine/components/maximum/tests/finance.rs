@@ -3,7 +3,7 @@
 
 mod support;
 
-use lupum::{RolloutError, view::Layer};
+use lupum::RolloutError;
 use maximum::finance::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ fn discounts_each_cash_flow_for_its_own_term_and_rounds_only_the_total() {
     ] {
         let mut session = rollout::<PresentValue>(());
         let input = json!({"cash_flows_minor":flows,"discount_bps":bps}).to_string();
-        let receipt = session.prepare(&input).unwrap().commit();
+        let receipt = session.prepare(&input).unwrap().commit().unwrap();
         let actual: Discounted = serde_json::from_str(receipt.json()).unwrap();
         assert_eq!(
             actual,
@@ -31,10 +31,6 @@ fn discounts_each_cash_flow_for_its_own_term_and_rounds_only_the_total() {
                 present_value_minor: expected,
                 rounded
             }
-        );
-        assert_eq!(
-            session.scene().layers()[0],
-            Layer::Metric("Present value in minor units", expected as f64)
         );
     }
 }
@@ -46,6 +42,7 @@ fn fractional_minor_units_out_of_range_rates_and_extra_years_are_refused() {
         .prepare(r#"{"cash_flows_minor":[1],"discount_bps":0}"#)
         .unwrap()
         .commit()
+        .unwrap()
         .revision()
         .clone();
     for args in [
@@ -71,7 +68,7 @@ fn fractional_minor_units_out_of_range_rates_and_extra_years_are_refused() {
 
 fn analyze(input: &Value) -> Result<Value, RolloutError<FinanceError>> {
     let mut session = rollout::<Analyze>(());
-    let receipt = session.prepare(&input.to_string())?.commit();
+    let receipt = session.prepare(&input.to_string())?.commit()?;
     Ok(serde_json::from_str(receipt.json()).unwrap())
 }
 
@@ -89,6 +86,43 @@ fn builtin_statements_reproduce_the_original_gateway_valuation() {
         result["valuation_certificate_sha256"],
         "b12f083b6ef0d1ef3df8d6f6409deae99edc60b41da00bd75254358ce6004c99"
     );
+}
+
+#[test]
+fn residual_income_floor_distinguishes_finite_losses_from_overflow() {
+    let mut request = builtin_financial_sample();
+    request.periods.truncate(1);
+    request.periods[0].net_income = -1e304;
+    let report = analyze_financials(&request).expect("representable loss");
+    assert_eq!(report.residual_income_per_share, 0.0);
+
+    for income in [1e308, -1e308] {
+        request.periods[0].net_income = income;
+        assert!(analyze_financials(&request).is_err(), "{income}");
+    }
+}
+
+#[test]
+fn invested_capital_overflow_cannot_be_hidden_by_the_roic_divisor() {
+    let mut request = builtin_financial_sample();
+    request.periods.truncate(1);
+    for amount in [1e308, -1e308] {
+        request.periods[0].total_debt = amount;
+        request.periods[0].total_equity = amount;
+        assert!(analyze_financials(&request).is_err(), "{amount}");
+    }
+}
+
+#[test]
+fn optional_share_price_must_be_finite_when_provided() {
+    let mut request = builtin_financial_sample();
+    request.current_share_price = None;
+    let report = analyze_financials(&request).unwrap();
+    assert!(report.margin_of_safety.is_none());
+    for price in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        request.current_share_price = Some(price);
+        assert!(analyze_financials(&request).is_err(), "{price}");
+    }
 }
 
 #[test]
@@ -132,7 +166,11 @@ fn expenses_are_nonnegative_in_every_year_and_refusal_preserves_the_valuation() 
         for field in ["capex", "interest_expense"] {
             let mut input = sample.clone();
             input["periods"][year][field] = json!(0);
-            let receipt = session.prepare(&input.to_string()).unwrap().commit();
+            let receipt = session
+                .prepare(&input.to_string())
+                .unwrap()
+                .commit()
+                .unwrap();
             let revision = receipt.revision().clone();
             input["periods"][year][field] = json!(-0.01);
             assert!(matches!(

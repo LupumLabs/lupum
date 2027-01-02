@@ -1,32 +1,73 @@
-//! One component computes a candidate and describes its visible result.
+//! Build a deterministic LUPUM environment with `no_std` and `alloc`.
 //!
-//! Authors implement [`Component`] against `no_std` and `alloc`. The optional
-//! `host` feature adds JSON admission and single-owner settlement for explicitly
-//! trusted native implementations. There is no ambient registration or runtime.
-//! The `rlvr` feature lets the host verify a committed revision once and
-//! compute group advantages directly from the resulting integer scores.
+//! The default feature set is empty. Enable `lupum` for both typed RLVR
+//! and scientific viewports, or select `rlvr` and `viewport` individually.
+//! Only `host` adds the JSON and Beowulf integration. The SDK never opens
+//! a window, starts a task or registers global state.
+//!
+//! [`Environment::step`] prepares a proposal. [`EnvApp`] meters the attempt
+//! and calls [`Environment::commit`] only after every scheduled check passes.
+//! Put reusable buffers in [`Environment::Scratch`]. Use a concrete state
+//! or an [`EnvWorld`] of resources. [`Operation`] adds a named input schema
+//! and declares the authority and limits a host must approve.
+//!
+//! # Run an atomic transition
 //!
 //! ```
 //! use lupum::prelude::*;
 //!
 //! struct Gauge;
-//! impl Component for Gauge {
-//!     type State = ();
+//! impl Environment for Gauge {
+//!     type State = u32;
+//!     type Scratch = ();
+//!     type Action = u32;
+//!     type Delta = u32;
+//!     type Observation = u32;
+//!     type Certificate = ();
+//!     type Refusal = ();
+//!     type Error = lupum::Exhausted;
+//!
+//!     fn step(current: &u32, amount: &u32, _: &mut (), ctx: &mut StepContext<'_>)
+//!         -> Result<Proposal<Self>, Self::Error> {
+//!         ctx.work().charge(1)?;
+//!         Ok(match current.checked_add(*amount) {
+//!             Some(next) => Proposal::accept(next, next, ()),
+//!             None => Proposal::Refused { reason: (), observation: *current },
+//!         })
+//!     }
+//!     fn commit(state: &mut u32, _: &mut (), next: u32) { *state = next; }
+//! }
+//!
+//! impl Operation for Gauge {
 //!     type Input = u32;
-//!     type Output = u32;
-//!     type Error = ();
 //!     fn manifest() -> Result<Manifest, DefinitionError> {
-//!         Manifest::new("demo.gauge", CapabilitySet::EMPTY, Limits::new(8, 8, 64)?)
-//!     }
-//!     fn compute(_: &(), event: Event<'_, u32>, _: &mut Work<'_>) -> Result<Step<(), u32>, ()> {
-//!         let Event::Run(&value) = event else { return Err(()) };
-//!         Ok(Step::new((), value))
-//!     }
-//!     fn view(value: &u32, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-//!         frame.metric("Samples", (*value).into())
+//!         Manifest::new("demo.gauge", CapabilitySet::EMPTY, Limits::new(8, 16, 64)?)
 //!     }
 //! }
+//!
+//! let limits = Gauge::manifest().unwrap().limits();
+//! let mut app = EnvAppBuilder::<Gauge>::new(0, (), limits, 0).build().unwrap();
+//! let accepted = app.step(&3, CancelSignal::NEVER).unwrap();
+//! assert_eq!(accepted.spent_work(), 1);
+//! let refused = app.step(&u32::MAX, CancelSignal::NEVER).unwrap();
+//! assert!(matches!(refused, StepOutcome::Refused { observation: 3, .. }));
+//! assert_eq!(*app.state(), 3);
+//! assert_eq!((app.steps_left(), app.work_left()), (6, 12));
 //! ```
+//!
+//! # Add capabilities
+//!
+//! * [`Reset`] builds a seeded initial observation. [`Forkable`] opts
+//!   into independent branches. Neither capability is required to step.
+//! * [`EnvPlugin`] registers bounded systems before the first action. Admit,
+//!   Step, Verify and Observe finish before publication. A visible change
+//!   must wait for commit, even when observation has already run.
+//! * With `rlvr`, `Episode` records typed actions, outcomes and verdicts.
+//!   `ForkGroup` replays independent action logs before group scoring.
+//! * With `viewport`, `EnvApp::present` runs only on request. Use separate
+//!   viewer credits and admit the returned scene before rendering.
+//!
+//! # Trust boundary
 //!
 //! Native code must bound its allocations (including serialization), charge
 //! work before expensive loops, and leave borrowed state unchanged. Cooperative
@@ -38,142 +79,150 @@
 
 extern crate alloc;
 
+#[cfg(not(target_has_atomic = "ptr"))]
+use alloc::rc::Rc as Shared;
+#[cfg(target_has_atomic = "ptr")]
+use alloc::sync::Arc as Shared;
+
+mod environment;
+pub(crate) mod kernel;
+#[cfg(test)]
+mod kernel_tests;
+#[cfg(any(feature = "rlvr", feature = "viewport"))]
+mod telemetry;
+mod world;
+#[cfg(feature = "viewport")]
+pub use environment::Presentation;
+pub use environment::{
+    CancelSignal, Cancelled, Candidate, EnvApp, EnvAppBuilder, EnvLane, EnvPlugin, EnvSchedule,
+    Environment, Forkable, Outcome, PendingStep, Proposal, Reset, ScheduleError, StepContext,
+    StepError, StepOutcome, VerifyAction,
+};
+pub use world::{EnvResource, EnvWorld, WorldError};
+
 #[cfg(feature = "host")]
 mod host;
-pub mod view;
 #[cfg(feature = "viewport")]
 pub mod viewport;
+#[cfg(test)]
+mod work_tests;
 
 #[cfg(feature = "host")]
-pub use beowulf;
+pub use beowulf::{EnforcerConfigError as HostPolicyError, PolicyEnforcer as HostPolicy};
 #[cfg(feature = "rlvr")]
-pub use host::rlvr;
+pub mod rlvr;
 #[cfg(feature = "host")]
-pub use host::{BindError, PendingSettlement, Receipt, Revision, Rollout, RolloutError};
-pub use wolves;
+pub use host::{
+    BindError, HostEvidence, PendingSettlement, Receipt, ReceiptOutcome, Revision, Rollout,
+    RolloutError,
+};
 pub use wolves::{Capability, CapabilitySet};
+#[cfg(feature = "host")]
+pub use wolves::{PolicyGrant, PrincipalId, ToolPolicy, WolfgangConfig};
 
-/// Imports for authoring a component and its declarative presentation.
+/// Common environment and typed rollout vocabulary.
 pub mod prelude {
-    pub use crate::view::{Control, Frame, Layer, Plot, ViewError};
-    #[cfg(feature = "viewport")]
-    pub use crate::viewport::{Action, Interaction, ViewportControl};
+    #[cfg(feature = "rlvr")]
+    pub use crate::rlvr::{
+        Canonical, Encoder, Episode, EpisodeBatch, EpisodeSummary, ExactSum64, ForkGroup, ForkSpec,
+        GateMode, GateOp, LaneScore, Rubric, Transcript, Verdict, Verifier, VerifierSession,
+    };
     #[cfg(feature = "viewport")]
     pub use crate::viewport::{
-        Camera3d, Color, Indices, Mesh, OrthographicProjection, PerspectiveProjection,
-        PrimitiveTopology, Projection, Quat, SceneFrame, Spatial, Transform, Vec2, Vec3,
-        ViewportPolicy, ViewportScene, Visibility,
+        OrthoScaling, Presentation, SceneBuilder, ViewId, ViewRequest, ViewportCamera,
+        ViewportPolicy,
     };
     pub use crate::{
-        Capability, CapabilitySet, Component, DefinitionError, Event, Limits, Manifest, Step, Work,
+        CancelSignal, Cancelled, Candidate, Capability, CapabilitySet, DefinitionError, EnvApp,
+        EnvAppBuilder, EnvPlugin, EnvResource, EnvSchedule, EnvWorld, Environment, Exhausted,
+        Forkable, Limits, Manifest, NoRefusal, Operation, Outcome, PendingStep, Proposal,
+        Reservation, Reset, ScheduleError, StepContext, StepError, StepOutcome, VerifyAction, Work,
+        WorldError,
     };
 }
 
 use core::fmt;
-use view::{Frame, ViewError};
+use kernel::work_meter;
 
-/// A deterministic operation and its presentation, with no ambient host access.
-pub trait Component {
-    /// Private committed data. Interior mutation during a step violates the contract.
-    type State;
-    /// Admitted request.
-    type Input;
-    /// Result schema, also used to decode the checked result before presentation.
-    type Output;
-    /// Domain refusal. Keep raw inputs and private state out of diagnostics.
-    type Error;
+/// Uninhabited refusal type for environments with no domain refusal path.
+/// Also usable with a JSON host and canonical replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "host", derive(serde::Serialize))]
+pub enum NoRefusal {}
 
-    /// The fixed identity and ceilings for this operation.
+/// Projection of an environment onto a named host operation.
+///
+/// The host checks the requested operation and admits input before conversion.
+/// Rendering is an independent capability of a configured environment.
+/// Validate observations and refusal reasons before returning them. JSON
+/// hosts do not decode outputs back into native types and reject non-finite
+/// `f32`/`f64` values with `RolloutError::Output` instead of emitting `null`
+/// (validate measurements before converting to `serde_json::Value`, which maps
+/// non-finite floats to `null` prior to serialization).
+pub trait Operation: Environment {
+    /// Request schema. Renderer actions need no representation in this type.
+    type Input: Into<Self::Action>;
+
+    /// Fixed identity, required authority and upper bounds.
     fn manifest() -> Result<Manifest, DefinitionError>;
-
-    /// Propose a new state and result. All external effects belong to the host.
-    fn compute(
-        current: &Self::State,
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<Self::State, Self::Output>, Self::Error>;
-
-    /// Describe only the policy-approved result. Retention requires an empty
-    /// ordinary frame and no attached viewport.
-    fn view(visible: &Self::Output, frame: &mut Frame<'_>) -> Result<(), ViewError>;
 }
 
-/// A new input or a selection within a previously committed control.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Event<'a, I> {
-    /// Borrowed for this invocation only.
-    Run(&'a I),
-    /// Zero-based indices validated by the host.
-    Select {
-        /// Control position in the scene.
-        control: u8,
-        /// Selected option.
-        option: u32,
-    },
-}
-
-/// An unpublished transition. The host checks the output before rendering it.
-#[non_exhaustive]
-pub struct Step<S, O> {
-    /// Private replacement state.
-    pub state: S,
-    /// Candidate result.
-    pub output: O,
-    #[cfg(feature = "viewport")]
-    viewport: Option<viewport::SceneFrame>,
-}
-
-impl<S, O> Step<S, O> {
-    /// Propose a state and a summary for the ordinary view.
-    pub fn new(state: S, output: O) -> Self {
-        Self {
-            state,
-            output,
-            #[cfg(feature = "viewport")]
-            viewport: None,
-        }
-    }
-
-    /// Attach one owned binary scene computed under the work budget.
-    /// Only the summary enters JSON processing and [`Component::view`].
-    #[cfg(feature = "viewport")]
-    pub fn with_viewport(state: S, output: O, frame: viewport::SceneFrame) -> Self {
-        Self {
-            state,
-            output,
-            viewport: Some(frame),
-        }
-    }
-
-    /// Transfer the unverified proposal to a host for policy checks.
-    #[cfg(feature = "viewport")]
-    pub fn into_parts(self) -> (S, O, Option<viewport::SceneFrame>) {
-        (self.state, self.output, self.viewport)
-    }
-}
-
-/// A non-renewable share of the rollout's work budget.
+/// Access to one attempt's share of a non-renewable work budget.
 pub struct Work<'a> {
-    remaining: &'a mut u32,
+    remaining: &'a mut u64,
     exhausted: bool,
 }
 
 impl Work<'_> {
-    /// Reserve units before doing work. A failed reservation poisons this attempt.
-    pub fn charge(&mut self, units: u32) -> Result<(), Exhausted> {
-        if !self.exhausted
-            && let Some(left) = self.remaining.checked_sub(units)
-        {
-            *self.remaining = left;
-            return Ok(());
+    /// Debit a fixed cost before doing work. Failure poisons this attempt.
+    pub fn charge(&mut self, units: u64) -> Result<(), Exhausted> {
+        (*self.remaining, self.exhausted) =
+            work_meter::charge(*self.remaining, self.exhausted, units);
+        if self.exhausted {
+            Err(Exhausted)
+        } else {
+            Ok(())
         }
-        self.exhausted = true;
-        Err(Exhausted)
     }
 
-    /// Units available for another reservation.
-    pub fn remaining(&self) -> u32 {
+    /// Debit an upper bound. Only successful settlement returns unused units.
+    pub fn reserve(&mut self, max_units: u64) -> Result<Reservation<'_>, Exhausted> {
+        self.charge(max_units)?;
+        Ok(Reservation {
+            max_units,
+            remaining: self.remaining,
+            exhausted: &mut self.exhausted,
+        })
+    }
+
+    /// Unspent credits. A poisoned attempt cannot use them.
+    pub fn remaining(&self) -> u64 {
         *self.remaining
+    }
+}
+
+/// An exclusive reservation. Dropping or forgetting it forfeits the whole debit.
+#[must_use = "settle to return unused work, or drop to forfeit the reservation"]
+pub struct Reservation<'a> {
+    max_units: u64,
+    remaining: &'a mut u64,
+    exhausted: &'a mut bool,
+}
+
+impl Reservation<'_> {
+    /// Settle once. An overrun poisons this attempt and forfeits the reservation.
+    pub fn settle(self, actual_units: u64) -> Result<(), Exhausted> {
+        (*self.remaining, *self.exhausted) = work_meter::settle(
+            *self.remaining,
+            *self.exhausted,
+            self.max_units,
+            actual_units,
+        );
+        if *self.exhausted {
+            Err(Exhausted)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -192,14 +241,14 @@ impl core::error::Error for Exhausted {}
 /// Hard bounds for one rollout. Each attempted step also costs one unit of work.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
-    steps: u16,
-    work: u32,
+    steps: u64,
+    work: u64,
     bytes: usize,
 }
 
 impl Limits {
     /// Bound attempts, cumulative work and each JSON message, up to one MiB.
-    pub fn new(steps: u16, work: u32, bytes: usize) -> Result<Self, DefinitionError> {
+    pub fn new(steps: u64, work: u64, bytes: usize) -> Result<Self, DefinitionError> {
         if steps == 0 || work == 0 || !(1..=wolves::MAX_TOOL_ARG_BYTES).contains(&bytes) {
             return Err(DefinitionError::Limits);
         }
@@ -207,12 +256,12 @@ impl Limits {
     }
 
     /// Maximum attempts including rejected and abandoned steps.
-    pub fn steps(self) -> u16 {
+    pub fn steps(self) -> u64 {
         self.steps
     }
 
     /// Total cooperative work units.
-    pub fn work(self) -> u32 {
+    pub fn work(self) -> u64 {
         self.work
     }
 
@@ -224,11 +273,11 @@ impl Limits {
     /// Take the stricter ceiling on every axis.
     #[must_use]
     pub fn intersect(self, other: Self) -> Self {
-        Self {
-            steps: self.steps.min(other.steps),
-            work: self.work.min(other.work),
-            bytes: self.bytes.min(other.bytes),
-        }
+        let (steps, work, bytes) = work_meter::intersect(
+            (self.steps, self.work, self.bytes),
+            (other.steps, other.work, other.bytes),
+        );
+        Self { steps, work, bytes }
     }
 }
 
@@ -325,6 +374,7 @@ fn valid_segment(segment: &str) -> bool {
 
 /// A static component declaration failed validation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum DefinitionError {
     /// Empty segment, invalid character or excessive length.
     Name,

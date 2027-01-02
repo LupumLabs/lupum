@@ -1,6 +1,6 @@
 [package]
 name = "lupum-plugin"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.98"
 description = "In-process tool bindings for capability-gated lupum components"
@@ -10,6 +10,8 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["plugins", "capabilities", "security", "no-std", "settlement"]
 categories = ["no-std", "algorithms", "authentication"]
+# Integration tests pull example fixtures from engine/components/lupum.
+exclude = ["/tests/adapter.rs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -19,7 +21,7 @@ default = []
 viewport = ["lupum/viewport"]
 
 [dependencies]
-lupum = { path = "../components/lupum", version = "0.1.4", default-features = false, features = ["host"] }
+lupum = { path = "../components/lupum", version = "0.1.5", default-features = false, features = ["host"] }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
 

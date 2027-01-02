@@ -1,6 +1,6 @@
 //! Whether bytes are a compact JSON object that was cut short.
 
-use core::str;
+use crate::prefix::{Read, Stop};
 
 /// Deepest nesting followed, which is as deep as `serde_json` reads.
 pub(crate) const MAX_DEPTH: u32 = 127;
@@ -20,7 +20,8 @@ pub(crate) type Rest<'a> = Result<Option<&'a [u8]>, Foreign>;
 /// `true` therefore says that a writer of these objects could have been stopped here, and
 /// a `false` that it could not, or that it had written everything but what follows the object.
 ///
-/// Only the grammar is followed: a number may be larger than any reader would accept. Objects and
+/// The caller supplies a possible opening. Only its overlap with `bytes` is checked.
+/// A number may be larger than any reader would accept. Objects and
 /// arrays nested more than 127 deep, which `serde_json` does not read back, give `false`.
 ///
 /// ```
@@ -33,13 +34,15 @@ pub(crate) type Rest<'a> = Result<Option<&'a [u8]>, Foreign>;
 /// ```
 #[must_use]
 pub fn cut_short(opening: &[u8], bytes: &[u8]) -> bool {
-    let opens = bytes.starts_with(opening) || opening.starts_with(bytes);
-    opens && is_text_so_far(bytes) && is_open_object(bytes)
+    if matches!(crate::prefix::literal(opening, bytes), Err(Stop::Foreign)) {
+        return false;
+    }
+    is_open_object(bytes)
 }
 
 /// Whether `bytes` are UTF-8, but for a cut that may fall inside the last character.
 pub(crate) fn is_text_so_far(bytes: &[u8]) -> bool {
-    str::from_utf8(bytes).map_or_else(|error| error.error_len().is_none(), |_| true)
+    crate::utf8::accepts(bytes, 3)
 }
 
 /// What the grammar allows next.
@@ -57,7 +60,7 @@ enum Want {
 }
 
 /// Containers opened and not yet closed, innermost in the lowest bit.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct Open {
     depth: u32,
     /// Set bits are arrays, clear ones objects.
@@ -65,156 +68,281 @@ struct Open {
 }
 
 impl Open {
+    const fn empty() -> Self {
+        Self {
+            depth: 0,
+            arrays: 0,
+        }
+    }
+
     fn push(&mut self, array: bool) -> bool {
-        self.arrays = self.arrays << 1 | u128::from(array);
+        if self.depth >= MAX_DEPTH {
+            return false;
+        }
+        self.arrays = self.arrays << 1 | if array { 1 } else { 0 };
         self.depth += 1;
-        self.depth <= MAX_DEPTH
+        true
     }
 
     const fn in_array(self) -> bool {
         self.arrays & 1 == 1
     }
 
-    /// Closes the innermost container if `end` is what closes it.
+    /// A mismatched closer leaves the stack intact.
     fn pop(&mut self, end: u8) -> bool {
-        let closes = end == if self.in_array() { b']' } else { b'}' };
-        if closes {
-            self.arrays >>= 1;
-            self.depth -= 1;
+        if self.depth == 0 || end != if self.in_array() { b']' } else { b'}' } {
+            return false;
         }
-        closes
+        self.arrays >>= 1;
+        self.depth -= 1;
+        true
+    }
+
+    fn close(&mut self, want: Want, byte: u8) -> bool {
+        matches!(want, Want::KeyOrEnd | Want::ValueOrEnd | Want::Next) && self.pop(byte)
+    }
+
+    fn enter(&mut self, array: bool) -> Result<(Want, usize), Stop> {
+        if !self.push(array) {
+            return Err(Stop::Foreign);
+        }
+        let want = if array {
+            Want::ValueOrEnd
+        } else {
+            Want::KeyOrEnd
+        };
+        Ok((want, 1))
+    }
+
+    /// On success, consume a nonempty part of the current container.
+    /// A cut or rejection leaves the stack intact.
+    fn step(&mut self, want: Want, bytes: &[u8]) -> Result<(Want, usize), Stop> {
+        if bytes.is_empty() {
+            return Err(Stop::Cut);
+        }
+        let byte = bytes[0];
+        if self.close(want, byte) {
+            return Ok((Want::Next, 1));
+        }
+        match want {
+            Want::Colon if byte == b':' => Ok((Want::Value, 1)),
+            Want::Next if byte == b',' => {
+                let next = if self.in_array() {
+                    Want::Value
+                } else {
+                    Want::Key
+                };
+                Ok((next, 1))
+            }
+            Want::Key | Want::KeyOrEnd => Ok((Want::Colon, after_string(bytes, bytes.len())?)),
+            Want::Value | Want::ValueOrEnd => match byte {
+                b'{' => self.enter(false),
+                b'[' => self.enter(true),
+                _ => Ok((Want::Next, after_scalar(bytes)?)),
+            },
+            _ => Err(Stop::Foreign),
+        }
     }
 }
 
 /// Whether `bytes` start an object and end before it does, breaking no rule on the way.
 fn is_open_object(bytes: &[u8]) -> bool {
-    let Some((b'{', mut rest)) = bytes.split_first() else {
-        return bytes.is_empty();
-    };
-    let mut open = Open::default();
+    if bytes.is_empty() {
+        return true;
+    }
+    if bytes[0] != b'{' {
+        return false;
+    }
+    let mut open = Open::empty();
     open.push(false);
     let mut want = Want::KeyOrEnd;
-    while let Some((&byte, after)) = rest.split_first() {
-        let ends = matches!(want, Want::KeyOrEnd | Want::ValueOrEnd | Want::Next);
-        if ends && open.pop(byte) {
-            if open.depth == 0 {
-                // Whole, or whole and followed by something else.
-                return false;
-            }
-            (rest, want) = (after, Want::Next);
-            continue;
-        }
-        (rest, want) = match (want, byte) {
-            (Want::Colon, b':') => (after, Want::Value),
-            (Want::Next, b',') if open.in_array() => (after, Want::Value),
-            (Want::Next, b',') => (after, Want::Key),
-            (Want::Key | Want::KeyOrEnd, b'"') => match after_string(after, usize::MAX) {
-                Ok(after) => (after.unwrap_or_default(), Want::Colon),
-                Err(Foreign) => return false,
-            },
-            (Want::Value | Want::ValueOrEnd, b'{' | b'[') => {
-                let array = byte == b'[';
-                if !open.push(array) {
+    let mut i = 1;
+    while i < bytes.len() {
+        match open.step(want, &bytes[i..]) {
+            Ok((next, n)) => {
+                if open.depth == 0 {
+                    // Whole, possibly followed by extra bytes.
                     return false;
                 }
-                (
-                    after,
-                    if array {
-                        Want::ValueOrEnd
-                    } else {
-                        Want::KeyOrEnd
-                    },
-                )
+                want = next;
+                i += n;
             }
-            (Want::Value | Want::ValueOrEnd, _) => match after_scalar(byte, rest) {
-                Some(after) => (after, Want::Next),
-                None => return false,
-            },
-            _ => return false,
-        };
+            Err(Stop::Cut) => return true,
+            Err(Stop::Foreign) => return false,
+        }
     }
     true
 }
 
-/// What follows the string, number, or word that `rest` starts with: nothing if it is cut short,
-/// `None` if it is none of these.
-fn after_scalar(first: u8, rest: &[u8]) -> Option<&[u8]> {
-    match first {
-        b'"' => after_string(&rest[1..], usize::MAX)
-            .ok()
-            .map(Option::unwrap_or_default),
-        b't' => after_word(b"true", rest),
-        b'f' => after_word(b"false", rest),
-        b'n' => after_word(b"null", rest),
-        _ => after_number(rest),
+/// A compact non-container value. Any delimiter belongs to the caller.
+fn after_scalar(bytes: &[u8]) -> Read {
+    if bytes.is_empty() {
+        return Err(Stop::Cut);
+    }
+    match bytes[0] {
+        b'"' => after_string(bytes, bytes.len()),
+        b't' => crate::prefix::literal(b"true", bytes),
+        b'f' => crate::prefix::literal(b"false", bytes),
+        b'n' => crate::prefix::literal(b"null", bytes),
+        _ => after_number(bytes),
     }
 }
 
-fn after_word<'a>(word: &[u8], rest: &'a [u8]) -> Option<&'a [u8]> {
-    rest.strip_prefix(word)
-        .or_else(|| word.starts_with(rest).then_some(&[]))
-}
-
-/// `rest` starts just past the opening quote. No writer leaves more than `most` characters.
-pub(crate) fn after_string(mut rest: &[u8], mut most: usize) -> Rest<'_> {
-    loop {
-        // The first byte of each, escaped or not.
-        if !matches!(rest, [] | [b'"' | 0x80..=0xbf, ..]) {
-            most = most.checked_sub(1).ok_or(Foreign)?;
+/// Read a quoted string of at most `most` characters, counting escapes once.
+pub(crate) fn after_string(bytes: &[u8], mut most: usize) -> Read {
+    if bytes.is_empty() {
+        return Err(Stop::Cut);
+    }
+    if bytes[0] != b'"' {
+        return Err(Stop::Foreign);
+    }
+    let mut i = 1;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            return Ok(i + 1);
         }
-        rest = match rest {
-            [] | [b'\\'] => return Ok(None),
-            [b'"', after @ ..] => return Ok(Some(after)),
-            [
-                b'\\',
-                b'"' | b'\\' | b'b' | b'f' | b'n' | b'r' | b't',
-                after @ ..,
-            ] => after,
-            [b'\\', b'u', after @ ..] => {
-                let (code, after) = after.split_at(after.len().min(4));
-                if !starts_a_code(code) {
-                    return Err(Foreign);
-                }
-                after
-            }
-            [b'\\' | 0..=0x1f, ..] => return Err(Foreign),
-            [_, after @ ..] => after,
+        if most == 0 {
+            return Err(Stop::Foreign);
+        }
+        i += character(&bytes[i..])?;
+        most -= 1;
+    }
+    Err(Stop::Cut)
+}
+
+/// One string character, including its escape if required.
+fn character(bytes: &[u8]) -> Read {
+    if bytes.is_empty() {
+        return Err(Stop::Cut);
+    }
+    let first = bytes[0];
+    if first < 0x20 || first == b'"' {
+        return Err(Stop::Foreign);
+    }
+    if first == b'\\' {
+        return Ok(1 + escape(&bytes[1..])?);
+    }
+    if first < 0x80 {
+        return Ok(1);
+    }
+    crate::utf8::scalar(bytes)
+}
+
+/// Bytes after a backslash. Only controls without a short escape use hex.
+fn escape(bytes: &[u8]) -> Read {
+    if bytes.is_empty() {
+        return Err(Stop::Cut);
+    }
+    if short_escape(bytes[0]) {
+        return Ok(1);
+    }
+    crate::prefix::literal(b"u00", bytes)?;
+    if bytes.len() == 3 {
+        return Err(Stop::Cut);
+    }
+    let high = bytes[3];
+    if high != b'0' && high != b'1' {
+        return Err(Stop::Foreign);
+    }
+    if bytes.len() == 4 {
+        return Err(Stop::Cut);
+    }
+    if control_digit(high, bytes[4]) {
+        Ok(5)
+    } else {
+        Err(Stop::Foreign)
+    }
+}
+
+fn short_escape(byte: u8) -> bool {
+    matches!(byte, b'"' | b'\\' | b'b' | b'f' | b'n' | b'r' | b't')
+}
+
+fn control_digit(high: u8, low: u8) -> bool {
+    if high == b'0' {
+        matches!(low, b'0'..=b'7' | b'b' | b'e' | b'f')
+    } else {
+        matches!(low, b'0'..=b'9' | b'a'..=b'f')
+    }
+}
+
+/// RFC 8259 decimal syntax. A number need not fit a machine type.
+#[derive(Clone, Copy)]
+enum Number {
+    Start,
+    Minus,
+    Zero,
+    Integer,
+    Point,
+    Fraction,
+    Marker,
+    Sign,
+    Exponent,
+}
+
+impl Number {
+    fn complete(self) -> bool {
+        matches!(
+            self,
+            Self::Zero | Self::Integer | Self::Fraction | Self::Exponent
+        )
+    }
+
+    fn step(self, byte: u8) -> Option<Self> {
+        use Number::*;
+        match byte {
+            b'0'..=b'9' => match self {
+                Start | Minus if byte == b'0' => Some(Zero),
+                Start | Minus | Integer => Some(Integer),
+                Zero => None,
+                Point | Fraction => Some(Fraction),
+                Marker | Sign | Exponent => Some(Exponent),
+            },
+            _ => match self {
+                Start if byte == b'-' => Some(Minus),
+                Zero | Integer if byte == b'.' => Some(Point),
+                Zero | Integer | Fraction if byte == b'e' || byte == b'E' => Some(Marker),
+                Marker if byte == b'+' || byte == b'-' => Some(Sign),
+                _ => None,
+            },
+        }
+    }
+}
+
+/// In the integer, fraction and exponent runs, digits preserve the state.
+fn past_digits(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() {
+        match bytes[i] {
+            b'0'..=b'9' => i += 1,
+            _ => break,
+        }
+    }
+    i
+}
+
+/// The enclosing container checks the delimiter after a complete number.
+fn after_number(bytes: &[u8]) -> Read {
+    let mut state = Number::Start;
+    let mut i = 0;
+    while i < bytes.len() {
+        let Some(next) = state.step(bytes[i]) else {
+            return if state.complete() {
+                Ok(i)
+            } else {
+                Err(Stop::Foreign)
+            };
         };
+        state = next;
+        i += 1;
+        if matches!(state, Number::Integer | Number::Fraction | Number::Exponent) {
+            i = past_digits(bytes, i);
+        }
     }
-}
-
-/// Whether `code` starts the four digits of a control character with no shorter escape, the only
-/// characters written by number.
-fn starts_a_code(code: &[u8]) -> bool {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    (0..0x20u8)
-        .filter(|control| !matches!(control, 0x08 | b'\t' | b'\n' | 0x0c | b'\r'))
-        .any(|control| {
-            let [high, low] = [control >> 4, control & 0xf].map(|half| DIGITS[usize::from(half)]);
-            [b'0', b'0', high, low].starts_with(code)
-        })
-}
-
-fn after_number(rest: &[u8]) -> Option<&[u8]> {
-    let rest = rest.strip_prefix(b"-").unwrap_or(rest);
-    let rest = match rest {
-        [b'0', after @ ..] => after,
-        _ => after_digits(rest)?,
-    };
-    let rest = match rest {
-        [b'.', after @ ..] => after_digits(after)?,
-        _ => rest,
-    };
-    match rest {
-        [b'e' | b'E', b'+' | b'-', after @ ..] | [b'e' | b'E', after @ ..] => after_digits(after),
-        _ => Some(rest),
+    if state.complete() {
+        Ok(i)
+    } else {
+        Err(Stop::Cut)
     }
-}
-
-/// What follows at least one digit, unless the bytes end where the digits should start.
-fn after_digits(rest: &[u8]) -> Option<&[u8]> {
-    let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
-    (digits > 0 || rest.is_empty()).then(|| &rest[digits..])
 }
 
 #[cfg(test)]
@@ -298,6 +426,57 @@ mod tests {
     }
 
     #[test]
+    fn a_rejected_push_or_closer_preserves_every_open_container() {
+        let mut stack = Open::empty();
+        assert!(!stack.pop(b'}'));
+        for i in 0..MAX_DEPTH {
+            assert!(stack.push(i % 2 == 1));
+        }
+        assert!(!stack.push(true));
+        assert!(!stack.push(false));
+        for i in (0..MAX_DEPTH).rev() {
+            let array = i % 2 == 1;
+            assert_eq!(stack.in_array(), array);
+            assert!(!stack.pop(if array { b'}' } else { b']' }));
+            assert!(stack.pop(if array { b']' } else { b'}' }));
+        }
+        assert!(!stack.pop(b']'));
+        assert_eq!(stack.depth, 0);
+    }
+
+    proptest! {
+        #[test]
+        fn mixed_container_operations_match_an_explicit_stack(
+            ops in proptest::collection::vec(0u8..7, 0..512),
+        ) {
+            let mut stack = Open::empty();
+            let mut model = Vec::new();
+            for op in ops {
+                let (got, want) = if op < 4 {
+                    let array = op % 2 == 1;
+                    let fits = model.len() < MAX_DEPTH as usize;
+                    if fits {
+                        model.push(array);
+                    }
+                    (stack.push(array), fits)
+                } else {
+                    let byte = b"]},"[usize::from(op - 4)];
+                    let matches = model.last().is_some_and(|&array| {
+                        byte == if array { b']' } else { b'}' }
+                    });
+                    if matches {
+                        model.pop();
+                    }
+                    (stack.pop(byte), matches)
+                };
+                prop_assert_eq!(got, want);
+                prop_assert_eq!(stack.depth as usize, model.len());
+                prop_assert_eq!(stack.in_array(), model.last().copied().unwrap_or(false));
+            }
+        }
+    }
+
+    #[test]
     fn nesting_is_followed_as_deep_as_it_can_be_read() {
         for arrays in [1, 125, 126, 127, 128, 4096] {
             let start = format!("{{\"id\":{}", "[".repeat(arrays));
@@ -314,6 +493,274 @@ mod tests {
     fn a_whole_object_is_not_cut_short_whatever_the_opening() {
         assert!(!cut_short(b"{}\n", b"{}"));
         assert!(cut_short(b"{}\n", b"{"));
+    }
+
+    #[test]
+    fn escapes_are_exactly_the_shortest_spellings_of_controls_quotes_and_backslashes() {
+        let spellings: Vec<_> = (0..=0x1f)
+            .chain(*b"\"\\")
+            .map(|byte| {
+                let written = serde_json::to_string(&char::from(byte)).unwrap();
+                assert!(written.starts_with("\"\\"));
+                written.as_bytes()[2..written.len() - 1].to_vec()
+            })
+            .collect();
+        let check = |bytes: &[u8]| {
+            let expected = if let Some(word) = spellings.iter().find(|word| bytes.starts_with(word))
+            {
+                Ok(word.len())
+            } else if spellings.iter().any(|word| word.starts_with(bytes)) {
+                Err(Stop::Cut)
+            } else {
+                Err(Stop::Foreign)
+            };
+            assert_eq!(escape(bytes), expected, "{}", bytes.escape_ascii());
+        };
+        for word in &spellings {
+            for end in 0..=word.len() {
+                check(&word[..end]);
+            }
+            check(&[word.as_slice(), b"\""].concat());
+        }
+        for first in 0..=u8::MAX {
+            check(&[first]);
+            check(&[b'u', b'0', b'0', first]);
+            for last in 0..=u8::MAX {
+                check(&[b'u', b'0', b'0', first, last]);
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn each_json_character_consumes_one_slot_and_stops_before_the_next_byte(
+            c in prop_oneof![any::<char>(), (0..=127u8).prop_map(char::from)],
+            next: u8,
+        ) {
+            let written = serde_json::to_string(&c).unwrap();
+            let spelling = &written.as_bytes()[1..written.len() - 1];
+            for cut in 0..spelling.len() {
+                prop_assert_eq!(character(&spelling[..cut]), Err(Stop::Cut));
+            }
+            let input = [spelling, &[next]].concat();
+            prop_assert_eq!(character(&input), Ok(spelling.len()));
+            prop_assert_eq!(after_string(written.as_bytes(), 0), Err(Stop::Foreign));
+            prop_assert_eq!(after_string(written.as_bytes(), 1), Ok(written.len()));
+        }
+    }
+
+    #[test]
+    fn a_quote_closes_the_string_even_at_the_character_limit() {
+        assert_eq!(after_string(b"", 0), Err(Stop::Cut));
+        assert_eq!(after_string(b"x", 1), Err(Stop::Foreign));
+        assert_eq!(after_string(b"\"\"\xff", 0), Ok(2));
+        assert_eq!(after_string(b"\"\\", 0), Err(Stop::Foreign));
+        assert_eq!(after_string(b"\"\\", 1), Err(Stop::Cut));
+        assert_eq!(after_string(b"\"\\\"\"", 1), Ok(4));
+        assert_eq!(after_string(b"\"\xf4\x90", 1), Err(Stop::Foreign));
+        assert_eq!(after_string(b"\"\xc3\xa9\xef", 1), Err(Stop::Foreign));
+    }
+
+    proptest! {
+        #[test]
+        fn quoted_cuts_obey_the_character_limit_even_inside_an_escape_or_scalar(
+            text in "[\u{0}-\u{1f}\"\\\\azé老\u{1f43a}]{0,32}",
+            most in 0..36usize,
+            next: u8,
+        ) {
+            let whole = serde_json::to_string(&text).unwrap();
+            let bounded = text.chars().take(most).collect::<String>();
+            let last = serde_json::to_string(&bounded).unwrap().len() - 1;
+            for end in 0..whole.len() {
+                let want = if end <= last { Stop::Cut } else { Stop::Foreign };
+                prop_assert_eq!(after_string(&whole.as_bytes()[..end], most), Err(want));
+            }
+            let input = [whole.as_bytes(), &[next]].concat();
+            let want = if text == bounded { Ok(whole.len()) } else { Err(Stop::Foreign) };
+            prop_assert_eq!(after_string(&input, most), want);
+        }
+    }
+
+    #[test]
+    fn a_reserved_word_stops_before_the_container_delimiter() {
+        assert_eq!(after_scalar(&[]), Err(Stop::Cut));
+        for word in [&b"true"[..], b"false", b"null"] {
+            for i in 0..word.len() {
+                let mut wrong = word[..i].to_vec();
+                assert_eq!(after_scalar(&wrong), Err(Stop::Cut));
+                wrong.push(word[i].to_ascii_uppercase());
+                assert_eq!(after_scalar(&wrong), Err(Stop::Foreign));
+            }
+            for next in 0..=u8::MAX {
+                let bytes = [word, &[next]].concat();
+                assert_eq!(after_scalar(&bytes), Ok(word.len()));
+                let object = [OPENING, &bytes].concat();
+                assert_eq!(cut_short(OPENING, &object), next == b',');
+            }
+        }
+    }
+
+    #[test]
+    fn failed_members_leave_the_same_container_ready_for_a_retry() {
+        let mut open = Open::empty();
+        assert!(open.push(false));
+        for (want, bytes, stop) in [
+            (Want::KeyOrEnd, &b"\"key"[..], Stop::Cut),
+            (Want::Key, b"}", Stop::Foreign),
+            (Want::Colon, b",", Stop::Foreign),
+            (Want::Value, b"nu", Stop::Cut),
+            (Want::Value, b"1e-", Stop::Cut),
+            (Want::Next, b"]", Stop::Foreign),
+        ] {
+            assert_eq!(open.step(want, bytes).err(), Some(stop));
+            assert_eq!(open.depth, 1);
+            assert!(!open.in_array());
+        }
+        assert!(matches!(
+            open.step(Want::KeyOrEnd, b"}"),
+            Ok((Want::Next, 1))
+        ));
+        assert_eq!(open.depth, 0);
+    }
+
+    #[test]
+    fn the_last_container_slot_is_available_only_after_a_close() {
+        let mut open = Open::empty();
+        for _ in 0..MAX_DEPTH {
+            assert!(open.push(true));
+        }
+        for opener in [b"[", b"{"] {
+            assert_eq!(open.step(Want::Value, opener).err(), Some(Stop::Foreign));
+        }
+        assert!(matches!(
+            open.step(Want::ValueOrEnd, b"]"),
+            Ok((Want::Next, 1))
+        ));
+        assert!(matches!(open.step(Want::Next, b","), Ok((Want::Value, 1))));
+        assert!(matches!(
+            open.step(Want::Value, b"{"),
+            Ok((Want::KeyOrEnd, 1))
+        ));
+        assert_eq!(open.depth, MAX_DEPTH);
+        assert!(!open.in_array());
+    }
+
+    proptest! {
+        #[test]
+        fn every_container_step_makes_bounded_progress_or_preserves_the_stack(
+            arrays in proptest::collection::vec(any::<bool>(), 1..=127),
+            at in 0..6usize,
+            bytes in proptest::collection::vec(any::<u8>(), 0..80),
+        ) {
+            let wants = [
+                Want::Key, Want::KeyOrEnd, Want::Value, Want::ValueOrEnd, Want::Colon, Want::Next
+            ];
+            let mut open = Open::empty();
+            for array in &arrays {
+                prop_assert!(open.push(*array));
+            }
+            match open.step(wants[at], &bytes) {
+                Ok((_, n)) => {
+                    prop_assert!((1..=bytes.len()).contains(&n));
+                    prop_assert!(open.depth.abs_diff(arrays.len() as u32) <= 1);
+                }
+                Err(_) => {
+                    for array in arrays.into_iter().rev() {
+                        let end = if array { b']' } else { b'}' };
+                        prop_assert!(open.pop(end));
+                    }
+                    prop_assert_eq!(open.depth, 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_whole_root_cannot_be_extended_or_reopened() {
+        for object in [
+            &b"{}"[..],
+            br#"{"a":[0,{"b":"}"}]}"#,
+            br#"{"x":"\"","n":-2.50e+7}"#,
+        ] {
+            for i in 0..=object.len() {
+                let opening = &object[..i];
+                for end in 0..=object.len() {
+                    assert_eq!(cut_short(opening, &object[..end]), end < object.len());
+                }
+                for next in 0..=u8::MAX {
+                    assert!(!cut_short(opening, &[object, &[next]].concat()));
+                }
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn a_late_opening_mismatch_matters_only_when_the_input_reaches_it(
+            whole in written(), at: prop::sample::Index, delta in 1..=u8::MAX,
+        ) {
+            let at = 1 + at.index(whole.len() - 2);
+            let mut opening = whole.clone();
+            opening[at] ^= delta;
+            prop_assert!(cut_short(&opening, &whole[..at]));
+            prop_assert!(!cut_short(&opening, &whole[..=at]));
+            prop_assert!(!cut_short(&opening[..=at], &whole[..whole.len() - 1]));
+        }
+
+        #[test]
+        fn a_partial_opening_constrains_only_the_overlapping_bytes(
+            whole in written(),
+            end: prop::sample::Index,
+            opening in proptest::collection::vec(any::<u8>(), 0..64),
+        ) {
+            let input = &whole[..end.index(whole.len())];
+            let common = input.len().min(opening.len());
+            prop_assert_eq!(cut_short(&opening, input), input[..common] == opening[..common]);
+        }
+    }
+
+    #[test]
+    fn long_digit_runs_stop_before_the_next_part_or_delimiter() {
+        let digits = "1234567890".repeat(1024);
+        let number = format!("-{digits}.{digits}E+{digits}");
+        for close in b",]}" {
+            let bytes = [number.as_bytes(), &[*close]].concat();
+            assert_eq!(after_number(&bytes), Ok(number.len()));
+        }
+        let zero = format!("0{digits}");
+        assert_eq!(after_number(zero.as_bytes()), Ok(1));
+        assert!(!cut_short(OPENING, &[OPENING, zero.as_bytes()].concat()));
+    }
+
+    #[test]
+    fn a_decimal_cannot_end_at_a_minus_point_marker_or_exponent_sign() {
+        for token in [&b"-"[..], b"-0.", b"1e", b"2E+", b"3.45e-"] {
+            assert_eq!(after_number(token), Err(Stop::Cut));
+            let invalid = [token, b"]"].concat();
+            assert_eq!(after_number(&invalid), Err(Stop::Foreign));
+            let valid = [token, b"8}"].concat();
+            assert_eq!(after_number(&valid), Ok(token.len() + 1));
+        }
+        assert_eq!(after_number(b"01"), Ok(1));
+        assert_eq!(after_number(b"-01"), Ok(2));
+        assert!(!cut_short(OPENING, br#"{"id":-01"#));
+    }
+
+    proptest! {
+        #[test]
+        fn decimal_cuts_and_container_delimiters_match_the_json_grammar(
+            spelling in r"-?(0|[1-9][0-9]{0,30})(\.[0-9]{1,30})?([Ee][+-]?[0-9]{1,30})?",
+            close in prop::sample::select(&b",]}"[..]),
+        ) {
+            let token = spelling.as_bytes();
+            for end in 0..=token.len() {
+                let cut = end == 0 || !token[end - 1].is_ascii_digit();
+                let expected = if cut { Err(Stop::Cut) } else { Ok(end) };
+                prop_assert_eq!(after_number(&token[..end]), expected);
+            }
+            let full = [token, &[close]].concat();
+            prop_assert_eq!(after_number(&full), Ok(token.len()));
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # engine
 
 `engine/` groups the LUPUM deterministic `#![no_std]` kernels, the `wolfgang-mcp` stdio
-firewall, the async I/O host (`lupum`), the terminal monitor (`lupi`), and the Python,
+firewall, the optional gateway (`maximus`), the terminal monitor (`lupi`), and the Python,
 TypeScript/Node.js, and Ruby SDKs under one directory without pulling async/HTTP dependencies
 into the root `Cargo.lock`.
 
@@ -19,16 +19,22 @@ into the root `Cargo.lock`.
     classification egress, tool rules, budgets) and `spoor` information-flow labels.
   - `engine/beowulf` (`beowulf`): policy enforcement, credential masking, and prompt-injection
     and exploit inspection over `wolves`.
-  - `engine/lupum-plugin` (`lupum-plugin`): `MIT OR Apache-2.0` capability-gated plugin
-    boundary, manifest schema, RAII settlement, and two-phase registry over `wolves` and `beowulf`.
+  - `engine/lupum-plugin` (`lupum-plugin`) binds explicitly authorized component rollouts to
+    in-process editor and agent tools. Discovery and invocation share one closed argument schema.
+- `engine/components/lupum` (`lupum`) is the standalone `no_std` RLVR environment, bounded ECS, and viewport SDK.
+  The `host` feature adds policy admission and settlement. The independent `viewport` feature
+  checks scientific fields, meshes and interaction descriptors without a renderer.
+- `engine/components/maximum` contains pure, opt-in components. Select `tabular` for
+  the CSV kernel and interactive column profiles. The crate has no HTTP runtime.
 - `engine/wolfgang-mcp` (`wolfgang-mcp`): std-only stdio firewall for MCP servers that labels
   server content with spoor, checks every egress, seals results, pins tool definitions, and
   shares labels across wrappers through a session ledger (root workspace member; no async
   dependencies).
 - Standalone async host, monitor & HTTP firewall workspaces (isolated `Cargo.lock`s):
-  - `engine/host` (`lupum`): deterministic model-routing gateway with metered execution,
+  - `engine/host` (`maximus`) provides the `lupum` CLI with the `gateway` feature, metered execution,
     verification, `wolves::spoor` flow provenance and live denial streaming, crash-safe
-    `FilePartitionStorage` WAL (`(S1)-(S5)`), and HTTP/SSE endpoints.
+    `FilePartitionStorage` WAL (`(S1)-(S5)`), and HTTP/SSE endpoints. Its `lupum_plugin`
+    module retains the gateway's 0.1.x registry and manifest contract.
   - `engine/lupi` (`lupi`): terminal monitor and control client for `lupum` with live spoor
     trail columns and flow-denial alerts.
   - `engine/wolfgang-mcp-http` (`wolfgang-mcp-http`): Streamable HTTP/SSE transport proxy and
@@ -49,7 +55,7 @@ Prebuilt release packages and checksums are available at
 public registries:
 
 ```sh
-cargo install lupum   # crates.io
+cargo install maximus --version 0.1.5 --locked   # lupum gateway CLI
 pip install lupum     # PyPI
 npm install lupum     # npm
 gem install lupum     # RubyGems
@@ -63,7 +69,7 @@ release highlights in [CHANGELOG.md](CHANGELOG.md).
 
 | Repository | License | Scope |
 | --- | --- | --- |
-| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels, `wolfgang-mcp` & `wolfgang-mcp-http` firewalls, `lupum` gateway & CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
+| [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) | `MIT OR Apache-2.0` | Core `#![no_std]` kernels, `wolfgang-mcp` & `wolfgang-mcp-http` firewalls, `maximus` gateway and `lupum` CLI, `lupi` monitor, and Python/TypeScript/Ruby SDKs |
 | [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) | `AGPL-3.0` | Agentic harness and related AGPL-3.0 execution kernels |
 | [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) | Repository license | RL environments, physics/audio/domain verifiers, and related work |
 | [`LupumLabs/merci`](https://github.com/LupumLabs/merci) | Repository license | CI/CD pipelines, proof/safety auditing, and verification gates |
@@ -71,8 +77,8 @@ release highlights in [CHANGELOG.md](CHANGELOG.md).
 ## Quick start
 
 ```sh
-cargo +1.98.0 test --manifest-path engine/host/Cargo.toml
+cargo +1.98.0 test --manifest-path engine/host/Cargo.toml --features gateway
 cargo +1.98.0 test --manifest-path engine/lupi/Cargo.toml
-LUPUM_CONFIG=engine/examples/local-gateway.json cargo +1.98.0 run --manifest-path engine/host/Cargo.toml
+LUPUM_CONFIG=engine/examples/local-gateway.json cargo +1.98.0 run --manifest-path engine/host/Cargo.toml --features gateway --bin lupum
 cargo +1.98.0 run --manifest-path engine/lupi/Cargo.toml -- --url http://127.0.0.1:8080
 ```

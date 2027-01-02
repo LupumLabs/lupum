@@ -1,6 +1,6 @@
 //! The gateway's versioned manifest and registration boundary.
 //! Import these types together. The 0.1.3 standalone crate defined a
-//! distinct Rust trait, and `lupum-plugin` 0.1.4 now binds components.
+//! distinct Rust trait, and `lupum-plugin` 0.1.4+ binds `lupum` operations.
 //!
 //! ```rust
 //! use std::collections::BTreeSet;

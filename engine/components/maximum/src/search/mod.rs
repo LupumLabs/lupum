@@ -6,8 +6,8 @@
 
 mod component;
 pub use component::{
-    Document, Focus, Index, IndexRequest, IndexSummary, Query, QueryRequest, Ranking, ResultSet,
-    ScoredDocument, SearchError,
+    Document, Focus, Index, IndexRequest, IndexSummary, Query, QueryAction, QueryRequest, Ranking,
+    ResultSet, ScoredDocument, SearchError,
 };
 
 use alloc::{
@@ -18,7 +18,7 @@ use alloc::{
     vec::Vec,
 };
 use beowulf::WolfgangInspector;
-use lupum::wolves::WolfgangConfig;
+use beowulf::wolves::WolfgangConfig;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -33,6 +33,11 @@ pub const MAX_SEARCH_TOP_K: usize = 25;
 
 /// Default number of hits returned when `top_k` is omitted.
 pub const DEFAULT_SEARCH_TOP_K: usize = 5;
+
+/// Count submitted tags before masking or deduplication to bound inspection work.
+const MAX_TAGS: usize = 16;
+const TAG_BYTES: usize = 48;
+const TITLE_BYTES: usize = 240;
 
 const BM25_K1: f64 = 1.2;
 const BM25_B: f64 = 0.75;
@@ -65,8 +70,8 @@ pub struct SearchIndexRequest {
     pub title: String,
     /// Raw document text (automatically masked via Wolfgang before storage).
     pub body: String,
-    /// Optional classification tags (for example `["security", "storage"]`).
-    #[serde(default)]
+    /// At most 16 classification tags, including duplicates.
+    #[serde(default, deserialize_with = "crate::input::list::<_, _, MAX_TAGS>")]
     pub tags: Vec<String>,
 }
 
@@ -92,7 +97,7 @@ pub struct SearchIndexOutcome {
 pub struct SearchQueryRequest {
     /// Natural-language or keyword search query.
     pub query: String,
-    /// Optional exact tag filter (case-insensitive).
+    /// Optional exact tag filter (case-insensitive, up to 48 bytes, no masked labels).
     #[serde(default)]
     pub tag: Option<String>,
     /// Maximum hits to return (1..=25, default 5).
@@ -301,48 +306,38 @@ impl SearchEngine {
     /// Indexes or updates a document after masking any sensitive data via Wolfgang.
     ///
     /// # Errors
-    /// Returns an error if `id`, `title`, or `body` is empty/invalid or exceeds size bounds.
+    /// Returns an error for invalid document fields or more than 16 submitted tags.
     pub fn index_document(
         &mut self,
         req: &SearchIndexRequest,
     ) -> Result<SearchIndexOutcome, String> {
         let id = req.id.trim();
         validate_doc_id(id)?;
-        let title = req.title.trim();
-        if title.is_empty() || title.len() > 240 {
-            return Err("document title must be 1..=240 bytes".into());
-        }
-        if req.body.trim().is_empty() {
-            return Err("document body must not be empty".into());
-        }
-        if req.body.len() > MAX_SEARCH_DOC_BYTES {
-            return Err(format!(
-                "document body exceeds maximum size ({MAX_SEARCH_DOC_BYTES} bytes)"
-            ));
+        validate_doc_text(&req.title, &req.body)?;
+        if req.tags.len() > MAX_TAGS {
+            return Err(format!("document must contain at most {MAX_TAGS} tags"));
         }
 
-        let inspector = WolfgangInspector::new(WolfgangConfig::audit_preset())
-            .map_err(|_| "search masking configuration is invalid")?;
-        let (redacted_title, title_report) = inspector.inspect_text(title);
+        let inspector = WolfgangInspector::new(WolfgangConfig {
+            mask_emails: true,
+            ..WolfgangConfig::audit_preset()
+        })
+        .map_err(|_| "search masking configuration is invalid")?;
+        let (redacted_title, title_report) = inspector.inspect_text(req.title.trim());
         let (redacted_body, body_report) = inspector.inspect_text(&req.body);
+        validate_doc_text(&redacted_title, &redacted_body)?;
         let mut redaction_count = title_report.redactions.len() + body_report.redactions.len();
 
         let tags: Vec<String> = req
             .tags
             .iter()
-            .filter_map(|t| {
-                let trimmed = t.trim();
-                if trimmed.is_empty() || trimmed.len() > 48 {
-                    return None;
-                }
-                let (redacted, tag_report) = inspector.inspect_text(trimmed);
-                redaction_count += tag_report.redactions.len();
-                let normalized = redacted.trim().to_ascii_lowercase();
-                (!normalized.is_empty() && normalized.len() <= 48).then_some(normalized)
+            .filter_map(|raw| {
+                let (tag, redactions) = InspectedTag::inspect(raw);
+                redaction_count += redactions;
+                tag.map(|tag| tag.label)
             })
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .take(16)
             .collect();
 
         let (replaced, token_count, body_sha256) =
@@ -432,7 +427,7 @@ impl SearchEngine {
     /// Queries the index with exact Okapi BM25 ranking and optional tag filtering.
     ///
     /// # Errors
-    /// Returns an error if the query has no searchable tokens or exceeds bounds.
+    /// Refuses missing search terms, excessive input or an ambiguous masked filter.
     pub fn query(&self, req: &SearchQueryRequest) -> Result<SearchQueryResponse, String> {
         if req.query.trim().is_empty() || req.query.len() > 2_048 {
             return Err("query must be 1..=2048 bytes".into());
@@ -446,12 +441,19 @@ impl SearchEngine {
             return Err("query must contain at least one alphanumeric token (len >= 2)".into());
         }
 
+        if req.tag.as_ref().is_some_and(|tag| tag.len() > TAG_BYTES) {
+            return Err("tag filter exceeds 48 bytes".into());
+        }
         let tag_filter = req
             .tag
             .as_deref()
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .map(str::to_ascii_lowercase);
+            .filter(|tag| !tag.trim().is_empty())
+            .map(|tag| {
+                let (tag, _) = InspectedTag::inspect(tag);
+                tag.and_then(InspectedTag::into_filter)
+                    .ok_or("masked tags cannot be filtered")
+            })
+            .transpose()?;
 
         let top_k = req.top_k.clamp(1, MAX_SEARCH_TOP_K);
 
@@ -603,6 +605,21 @@ impl SearchEngine {
     }
 }
 
+fn validate_doc_text(title: &str, body: &str) -> Result<(), String> {
+    if title.len() > TITLE_BYTES || title.trim().is_empty() {
+        return Err(format!("document title must be 1..={TITLE_BYTES} bytes"));
+    }
+    if body.len() > MAX_SEARCH_DOC_BYTES {
+        return Err(format!(
+            "document body exceeds maximum size ({MAX_SEARCH_DOC_BYTES} bytes)"
+        ));
+    }
+    if body.trim().is_empty() {
+        return Err("document body must not be empty".into());
+    }
+    Ok(())
+}
+
 fn validate_doc_id(id: &str) -> Result<(), String> {
     if id.is_empty() || id.len() > 96 {
         return Err("document id must be 1..=96 characters".into());
@@ -636,6 +653,36 @@ fn tokenize(text: &str) -> Vec<String> {
     out
 }
 
+struct InspectedTag {
+    label: String,
+    bytes: usize,
+}
+
+impl InspectedTag {
+    // A mask that expands past the cap still counts towards the gateway report.
+    fn inspect(raw: &str) -> (Option<Self>, usize) {
+        if raw.len() > TAG_BYTES || raw.trim().is_empty() {
+            return (None, 0);
+        }
+        // Folding can both hide and introduce a case-sensitive key prefix.
+        let trimmed = raw.trim();
+        let source = beowulf::mask_sensitive_text(trimmed, true);
+        let folded = beowulf::mask_sensitive_text(&source.redacted_text.to_ascii_lowercase(), true);
+        let bytes =
+            raw.len() - trimmed.len() + source.redacted_text.len().max(folded.redacted_text.len());
+        let tag = (bytes <= TAG_BYTES).then(|| Self {
+            label: folded.redacted_text.to_ascii_lowercase(),
+            bytes,
+        });
+        (tag, source.redactions.len() + folded.redactions.len())
+    }
+
+    fn into_filter(self) -> Option<String> {
+        // Distinct private labels can map to the same replacement.
+        (!self.label.contains("[redacted:")).then_some(self.label)
+    }
+}
+
 fn is_stopword(tok: &str) -> bool {
     matches!(
         tok,
@@ -652,20 +699,14 @@ fn build_snippet(body: &str, matched_terms: &[String]) -> String {
         .min()
         .unwrap_or(0);
 
-    // Walk back to a safe char boundary ~40 bytes before the first match.
-    let mut start = first_byte.saturating_sub(40);
-    while start > 0 && !body.is_char_boundary(start) {
-        start -= 1;
-    }
-    if start > 0 {
-        // Snap forward to next whitespace so snippet does not cut a word in half.
-        if let Some(ws) = body[start..].find(char::is_whitespace) {
-            let ws_len = body[start + ws..].chars().next().map_or(1, char::len_utf8);
-            let next = start + ws + ws_len;
-            if next < body.len() && body.is_char_boundary(next) {
-                start = next;
-            }
-        }
+    // Prefer a whole word without advancing past the first match.
+    let mut start = body.floor_char_boundary(first_byte.saturating_sub(40));
+    if start > 0
+        && let Some((offset, space)) = body[start..first_byte]
+            .char_indices()
+            .find(|(_, ch)| ch.is_whitespace())
+    {
+        start += offset + space.len_utf8();
     }
 
     let slice = &body[start..];

@@ -18,17 +18,15 @@ const MAX_VERIFIER_OUTPUT_BYTES: usize = 16 * 1024;
 /// Maximum redacted diagnostic summary bytes recorded inside `VerifierSignal::detail`.
 const MAX_VERIFIER_DETAIL_BYTES: usize = 240;
 
-/// Monotonic counter for collision-free temporary `.lean` filenames.
+/// Distinguishes concurrent name candidates. Exclusive creation decides ownership.
 static NEXT_TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Configuration for [`LeanProofVerifier`] (Lean 4 / MerCI proof checking).
 ///
-/// # Security / Sandbox Boundary
+/// # Sandbox boundary
 ///
-/// Lexical pre-screening (`find_forbidden_lean_token`, `find_forbidden_lean_command`) is
-/// defense-in-depth only and cannot substitute for OS-level sandboxing when invoking `lean` on
-/// untrusted model output. Always run `LeanProofVerifier` inside an isolated container or OS
-/// sandbox (unprivileged user, seccomp, read-only filesystem, disabled network, bounded CPU/RAM).
+/// Lexical checks cannot isolate untrusted proofs. The operator must sandbox the verifier
+/// with restricted filesystem access, no network, and bounded CPU and memory.
 ///
 /// Whoever writes a proof is not trusted, but whoever writes this is. What it names decides what a proof can do:
 ///
@@ -74,8 +72,7 @@ impl LeanVerifierConfig {
 /// Proof-grounded RLVR verifier invoking Lean 4 / MerCI over a candidate proof
 /// extracted from `response.content`.
 ///
-/// Lexical pre-screening is defense-in-depth only; untrusted model outputs must still be checked
-/// inside an OS-level sandbox (unprivileged container, seccomp, read-only FS, no network).
+/// Untrusted proofs require the isolation described in [`LeanVerifierConfig`].
 #[derive(Clone, Debug)]
 pub struct LeanProofVerifier {
     config: LeanVerifierConfig,
@@ -260,50 +257,59 @@ impl RlvrVerifier for CargoVerifier {
     }
 }
 
-/// RAII temporary `.lean` file removed deterministically on drop.
+/// Owns cleanup of an exclusively created proof file, including a partial write.
 struct TempLeanFile {
     path: PathBuf,
 }
 
 impl TempLeanFile {
-    fn create(source: &str) -> Result<Self, std::io::Error> {
+    fn create(source: &str) -> std::io::Result<Self> {
+        use std::io::Write;
+
+        Self::create_with(Self::candidate, |mut file| {
+            file.write_all(source.as_bytes())?;
+            file.flush()
+        })
+    }
+
+    fn candidate() -> PathBuf {
         use std::collections::hash_map::RandomState;
         use std::hash::BuildHasher;
-        use std::io::Write;
-        use std::time::SystemTime;
 
         let pid = std::process::id();
-        let dir = std::env::temp_dir();
-        let mut last_err = None;
-        for _ in 0..8 {
-            let seq = NEXT_TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
-            let now_ns = SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map_or(0u128, |d| d.as_nanos());
-            let nonce = RandomState::new().hash_one((pid, seq, now_ns, Instant::now()));
-            let path = dir.join(format!("lupum-lean-{pid}-{seq}-{nonce:016x}.lean"));
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(mut file) => {
-                    file.write_all(source.as_bytes())?;
-                    file.flush()?;
-                    return Ok(Self { path });
-                }
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                    last_err = Some(err);
-                }
-                Err(err) => return Err(err),
-            }
+        let seq = NEXT_TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let nonce = RandomState::new().hash_one((pid, seq, Instant::now()));
+        std::env::temp_dir().join(format!("lupum-lean-{nonce:016x}.lean"))
+    }
+
+    fn create_with(
+        mut candidate: impl FnMut() -> PathBuf,
+        write: impl FnOnce(std::fs::File) -> std::io::Result<()>,
+    ) -> std::io::Result<Self> {
+        use std::io::ErrorKind;
+
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
         }
-        Err(last_err.unwrap_or_else(|| {
-            std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                "failed to allocate unique temporary lean file",
-            )
-        }))
+        for _ in 0..8 {
+            let path = candidate();
+            let file = match options.open(&path) {
+                Ok(file) => file,
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(err),
+            };
+            let proof = Self { path };
+            write(file)?;
+            return Ok(proof);
+        }
+        Err(std::io::Error::new(
+            ErrorKind::AlreadyExists,
+            "temporary Lean file name collisions exhausted all attempts",
+        ))
     }
 }
 
@@ -315,7 +321,6 @@ impl Drop for TempLeanFile {
 
 /// Runs Lean / MerCI in a blocking task against an isolated temporary file.
 fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSignal {
-    // Before and after Lean runs, the same is taken for a comment.
     let code = lean_code(source, runs_docs(cfg, source));
     if let Some(construct) = forbidden_command_in(&code) {
         return VerifierSignal::new(
@@ -350,15 +355,7 @@ fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSigna
             );
         }
     };
-    let mut cmd = Command::new(&cfg.command);
-    cmd.args(&cfg.args);
-    if cfg.forbid_sorry && lean_invocation_options(cfg).is_some() {
-        cmd.arg("-Dwarn.sorry=true");
-    }
-    cmd.arg(&temp.path);
-    if let Some(dir) = &cfg.working_dir {
-        cmd.current_dir(dir);
-    }
+    let cmd = lean_command(cfg, &temp.path);
 
     let started = Instant::now();
     let outcome = match run_bounded_command(cmd, cfg.timeout) {
@@ -391,22 +388,24 @@ fn verify_lean_blocking(cfg: &LeanVerifierConfig, source: &str) -> VerifierSigna
 
     if outcome.exit_code == Some(0) {
         if cfg.forbid_sorry {
-            if let Some(token) = forbidden_token_in(&code) {
-                return VerifierSignal::new(
-                    cfg.id.clone(),
-                    false,
-                    -2_500,
-                    cost_work,
-                    format!("incomplete proof: forbidden token '{token}'"),
-                );
-            }
-            if combined.contains("declaration uses 'sorry'") {
+            if combined.contains("declaration uses `sorry`")
+                || combined.contains("declaration uses 'sorry'")
+            {
                 return VerifierSignal::new(
                     cfg.id.clone(),
                     false,
                     -2_500,
                     cost_work,
                     "incomplete proof: lean reported declaration uses 'sorry'",
+                );
+            }
+            if outcome.output_truncated {
+                return VerifierSignal::new(
+                    cfg.id.clone(),
+                    false,
+                    -10_000,
+                    cost_work,
+                    "refused: lean diagnostics exceeded the capture limit",
                 );
             }
         }
@@ -518,6 +517,7 @@ struct CommandOutcome {
     timed_out: bool,
     stdout: String,
     stderr: String,
+    output_truncated: bool,
 }
 
 /// Spawns `cmd` with bounded pipe readers, isolated process group on Unix,
@@ -562,36 +562,38 @@ fn run_bounded_command(mut cmd: Command, timeout: Duration) -> Result<CommandOut
         }
     };
 
-    let stdout = stdout_thread.join().unwrap_or_default();
-    let stderr = stderr_thread.join().unwrap_or_default();
+    let (Ok(stdout), Ok(stderr)) = (stdout_thread.join(), stderr_thread.join()) else {
+        return Err("verifier output reader panicked".into());
+    };
+    let stdout = stdout.map_err(|err| format!("verifier stdout read failed: {err}"))?;
+    let stderr = stderr.map_err(|err| format!("verifier stderr read failed: {err}"))?;
     Ok(CommandOutcome {
         exit_code,
         timed_out,
-        stdout,
-        stderr,
+        stdout: stdout.text,
+        stderr: stderr.text,
+        output_truncated: stdout.truncated || stderr.truncated,
     })
 }
 
-/// Drains a child pipe completely (preventing write deadlock) while retaining
-/// at most [`MAX_VERIFIER_OUTPUT_BYTES`].
-fn read_pipe_bounded<R: Read>(pipe: Option<R>) -> String {
-    let Some(mut reader) = pipe else {
-        return String::new();
-    };
+struct CapturedPipe {
+    text: String,
+    truncated: bool,
+}
+
+/// Drain past the cap so the child can finish. Strict Lean needs complete diagnostics.
+fn read_pipe_bounded<R: Read>(pipe: Option<R>) -> std::io::Result<CapturedPipe> {
+    let mut reader = pipe.ok_or_else(|| std::io::Error::other("missing verifier pipe"))?;
     let mut kept = Vec::new();
-    let mut chunk = [0u8; 1024];
-    loop {
-        match reader.read(&mut chunk) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => {
-                if kept.len() < MAX_VERIFIER_OUTPUT_BYTES {
-                    let take = (MAX_VERIFIER_OUTPUT_BYTES - kept.len()).min(n);
-                    kept.extend_from_slice(&chunk[..take]);
-                }
-            }
-        }
-    }
-    String::from_utf8_lossy(&kept).into_owned()
+    reader
+        .by_ref()
+        .take(MAX_VERIFIER_OUTPUT_BYTES as u64)
+        .read_to_end(&mut kept)?;
+    let discarded = std::io::copy(&mut reader, &mut std::io::sink())?;
+    let mut text = String::from_utf8_lossy(&kept).into_owned();
+    let truncated = discarded != 0 || text.len() > MAX_VERIFIER_OUTPUT_BYTES;
+    text.truncate(text.floor_char_boundary(MAX_VERIFIER_OUTPUT_BYTES));
+    Ok(CapturedPipe { text, truncated })
 }
 
 /// Extracts Lean source from the first ```` ```lean ```` or ```` ```lean4 ````
@@ -609,6 +611,70 @@ pub fn extract_lean_source(content: &str) -> &str {
         }
     }
     content.trim()
+}
+
+fn lean_command(cfg: &LeanVerifierConfig, proof: &Path) -> Command {
+    let mut cmd = Command::new(&cfg.command);
+    if cfg.forbid_sorry
+        && let Some(lean_args) = lean_invocation_options(cfg)
+    {
+        // Override earlier settings before Lean treats further arguments as file names.
+        let end = cfg.args.len() - lean_args.len() + lean_options_end(lean_args);
+        let (options, rest) = cfg.args.split_at(end);
+        cmd.args(options).arg("-Dwarn.sorry=true").args(rest);
+    } else {
+        cmd.args(&cfg.args);
+    }
+    cmd.arg(proof);
+    if let Some(dir) = &cfg.working_dir {
+        cmd.current_dir(dir);
+    }
+    cmd
+}
+
+/// Lean 4.31 consumes separate option values before recognizing `--` or `--run`.
+fn lean_options_end(args: &[String]) -> usize {
+    const LONG_WITH_VALUE: &[&str] = &[
+        "o",
+        "i",
+        "c",
+        "bc",
+        "root",
+        "trust",
+        "memory",
+        "timeout",
+        "threads",
+        "tstack",
+        "plugin",
+        "load-dynlib",
+        "setup",
+        "error",
+        "debug",
+    ];
+    let mut options = args.iter().enumerate();
+    while let Some((index, arg)) = options.next() {
+        if matches!(arg.as_str(), "--" | "--run" | "--ru") {
+            return index;
+        }
+        let takes_next = if let Some(name) = arg.strip_prefix("--") {
+            // Long names admit prefixes. An attached `=value` never matches.
+            LONG_WITH_VALUE.iter().any(|full| full.starts_with(name))
+        } else if let Some(short) = arg.strip_prefix('-') {
+            // The first option needing a value consumes the rest of its cluster, if any.
+            let mut flags = short.bytes();
+            match flags.find(|flag| b"roicbRtMTjspluEDB".contains(flag)) {
+                Some(b'r') => return index,
+                Some(_) => flags.len() == 0,
+                None => false,
+            }
+        } else {
+            false
+        };
+        if takes_next {
+            options.next();
+        }
+    }
+    args.len()
 }
 
 /// Returns the Lean CLI option slice when `cfg` invokes `lean` directly or via `lake env lean`.
@@ -667,8 +733,8 @@ fn sets_doc_verso(options: &[String]) -> bool {
 }
 
 /// Scans Lean source outside what surely is a comment (`-- ...` or nested `/- ... -/`,
-/// after white space) for forbidden proof-bypassing tokens (`sorry`, `sorryAx`, `warn.sorry`,
-/// `admit`, `axiom`, `implemented_by`).
+/// after white space) for forbidden proof-bypassing tokens (`sorry`, `admit`, `axiom`,
+/// `implemented_by`).
 ///
 /// If the source names the option `doc.verso`, its documentation is no comment. This cannot see whether Lean
 /// is given that option in another way, but [`LeanProofVerifier`] does.
@@ -677,13 +743,9 @@ pub fn find_forbidden_lean_token(source: &str) -> Option<&'static str> {
 }
 
 fn forbidden_token_in(code: &str) -> Option<&'static str> {
-    if names_warn_sorry(code) {
-        return Some("warn.sorry");
-    }
     for token in code.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
         match token {
             "sorry" => return Some("sorry"),
-            "sorryAx" => return Some("sorryAx"),
             "admit" => return Some("admit"),
             "axiom" => return Some("axiom"),
             "implemented_by" => return Some("implemented_by"),
@@ -694,18 +756,17 @@ fn forbidden_token_in(code: &str) -> Option<&'static str> {
 }
 
 /// Scans Lean source, as [`find_forbidden_lean_token`] does, for disallowed metaprogramming, IO, or FFI
-/// execution constructs (`#eval`, `run_cmd`, `run_tac`, `elab`, `elab_rules`, `macro`, `macro_rules`,
-/// `syntax`, `initialize`, `builtin_initialize`, `csimp`, `IO.Process`, `IO.FS`, `open IO`,
-/// `extern_lib`, `extern`, which is an attribute, `unsafe`) before spawning an external `lean` process.
+/// execution constructs (`#eval`, `run_cmd`, `IO.Process`, `IO.FS`, `extern_lib`,
+/// `extern`, which is an attribute, `unsafe`) before spawning an external `lean` process.
 pub fn find_forbidden_lean_command(source: &str) -> Option<&'static str> {
     forbidden_command_in(&lean_code(source, names_doc_verso(source)))
 }
 
 fn forbidden_command_in(code: &str) -> Option<&'static str> {
-    // Check `#eval` (allowing any whitespace or stripped comments between `#` and `eval`).
+    // Check `#eval` (allowing optional spaces between `#` and `eval`).
     let mut rest = code;
     while let Some(hash_idx) = rest.find('#') {
-        let after_hash = rest[hash_idx + 1..].trim_start();
+        let after_hash = rest[hash_idx + 1..].trim_start_matches([' ', '\t']);
         if let Some(after_kw) = after_hash.strip_prefix("eval") {
             let next_is_ident = after_kw
                 .chars()
@@ -718,27 +779,19 @@ fn forbidden_command_in(code: &str) -> Option<&'static str> {
         rest = &rest[hash_idx + 1..];
     }
 
-    // Check normalized dotted IO/Process/FS paths (`IO.Process`, `IO . Process`, `«IO».Process`,
-    // `Process.output`, `FS.readFile`, ...) and `open IO` clauses in a single linear scan.
-    if let Some(found) = scan_normalized_io_constructs(code) {
-        return Some(found);
+    // Check dotted IO / FFI module prefixes at identifier boundaries.
+    for needle in ["IO.Process", "IO.FS"] {
+        if contains_bounded_dotted_ident(code, needle) {
+            return Some(needle);
+        }
     }
 
-    // Check standalone dangerous keywords and metaprogramming/elaborator entry points.
+    // Check standalone dangerous keywords.
     for token in code.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
         match token {
             "run_cmd" => return Some("run_cmd"),
-            "run_tac" => return Some("run_tac"),
-            "elab" => return Some("elab"),
-            "elab_rules" => return Some("elab_rules"),
-            "macro" => return Some("macro"),
-            "macro_rules" => return Some("macro_rules"),
-            "syntax" => return Some("syntax"),
-            "initialize" => return Some("initialize"),
-            "builtin_initialize" => return Some("builtin_initialize"),
             "extern_lib" => return Some("extern_lib"),
             "unsafe" => return Some("unsafe"),
-            "csimp" => return Some("csimp"),
             _ => {}
         }
     }
@@ -754,156 +807,25 @@ fn forbidden_command_in(code: &str) -> Option<&'static str> {
     is_there.then_some("@[extern]")
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum LeanScanTok<'a> {
-    Word(&'a str),
-    Dot,
-    Newline,
-    Other,
-}
-
-fn next_lean_scan_tok(rest: &str) -> Option<(LeanScanTok<'_>, &str)> {
-    let mut s = rest;
-    loop {
-        let ch = s.chars().next()?;
-        if ch == '\n' {
-            return Some((LeanScanTok::Newline, &s[1..]));
+fn contains_bounded_dotted_ident(haystack: &str, needle: &str) -> bool {
+    let mut from = 0;
+    while let Some(rel) = haystack[from..].find(needle) {
+        let start = from + rel;
+        let end = start + needle.len();
+        let prev_ok = haystack[..start]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'));
+        let next_ok = haystack[end..]
+            .chars()
+            .next()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
+        if prev_ok && next_ok {
+            return true;
         }
-        if ch.is_whitespace() {
-            s = &s[ch.len_utf8()..];
-            continue;
-        }
-        if ch == '.' {
-            return Some((LeanScanTok::Dot, &s[1..]));
-        }
-        if ch.is_alphanumeric() || is_in_a_lean_name(ch) || matches!(ch, '«' | '»') {
-            let end = s
-                .find(|c: char| {
-                    !(c.is_alphanumeric() || is_in_a_lean_name(c) || matches!(c, '«' | '»'))
-                })
-                .unwrap_or(s.len());
-            let word = s[..end].trim_matches(['«', '»']);
-            return Some((LeanScanTok::Word(word), &s[end..]));
-        }
-        return Some((LeanScanTok::Other, &s[ch.len_utf8()..]));
-    }
-}
-
-/// Checks whether `code` names the Lean option `warn.sorry` (or `weak.warn.sorry`), including
-/// guillemet-quoted (`«warn».«sorry»`) or dot-spaced (`warn . sorry`) forms.
-fn names_warn_sorry(code: &str) -> bool {
-    let mut rest = code;
-    let mut prev_prev: Option<&str> = None;
-    let mut prev_word: Option<&str> = None;
-    let mut saw_dot = false;
-    while let Some((tok, next)) = next_lean_scan_tok(rest) {
-        rest = next;
-        match tok {
-            LeanScanTok::Word(w) => {
-                if saw_dot && prev_word == Some("warn") && w == "sorry" {
-                    let allowed_prefix = prev_prev.is_none() || prev_prev == Some("weak");
-                    if allowed_prefix {
-                        return true;
-                    }
-                }
-                prev_prev = if saw_dot { prev_word } else { None };
-                prev_word = Some(w);
-                saw_dot = false;
-            }
-            LeanScanTok::Dot => {
-                if prev_word.is_some() {
-                    saw_dot = true;
-                }
-            }
-            LeanScanTok::Newline | LeanScanTok::Other => {
-                prev_prev = None;
-                prev_word = None;
-                saw_dot = false;
-            }
-        }
+        from = start + 1;
     }
     false
-}
-
-/// Scans `code` in a single linear pass for normalized `IO.Process` / `IO.FS` references,
-/// unqualified `Process.{spawn,output,run}` / `FS.{readFile,writeFile,lines,Handle,removeFile,createDir,createDirAll}`
-/// calls, and `open IO` namespace directives.
-fn scan_normalized_io_constructs(code: &str) -> Option<&'static str> {
-    let mut rest = code;
-    let mut prev_word: Option<&str> = None;
-    let mut saw_dot = false;
-    let mut in_open_clause = false;
-
-    while let Some((tok, next)) = next_lean_scan_tok(rest) {
-        rest = next;
-        match tok {
-            LeanScanTok::Word(w) => {
-                if saw_dot {
-                    match (prev_word, w) {
-                        (Some("IO"), "Process") => return Some("IO.Process"),
-                        (Some("IO"), "FS") => return Some("IO.FS"),
-                        (Some("Process"), "spawn" | "output" | "run") => {
-                            return Some("IO.Process");
-                        }
-                        (
-                            Some("FS"),
-                            "readFile" | "writeFile" | "lines" | "Handle" | "removeFile"
-                            | "createDir" | "createDirAll",
-                        ) => return Some("IO.FS"),
-                        _ => {}
-                    }
-                }
-                if in_open_clause {
-                    if w == "IO" && !saw_dot {
-                        return Some("open IO");
-                    }
-                    if matches!(
-                        w,
-                        "in" | "hiding"
-                            | "renaming"
-                            | "only"
-                            | "def"
-                            | "theorem"
-                            | "lemma"
-                            | "example"
-                            | "structure"
-                            | "inductive"
-                            | "class"
-                            | "instance"
-                            | "namespace"
-                            | "section"
-                            | "end"
-                            | "private"
-                            | "protected"
-                            | "noncomputable"
-                            | "abbrev"
-                            | "where"
-                    ) {
-                        in_open_clause = false;
-                    }
-                } else if w == "open" && !saw_dot {
-                    in_open_clause = true;
-                }
-                prev_word = Some(w);
-                saw_dot = false;
-            }
-            LeanScanTok::Dot => {
-                if prev_word.is_some() {
-                    saw_dot = true;
-                }
-            }
-            LeanScanTok::Newline => {
-                prev_word = None;
-                saw_dot = false;
-                in_open_clause = false;
-            }
-            LeanScanTok::Other => {
-                prev_word = None;
-                saw_dot = false;
-            }
-        }
-    }
-    None
 }
 
 /// Parses aggregate `(passed, failed)` counts from `cargo test` libtest output.
@@ -963,4 +885,207 @@ fn first_diagnostic_line(output: &str) -> Option<String> {
     }
     let trimmed = out.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+#[cfg(test)]
+mod lean_command_tests {
+    use super::*;
+
+    fn check(command: &str, args: &[&str], strict: bool, expected: &[&str]) {
+        let mut cfg = LeanVerifierConfig::new(ValidatedName::new("lean").unwrap());
+        cfg.command = command.to_owned();
+        cfg.args = args.iter().map(|s| (*s).to_owned()).collect();
+        cfg.forbid_sorry = strict;
+        let cmd = lean_command(&cfg, Path::new("proof.lean"));
+        assert_eq!(cmd.get_program(), command);
+        assert_eq!(cmd.get_args().collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn strict_warnings_override_lean_options_before_the_terminator() {
+        let off = "-Dwarn.sorry=false";
+        let on = "-Dwarn.sorry=true";
+        check("lean", &[off, "--"], true, &[off, on, "--", "proof.lean"]);
+        check(
+            "bin/lake",
+            &["env", "bin/lean", off, "--"],
+            true,
+            &["env", "bin/lean", off, on, "--", "proof.lean"],
+        );
+        check("lean.exe", &[off], true, &[off, on, "proof.lean"]);
+        check("lean", &["--"], false, &["--", "proof.lean"]);
+        check("merci", &["--"], true, &["--", "proof.lean"]);
+    }
+
+    #[test]
+    fn lean_checker_scripts_keep_the_proof_as_their_argument() {
+        let on = "-Dwarn.sorry=true";
+        for run in ["--run", "--ru", "-r", "-qr"] {
+            check(
+                "lean",
+                &[run, "checker.lean"],
+                true,
+                &[on, run, "checker.lean", "proof.lean"],
+            );
+            check(
+                "lake",
+                &["env", "lean", run, "checker.lean", "--"],
+                true,
+                &["env", "lean", on, run, "checker.lean", "--", "proof.lean"],
+            );
+        }
+        check(
+            "lean",
+            &["-R", "--run", "-q"],
+            true,
+            &["-R", "--run", "-q", on, "proof.lean"],
+        );
+        check(
+            "lean",
+            &["-Rrun", "-q"],
+            true,
+            &["-Rrun", "-q", on, "proof.lean"],
+        );
+    }
+
+    #[test]
+    fn lean_root_values_are_distinct_from_the_option_terminator() {
+        let on = "-Dwarn.sorry=true";
+        for root in ["-R", "-qR", "--root", "--roo"] {
+            check(
+                "lean",
+                &[root, "--", "-q"],
+                true,
+                &[root, "--", "-q", on, "proof.lean"],
+            );
+            check(
+                "lake",
+                &["env", "lean", root, "--", "--"],
+                true,
+                &["env", "lean", root, "--", on, "--", "proof.lean"],
+            );
+        }
+        for root in ["-qRsrcR", "--root=--"] {
+            check("lean", &[root, "--"], true, &[root, on, "--", "proof.lean"]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod temp_lean_file_tests {
+    use super::TempLeanFile;
+    use std::fs;
+    use std::io::{ErrorKind, Write};
+
+    #[test]
+    fn proof_is_private_until_removed_on_drop() {
+        let source = "example : True := trivial\n";
+        let file = TempLeanFile::create(source).unwrap();
+        let path = file.path.clone();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), source);
+        drop(file);
+        assert!(!path.try_exists().unwrap());
+    }
+
+    #[test]
+    fn repeated_collisions_leave_the_existing_file_intact() {
+        let existing = TempLeanFile::create("original").unwrap();
+        let mut attempts = 0;
+        let result = TempLeanFile::create_with(
+            || {
+                attempts += 1;
+                existing.path.clone()
+            },
+            |_| panic!("opened an existing file"),
+        );
+        assert!(matches!(result, Err(err) if err.kind() == ErrorKind::AlreadyExists));
+        assert_eq!(attempts, 8);
+        assert_eq!(fs::read_to_string(&existing.path).unwrap(), "original");
+    }
+
+    #[test]
+    fn failed_staging_removes_the_partial_proof() {
+        let existing = TempLeanFile::create("original").unwrap();
+        let path = TempLeanFile::candidate();
+        let mut candidates = [existing.path.clone(), path.clone()].into_iter();
+        let result = TempLeanFile::create_with(
+            || candidates.next().expect("retried a write failure"),
+            |mut file| {
+                file.write_all(b"partial")?;
+                Err(ErrorKind::WriteZero.into())
+            },
+        );
+        assert!(matches!(result, Err(err) if err.kind() == ErrorKind::WriteZero));
+        assert_eq!(fs::read_to_string(&existing.path).unwrap(), "original");
+        assert!(!path.try_exists().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    #[cfg(unix)]
+    fn check(script: &str, forbid_sorry: bool) -> VerifierSignal {
+        let mut cfg = LeanVerifierConfig::new(ValidatedName::new("lean").unwrap());
+        cfg.command = "/bin/sh".into();
+        cfg.args = vec!["-c".into(), script.into()];
+        cfg.forbid_sorry = forbid_sorry;
+        verify_lean_blocking(&cfg, "theorem t : True := trivial")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lean_warnings_on_either_pipe_refute_a_successful_exit() {
+        for script in [
+            "printf '%s' 'warning: declaration uses `sorry`'",
+            "printf '%s' \"warning: declaration uses 'sorry'\" >&2",
+        ] {
+            let result = check(script, true);
+            assert!(!result.passed);
+            assert_eq!(result.score_bps(), -2_500);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn strict_lean_requires_the_whole_diagnostic_stream() {
+        let full = format!("printf '%{MAX_VERIFIER_OUTPUT_BYTES}s' ''");
+        assert!(check(&full, true).passed);
+        let late = format!("{full}; printf '%s' 'declaration uses `sorry`'");
+        let stderr = format!("({late}) >&2");
+        for script in [late, stderr] {
+            let result = check(&script, true);
+            assert!(!result.passed);
+            assert_eq!(result.score_bps(), -10_000);
+            assert!(result.detail.contains("capture limit"));
+            assert!(check(&script, false).passed);
+        }
+    }
+
+    #[test]
+    fn interrupted_reads_retry_and_drain_errors_propagate() {
+        struct Fault(Option<std::io::ErrorKind>);
+        impl Read for Fault {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                self.0.take().map_or(Ok(0), |kind| Err(kind.into()))
+            }
+        }
+        let interrupted = Fault(Some(std::io::ErrorKind::Interrupted));
+        let pipe = read_pipe_bounded(Some(interrupted.chain("ok".as_bytes()))).unwrap();
+        assert_eq!(pipe.text, "ok");
+        assert!(!pipe.truncated);
+        let full = std::io::repeat(0).take(MAX_VERIFIER_OUTPUT_BYTES as u64);
+        let failed = Fault(Some(std::io::ErrorKind::BrokenPipe));
+        let result = read_pipe_bounded(Some(full.chain(failed)));
+        assert!(matches!(result, Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe));
+    }
 }

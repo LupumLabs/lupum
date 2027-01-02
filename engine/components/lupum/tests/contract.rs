@@ -1,6 +1,7 @@
 //! Author-facing invariants with policy and transport disabled.
 
-use lupum::view::{MAX_CONTROLS, MAX_LAYERS, MAX_OPTIONS, MAX_SAMPLES, Plot, Scene, ViewError};
+#[cfg(feature = "viewport")]
+use lupum::viewport::*;
 use lupum::{Capability, CapabilitySet, DefinitionError, Limits, Manifest};
 use proptest::prelude::*;
 
@@ -35,24 +36,30 @@ fn zero_and_oversize_bounds_fail_at_declaration() {
     }
 }
 
+#[cfg(feature = "viewport")]
+fn reading(name: &str, value: f64) -> Telemetry {
+    Telemetry {
+        name: name.into(),
+        unit: "1".into(),
+        lane: None,
+        value: TelemetryValue::F64(value),
+    }
+}
+
+#[cfg(feature = "viewport")]
 #[test]
 fn one_invalid_write_poisons_the_entire_update() {
+    let decode = |entry| {
+        let mut builder = SceneBuilder::new(MeshSource::Screen);
+        builder.add_telemetry(reading("valid", 1.0)).unwrap();
+        builder.add_telemetry(entry).unwrap();
+        builder.add_telemetry(reading("last", 2.0)).unwrap();
+        ViewportScene::decode(builder.build().unwrap(), &ViewportPolicy::new(1024, 3))
+    };
     for invalid in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
         assert_eq!(
-            Scene::build(|f| {
-                f.metric("valid", 1.0)?;
-                let _ = f.plot("refused", Plot::Line, &[0.0, invalid]);
-                let _ = f.metric("ignored", 2.0);
-                Err(ViewError::Selection)
-            }),
-            Err(ViewError::NonFinite)
-        );
-        assert_eq!(
-            Scene::build(|f| {
-                let _ = f.metric("invalid", invalid);
-                Ok(())
-            }),
-            Err(ViewError::NonFinite)
+            decode(reading("invalid", invalid)).unwrap_err(),
+            SceneError::Domain
         );
     }
     for label in [
@@ -62,56 +69,48 @@ fn one_invalid_write_poisons_the_entire_update() {
         "é",
         "1234567890123456789012345678901234567890123456789",
     ] {
-        assert_eq!(
-            Scene::build(|f| f.metric(label, 3.0)),
-            Err(ViewError::Caption)
-        );
+        assert_eq!(decode(reading(label, 3.0)).unwrap_err(), SceneError::Labels);
     }
 }
 
+#[cfg(feature = "viewport")]
 #[test]
 fn aggregate_limits_are_checked_before_scanning_or_copying() {
+    let mut builder = SceneBuilder::new(MeshSource::Screen);
+    for i in 0..MAX_TELEMETRY {
+        builder.add_telemetry(reading(&i.to_string(), 0.0)).unwrap();
+    }
     assert_eq!(
-        Scene::build(|f| {
-            f.plot("one", Plot::Line, &[0.0; MAX_SAMPLES])?;
-            f.plot("two", Plot::Bars, &[f64::NAN])
-        }),
-        Err(ViewError::Samples)
+        builder.add_telemetry(reading("overflow", f64::NAN)),
+        Err(SceneError::Telemetry)
     );
+    for _ in 0..MAX_CONTROLS {
+        builder.add_control(ViewportControl::Camera).unwrap();
+    }
     assert_eq!(
-        Scene::build(|f| f.plot("none", Plot::Line, &[])),
-        Err(ViewError::Samples)
+        builder.add_control(ViewportControl::Camera),
+        Err(SceneError::Control)
     );
-    assert_eq!(
-        Scene::build(|f| {
-            for _ in 0..=MAX_LAYERS {
-                f.metric("x", 1.0)?;
-            }
-            Ok(())
-        }),
-        Err(ViewError::Layers)
-    );
-    assert_eq!(
-        Scene::build(|f| {
-            for _ in 0..=MAX_CONTROLS {
-                f.control("x", 2, 1)?;
-            }
-            Ok(())
-        }),
-        Err(ViewError::Controls)
-    );
+    let raw = builder.build().unwrap();
+    assert_eq!(raw.telemetry.len(), MAX_TELEMETRY);
+    assert_eq!(raw.controls.len(), MAX_CONTROLS);
 }
 
 proptest! {
+    #[cfg(feature = "viewport")]
     #[test]
     fn controls_are_closed_ordinals(options in 0..=MAX_OPTIONS+1, selected in 0..=MAX_OPTIONS+1) {
-        let result = Scene::build(|f| f.control("axis", options, selected));
+        let mut builder = SceneBuilder::new(MeshSource::Screen);
+        builder.add_telemetry(reading("count", 1.0)).unwrap();
+        builder.add_control(ViewportControl::Choice { name: "axis".into(), options, selected }).unwrap();
+        let policy = ViewportPolicy::new(1024, 1).allow_controls().verify_telemetry(|_, e| *e == reading("count", 1.0));
+        let result = ViewportScene::decode(builder.build().unwrap(), &policy);
         prop_assert_eq!(result.is_ok(), options <= MAX_OPTIONS && selected < options);
     }
 
     #[test]
     fn limit_intersection_never_broadens_either_grant(
-        a in (1u16.., 1u32.., 1usize..=1<<20), b in (1u16.., 1u32.., 1usize..=1<<20)
+        a in (1u64.., 1u64.., 1usize..=1<<20), b in (1u64.., 1u64.., 1usize..=1<<20)
     ) {
         let left = Limits::new(a.0,a.1,a.2).unwrap();
         let right = Limits::new(b.0,b.1,b.2).unwrap();

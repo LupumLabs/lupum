@@ -1,10 +1,14 @@
 //! A selected column's statistics, without publishing headers or preview rows.
 
 use super::{InputMode, MAX_TABULAR_BYTES, MAX_TABULAR_ROWS, profile};
-use crate::input::Object;
-use alloc::{string::String, sync::Arc, vec::Vec};
+use crate::{
+    input::Object,
+    selection::{SelectionUpdate, bars},
+};
+use alloc::{boxed::Box, string::String, vec::Vec};
 use core::fmt;
 use lupum::prelude::*;
+use lupum::{Presentation, viewport::*};
 use serde::{Deserialize, Serialize};
 
 /// Maximum columns in a selectable table and names in its exclusion list.
@@ -39,13 +43,12 @@ struct ColumnStats {
     mean: Option<f64>,
 }
 
-/// Compact selection state. A pending selection and its predecessor share
-/// only the immutable numerical summaries.
-#[derive(Clone)]
+/// Immutable column summaries and the last committed selection.
 pub struct TableState {
+    selected: u32,
     rows: usize,
     matched: usize,
-    columns: Arc<[ColumnStats]>,
+    columns: Box<[ColumnStats]>,
 }
 
 /// Public result for one column. Numeric extrema and mean are absent for
@@ -76,37 +79,46 @@ pub struct ColumnSummary {
     pub mean: Option<f64>,
 }
 
-impl Component for Profile {
+/// A new request or a selection within the committed results.
+pub enum ProfileAction {
+    /// Prepare a new result set.
+    Run(ProfileRequest),
+    /// Select a zero-based column without replacing the results.
+    Column(u32),
+}
+
+impl From<Object<ProfileRequest>> for ProfileAction {
+    fn from(input: Object<ProfileRequest>) -> Self {
+        Self::Run(input.0)
+    }
+}
+
+impl Environment for Profile {
     type State = Option<TableState>;
-    type Input = Object<ProfileRequest>;
-    type Output = ColumnSummary;
+    type Scratch = ();
+    type Action = ProfileAction;
+    type Delta = SelectionUpdate<TableState>;
+    type Observation = ColumnSummary;
+    type Certificate = ();
+    type Refusal = lupum::NoRefusal;
     type Error = ProfileError;
 
-    fn manifest() -> Result<Manifest, DefinitionError> {
-        Manifest::new(
-            "lupum.tabular.profile",
-            CapabilitySet::EMPTY,
-            Limits::new(64, 4 << 20, 1 << 20)?,
-        )
-    }
-
-    fn compute(
+    fn step(
         current: &Self::State,
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<Self::State, Self::Output>, Self::Error> {
-        let (table, column) = match event {
-            Event::Run(Object(input)) => (input.profile(work)?, 0),
-            Event::Select { control: 0, option } => {
-                (current.clone().ok_or(ProfileError::Selection)?, option)
-            }
-            Event::Select { .. } => return Err(ProfileError::Selection),
+        action: &Self::Action,
+        _: &mut (),
+        ctx: &mut StepContext<'_>,
+    ) -> Result<Proposal<Self>, Self::Error> {
+        let update = match action {
+            ProfileAction::Run(input) => SelectionUpdate::Replace(input.profile(ctx.work())?),
+            ProfileAction::Column(index) => SelectionUpdate::Select(*index),
         };
+        let (table, column) = update.preview(current).ok_or(ProfileError::Selection)?;
         let stats = table
             .columns
             .get(column as usize)
             .ok_or(ProfileError::Selection)?;
-        let result = ColumnSummary {
+        let output = ColumnSummary {
             rows: table.rows,
             matched: table.matched,
             columns: table.columns.len() as u32,
@@ -118,18 +130,82 @@ impl Component for Profile {
             max: stats.max,
             mean: stats.mean,
         };
-        Ok(Step::new(Some(table), result))
+        Ok(Proposal::accept(update, output, ()))
     }
 
-    fn view(result: &ColumnSummary, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Matched rows", result.matched as f64)?;
-        frame.metric("Distinct values", result.distinct as f64)?;
-        frame.plot(
+    fn commit(state: &mut Self::State, _: &mut (), update: Self::Delta) {
+        match update {
+            SelectionUpdate::Replace(next) => *state = Some(next),
+            SelectionUpdate::Select(index) => {
+                state.as_mut().expect("validated selection").selected = index
+            }
+        }
+    }
+}
+
+impl Operation for Profile {
+    type Input = Object<ProfileRequest>;
+
+    fn manifest() -> Result<Manifest, DefinitionError> {
+        Manifest::new(
+            "lupum.tabular.profile",
+            CapabilitySet::EMPTY,
+            Limits::new(64, 4 << 20, 1 << 20)?,
+        )
+    }
+}
+
+impl Profile {
+    /// Extract public numbers only. No input text becomes a renderer label.
+    pub fn extract(
+        source: Presentation<'_, Self>,
+        request: &ViewRequest,
+        ctx: &mut StepContext<'_>,
+    ) -> Result<SceneFrame, ProfileError> {
+        request
+            .require_default_framing()
+            .map_err(ProfileError::Scene)?;
+        let (data, selected) = match source {
+            Presentation::Committed(current) => current.as_ref().map(|data| (data, data.selected)),
+            Presentation::Refused { reason, .. } => match *reason {},
+            Presentation::Pending { current, delta, .. } => delta.preview(current),
+        }
+        .ok_or(ProfileError::Selection)?;
+        ctx.work().charge(4).map_err(|_| ProfileError::Budget)?;
+        data.frame(selected).map_err(ProfileError::Scene)
+    }
+
+    /// Host binding for the first control of the numeric view.
+    pub fn choice() -> ControlBinding<ProfileAction> {
+        ControlBinding::Choice {
+            name: "Column",
+            max_options: MAX_PROFILE_COLUMNS as u32,
+            map: Box::new(|index| Some(ProfileAction::Column(index))),
+        }
+    }
+}
+
+impl TableState {
+    fn frame(&self, selected: u32) -> Result<SceneFrame, SceneError> {
+        let stats = self
+            .columns
+            .get(selected as usize)
+            .ok_or(SceneError::Control)?;
+        let mut scene = SceneBuilder::new(MeshSource::Screen);
+        scene.add_layer(bars(
             "Present / missing",
-            Plot::Bars,
-            &[result.present as f64, result.missing as f64],
-        )?;
-        frame.control("Column", result.columns, result.column)
+            Box::new([stats.present as f32, stats.missing as f32]),
+        ))?;
+        scene.add_layer(bars(
+            "Matched / distinct",
+            Box::new([self.matched as f32, stats.distinct as f32]),
+        ))?;
+        scene.add_control(ViewportControl::Choice {
+            name: "Column".into(),
+            options: self.columns.len() as u32,
+            selected,
+        })?;
+        scene.build()
     }
 }
 
@@ -140,7 +216,7 @@ impl ProfileRequest {
             return Err(ProfileError::Size);
         }
         let mut charge = |count: usize| {
-            let units = u32::try_from(count).map_err(|_| ProfileError::Size)?;
+            let units = u64::try_from(count).map_err(|_| ProfileError::Size)?;
             work.charge(units).map_err(|_| ProfileError::Budget)
         };
         charge(self.csv.len())?;
@@ -161,7 +237,10 @@ impl ProfileRequest {
             None,
             InputMode::Component,
         )?;
-        let mut columns = Vec::with_capacity(table.columns.len());
+        let mut columns = Vec::new();
+        columns
+            .try_reserve_exact(table.columns.len())
+            .map_err(|_| ProfileError::Storage)?;
         for column in table.columns {
             if [column.min, column.max, column.mean]
                 .into_iter()
@@ -180,6 +259,7 @@ impl ProfileRequest {
             });
         }
         Ok(TableState {
+            selected: 0,
             rows: table.total_rows,
             matched: table.filtered.len(),
             columns: columns.into(),
@@ -189,7 +269,12 @@ impl ProfileRequest {
 
 /// Table refusal without names or cell contents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProfileError {
+    /// Bounded scene construction failed.
+    Scene(SceneError),
+    /// The bounded column summary could not be reserved.
+    Storage,
     /// Input or list too large.
     Size,
     /// Missing CSV.
@@ -221,6 +306,8 @@ pub enum ProfileError {
 impl fmt::Display for ProfileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Scene(error) => error.fmt(f),
+            Self::Storage => f.write_str("column summary storage unavailable"),
             Self::Size => write!(f, "csv exceeds maximum size ({MAX_TABULAR_BYTES} bytes)"),
             Self::Empty => f.write_str("csv payload must not be empty"),
             Self::MissingHeader => f.write_str("csv missing header line"),
@@ -238,4 +325,11 @@ impl fmt::Display for ProfileError {
     }
 }
 
-impl core::error::Error for ProfileError {}
+impl core::error::Error for ProfileError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Scene(error) => Some(error),
+            _ => None,
+        }
+    }
+}

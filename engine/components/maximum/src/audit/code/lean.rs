@@ -1,7 +1,8 @@
 //! Which characters of a Lean file are in comments, for rules that those must not set off.
 
 use super::{Code, line_len, nested_len, string_len};
-use alloc::string::String;
+use alloc::{string::String, vec::Vec};
+use core::num::NonZeroUsize;
 
 /// Whether `text` names the option `doc.verso` (optionally prefixed with `weak.`) or one below it,
 /// with which Lean runs code in documentation.
@@ -36,8 +37,83 @@ pub fn lean_code(source: &str, runs_docs: bool) -> String {
 /// recognized guillemet-quoted identifiers are blanked (keeping outer delimiters and line
 /// numbers), and recognized character literals are replaced with quoted spaces (`"..."`) so a
 /// closing `'` cannot masquerade as an identifier apostrophe before a following keyword.
+/// Opening backticks after a Verso role delimit code instead of quoting a Lean name.
 pub(crate) fn lean_code_without_literals(source: &str, runs_docs: bool) -> String {
-    read_lean(source, runs_docs, true)
+    let kept = read_lean(source, runs_docs, true);
+    if !runs_docs || !kept.contains('`') {
+        return kept;
+    }
+    // An earlier ambiguity can leave the rest of the file unfiltered, including later docs.
+    let mut code = Code::of(&kept);
+    while let Some(start) = code.rest.find("/-") {
+        code.keep(start);
+        if !starts_doc(code.rest) {
+            code.keep(2);
+            continue;
+        }
+        keep_verso_doc(&mut code);
+    }
+    code.keep_all();
+    code.kept
+}
+
+fn starts_doc(rest: &str) -> bool {
+    rest.starts_with("/--") || rest.starts_with("/-!")
+}
+
+fn keep_verso_doc(code: &mut Code<'_>) {
+    fn escaped(prefix: &str) -> bool {
+        let slashes = prefix.len() - prefix.trim_end_matches('\\').len();
+        !slashes.is_multiple_of(2)
+    }
+
+    // Consume the complete opener so the last dash of `/--` cannot close `/--/`.
+    code.keep(3);
+    // An opener retained inside a string can surround a real doc. Give each nested
+    // comment its own delimiters and restore the surrounding span on close.
+    let mut parents = Vec::new();
+    let mut span: Option<NonZeroUsize> = None;
+    while let Some(start) = code.rest.find(['/', '-', '`']) {
+        let (before, rest) = code.rest.split_at(start);
+        code.keep(start);
+        if rest.starts_with("/-") {
+            parents.push(span.take());
+            code.keep(if starts_doc(rest) { 3 } else { 2 });
+            continue;
+        }
+        if rest.starts_with("-/") {
+            code.keep(2);
+            let Some(parent) = parents.pop() else {
+                return;
+            };
+            span = parent;
+            continue;
+        }
+        // Verso prose escapes a single character. Inside code, backslashes are literal.
+        if !rest.starts_with('`') || (span.is_none() && escaped(before)) {
+            code.keep(1);
+            continue;
+        }
+        let width = rest.len() - rest.trim_start_matches('`').len();
+        if let Some(open) = span {
+            // A shorter run can quote a Lean name, even right after a structure literal.
+            if width == open.get() {
+                span = None;
+            }
+        } else {
+            // Track plain code too, since its closing delimiter can follow a brace.
+            span = NonZeroUsize::new(width);
+            let intro = before.strip_suffix('[').unwrap_or(before);
+            if let Some(prefix) = intro.strip_suffix('}')
+                && !escaped(prefix)
+            {
+                code.blank(Some(width));
+                continue;
+            }
+        }
+        code.keep(width);
+    }
+    code.keep_all();
 }
 
 fn read_lean(source: &str, runs_docs: bool, blank_literals: bool) -> String {
@@ -48,7 +124,7 @@ fn read_lean(source: &str, runs_docs: bool, blank_literals: bool) -> String {
         let len = match next {
             // `/--/` looks like a whole comment, but is only the start of one.
             _ if rest.starts_with("/--/") => None,
-            _ if runs_docs && (rest.starts_with("/--") || rest.starts_with("/-!")) => None,
+            _ if runs_docs && starts_doc(rest) => None,
             '-' if rest.starts_with("--") && is_apart => {
                 code.blank(Some(line_len(rest)));
                 continue;
@@ -388,6 +464,23 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn verso_uses_matching_delimiters_across_inline_terms(
+            width in 2usize..16,
+            name_width in 1usize..3,
+            nested in 0usize..5,
+        ) {
+            let ticks = "`".repeat(width + name_width);
+            let blanks = " ".repeat(ticks.len());
+            let name = "`".repeat(name_width);
+            let comment = format!("{}α{}", "/- ".repeat(nested), " -/".repeat(nested));
+            let doc = |opening: &str| format!(
+                "/--/ {comment}\n{{lean}}{opening} f {{ x := 0 }}{name}axiom {ticks} {{lean}}[`sorry`] -/"
+            );
+            let expected = doc(&blanks).replace("[`sorry", "[ sorry");
+            prop_assert_eq!(lean_code_without_literals(&doc(&ticks), true), expected);
+        }
+
         #[test]
         fn only_a_comment_is_blanked_whatever_the_tokens(
             tokens in prop::collection::vec("[a⊙}/-]['\"«»{}/⊙a-]{0,3}|''", 0..6),

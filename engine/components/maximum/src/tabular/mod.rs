@@ -3,7 +3,8 @@
 
 mod component;
 pub use component::{
-    ColumnSummary, MAX_PROFILE_COLUMNS, Profile, ProfileError, ProfileRequest, TableState,
+    ColumnSummary, MAX_PROFILE_COLUMNS, Profile, ProfileAction, ProfileError, ProfileRequest,
+    TableState,
 };
 
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ use alloc::{
     vec,
     vec::Vec,
 };
+use hce::ExactSum64;
 use sha2::{Digest, Sha256};
 
 /// Maximum tabular payload bytes accepted (512 KiB).
@@ -139,6 +141,7 @@ ap-south,enterprise,frank@tokyo.example,1190,15.30,155\n"
 /// blank first line, a row that has not one cell for each column, a quote where RFC 4180 has none, and a
 /// line break within a value, which RFC 4180 has. Blank lines after the first are passed over. An empty
 /// name to anonymize is a column without a name, and is passed over if there is none.
+/// Refuses a grouped metric whose sum overflows binary64.
 pub fn analyze_tabular(req: &TabularAnalyzeRequest) -> Result<TabularAnalyzeReport, String> {
     let Table {
         headers,
@@ -210,12 +213,11 @@ pub fn analyze_tabular(req: &TabularAnalyzeRequest) -> Result<TabularAnalyzeRepo
             let (sum, avg, min, max) = if vals.is_empty() {
                 (None, None, None, None)
             } else {
-                let s: f64 = vals.iter().sum();
                 let mn = vals.iter().copied().fold(f64::INFINITY, f64::min);
                 let mx = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                let avg = mean_f64(&vals, mn, mx);
+                let (sum, avg) = sum_and_mean(&vals, mn, mx).map_err(|e| e.to_string())?;
                 (
-                    Some(round4(s)),
+                    Some(round4(sum.ok_or("group sum overflow")?)),
                     Some(round4(avg)),
                     Some(round4(mn)),
                     Some(round4(mx)),
@@ -406,7 +408,7 @@ fn profile(
             if (inferred_type == "integer" || inferred_type == "float") && !nums.is_empty() {
                 let mn = nums.iter().copied().fold(f64::INFINITY, f64::min);
                 let mx = nums.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                let avg = mean_f64(&nums, mn, mx);
+                let (_, avg) = sum_and_mean(&nums, mn, mx)?;
                 (Some(round4(mn)), Some(round4(mx)), Some(round4(avg)))
             } else {
                 (None, None, None)
@@ -538,18 +540,30 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn mean_f64(nums: &[f64], min: f64, max: f64) -> f64 {
+/// A nonempty finite column has a finite mean even if its rounded sum overflows.
+fn sum_and_mean(nums: &[f64], min: f64, max: f64) -> Result<(Option<f64>, f64), ProfileError> {
+    let mut total = ExactSum64::new();
+    total.add_slice(nums).map_err(|_| ProfileError::NonFinite)?;
+    let sum = total.to_f64();
     let n = nums.len() as f64;
-    let sum: f64 = nums.iter().sum();
     if sum.is_finite() {
-        return sum / n;
+        return Ok((Some(sum), (sum / n).clamp(min, max)));
     }
-    let avg: f64 = nums.iter().map(|&x| x / n).sum();
-    avg.clamp(min, max)
+
+    // A power of two leaves room for every row. Scale inside the exact product
+    // so even the smallest binary64 residual participates in the reduction.
+    const SCALE: f64 = MAX_TABULAR_ROWS.next_power_of_two() as f64;
+    let mut scaled = ExactSum64::new();
+    for &value in nums {
+        scaled
+            .add_product(value, 1.0 / SCALE)
+            .map_err(|_| ProfileError::NonFinite)?;
+    }
+    Ok((None, (scaled.to_f64() / n * SCALE).clamp(min, max)))
 }
 
 fn round4(v: f64) -> f64 {
-    // Binary64 is integral at or above 2^52; check before scaling to avoid overflow to infinity.
+    // Scaling an already integral binary64 value at or above 2^52 risks overflow.
     if !v.is_finite() || v.abs() >= (1_u64 << 52) as f64 {
         return v;
     }

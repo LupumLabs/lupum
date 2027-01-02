@@ -1,14 +1,19 @@
 //! Feed genuine settled column summaries to the integer reward kernel.
-#![cfg(feature = "rlvr")]
+#![cfg(all(feature = "host", feature = "rlvr"))]
 
 #[path = "../examples/tabular/component.rs"]
 mod tabular;
 
-use core::{cell::Cell, num::NonZeroU16};
-use lupum::beowulf::PolicyEnforcer;
-use lupum::rlvr::{EpisodeId, Group, ScoreError, ValidatedName, Verdict, lupo};
-use lupum::wolves::{PolicyGrant, PrincipalId, ToolPolicy, WolfgangConfig};
-use lupum::{Capability, CapabilitySet, Component, Limits, Manifest, Receipt, Revision, Rollout};
+use core::{
+    cell::Cell,
+    num::{NonZeroU16, NonZeroU64},
+};
+use lupum::HostPolicy;
+use lupum::rlvr::{
+    AdvantageError, EpisodeId, Group, OptimizerError, ScoreError, ValidatedName, Verdict,
+};
+use lupum::{Capability, CapabilitySet, Limits, Manifest, Operation, Receipt, Revision, Rollout};
+use lupum::{PolicyGrant, PrincipalId, ToolPolicy, WolfgangConfig};
 use proptest::prelude::*;
 use tabular::{NAME, Tabular};
 
@@ -17,8 +22,13 @@ fn run() -> Rollout<Tabular> {
     grant.capabilities =
         CapabilitySet::from_slice(&[Capability::ToolInvoke, Capability::DomainPlugin]);
     grant.tool_policy = ToolPolicy::allow_only([NAME], 4096).unwrap();
-    let host = PolicyEnforcer::new(grant, WolfgangConfig::strict_preset()).unwrap();
-    Rollout::trusted_native(NAME, None, &host, Limits::new(16, 16_384, 4096).unwrap()).unwrap()
+    let host = HostPolicy::new(grant, WolfgangConfig::strict_preset()).unwrap();
+    let limits = Limits::new(16, 16_384, 4096).unwrap();
+    #[cfg(feature = "viewport")]
+    let session = tabular::interactive(&host, limits);
+    #[cfg(not(feature = "viewport"))]
+    let session = Rollout::trusted_native(NAME, None, &host, limits).unwrap();
+    session
 }
 
 fn commit(rollout: &mut Rollout<Tabular>, rows: &str) -> Revision {
@@ -27,6 +37,7 @@ fn commit(rollout: &mut Rollout<Tabular>, rows: &str) -> Revision {
         .prepare(&args.to_string())
         .unwrap()
         .commit()
+        .unwrap()
         .revision()
         .clone()
 }
@@ -54,11 +65,8 @@ fn verify(receipt: &Receipt) -> Result<Verdict, &'static str> {
     if summary.rows != 2 {
         return Err("expected two observations");
     }
-    Ok(Verdict {
-        passed: summary.present == 2,
-        score_bps: (summary.present - 1) * 10_000,
-        cost_work: 2,
-    })
+    Verdict::new(summary.present == 2, (summary.present - 1) * 10_000, 2)
+        .map_err(|_| "invalid score")
 }
 
 #[test]
@@ -66,7 +74,7 @@ fn independent_rollouts_feed_exact_grpo_and_leave_one_out_advantages() {
     let mut group = group(3, verify);
     assert!(matches!(
         group.advantages(),
-        Err(lupo::OptimizerError::EmptyGroup)
+        Err(AdvantageError::Optimizer(OptimizerError::EmptyGroup))
     ));
     for (id, rows, reward) in [
         (3, "1,x\n2,x", 10_000),
@@ -87,7 +95,8 @@ fn independent_rollouts_feed_exact_grpo_and_leave_one_out_advantages() {
     let report = group.advantages().unwrap();
     assert_eq!(report.task_group.as_str(), "profile");
     assert_eq!(report.total_bps, 0);
-    assert_eq!(report.exact_bps_sum.to_f64(), 0.0);
+    let total: lupum::rlvr::ExactSum64 = report.exact_bps_sum;
+    assert_eq!(total.to_f64(), 0.0);
     assert_eq!(report.exact_sq_dev_numerator, 1_800_000_000);
     assert_eq!(report.exact_sum_sq_dev.to_f64(), 2.0);
     assert_eq!(report.advantages.len(), 3);
@@ -97,6 +106,33 @@ fn independent_rollouts_feed_exact_grpo_and_leave_one_out_advantages() {
         assert_eq!(score.centered_advantage, expected);
         assert_eq!(score.rloo_advantage, 1.5 * expected);
     }
+}
+
+#[test]
+fn a_hard_pass_outranks_a_maximal_failure_even_after_a_full_cost_penalty() {
+    let calls = Cell::new(0);
+    let mut group = group(2, |_| {
+        let i = calls.replace(calls.get() + 1);
+        if i == 0 {
+            Verdict::new(true, -10_000, u64::MAX)
+        } else {
+            Verdict::new(false, 10_000, 0)
+        }
+    });
+    for i in 0..2 {
+        let mut trial = run();
+        let rev = commit(&mut trial, "1,x\n2,y");
+        group.score(EpisodeId(i), &mut trial, &rev).unwrap();
+    }
+    for report in [
+        group.advantages().unwrap(),
+        group.advantages_with_cost(NonZeroU64::MIN).unwrap(),
+    ] {
+        assert_eq!(report.advantages[0].reward, 0.0);
+        assert_eq!(report.advantages[1].reward, -0.0001);
+    }
+    let signal = group.observation(EpisodeId(0)).unwrap().1;
+    assert_eq!((signal.score_bps(), signal.cost_work), (-10_000, u64::MAX));
 }
 
 #[test]
@@ -120,7 +156,7 @@ fn uncommitted_foreign_superseded_and_replayed_revisions_cannot_reach_the_verifi
         observations.score(EpisodeId(1), &mut b, &first),
         Err(ScoreError::Stale)
     );
-    let next = a.select(&first, 0, 1).unwrap().commit().revision().clone();
+    let next = commit(&mut a, "1,x\n2,y");
     assert_eq!(
         observations.score(EpisodeId(1), &mut a, &first),
         Err(ScoreError::Stale)
@@ -175,26 +211,21 @@ fn wrong_operation_invalid_reward_and_indeterminate_verification_do_not_consume_
         let attempt = attempts.replace(attempts.get() + 1);
         match attempt {
             0 => Err("private evidence unavailable"),
-            1 => Ok(Verdict {
-                score_bps: 10_001,
-                ..verify(r)?
-            }),
-            2 => Ok(Verdict {
-                score_bps: -10_001,
-                ..verify(r)?
-            }),
+            1 => Verdict::new(true, 10_001, 2).map_err(|_| "invalid score"),
+            2 => Verdict::new(true, -10_001, 2).map_err(|_| "invalid score"),
             _ => verify(r),
         }
     });
     let first = evaluator.score(id, &mut trial, &revision).unwrap_err();
     assert_eq!(first, ScoreError::Verifier("private evidence unavailable"));
+    assert!(core::error::Error::source(&first).is_none());
     assert_eq!(first.to_string(), "verification refused");
     assert_eq!(format!("{first:?}"), "verification refused");
     assert_eq!(format!("{first:#?}"), "verification refused");
     for _ in 0..2 {
         assert_eq!(
             evaluator.score(id, &mut trial, &revision),
-            Err(ScoreError::Reward)
+            Err(ScoreError::Verifier("invalid score"))
         );
         assert!(evaluator.observation(id).is_none());
     }
@@ -238,7 +269,7 @@ proptest! {
             if prepare {
                 let proposed = trial.prepare(r#"{"csv":"a,b\n1,x\n2,y"}"#).unwrap();
                 if settle {
-                    revision = proposed.commit().revision().clone();
+                    revision = proposed.commit().unwrap().revision().clone();
                     scored = false;
                 }
             }

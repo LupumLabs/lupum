@@ -1,6 +1,6 @@
 name = "Lupum"
 version = "0.1.0"
-defaultTargets = ["Lupum", "Minerva", "MinervaOrder", "MinervaProcess", "MinervaTransition", "MinervaPetri", "MinervaExperiments", "DcbpvMinusChallenge", "DcbpvPlusChallenge", "Desc", "Span", "Pure", "HaveSetAdapter", "HaveSetSession", "Hlc", "Producer", "Reader", "ReaderComposition", "DecodeVector", "ResultModel", "VersionVector", "DotFun", "Dot", "Influence", "Envelope", "Petri", "Ranked", "Station", "Scholia", "Fifo", "Ideal", "Epoch", "EpochBasis", "Titania", "GuardedRelease", "Retention", "ExactHistory", "EvidenceQuery", "NameWorld", "Adapter", "Affectus", "Cubical", "Potentia", "DependentPayload", "Kripke", "Intuit", "Intuitif", "BelleNamedFormula", "Helly", "Vav", "Issy", "SemanticBridge", "LoupCampaign", "WolvesSpoor"]
+defaultTargets = ["Lupum", "Minerva", "MinervaOrder", "MinervaProcess", "MinervaTransition", "MinervaPetri", "MinervaExperiments", "DcbpvMinusChallenge", "DcbpvPlusChallenge", "Desc", "Span", "Pure", "HaveSetAdapter", "HaveSetSession", "Hlc", "Producer", "Reader", "ReaderComposition", "DecodeVector", "ResultModel", "VersionVector", "DotFun", "Dot", "Influence", "Envelope", "Petri", "Ranked", "Station", "Scholia", "Fifo", "Ideal", "Epoch", "EpochBasis", "Titania", "GuardedRelease", "Retention", "ExactHistory", "EvidenceQuery", "NameWorld", "Adapter", "Affectus", "Cubical", "Potentia", "DependentPayload", "Kripke", "Intuit", "Intuitif", "BelleNamedFormula", "Helly", "Vav", "Issy", "SemanticBridge", "LoupCampaign", "WolvesSpoor", "LupumKernel", "Anna"]
 
 [leanOptions]
 pp.unicode.fun = true
@@ -320,3 +320,14 @@ roots = ["LoupCampaign.Types", "LoupCampaign.Funs", "LoupCampaign.Proofs"]
 name = "WolvesSpoor"
 srcDir = "MinervaExtract"
 roots = ["WolvesSpoor.Types", "WolvesSpoor.Funs", "WolvesSpoor.Proofs"]
+
+[[lean_lib]]
+name = "LupumKernel"
+srcDir = "MinervaExtract"
+roots = ["LupumKernel.Types", "LupumKernel.Funs", "LupumKernel.Proofs"]
+
+[[lean_lib]]
+name = "Anna"
+srcDir = "MinervaExtract"
+roots = ["Anna.Types", "Anna.Funs", "Anna.Intervals", "Anna.Budgets", "Anna.Prefixes", "Anna.Words", "Anna.Flags", "Anna.Lengths", "Anna.Starts", "Anna.Heads", "Anna.Routes", "Anna.Expansion", "Anna.Paths", "Anna.Search", "Anna.Fields", "Anna.Records", "Anna.Utf8", "Anna.Stack", "Anna.Ascii", "Anna.Numbers", "Anna.Scalars", "Anna.Escapes", "Anna.Characters", "Anna.Strings", "Anna.Atoms", "Anna.Grammar", "Anna.Steps", "Anna.Syntax", "Anna.Objects", "Anna.Geometry", "Anna.Wire", "Anna.Frames", "Anna.Positions", "Anna.Control", "Anna.Chunks", "Anna.FrameStream", "Anna.Growth", "Anna.Lines", "Anna.Resync", "Anna.Tails", "Anna.LineStream", "Anna.Overlap", "Anna.Pairs", "Anna.Join", "Anna.Numerals", "Anna.Repeat", "Anna.TextBound", "Anna.Hex", "Anna.Names", "Anna.NameHex", "Anna.Plain", "Anna.NameText", "Anna.ListGrammar", "Anna.Lists", "Anna.Work", "Anna.Classes", "Anna.Intersection", "Anna.Rows", "Anna.ScalarClass", "Anna.Residues", "Anna.Bulk", "Anna.Tiles", "Anna.Advance", "Anna.Fringe", "Anna.Branches", "Anna.Payloads", "Anna.Encodings", "Anna.Nodes", "Anna.Leaves", "Anna.Headers", "Anna.Selectors", "Anna.Packets", "Anna.Wrapped", "Anna.Counted", "Anna.Products", "Anna.Choices", "Anna.Tags", "Anna.Construct", "Anna.Marks", "Anna.Leading", "Anna.Carriers", "Anna.Slots", "Anna.Lookup", "Anna.Columns", "Anna.Deferred", "Anna.Spread", "Anna.Blocks", "Anna.Reverse", "Anna.Shifts", "Anna.Sizing", "Anna.Scratch", "Anna.Tokens", "Anna.Spellings", "Anna.Admission", "Anna.Discrimination", "Anna.Alternatives", "Anna.Enumeration", "Anna.Pairing", "Anna.Nesting", "Anna.Writers", "Anna.FrameEnd", "Anna.Eof", "Anna.RunStep", "Anna.LineCalls", "Anna.Transfers", "Anna.FrameReads", "Anna.FrameCalls", "Anna.Integers", "Anna.ShapeReads", "Anna.UnionReads", "Anna.Keys", "Anna.FieldReads", "Anna.Limits", "Anna.FrameBounds", "Anna.RecordBounds", "Anna.TagBounds", "Anna.LeafBounds", "Anna.Construction", "Anna.ShapeLimits", "Anna.KeyChecks", "Anna.ShapeSummary", "Anna.ContainerWidths", "Anna.FlatReads", "Anna.NumericPrefixes", "Anna.HexReads", "Anna.ScalarReads", "Anna.ShapeRecognition", "Anna.Continuation", "Anna.ListEntries", "Anna.ListReads", "Anna.RecordReads", "Anna.ShapeConstruction", "Anna.ShapeDriver", "Anna.RecordMembers", "Anna.RecordCells", "Anna.RecordRows", "Anna.RecordOverlap", "Anna.RecordPairs", "Anna.ShapeProduct", "Anna.ShapeChoices", "Anna.ShapeHorizon", "Anna.BoxBounds", "Anna.Boxes", "Anna.JsonSkip", "Anna.TextSkip", "Anna.CoveredItems", "Anna.ListSkip", "Anna.FrameSpot", "Anna.FrameLocate", "Anna.FramingBridge"]
+leanOptions = { autoImplicit = false }

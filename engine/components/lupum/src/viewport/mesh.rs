@@ -1,11 +1,9 @@
 // Adapted from the MIT OR Apache-2.0 marceline viewport, Will / LupumLabs, 584c89449.
 use super::{
-    CubicalLattice, MAX_EXPLICIT_SIMPLICES, MAX_SIMPLICES, MAX_VERTICES, MeshSource, SceneError,
-    Simplices, SimplicialMesh, Vec3,
+    CubicalLattice, MAX_EXPLICIT_SIMPLICES, MAX_VERTICES, MeshSource, SceneError, Simplices,
+    SimplicialMesh, Vec3,
 };
 use alloc::vec::Vec;
-
-const _: () = assert!(MAX_EXPLICIT_SIMPLICES <= MAX_SIMPLICES);
 
 pub(super) struct Shape {
     pub cells: usize,
@@ -14,57 +12,60 @@ pub(super) struct Shape {
     pub faces: usize,
 }
 
-pub(super) fn validate(mesh: &MeshSource) -> Result<Shape, SceneError> {
+pub(super) fn validate(mesh: &MeshSource, max_cells: usize) -> Result<Shape, SceneError> {
     match mesh {
+        MeshSource::Screen => Ok(Shape {
+            cells: 0,
+            vertices: 0,
+            edges: 0,
+            faces: 0,
+        }),
         MeshSource::Mesh(geometry) => geometry.validate(),
-        MeshSource::Cubical(grid) => lattice(grid),
-        MeshSource::Sheet(grid) => sheet(grid),
+        MeshSource::Cubical(grid) => lattice(grid, max_cells),
+        MeshSource::Sheet(grid) => sheet(grid, max_cells),
         MeshSource::Simplicial(complex) => explicit(complex),
     }
 }
 
-fn corners<const D: usize>(grid: &CubicalLattice<D>) -> Result<usize, SceneError> {
-    let n = grid.extents;
-    let h = grid.spacing;
-    let mut vertices = 1usize;
-    for (count, step) in n.into_iter().zip(h) {
+fn counts<const D: usize>(
+    grid: &CubicalLattice<D>,
+    max_cells: usize,
+) -> Result<(usize, usize), SceneError> {
+    let mut cells = 1usize;
+    for (count, step) in grid.extents.into_iter().zip(grid.spacing) {
         if count == 0 || step <= 0.0 || !(step * count as f32).is_finite() {
             return Err(SceneError::Axis);
         }
-        vertices = (count as usize)
-            .checked_add(1)
-            .and_then(|length| vertices.checked_mul(length))
-            .filter(|&v| v <= MAX_VERTICES)
+        cells = cells
+            .checked_mul(count as usize)
+            .filter(|&n| n <= max_cells)
             .ok_or(SceneError::MeshLimit)?;
     }
     if let Some(mask) = &grid.mask
-        && (mask.len() != n.map(|count| count as usize).into_iter().product::<usize>()
-            || mask.iter().any(|&flag| flag > 1))
+        && (mask.len() != cells || mask.iter().any(|&flag| flag > 1))
     {
         return Err(SceneError::Mask);
     }
-    Ok(vertices)
+    // Each nonempty axis adds at most a factor of two. On a 3D grid
+    // corners and each staggered orientation fit in 8 * MAX_LATTICE_CELLS.
+    let vertices = grid.extents.into_iter().map(|n| n as usize + 1).product();
+    Ok((cells, vertices))
 }
 
-fn sheet(grid: &CubicalLattice<2>) -> Result<Shape, SceneError> {
-    let vertices = corners(grid)?;
+fn sheet(grid: &CubicalLattice<2>, max_cells: usize) -> Result<Shape, SceneError> {
+    let (cells, vertices) = counts(grid, max_cells)?;
     let [x, y] = grid.extents.map(|n| n as usize);
     Ok(Shape {
-        cells: x * y,
+        cells,
         vertices,
         edges: x * (y + 1) + (x + 1) * y,
-        faces: x * y,
+        faces: cells,
     })
 }
 
-fn lattice(grid: &CubicalLattice) -> Result<Shape, SceneError> {
-    // Every product below is bounded by the checked corner count.
-    let vertices = corners(grid)?;
+fn lattice(grid: &CubicalLattice, max_cells: usize) -> Result<Shape, SceneError> {
+    let (cells, vertices) = counts(grid, max_cells)?;
     let [x, y, z] = grid.extents.map(|n| n as usize);
-    let cells = x * y * z;
-    if cells > MAX_SIMPLICES / 6 {
-        return Err(SceneError::MeshLimit);
-    }
     let [a, b, c] = [x + 1, y + 1, z + 1];
     Ok(Shape {
         cells,
@@ -87,8 +88,8 @@ fn explicit(mesh: &SimplicialMesh) -> Result<Shape, SceneError> {
     let points = &mesh.vertices;
     let (edges, faces) = match &mesh.elements {
         Simplices::Triangles(items) => {
-            let mut edges = Vec::with_capacity(3 * cells);
-            let mut triangles = Vec::with_capacity(cells);
+            let mut edges = super::storage(3 * cells)?;
+            let mut triangles = super::storage(cells)?;
             for t in items.iter() {
                 let [a, b, c] = *t;
                 check_triangle(points, *t)?;
@@ -101,8 +102,8 @@ fn explicit(mesh: &SimplicialMesh) -> Result<Shape, SceneError> {
             (incidences(edges)?, cells)
         }
         Simplices::Tetrahedra(items) => {
-            let mut edges = Vec::with_capacity(6 * cells);
-            let mut faces = Vec::with_capacity(4 * cells);
+            let mut edges = super::storage(6 * cells)?;
+            let mut faces = super::storage(4 * cells)?;
             for t in items.iter() {
                 let [a, b, c, d] = *t;
                 let ([p, q, r, s], odd) = geometry(points, [a, b, c, d])?;
@@ -142,7 +143,7 @@ pub(super) fn check_triangle(points: &[Vec3], ids: [u32; 3]) -> Result<(), Scene
 }
 
 fn check_vertices(points: &[Vec3]) -> Result<(), SceneError> {
-    let mut keys = Vec::with_capacity(points.len());
+    let mut keys = super::storage(points.len())?;
     for point in points {
         let xyz = point.to_array();
         if !xyz.into_iter().all(f32::is_finite) {

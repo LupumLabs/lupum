@@ -3,9 +3,20 @@
 //! A crash leaves the start of what was being written. A parser cannot say whether bytes are that:
 //! it takes spaces, unknown fields, fields in any order, and any text where a digest belongs.
 
-use core::str;
+use self::kind::Opening;
+use self::summary::{Limits, Width};
+use crate::first::Rule;
+use crate::json::Rest;
+use crate::prefix::Prefix;
 
-use crate::json::{self, Foreign, Rest};
+mod choice;
+pub(crate) mod emit;
+mod integer;
+mod kind;
+mod overlap;
+mod read;
+mod spelling;
+mod summary;
 
 /// What a compact JSON value looks like when a writer such as `serde_json` is done with it.
 ///
@@ -37,23 +48,37 @@ use crate::json::{self, Foreign, Rest};
 #[derive(Clone, Copy, Debug)]
 pub struct Shape {
     kind: Kind,
+    /// Possible leading token classes, independent of wrapper depth.
+    first: u8,
+    /// Every spelling that fits a slice has exactly `longest` bytes.
+    fixed: bool,
     /// Most lists and records around anything in it, itself among them.
     depth: u32,
+    /// Nested compound shapes (`list_of`, `record`, `nullable`, `any_of`) around anything in it.
+    wrappers: u32,
+    /// Worst-case multiplicative union fanout across nested [`Shape::any_of`] alternatives.
+    fanout: u32,
     longest: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Kind {
-    /// No more characters than this.
-    Text(usize),
-    Hex(usize),
-    Count,
-    /// At least one.
-    Name(&'static [&'static str]),
-    /// No more of them than this.
-    List(usize, &'static Shape),
-    /// No two of the same name.
-    Record(&'static [Field]),
+type Kind = kind::Kind<'static, Shape, Field>;
+
+impl Kind {
+    const fn first(self) -> u8 {
+        match self.opening() {
+            Opening::Known(tokens) => tokens,
+            Opening::Nullable(null, inner) => summary::merge(null, inner.first),
+            Opening::Alternatives(variants) => {
+                let mut first = 0;
+                let mut i = 0;
+                while i < variants.len() {
+                    first = summary::merge(first, variants[i].first);
+                    i += 1;
+                }
+                first
+            }
+        }
+    }
 }
 
 /// A field of a [`Shape::record`].
@@ -72,7 +97,7 @@ impl Field {
     /// If JSON would escape anything in `name`.
     #[must_use]
     pub const fn always(name: &'static str, shape: Shape) -> Self {
-        assert_plain(name);
+        summary::assert_plain(name.as_bytes());
         Self {
             name,
             always: true,
@@ -87,7 +112,7 @@ impl Field {
     /// If JSON would escape anything in `name`.
     #[must_use]
     pub const fn sometimes(name: &'static str, shape: Shape) -> Self {
-        assert_plain(name);
+        summary::assert_plain(name.as_bytes());
         Self {
             name,
             always: false,
@@ -115,20 +140,25 @@ impl Field {
 }
 
 impl Shape {
+    /// Either `true` or `false`.
+    pub const BOOL: Self = Self::flat(Kind::Bool, Width::BOOL);
+
     /// A whole number from 0 to [`u64::MAX`].
-    pub const COUNT: Self = Self::flat(Kind::Count, "18446744073709551615".len());
+    pub const COUNT: Self = Self::flat(Kind::Count, Width::INTEGER);
+
+    /// A signed whole number from [`i64::MIN`] to [`i64::MAX`], written without `+` or `-0`.
+    pub const INT: Self = Self::flat(Kind::Int, Width::INTEGER);
 
     /// A string of no more than `most` characters, with only the escapes that JSON requires.
     #[must_use]
     pub const fn text(most: usize) -> Self {
-        let longest = most.saturating_mul("\\u001f".len()).saturating_add(QUOTES);
-        Self::flat(Kind::Text(most), longest)
+        Self::flat(Kind::Text(most), Width::text(most))
     }
 
     /// A string of this many lowercase hex digits.
     #[must_use]
     pub const fn hex(digits: usize) -> Self {
-        Self::flat(Kind::Hex(digits), digits.saturating_add(QUOTES))
+        Self::flat(Kind::Hex(digits), Width::quoted(digits))
     }
 
     /// A string that is one of `names`.
@@ -138,60 +168,97 @@ impl Shape {
     /// If there are none, or JSON would escape anything in them.
     #[must_use]
     pub const fn one_of(names: &'static [&'static str]) -> Self {
-        assert!(!names.is_empty(), "no names to be one of");
-        let mut longest = 0;
+        let mut width = Width::empty();
         let mut at = 0;
         while at < names.len() {
-            assert_plain(names[at]);
-            if names[at].len() > longest {
-                longest = names[at].len();
-            }
+            summary::assert_plain(names[at].as_bytes());
+            width = width.choice(Width::quoted(names[at].len()));
             at += 1;
         }
-        Self::flat(Kind::Name(names), longest + QUOTES)
+        Self::flat(Kind::Name(names), width.names())
     }
 
     /// An array of no more than `most` of these.
     ///
     /// # Panics
     ///
-    /// If this makes it more than 127 deep, as `serde_json` would not read it back.
+    /// If this makes JSON nesting more than 127 deep (as `serde_json` would not read it back), or
+    /// exceeds the internal compound-shape wrapper limit.
     #[must_use]
     pub const fn list_of(most: usize, item: &'static Self) -> Self {
-        // Each comes with a comma, or else a bracket.
-        let items = item.longest.saturating_add(1).saturating_mul(most);
-        let longest = items.saturating_add(if most == 0 { 2 } else { 1 });
-        Self::around(Kind::List(most, item), item.depth, longest)
+        Self::assemble(
+            Kind::List(most, item),
+            item.limits().container(),
+            item.width().list(most),
+        )
     }
 
     /// An object with these fields, in this order.
     ///
     /// # Panics
     ///
-    /// If two fields have the same name, as nothing would say which of them is there, or if this
-    /// makes it more than 127 deep, as `serde_json` would not read it back.
+    /// If two fields have the same name (as nothing would say which of them is there), if this
+    /// makes JSON nesting more than 127 deep (as `serde_json` would not read it back), or if it
+    /// exceeds the internal compound-shape wrapper limit.
     #[must_use]
     pub const fn record(fields: &'static [Field]) -> Self {
-        let mut deepest = 0;
-        let mut longest: usize = "{}".len();
+        let mut limits = Limits::LEAF;
+        let mut width = Width::record();
         let mut at = 0;
         while at < fields.len() {
             let mut before = 0;
             while before < at {
-                assert!(
-                    !is_same(fields[before].name, fields[at].name),
-                    "two fields have the same name"
-                );
+                summary::distinct(fields[before].name.as_bytes(), fields[at].name.as_bytes());
                 before += 1;
             }
-            if fields[at].shape.depth > deepest {
-                deepest = fields[at].shape.depth;
-            }
-            let name = fields[at].name.len() + if at == 0 { 0 } else { 1 } + QUOTES + ":".len();
-            longest = longest.saturating_add(name.saturating_add(fields[at].shape.longest));
+            let field = &fields[at];
+            limits = limits.field(field.shape.limits());
+            width = width.field(at != 0, field.name.len(), field.always, field.shape.width());
             at += 1;
         }
-        Self::around(Kind::Record(fields), deepest, longest)
+        Self::assemble(Kind::Record(fields), limits.container(), width)
+    }
+
+    /// Either `null` or `inner`.
+    ///
+    /// # Panics
+    ///
+    /// If nesting compound shapes exceeds the internal wrapper limit.
+    #[must_use]
+    pub const fn nullable(inner: &'static Self) -> Self {
+        Self::assemble(
+            Kind::Nullable(inner),
+            inner.limits().wrap(),
+            inner.width().nullable(),
+        )
+    }
+
+    /// A value matching any one of `variants`.
+    ///
+    /// # Panics
+    ///
+    /// If `variants` is empty, nesting compound shapes exceeds the internal wrapper limit, or
+    /// aggregate union expansion across nested `any_of` shapes exceeds the work bound (`256`).
+    #[must_use]
+    pub const fn any_of(variants: &'static [Self]) -> Self {
+        let mut limits = Limits::alternatives();
+        let mut longest = 0;
+        let mut at = 0;
+        while at < variants.len() {
+            limits = limits.variant(variants[at].limits());
+            longest = summary::longer(longest, variants[at].longest);
+            at += 1;
+        }
+        // Stop checking uniformity at the first variable or shorter variant.
+        let mut fixed = 0;
+        while fixed < variants.len() && variants[fixed].width().fixed_at(longest) {
+            fixed += 1;
+        }
+        let width = Width {
+            longest,
+            fixed: fixed == variants.len(),
+        };
+        Self::assemble(Kind::AnyOf(variants), limits.wrap(), width)
     }
 
     /// Whether such a value is any text of no more than so many characters.
@@ -217,21 +284,48 @@ impl Shape {
         self.longest
     }
 
-    const fn flat(kind: Kind, longest: usize) -> Self {
-        Self {
-            kind,
-            depth: 0,
-            longest,
+    pub(crate) fn admits(&self, bytes: &[u8]) -> bool {
+        crate::first::admits_json(self.first, self.longest, bytes, |input| {
+            self.recognize(input)
+        })
+    }
+
+    pub(crate) const fn starts_with(&self, byte: u8) -> bool {
+        Rule::Json(self.first).accepts(byte)
+    }
+
+    pub(crate) const fn first_bytes(&self) -> [bool; 256] {
+        Rule::Json(self.first).table()
+    }
+
+    const fn limits(&self) -> Limits {
+        Limits {
+            depth: self.depth,
+            wrappers: self.wrappers,
+            fanout: self.fanout,
         }
     }
 
-    /// To know how deep it is takes what is in it, which therefore was there before.
-    const fn around(kind: Kind, deepest: u32, longest: usize) -> Self {
-        assert!(deepest < json::MAX_DEPTH, "too deep to be read back");
+    const fn width(&self) -> Width {
+        Width {
+            longest: self.longest,
+            fixed: self.fixed,
+        }
+    }
+
+    const fn flat(kind: Kind, width: Width) -> Self {
+        Self::assemble(kind, Limits::LEAF, width)
+    }
+
+    const fn assemble(kind: Kind, limits: Limits, width: Width) -> Self {
         Self {
             kind,
-            depth: deepest + 1,
-            longest,
+            first: kind.first(),
+            fixed: width.fixed,
+            depth: limits.depth,
+            wrappers: limits.wrappers,
+            fanout: limits.fanout,
+            longest: width.longest,
         }
     }
 
@@ -240,145 +334,37 @@ impl Shape {
     /// A `true` says that the writer could have been stopped here, not that it was: whether the
     /// value makes sense, or belongs here, is for the caller to judge. No bytes at all are the start
     /// of any value. A number that is not within a list or record is whole after any digit, so this
-    /// cannot tell when one was cut.
+    /// cannot tell when one was cut (a standalone `-` for [`Shape::INT`] is cut short).
     #[must_use]
     pub fn is_cut_short(&self, bytes: &[u8]) -> bool {
-        json::is_text_so_far(bytes) && self.after(bytes) == Ok(None)
+        self.recognize(bytes) == Prefix::Cut
     }
 
     /// Whether `bytes` are such a value, with nothing before or after it.
     #[must_use]
     pub fn is_whole(&self, bytes: &[u8]) -> bool {
-        str::from_utf8(bytes).is_ok() && self.after(bytes) == Ok(Some(b""))
+        self.recognize(bytes) == Prefix::Whole
+    }
+
+    pub(crate) fn recognize(&self, bytes: &[u8]) -> Prefix {
+        read::recognize(bytes, |input| self.after(input))
     }
 
     fn after<'a>(&self, bytes: &'a [u8]) -> Rest<'a> {
-        match self.kind {
-            Kind::Text(most) => match after_all(&["\""], bytes)? {
-                Some(rest) => json::after_string(rest, most),
-                None => Ok(None),
-            },
-            Kind::Hex(digits) => after_hex(digits, bytes),
-            Kind::Count => after_count(bytes),
-            Kind::Name(names) => after_name(names, bytes),
-            Kind::List(most, item) => after_list(most, item, bytes),
-            Kind::Record(fields) => after_record(fields, bytes),
+        #[cfg(test)]
+        if matches!(self.kind, Kind::AnyOf(_)) {
+            tests::UNION_VISITS.set(tests::UNION_VISITS.get() + 1);
         }
-    }
-}
 
-const QUOTES: usize = 2;
-
-const fn assert_plain(name: &str) {
-    let name = name.as_bytes();
-    let mut at = 0;
-    while at < name.len() {
-        assert!(
-            !matches!(name[at], b'"' | b'\\' | 0..=0x1f),
-            "a name that JSON would escape"
-        );
-        at += 1;
+        read::dispatch(
+            self.kind,
+            bytes,
+            |name| spelling::named(name.as_bytes(), bytes),
+            |field| (field.always, field.name.as_bytes()),
+            |field, input| field.shape.after(input),
+            Self::after,
+        )
     }
-}
-
-const fn is_same(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    let mut at = 0;
-    while at < a.len() && at < b.len() && a[at] == b[at] {
-        at += 1;
-    }
-    at == a.len() && at == b.len()
-}
-
-/// What follows `parts`, one after another.
-fn after_all<'a>(parts: &[&str], bytes: &'a [u8]) -> Rest<'a> {
-    let mut rest = bytes;
-    for part in parts {
-        rest = match rest.strip_prefix(part.as_bytes()) {
-            Some(rest) => rest,
-            None if part.as_bytes().starts_with(rest) => return Ok(None),
-            None => return Err(Foreign),
-        };
-    }
-    Ok(Some(rest))
-}
-
-/// Two names can fit only if the bytes end within both, and then either answers for the other.
-fn after_name<'a>(names: &[&str], bytes: &'a [u8]) -> Rest<'a> {
-    let mut each = names
-        .iter()
-        .map(|name| after_all(&["\"", name, "\""], bytes));
-    each.find(Result::is_ok).unwrap_or(Err(Foreign))
-}
-
-fn after_hex(digits: usize, bytes: &[u8]) -> Rest<'_> {
-    let Some(text) = after_all(&["\""], bytes)? else {
-        return Ok(None);
-    };
-    let (held, rest) = text.split_at(digits.min(text.len()));
-    if !held
-        .iter()
-        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    {
-        return Err(Foreign);
-    }
-    after_all(&["\""], rest)
-}
-
-fn after_count(bytes: &[u8]) -> Rest<'_> {
-    if bytes.is_empty() {
-        return Ok(None);
-    }
-    let digits = bytes
-        .iter()
-        .take_while(|byte| byte.is_ascii_digit())
-        .count();
-    let (held, rest) = bytes.split_at(digits);
-    let fits = str::from_utf8(held).is_ok_and(|text| text.parse::<u64>().is_ok());
-    if !fits || (held[0] == b'0' && digits > 1) {
-        return Err(Foreign);
-    }
-    Ok(Some(rest))
-}
-
-fn after_list<'a>(mut most: usize, item: &Shape, bytes: &'a [u8]) -> Rest<'a> {
-    let Some(mut rest) = after_all(&["["], bytes)? else {
-        return Ok(None);
-    };
-    match rest {
-        // It may yet be empty, even if there are no such items.
-        [] => return Ok(None),
-        [b']', rest @ ..] => return Ok(Some(rest)),
-        _ => {}
-    }
-    loop {
-        most = most.checked_sub(1).ok_or(Foreign)?;
-        rest = match item.after(rest)? {
-            None | Some([]) => return Ok(None),
-            Some([b']', rest @ ..]) => return Ok(Some(rest)),
-            Some([b',', rest @ ..]) => rest,
-            Some(_) => return Err(Foreign),
-        }
-    }
-}
-
-fn after_record<'a>(fields: &[Field], bytes: &'a [u8]) -> Rest<'a> {
-    let Some(mut rest) = after_all(&["{"], bytes)? else {
-        return Ok(None);
-    };
-    let mut comma = "";
-    for field in fields {
-        rest = match after_all(&[comma, "\"", field.name, "\":"], rest) {
-            Ok(Some(value)) => match field.shape.after(value)? {
-                Some(rest) => rest,
-                None => return Ok(None),
-            },
-            Err(Foreign) if !field.always => continue,
-            other => return other,
-        };
-        comma = ",";
-    }
-    after_all(&["}"], rest)
 }
 
 #[cfg(test)]
@@ -387,12 +373,326 @@ mod tests {
     use alloc::collections::BTreeSet;
     use alloc::string::{String, ToString};
     use alloc::vec::Vec;
+    use core::str;
     use std::format;
 
     use proptest::prelude::*;
     use serde_json::Value;
 
+    use super::integer::{after_count, after_int};
     use super::*;
+    use crate::json::{self, Foreign};
+    use crate::prefix::Stop;
+
+    std::thread_local! {
+        pub(super) static UNION_VISITS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn a_list_waits_for_a_delimiter_but_never_for_an_excess_item() {
+        const ONE: Shape = Shape::list_of(1, &Shape::INT);
+        const TWO: Shape = Shape::list_of(2, &Shape::INT);
+        const ZERO: Shape = Shape::list_of(0, &Shape::INT);
+        assert!(ZERO.is_cut_short(b"["));
+        assert!(ZERO.is_whole(b"[]"));
+        assert!(!ZERO.admits(b"[-"));
+        assert!(ONE.is_cut_short(b"[-"));
+        assert!(ONE.is_cut_short(b"[-1"));
+        assert!(ONE.is_whole(b"[-1]"));
+        assert!(!ONE.admits(b"[-1,"));
+        assert!(TWO.is_cut_short(b"[-1,"));
+        assert!(TWO.is_cut_short(b"[-1,-"));
+        assert!(!TWO.admits(b"[-1,]"));
+        assert!(!TWO.admits(b"[-1,0,"));
+        assert!(TWO.is_whole(b"[-1,0]"));
+    }
+
+    proptest! {
+        #[test]
+        fn bounded_boolean_lists_match_their_seven_spellings(
+            bytes in prop_oneof![
+                r"\[(true|false)?(,(false|true)?){0,3}\]?".prop_map(String::into_bytes),
+                proptest::collection::vec(any::<u8>(), 0..24),
+            ],
+            end in 0..25usize,
+            most in 0..=2usize,
+        ) {
+            let input = &bytes[..bytes.len().min(end)];
+            let list = Shape::list_of(most, &Shape::BOOL);
+            let all: &[&[u8]] = &[
+                b"[]", b"[true]", b"[false]", b"[true,true]", b"[true,false]",
+                b"[false,true]", b"[false,false]",
+            ];
+            let words = &all[..[1, 3, 7][most]];
+            let whole = words.contains(&input);
+            let prefix = words.iter().any(|word| word.starts_with(input));
+            prop_assert_eq!(list.is_whole(input), whole);
+            prop_assert_eq!(list.is_cut_short(input), prefix && !whole);
+            prop_assert_eq!(list.admits(input), prefix);
+        }
+    }
+
+    #[test]
+    fn optional_members_keep_the_comma_until_a_complete_key_claims_it() {
+        const R: Shape = Shape::record(&[
+            Field::sometimes("a", Shape::BOOL),
+            Field::sometimes("ab", Shape::COUNT),
+            Field::always("ac", Shape::INT),
+        ]);
+        assert!(R.is_whole(br#"{"ac":0}"#));
+        assert!(R.is_whole(br#"{"ab":10,"ac":-1}"#));
+        assert!(R.is_whole(br#"{"a":true,"ac":2}"#));
+        assert!(R.is_cut_short(br#"{"a":false,"a"#));
+        assert!(R.is_cut_short(br#"{"a":false,"ac":-"#));
+        assert!(!R.admits(br#"{"a":0"#));
+        assert!(!R.admits(br#"{"ab":-1"#));
+        assert!(!R.admits(br#"{"a":false,"a""#));
+        assert!(!R.admits(br#"{"a":false,}"#));
+        assert!(!R.admits(br#"{"ac":0,"ab":"#));
+    }
+
+    proptest! {
+        #[test]
+        fn compact_optional_records_match_every_field_subset(
+            mask in 0usize..8, end in 0usize..48, extra in proptest::collection::vec(any::<u8>(), 0..4),
+        ) {
+            const R: Shape = Shape::record(&[
+                Field::sometimes("", Shape::hex(0)),
+                Field::sometimes("a", Shape::one_of(&["q"])),
+                Field::sometimes("ab", Shape::one_of(&["é"])),
+            ]);
+            let all: Vec<_> = (0u8..8)
+                .map(|bits| {
+                    let fields: Vec<_> = [r#""":"""#, r#""a":"q""#, r#""ab":"é""#]
+                        .into_iter().enumerate()
+                        .filter_map(|(i, field)| (bits & (1 << i) != 0).then_some(field))
+                        .collect();
+                    format!("{{{}}}", fields.join(",")).into_bytes()
+                })
+                .collect();
+            let word = &all[mask];
+            let mut input = word[..word.len().min(end)].to_vec();
+            input.extend(extra);
+            let whole = all.contains(&input);
+            let prefix = all.iter().any(|w| w.starts_with(&input));
+            prop_assert_eq!(R.is_whole(&input), whole);
+            prop_assert_eq!(R.is_cut_short(&input), prefix && !whole);
+            prop_assert_eq!(R.admits(&input), prefix);
+        }
+    }
+
+    #[test]
+    fn count_and_int_keep_distinct_sign_rules_in_a_container() {
+        const COUNT: Shape = Shape::record(&[Field::always("n", Shape::COUNT)]);
+        const INT: Shape = Shape::record(&[Field::always("n", Shape::INT)]);
+        for value in [br#"{"n":-"#.as_slice(), br#"{"n":-1"#, br#"{"n":-1}"#] {
+            assert!(!COUNT.admits(value));
+            assert!(INT.admits(value));
+        }
+        assert!(INT.is_whole(br#"{"n":-1}"#));
+        assert!(COUNT.is_whole(br#"{"n":1}"#));
+        assert!(!INT.admits(br#"{"n":-0}"#));
+    }
+
+    proptest! {
+        #[test]
+        fn cached_admission_agrees_with_the_composite_writer(
+            index in 0..7usize,
+            cut in 0..16usize,
+            extra in proptest::option::of(any::<u8>()),
+        ) {
+            const VALUE: Shape = Shape::any_of(&[
+                Shape::nullable(&Shape::one_of(&["a", "ab"])),
+                Shape::record(&[Field::always("k", Shape::list_of(1, &Shape::BOOL))]),
+                Shape::hex(0),
+            ]);
+            let words: &[&[u8]] = &[
+                b"null", br#""a""#, br#""ab""#, br#"{"k":[]}"#,
+                br#"{"k":[true]}"#, br#"{"k":[false]}"#, br#""""#,
+            ];
+            let word = words[index];
+            let mut input = word[..word.len().min(cut)].to_vec();
+            input.extend(extra);
+            let whole = words.contains(&input.as_slice());
+            let prefix = words.iter().any(|w| w.starts_with(&input));
+            prop_assert_eq!(VALUE.admits(&input), prefix);
+            prop_assert_eq!(VALUE.is_whole(&input), whole);
+            prop_assert_eq!(VALUE.is_cut_short(&input), prefix && !whole);
+        }
+    }
+
+    #[test]
+    fn hex_requires_exactly_the_requested_digits_before_its_quote() {
+        assert_eq!(read::after_hex(0, br#"""[]"#), Ok(Some(&b"[]"[..])));
+        assert_eq!(read::after_hex(3, br#""0af"}"#), Ok(Some(&b"}"[..])));
+        assert_eq!(read::after_hex(3, br#""0af"#), Ok(None));
+        assert_eq!(read::after_hex(usize::MAX, br#""0af"#), Ok(None));
+        assert_eq!(read::after_hex(usize::MAX, br#""0af""#), Err(Foreign));
+        assert_eq!(read::after_hex(3, br#""0aF""#), Err(Foreign));
+        assert_eq!(read::after_hex(3, br#""0aff""#), Err(Foreign));
+    }
+
+    proptest! {
+        #[test]
+        fn nullable_scalar_prefixes_match_a_finite_writer(
+            word in prop_oneof!["true|false|null", r#""[0-9a-f]""#],
+            end in 0..6usize,
+            tail in proptest::collection::vec(any::<u8>(), 0..4),
+        ) {
+            const SCALAR: Shape = Shape::nullable(&Shape::any_of(&[Shape::hex(1), Shape::BOOL]));
+            let mut bytes = word.as_bytes()[..end.min(word.len())].to_vec();
+            bytes.extend(tail);
+            let words: &[&[u8]] = &[
+                b"true", b"false", b"null", br#""0""#, br#""1""#, br#""2""#, br#""3""#,
+                br#""4""#, br#""5""#, br#""6""#, br#""7""#, br#""8""#, br#""9""#,
+                br#""a""#, br#""b""#, br#""c""#, br#""d""#, br#""e""#, br#""f""#,
+            ];
+            let whole = words.contains(&bytes.as_slice());
+            let prefix = words.iter().any(|value| value.starts_with(&bytes));
+            prop_assert_eq!(SCALAR.is_whole(&bytes), whole);
+            prop_assert_eq!(SCALAR.is_cut_short(&bytes), prefix && !whole);
+            prop_assert_eq!(SCALAR.admits(&bytes), prefix);
+        }
+    }
+
+    #[test]
+    fn widths_count_commas_only_between_present_entries() {
+        const NAME: Shape = Shape::one_of(&["ab", "é"]);
+        const VALUE: Shape = Shape::nullable(&Shape::any_of(&[NAME, Shape::hex(2)]));
+        const PAIR: Shape = Shape::record(&[
+            Field::always("v", VALUE),
+            Field::always("l", Shape::list_of(0, &Shape::BOOL)),
+        ]);
+        const MAYBE: Shape = Shape::record(&[
+            Field::sometimes("a", Shape::text(0)),
+            Field::always("é", VALUE),
+        ]);
+        const NULL_OR_HEX: Shape = Shape::nullable(&Shape::hex(3));
+        const DIFFERENT: Shape = Shape::any_of(&[Shape::hex(0), Shape::hex(1)]);
+        for shape in [NAME, VALUE, PAIR] {
+            assert!(shape.fixed);
+        }
+        for shape in [MAYBE, NULL_OR_HEX, DIFFERENT, Shape::one_of(&["a", "é"])] {
+            assert!(!shape.fixed);
+        }
+        for word in [r#"{"v":null,"l":[]}"#, r#"{"v":"é","l":[]}"#] {
+            assert!(PAIR.is_whole(word.as_bytes()));
+            assert_eq!(PAIR.longest(), word.len());
+        }
+        assert!(MAYBE.is_whole(r#"{"é":"ab"}"#.as_bytes()));
+        assert_eq!(MAYBE.longest(), r#"{"a":"","é":null}"#.len());
+    }
+
+    proptest! {
+        #[test]
+        fn list_and_text_limits_saturate_without_losing_a_zero_bound(
+            n in prop_oneof![0..1024usize, any::<usize>(), Just(usize::MAX)],
+        ) {
+            const ITEM: Shape = Shape::hex(usize::MAX);
+            prop_assert_eq!(Shape::text(n).longest(), n.saturating_mul(6).saturating_add(2));
+            prop_assert_eq!(Shape::list_of(n, &ITEM).longest(), if n == 0 { 2 } else { usize::MAX });
+            let list = Shape::list_of(n, &Shape::BOOL);
+            let bytes = if n == 0 { 2 } else { n.saturating_mul(6).saturating_add(1) };
+            prop_assert_eq!(list.longest(), bytes);
+            prop_assert_eq!(list.fixed, n == 0);
+        }
+    }
+
+    #[test]
+    fn an_impossible_opener_skips_all_overlapping_alternatives() {
+        const UNION: Shape = Shape::any_of(&[Shape::text(8); 256]);
+        let format = crate::discriminate::Format::Json(&UNION);
+        UNION_VISITS.set(0);
+        assert!(!format.admits(b"null"));
+        assert_eq!(UNION_VISITS.get(), 0);
+
+        assert!(format.admits(b"\""));
+        assert_eq!(UNION_VISITS.get(), 1);
+        assert!(format.admits(b""));
+    }
+
+    proptest! {
+        #[test]
+        fn a_cached_opener_never_filters_a_prefix(
+            bytes in prop_oneof![
+                written().prop_map(String::into_bytes),
+                proptest::collection::vec(any::<u8>(), 0..64),
+                r#"(null|true|false|-?[0-9]{1,22}|"[a-f0-9]{0,7}"|\[true,false\]|\{\})"#.prop_map(String::into_bytes),
+            ],
+            len in any::<usize>(),
+        ) {
+            const UNION: Shape = Shape::any_of(&[
+                Shape::nullable(&Shape::any_of(&[Shape::INT, Shape::text(8)])),
+                Shape::record(&[]),
+                Shape::list_of(2, &Shape::BOOL),
+            ]);
+            let input = &bytes[..len % (bytes.len() + 1)];
+            for shape in [
+                Shape::COUNT, Shape::BOOL, Shape::INT, Shape::hex(4), Shape::text(3),
+                Shape::one_of(&["", "🐺"]), Shape::nullable(&Shape::BOOL),
+                Shape::list_of(2, &Shape::BOOL), Shape::record(&[]), RECORD, UNION,
+            ] {
+                let expected = input.len() <= shape.longest() && shape.recognize(input) != Prefix::Foreign;
+                prop_assert_eq!(crate::discriminate::Format::Json(&shape).admits(input), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_text_never_reaches_overlapping_alternatives() {
+        const SHAPE: Shape = Shape::any_of(&[Shape::text(65536); 256]);
+        let mut bytes = alloc::vec![0x80; 65536];
+        bytes[0] = b'"';
+        bytes.push(0x1f);
+        UNION_VISITS.set(0);
+        assert!(!SHAPE.is_whole(&bytes));
+        assert!(!SHAPE.is_cut_short(&bytes));
+        assert!(!crate::discriminate::Format::Json(&SHAPE).admits(&bytes));
+        assert_eq!(UNION_VISITS.get(), 0);
+
+        assert!(SHAPE.is_cut_short(b"\"\xe2"));
+        assert_eq!(UNION_VISITS.get(), 1);
+    }
+
+    #[test]
+    fn a_partial_scalar_never_completes_a_quoted_variant() {
+        const SHAPE: Shape = Shape::any_of(&[Shape::one_of(&["é", "猫", "🐺"]), Shape::text(1)]);
+        for scalar in ["é", "猫", "🐺"] {
+            let whole = format!("\"{scalar}\"");
+            let bytes = whole.as_bytes();
+            for cut in 2..=scalar.len() {
+                assert_eq!(SHAPE.recognize(&bytes[..cut]), Prefix::Cut);
+                let closed = [&bytes[..cut], b"\""].concat();
+                assert_eq!(SHAPE.recognize(&closed), Prefix::Foreign);
+            }
+            assert_eq!(SHAPE.recognize(bytes), Prefix::Whole);
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn whole_values_always_end_on_a_utf8_boundary(
+            bytes in prop_oneof![
+                written().prop_map(String::into_bytes),
+                any::<String>().prop_map(|s| Value::from(s).to_string().into_bytes()),
+                proptest::collection::vec(any::<u8>(), 0..64),
+            ],
+            suffix in proptest::collection::vec(any::<u8>(), 0..4),
+            at: prop::sample::Index,
+        ) {
+            const SHAPE: Shape = Shape::any_of(&[
+                RECORD, Shape::text(128), Shape::nullable(&Shape::INT), Shape::BOOL,
+                Shape::list_of(2, &Shape::text(32)), Shape::one_of(&["é", "🐺"]),
+            ]);
+            let cut = at.index(bytes.len() + 1);
+            let changed = [&bytes[..cut], &suffix].concat();
+            for input in [bytes, changed] {
+                if SHAPE.is_whole(&input) {
+                    prop_assert!(str::from_utf8(&input).is_ok());
+                }
+            }
+        }
+    }
 
     const TONES: &[&str] = &["high", "high_and_low", "low"];
     const RECORD: Shape = Shape::record(&[
@@ -444,12 +744,19 @@ mod tests {
     proptest! {
         #[test]
         fn whatever_is_written_is_known_wherever_it_is_cut(whole in written()) {
+            let format = crate::discriminate::Format::Json(&RECORD);
+            let opening = br#"{"count":"#;
             let whole = whole.as_bytes();
             prop_assert!(RECORD.is_whole(whole) && !RECORD.is_cut_short(whole));
             prop_assert!(whole.len() <= RECORD.longest());
+            prop_assert!(format.admits(whole));
+            prop_assert!(!json::cut_short(opening, whole));
             for end in 0..whole.len() {
-                prop_assert!(RECORD.is_cut_short(&whole[..end]), "cut at {}", end);
-                prop_assert!(!RECORD.is_whole(&whole[..end]), "cut at {}", end);
+                let prefix = &whole[..end];
+                prop_assert!(RECORD.is_cut_short(prefix), "cut at {}", end);
+                prop_assert!(!RECORD.is_whole(prefix), "cut at {}", end);
+                prop_assert!(format.admits(prefix), "cut at {}", end);
+                prop_assert!(json::cut_short(opening, prefix), "cut at {}", end);
             }
         }
 
@@ -529,6 +836,52 @@ mod tests {
 
     fn after_the_end(whole: bool) -> Rest<'static> {
         if whole { Ok(Some(b"\n")) } else { Err(Foreign) }
+    }
+
+    #[test]
+    fn a_decimal_overflow_cannot_be_repaired_by_a_delimiter() {
+        assert_eq!(after_count(b"18446744073709551615,"), Ok(Some(&b","[..])));
+        assert_eq!(after_int(b"9223372036854775807}"), Ok(Some(&b"}"[..])));
+        assert_eq!(after_int(b"-9223372036854775808]"), Ok(Some(&b"]"[..])));
+        assert_eq!(after_count(b"18446744073709551616,"), Err(Foreign));
+        assert_eq!(after_int(b"9223372036854775808}"), Err(Foreign));
+        assert_eq!(after_int(b"-9223372036854775809]"), Err(Foreign));
+        assert_eq!(after_int(b"-0,"), Err(Foreign));
+        assert_eq!(after_count(b"00,"), Err(Foreign));
+        assert_eq!(after_int(b"-"), Ok(None));
+        assert_eq!(after_count(b"-"), Err(Foreign));
+        assert_eq!(after_int(b"0\xff"), Ok(Some(&b"\xff"[..])));
+        assert!(!Shape::INT.is_whole(b"0\xff"));
+        assert!(json::cut_short(b"{", br#"{"n":-0.5e+3"#));
+    }
+
+    proptest! {
+        #[test]
+        fn shape_integers_stop_at_the_first_non_digit(
+            token in prop_oneof![
+                any::<u64>().prop_map(|v| v.to_string()),
+                any::<i64>().prop_map(|v| v.to_string()),
+                "-?[0-9]{0,26}",
+            ],
+            stop in prop_oneof![0u8..=47, 58u8..=255],
+            extra in proptest::collection::vec(any::<u8>(), 0..32),
+        ) {
+            prop_assume!(!token.is_empty() || stop != b'-');
+            let mut bytes = token.as_bytes().to_vec();
+            bytes.push(stop);
+            bytes.extend_from_slice(&extra);
+            let suffix = &bytes[token.len()..];
+            let canonical = token == "0" || !token.trim_start_matches('-').starts_with('0');
+            let accepted = Ok(Some(suffix));
+            let count = canonical && token.parse::<u64>().is_ok();
+            let int = canonical && token.parse::<i64>().is_ok();
+            prop_assert_eq!(after_count(&bytes), if count { accepted } else { Err(Foreign) });
+            prop_assert_eq!(after_int(&bytes), if int { accepted } else { Err(Foreign) });
+            prop_assert_eq!(Shape::COUNT.is_whole(token.as_bytes()), count);
+            prop_assert_eq!(Shape::INT.is_whole(token.as_bytes()), int);
+            prop_assert_eq!(Shape::COUNT.is_cut_short(token.as_bytes()), token.is_empty());
+            prop_assert_eq!(Shape::INT.is_cut_short(token.as_bytes()), token.is_empty() || token == "-");
+        }
     }
 
     #[test]
@@ -642,6 +995,102 @@ mod tests {
     }
 
     #[test]
+    fn a_skipped_key_keeps_the_comma_and_a_present_key_commits_to_its_value() {
+        const KEYS: Shape = Shape::record(&[
+            Field::sometimes("", Shape::BOOL),
+            Field::sometimes("a", Shape::BOOL),
+            Field::sometimes("ab", Shape::INT),
+            Field::always("abc", Shape::one_of(&["x", "xy"])),
+            Field::sometimes("é", Shape::BOOL),
+            Field::sometimes("éa", Shape::INT),
+        ]);
+        for valid in [
+            r#"{"abc":"x"}"#,
+            r#"{"a":true,"abc":"xy","éa":-1}"#,
+            r#"{"":false,"ab":4,"abc":"x","é":false}"#,
+        ] {
+            assert!(KEYS.is_whole(valid.as_bytes()));
+            for n in 0..valid.len() {
+                assert!(KEYS.is_cut_short(&valid.as_bytes()[..n]));
+            }
+        }
+        for invalid in [
+            r#"{"a":0"#,
+            r#"{"ab":false"#,
+            r#"{"abc":null"#,
+            r#"{"abc"}"#,
+            r#"{"abc":"x","é":3"#,
+            r#"{"a":true,}"#,
+            r#"{"a":true,"a""#,
+            r#"{"abc":"x","ab""#,
+            r#"{"abc":"xy",,"é""#,
+            r#"{,"a""#,
+            "{}",
+        ] {
+            assert_eq!(
+                KEYS.recognize(invalid.as_bytes()),
+                Prefix::Foreign,
+                "{invalid}"
+            );
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn a_key_matches_its_exact_writer_bytes(
+            comma in any::<bool>(),
+            required in any::<bool>(),
+            name in "[a-z0-9 ,:{}é🐺]{0,32}",
+            cut: prop::sample::Index,
+            extra in proptest::collection::vec(any::<u8>(), 0..8),
+        ) {
+            use spelling::Key;
+            let head = format!("{}\"{name}\":", if comma { "," } else { "" });
+            let word = head.as_bytes();
+            let input = [&word[..cut.index(word.len() + 1)], &extra].concat();
+            let got = spelling::key(comma, required, name.as_bytes(), &input);
+            if let Some(rest) = input.strip_prefix(word) {
+                prop_assert!(matches!(got, Ok(Key::Value(value)) if core::ptr::eq(value, rest)));
+            } else if word.starts_with(&input) {
+                prop_assert!(matches!(got, Err(Stop::Cut)));
+            } else if required {
+                prop_assert!(matches!(got, Err(Stop::Foreign)));
+            } else {
+                prop_assert!(matches!(got, Ok(Key::Skip)));
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn name_checks_follow_writer_bytes(a in ".{0,48}", b in ".{0,48}") {
+            for name in [&a, &b] {
+                let quoted = serde_json::to_string(name).unwrap();
+                let literal = &quoted[1..quoted.len() - 1] == name;
+                prop_assert_eq!(
+                    std::panic::catch_unwind(|| summary::assert_plain(name.as_bytes())).is_ok(),
+                    literal
+                );
+            }
+            let different = std::panic::catch_unwind(|| summary::distinct(a.as_bytes(), b.as_bytes()));
+            prop_assert_eq!(different.is_ok(), a != b);
+        }
+    }
+
+    #[test]
+    fn records_share_the_largest_branch_budget_but_unions_add_them() {
+        const LEFT: Shape = Shape::any_of(&[Shape::BOOL; 127]);
+        const RIGHT: Shape = Shape::any_of(&[Shape::COUNT; 129]);
+        const RECORD: Shape =
+            Shape::record(&[Field::always("a", LEFT), Field::sometimes("b", RIGHT)]);
+        const FULL: Shape = Shape::any_of(&[RECORD, LEFT]);
+        assert!(FULL.is_whole(br#"{"a":false,"b":123}"#));
+        assert!(FULL.is_whole(b"true"));
+        assert!(is_refused(|| Shape::any_of(&[FULL, Shape::INT])));
+        assert!(is_refused(|| Shape::any_of(&[FULL, FULL])));
+    }
+
+    #[test]
     fn two_fields_of_one_name_are_refused() {
         for (names, refused) in [
             (&["x", "xy", "yx", "", "y"][..], false),
@@ -697,7 +1146,323 @@ mod tests {
         let whole = format!("{start}7{end}");
         assert!(serde_json::from_str::<Value>(&whole).is_ok());
         assert!(shape.is_whole(whole.as_bytes()) && shape.is_cut_short(start.as_bytes()));
+        // Wrapping a depth-127 container in `nullable` or `any_of` does not add JSON nesting.
+        let boxed = Box::leak(Box::new(shape));
+        let wrapped = Shape::nullable(boxed);
+        assert!(wrapped.is_whole(b"null") && wrapped.is_whole(whole.as_bytes()));
         assert!(is_refused(|| list(shape)) && is_refused(|| record(shape)));
         assert!(serde_json::from_str::<Value>(&format!("[{whole}]")).is_err());
+        // Excessive non-container wrapper nesting fails closed at construction time.
+        let mut deep_wrap = Shape::BOOL;
+        for _ in 0..summary::MAX_WRAPPERS {
+            deep_wrap = Shape::nullable(Box::leak(Box::new(deep_wrap)));
+        }
+        assert!(deep_wrap.is_whole(b"null") && deep_wrap.is_whole(b"true"));
+        assert!(is_refused(|| Shape::nullable(Box::leak(Box::new(
+            deep_wrap
+        )))));
+        assert!(is_refused(|| Shape::any_of(Vec::leak(Vec::from([
+            deep_wrap
+        ])))));
+    }
+
+    #[test]
+    fn booleans_and_signed_ints_are_known_at_every_byte() {
+        assert_eq!(Shape::BOOL.longest(), "false".len());
+        for whole in ["true", "false"] {
+            assert!(Shape::BOOL.is_whole(whole.as_bytes()));
+            assert!(!Shape::BOOL.is_cut_short(whole.as_bytes()));
+            for end in 0..whole.len() {
+                assert!(Shape::BOOL.is_cut_short(&whole.as_bytes()[..end]));
+                assert!(!Shape::BOOL.is_whole(&whole.as_bytes()[..end]));
+            }
+        }
+        for bad in ["TRUE", "False", "tX", "truX", "false1", "null", "0"] {
+            assert!(!Shape::BOOL.is_whole(bad.as_bytes()), "{bad}");
+            assert!(!Shape::BOOL.is_cut_short(bad.as_bytes()), "{bad}");
+        }
+
+        assert_eq!(
+            Shape::INT.longest(),
+            Value::from(i64::MIN).to_string().len()
+        );
+        assert!(Shape::INT.is_cut_short(b"") && !Shape::INT.is_whole(b""));
+        assert!(Shape::INT.is_cut_short(b"-") && !Shape::INT.is_whole(b"-"));
+        for ok in [
+            "0",
+            "1",
+            "-1",
+            "42",
+            "-42",
+            "9223372036854775807",
+            "-9223372036854775808",
+        ] {
+            assert!(Shape::INT.is_whole(ok.as_bytes()), "{ok}");
+            assert!(!Shape::INT.is_cut_short(ok.as_bytes()), "{ok}");
+        }
+        for bad in [
+            "-0",
+            "-01",
+            "00",
+            "01",
+            "+1",
+            "-a",
+            "1.0",
+            "-9223372036854775809",
+            "9223372036854775808",
+        ] {
+            assert!(!Shape::INT.is_whole(bad.as_bytes()), "{bad}");
+            assert!(!Shape::INT.is_cut_short(bad.as_bytes()), "{bad}");
+        }
+        let ints = Shape::list_of(4, &Shape::INT);
+        assert!(ints.is_cut_short(b"[-") && ints.is_cut_short(b"[-1"));
+        assert!(!ints.is_cut_short(b"[-0") && !ints.is_cut_short(b"[01"));
+        assert!(ints.is_whole(b"[-9223372036854775808,0,9223372036854775807]"));
+    }
+
+    #[test]
+    fn a_cut_or_a_borrowed_remainder_ends_the_union_search() {
+        for hit in [None, Some(b",next".as_slice())] {
+            let last = core::cell::Cell::new(0);
+            let answer = choice::first(&[1, 2, 3], |&i| {
+                last.set(i);
+                if i == 1 { Err(Foreign) } else { Ok(hit) }
+            });
+            assert_eq!(answer, Ok(hit));
+            assert_eq!(last.get(), 2);
+        }
+
+        let input = b"\"abc\",next";
+        let returned = Shape::one_of(&["a", "ab", "abc"])
+            .after(input)
+            .unwrap()
+            .unwrap();
+        assert!(core::ptr::eq(returned, &input[5..]));
+    }
+
+    proptest! {
+        #[test]
+        fn matching_alternatives_agree_on_the_remainder(
+            bytes in prop_oneof![
+                written().prop_map(String::into_bytes),
+                r#"(null|true|false|-?[0-9]{1,22}|"[a-f0-9]{0,7}"|\[true,false\]|\{\})"#.prop_map(String::into_bytes),
+                prop::sample::select(&["\"é\"", "\"🐺\"", "\"ab\"", "[42]", "[\"ab\"]"])
+                    .prop_map(|s| s.as_bytes().to_vec()),
+                proptest::collection::vec(any::<u8>(), 0..64),
+            ],
+            cut: prop::sample::Index,
+            tail in proptest::collection::vec(any::<u8>(), 0..5),
+        ) {
+            const VARIANTS: &[Shape] = &[
+                Shape::nullable(&Shape::COUNT), Shape::INT, Shape::nullable(&Shape::BOOL),
+                Shape::one_of(&["a", "ab", "abc", "é", "🐺"]), Shape::text(4), Shape::hex(2),
+                Shape::list_of(2, &Shape::BOOL), Shape::list_of(3, &Shape::INT),
+                Shape::list_of(1, &Shape::text(4)), Shape::list_of(1, &Shape::one_of(&["ab"])),
+                Shape::record(&[]), RECORD,
+            ];
+            let end = cut.index(bytes.len() + 1);
+            let input = [&bytes[..end], &tail].concat();
+            let hit = Shape::any_of(VARIANTS).after(&input);
+            let mut found = false;
+            for variant in VARIANTS {
+                if let Ok(rest) = variant.after(&input) {
+                    prop_assert_eq!(hit, Ok(rest));
+                    found = true;
+                }
+            }
+            prop_assert_eq!(hit.is_ok(), found);
+        }
+    }
+
+    #[test]
+    fn nullable_and_any_of_handle_overlaps_and_bounds() {
+        assert!(is_refused(|| Shape::any_of(&[])));
+        const NULL_HEX0: Shape = Shape::nullable(&Shape::hex(0));
+        assert_eq!(NULL_HEX0.longest(), "null".len());
+        const NULL_COUNT: Shape = Shape::nullable(&Shape::COUNT);
+        assert_eq!(NULL_COUNT.longest(), Shape::COUNT.longest());
+
+        // Overlapping integer shapes: COUNT (u64) + INT (i64).
+        const NUMBER: Shape = Shape::any_of(&[Shape::COUNT, Shape::INT]);
+        assert_eq!(NUMBER.longest(), 20);
+        assert!(NUMBER.is_cut_short(b"") && NUMBER.is_cut_short(b"-"));
+        for ok in [
+            "0",
+            "42",
+            "-1",
+            "-9223372036854775808",
+            "18446744073709551615",
+        ] {
+            assert!(NUMBER.is_whole(ok.as_bytes()), "{ok}");
+        }
+        for bad in ["-0", "-9223372036854775809", "18446744073709551616"] {
+            assert!(!NUMBER.is_whole(bad.as_bytes()), "{bad}");
+            assert!(!NUMBER.is_cut_short(bad.as_bytes()), "{bad}");
+        }
+
+        // Overlapping records sharing an opening field and structurally nested prefix.
+        const SHORT: Shape = Shape::record(&[Field::always("a", Shape::BOOL)]);
+        const LONG: Shape = Shape::record(&[
+            Field::always("a", Shape::BOOL),
+            Field::always("b", Shape::INT),
+        ]);
+        const UNION: Shape = Shape::any_of(&[SHORT, LONG]);
+        assert_eq!(UNION.longest(), LONG.longest());
+        for whole in [r#"{"a":true}"#, r#"{"a":false,"b":-7}"#] {
+            assert!(UNION.is_whole(whole.as_bytes()), "{whole}");
+            for end in 0..whole.len() {
+                assert!(
+                    UNION.is_cut_short(&whole.as_bytes()[..end]),
+                    "{whole}:{end}"
+                );
+            }
+        }
+        assert!(!UNION.is_cut_short(br#"{"a":true,"c""#));
+        assert!(!UNION.is_whole(br#"{"a":true,"b":}"#));
+
+        // Nested unions with shared opening fields stay bounded at construction (`MAX_FANOUT`).
+        // 8 levels of 2-way branching reach exactly 2^8 = 256 alternatives; a 9th level (512)
+        // is refused instead of permitting exponential backtracking on shared prefixes.
+        let nest_two = |inner: Shape| {
+            let a = Shape::record(Vec::leak(Vec::from([
+                Field::always("x", inner),
+                Field::always("a", Shape::BOOL),
+            ])));
+            let b = Shape::record(Vec::leak(Vec::from([
+                Field::always("x", inner),
+                Field::always("b", Shape::BOOL),
+            ])));
+            Shape::any_of(Vec::leak(Vec::from([a, b])))
+        };
+        let mut bounded = Shape::BOOL;
+        for _ in 0..8 {
+            bounded = nest_two(bounded);
+        }
+        let shared_prefix = "{\"x\":".repeat(8) + "tr";
+        assert!(bounded.is_cut_short(shared_prefix.as_bytes()));
+        let shared_foreign = "{\"x\":".repeat(8) + "bad";
+        assert!(!bounded.is_cut_short(shared_foreign.as_bytes()));
+        assert!(!bounded.is_whole(shared_foreign.as_bytes()));
+        assert!(is_refused(|| nest_two(bounded)));
+    }
+
+    #[test]
+    fn of_algebraic_values_exactly_the_starts_are_known() {
+        const EMPTY_HEX: Shape = Shape::hex(0);
+        const SHORT_REC: Shape = Shape::record(&[Field::always("a", Shape::BOOL)]);
+        const LONG_REC: Shape = Shape::record(&[
+            Field::always("a", Shape::BOOL),
+            Field::always("b", EMPTY_HEX),
+        ]);
+        const ALGEBRAIC: Shape = Shape::record(&[
+            Field::always("ok", Shape::BOOL),
+            Field::always("opt", Shape::nullable(&Shape::one_of(&["x", "xy"]))),
+            Field::always(
+                "val",
+                Shape::any_of(&[
+                    Shape::nullable(&Shape::BOOL),
+                    Shape::one_of(&["x", "xy"]),
+                    SHORT_REC,
+                    LONG_REC,
+                ]),
+            ),
+        ]);
+        let mut wholes = BTreeSet::new();
+        for ok in ["true", "false"] {
+            for opt in ["null", "\"x\"", "\"xy\""] {
+                for val in [
+                    "null",
+                    "true",
+                    "false",
+                    "\"x\"",
+                    "\"xy\"",
+                    "{\"a\":true}",
+                    "{\"a\":false}",
+                    "{\"a\":true,\"b\":\"\"}",
+                    "{\"a\":false,\"b\":\"\"}",
+                ] {
+                    wholes.insert(
+                        format!("{{\"ok\":{ok},\"opt\":{opt},\"val\":{val}}}").into_bytes(),
+                    );
+                }
+            }
+        }
+        assert_eq!(wholes.iter().map(Vec::len).max(), Some(ALGEBRAIC.longest()));
+        let starts: BTreeSet<&[u8]> = wholes
+            .iter()
+            .flat_map(|whole| (0..whole.len()).map(|end| &whole[..end]))
+            .collect();
+        for start in &starts {
+            assert!(ALGEBRAIC.is_cut_short(start) && !ALGEBRAIC.is_whole(start));
+            for next in 0..=u8::MAX {
+                let bytes = [start, &[next][..]].concat();
+                let text = bytes.escape_ascii();
+                assert_eq!(
+                    ALGEBRAIC.is_cut_short(&bytes),
+                    starts.contains(&bytes[..]),
+                    "{text}"
+                );
+                assert_eq!(
+                    ALGEBRAIC.is_whole(&bytes),
+                    wholes.contains(&bytes),
+                    "{text}"
+                );
+            }
+        }
+    }
+
+    const ALGEBRAIC_RECORD: Shape = Shape::record(&[
+        Field::always("ok", Shape::BOOL),
+        Field::always("delta", Shape::INT),
+        Field::always("opt", Shape::nullable(&Shape::INT)),
+        Field::always(
+            "payload",
+            Shape::any_of(&[
+                Shape::BOOL,
+                Shape::INT,
+                Shape::record(&[
+                    Field::always("tag", Shape::one_of(&["a"])),
+                    Field::always("n", Shape::COUNT),
+                ]),
+                Shape::record(&[
+                    Field::always("tag", Shape::one_of(&["b"])),
+                    Field::always("note", Shape::nullable(&Shape::text(16))),
+                ]),
+            ]),
+        ),
+    ]);
+
+    fn written_algebraic() -> impl Strategy<Value = String> {
+        let opt_int = prop_oneof![
+            Just("null".to_string()),
+            any::<i64>().prop_map(|n| n.to_string())
+        ];
+        let text = prop_oneof!["\\PC{0,16}", "[\u{0}-\u{1f}\"\\\\\u{7f}é]{0,4}"]
+            .prop_map(|t| Value::from(t).to_string());
+        let opt_text = prop_oneof![Just("null".to_string()), text];
+        let payload = prop_oneof![
+            any::<bool>().prop_map(|b| b.to_string()),
+            any::<i64>().prop_map(|n| n.to_string()),
+            any::<u64>().prop_map(|n| format!("{{\"tag\":\"a\",\"n\":{n}}}")),
+            opt_text.prop_map(|note| format!("{{\"tag\":\"b\",\"note\":{note}}}")),
+        ];
+        (any::<bool>(), any::<i64>(), opt_int, payload).prop_map(|(ok, delta, opt, payload)| {
+            format!("{{\"ok\":{ok},\"delta\":{delta},\"opt\":{opt},\"payload\":{payload}}}")
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn whatever_algebraic_value_is_written_is_known_wherever_it_is_cut(
+            whole in written_algebraic(),
+        ) {
+            let whole = whole.as_bytes();
+            prop_assert!(ALGEBRAIC_RECORD.is_whole(whole) && !ALGEBRAIC_RECORD.is_cut_short(whole));
+            prop_assert!(whole.len() <= ALGEBRAIC_RECORD.longest());
+            for end in 0..whole.len() {
+                prop_assert!(ALGEBRAIC_RECORD.is_cut_short(&whole[..end]), "cut at {}", end);
+                prop_assert!(!ALGEBRAIC_RECORD.is_whole(&whole[..end]), "cut at {}", end);
+            }
+        }
     }
 }

@@ -9,6 +9,7 @@ pub const MAX_SAVED_TIMES: usize = 4096;
 
 /// A control in the displayed scene. Layer references are zero-based.
 #[derive(PartialEq)]
+#[non_exhaustive]
 pub enum ViewportControl {
     /// Bounded orbital camera and reset.
     Camera,
@@ -27,10 +28,21 @@ pub enum ViewportControl {
     Comparison(u8),
     /// Indexed playback and saved time selection, in seconds.
     Timeline {
-        /// Number of steps in the recording.
+        /// Number of steps in the recording. Each temporal mask must match.
         frames: u32,
+        /// Optional recording clock, one block per frame.
+        time_base: Option<super::TimeBase>,
         /// Finite, strictly increasing, nonnegative saved times.
         saved_times: Box<[f64]>,
+    },
+    /// A discrete selection with stable zero-based ordinals.
+    Choice {
+        /// Unique ASCII control name.
+        name: Box<str>,
+        /// Number of choices, between one and [`super::MAX_OPTIONS`].
+        options: u32,
+        /// Current ordinal.
+        selected: u32,
     },
     /// One finite scalar in the stated units.
     Parameter {
@@ -39,15 +51,16 @@ pub enum ViewportControl {
         /// Unit label.
         unit: Box<str>,
         /// Inclusive bounds.
-        range: [f32; 2],
+        range: [f64; 2],
         /// Current value.
-        value: f32,
+        value: f64,
     },
 }
 
 /// A request from a renderer. The host validates the action against the current scene.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize))]
+#[non_exhaustive]
 pub enum Action {
     /// Absolute yaw and pitch in radians.
     Orbit {
@@ -79,11 +92,12 @@ pub enum Action {
     /// Select an exact saved timestamp in seconds.
     SavedTime(f64),
     /// Set a parameter in its declared units.
-    Parameter(f32),
+    Parameter(f64),
+    /// Select a zero-based option.
+    Choice(u32),
 }
 
-/// A validated event. Native components can accept this via `From<Interaction>`
-/// on their input type, keeping the variant out of the JSON schema.
+/// A validated renderer event. Use [`ViewportScene::bind`] for solver actions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Interaction {
     control: u8,
@@ -122,9 +136,17 @@ fn scalar(layer: &RenderLayer, level: u8) -> Option<u8> {
 }
 
 impl ViewportControl {
-    pub(super) fn labels(&self) -> Option<[&str; 2]> {
+    pub(super) fn labels(&self) -> impl Iterator<Item = &str> {
+        let unit = match self {
+            Self::Parameter { unit, .. } => Some(unit.as_ref()),
+            _ => None,
+        };
+        self.name().into_iter().chain(unit)
+    }
+
+    fn name(&self) -> Option<&str> {
         match self {
-            Self::Parameter { name, unit, .. } => Some([name, unit]),
+            Self::Parameter { name, .. } | Self::Choice { name, .. } => Some(name),
             _ => None,
         }
     }
@@ -134,6 +156,15 @@ pub(super) fn validate(frame: &SceneFrame) -> Result<(), SceneError> {
     use ViewportControl::*;
     let layer = |id: u8| frame.layers.get(usize::from(id)).ok_or(SceneError::Control);
     for (index, control) in frame.controls.iter().enumerate() {
+        if let Some(name) = control.name() {
+            fields::label(name, 48)?;
+            if frame.controls[..index]
+                .iter()
+                .any(|other| other.name() == Some(name))
+            {
+                return Err(SceneError::Control);
+            }
+        }
         let valid = match control {
             Camera | Layers => true,
             Slice(id) => plane(layer(*id)?).is_some(),
@@ -141,27 +172,41 @@ pub(super) fn validate(frame: &SceneFrame) -> Result<(), SceneError> {
             Comparison(id) => matches!(layer(*id)?, RenderLayer::DualCompare { .. }),
             Timeline {
                 frames,
+                time_base,
                 saved_times,
             } => {
-                (1..=crate::view::MAX_OPTIONS).contains(frames)
+                if let Some(clock) = time_base {
+                    clock.validate(*frames)?;
+                }
+                let mut grid = *time_base;
+                for layer in &frame.layers {
+                    if let RenderLayer::ShaderMask(mask) = layer {
+                        if mask.dimensions()[2] != *frames {
+                            return Err(SceneError::Control);
+                        }
+                        if let Some(clock) = mask.time_base()
+                            && !grid.get_or_insert(clock).same_grid(clock)
+                        {
+                            return Err(SceneError::Time);
+                        }
+                    }
+                }
+                (1..=super::MAX_OPTIONS).contains(frames)
                     && saved_times.len() <= MAX_SAVED_TIMES.min(*frames as usize)
                     && saved_times.iter().all(|t| t.is_finite() && *t >= 0.0)
                     && saved_times.windows(2).all(|w| w[0] < w[1])
             }
+            Choice {
+                options, selected, ..
+            } => *options <= super::MAX_OPTIONS && selected < options,
             Parameter {
-                name,
                 unit,
                 range: [lo, hi],
                 value,
+                ..
             } => {
-                fields::label(name, 48)?;
                 fields::label(unit, 24)?;
-                lo < hi
-                    && (hi - lo).is_finite()
-                    && (*lo..=*hi).contains(value)
-                    && !frame.controls[..index]
-                        .iter()
-                        .any(|other| matches!(other, Parameter {name: n,..} if n == name))
+                lo < hi && (hi - lo).is_finite() && (*lo..=*hi).contains(value)
             }
         };
         if !valid {
@@ -183,6 +228,7 @@ impl ViewportScene {
             .ok_or(SceneError::Control)?;
         let layer = |id: u8| &frame.layers[usize::from(id)];
         let valid = match (descriptor, action) {
+            (Choice { options, .. }, Action::Choice(value)) => value < *options,
             (Camera, Action::Reset) => true,
             (Camera, Action::Orbit { yaw, pitch }) => yaw.abs() <= PI && pitch.abs() <= FRAC_PI_2,
             (Slice(id), Action::Slice(index)) => {

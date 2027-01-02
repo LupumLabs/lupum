@@ -73,6 +73,16 @@ name = "core"
 origin = "core"
 
 [[class]]
+name = "aeneas"
+origin = "package"
+packages = ["aeneas"]
+
+[[class]]
+name = "anna"
+origin = "workspace"
+prefixes = ["Anna"]
+
+[[class]]
 name = "mathlib"
 origin = "package"
 packages = ["mathlib", "batteries", "Qq", "aesop", "proofwidgets", "importGraph", "LeanSearchClient", "plausible", "Cli"]
@@ -138,6 +148,12 @@ origin = "workspace"
 prefixes = ["Minerva", "MinervaOrder", "dCBPVminus", "dCBPVplus", "DcbpvPlus", "DcbpvTopes"]
 
 # --- Source lanes (first match wins) ---
+
+[[lane]]
+name = "anna"
+origin = "workspace"
+prefixes = ["Anna"]
+allows = ["core", "mathlib", "aeneas", "anna"]
 
 [[lane]]
 name = "lupum"

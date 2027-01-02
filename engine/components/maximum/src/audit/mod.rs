@@ -11,11 +11,12 @@ pub use license::toml_license;
 use crate::input::Object;
 use alloc::{borrow::ToOwned, string::String, vec::Vec};
 use beowulf::WolfgangInspector;
+use beowulf::wolves::WolfgangConfig;
 use ci_audit::{
     CiArtifactKind, CiAuditPolicy, CiAuditRequest, CiFindingSeverity, CiVerdict, run_ci_audit,
 };
 use core::fmt;
-use lupum::{prelude::*, wolves::WolfgangConfig};
+use lupum::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// Maximum artifact or inspection text in UTF-8 bytes.
@@ -104,7 +105,7 @@ fn reserve(work: &mut Work<'_>, text: &str) -> Result<(), AuditError> {
     if text.len() > MAX_BYTES {
         return Err(AuditError::Size);
     }
-    work.charge(text.len() as u32)
+    work.charge(text.len() as u64)
         .map_err(|_| AuditError::Budget)?;
     if text.trim().is_empty() {
         return Err(AuditError::Empty);
@@ -112,24 +113,8 @@ fn reserve(work: &mut Work<'_>, text: &str) -> Result<(), AuditError> {
     Ok(())
 }
 
-impl Component for Inspect {
-    type State = ();
-    type Input = Object<Text>;
-    type Output = Inspection;
-    type Error = AuditError;
-
-    fn manifest() -> Result<Manifest, DefinitionError> {
-        manifest("lupum.audit.inspect")
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), Inspection>, AuditError> {
-        let Event::Run(Object(input)) = event else {
-            return Err(AuditError::Control);
-        };
+impl Inspect {
+    fn measure(input: &Text, work: &mut Work<'_>) -> Result<Inspection, AuditError> {
         reserve(work, &input.text)?;
         let inspector = WolfgangInspector::new(WolfgangConfig {
             mask_emails: true,
@@ -141,41 +126,26 @@ impl Component for Inspect {
         if report.scan_truncated {
             return Err(AuditError::Inspection);
         }
-        Ok(Step::new(
-            (),
-            Inspection {
-                blocked: report.blocked,
-                total_redactions: report.redactions.len(),
-                total_findings: report.findings.len(),
-            },
-        ))
-    }
-
-    fn view(visible: &Inspection, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Blocked", u8::from(visible.blocked).into())?;
-        frame.metric("Redactions", visible.total_redactions as f64)?;
-        frame.metric("Findings", visible.total_findings as f64)
+        Ok(Inspection {
+            blocked: report.blocked,
+            total_redactions: report.redactions.len(),
+            total_findings: report.findings.len(),
+        })
     }
 }
 
-impl Component for Code {
-    type State = ();
-    type Input = Object<Artifact>;
-    type Output = Report;
-    type Error = AuditError;
+measurement!(Inspect, Object<Text>, Inspection, AuditError);
+
+impl Operation for Inspect {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
-        manifest("lupum.audit.code")
+        manifest("lupum.audit.inspect")
     }
+}
 
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), Report>, AuditError> {
-        let Event::Run(Object(input)) = event else {
-            return Err(AuditError::Control);
-        };
+impl Code {
+    fn measure(input: &Artifact, work: &mut Work<'_>) -> Result<Report, AuditError> {
         reserve(work, &input.content)?;
         if input.content.lines().count() > MAX_LINES {
             return Err(AuditError::Size);
@@ -205,23 +175,24 @@ impl Component for Code {
                 line: finding.line,
             })
             .collect();
-        Ok(Step::new(
-            (),
-            Report {
-                kind: audit.kind,
-                verdict: audit.verdict,
-                blocker_count: audit.blocker_count,
-                warning_count: audit.warning_count,
-                findings,
-                omitted_findings,
-            },
-        ))
+        Ok(Report {
+            kind: audit.kind,
+            verdict: audit.verdict,
+            blocker_count: audit.blocker_count,
+            warning_count: audit.warning_count,
+            findings,
+            omitted_findings,
+        })
     }
+}
 
-    fn view(visible: &Report, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Blockers", visible.blocker_count as f64)?;
-        frame.metric("Warnings", visible.warning_count as f64)?;
-        frame.metric("Findings omitted", visible.omitted_findings as f64)
+measurement!(Code, Object<Artifact>, Report, AuditError);
+
+impl Operation for Code {
+    type Input = Self::Action;
+
+    fn manifest() -> Result<Manifest, DefinitionError> {
+        manifest("lupum.audit.code")
     }
 }
 
@@ -236,8 +207,6 @@ pub enum AuditError {
     Kind,
     /// Inspection failed or was truncated.
     Inspection,
-    /// No controls are available.
-    Control,
     /// Work budget too low for a complete scan.
     Budget,
 }
@@ -249,7 +218,6 @@ impl fmt::Display for AuditError {
             Self::Size => "audit input exceeds limits",
             Self::Kind => "unsupported audit reader",
             Self::Inspection => "incomplete inspection",
-            Self::Control => "unexpected control",
             Self::Budget => "insufficient audit budget",
         })
     }

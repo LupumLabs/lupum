@@ -4,31 +4,17 @@
 //! IDs and checks policy-approved receipts against independent evidence.
 //! Neither a proposal nor a guest-supplied score is a verification event.
 
-use alloc::{
-    collections::{BTreeMap, btree_map::Entry},
-    vec::Vec,
+use alloc::collections::{BTreeMap, btree_map::Entry};
+use core::{
+    fmt,
+    num::{NonZeroU16, NonZeroU64},
 };
-use core::{fmt, num::NonZeroU16};
 
-pub use lupo;
-use lupo::loup::pipeline::{MAX_SCORE_BPS, MIN_SCORE_BPS};
-pub use lupo::loup::{EpisodeId, ValidatedName, VerifierSignal};
-use lupo::{GroupAdvantageReport, OptimizerError, RolloutReward};
+use crate::rlvr::{AdvantageError, GroupAdvantageReport};
+use crate::rlvr::{EpisodeId, ValidatedName, Verdict, VerifierSignal};
 
 use super::{Receipt, Revision, Rollout};
-use crate::{Component, Manifest};
-
-/// A host verifier's proposed assessment. A hard pass and a graded reward
-/// are independent. Out-of-range scores are refused before recording.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Verdict {
-    /// Hard verification result.
-    pub passed: bool,
-    /// Signed integer reward from -10,000 through 10,000.
-    pub score_bps: i32,
-    /// Work spent on verification alone.
-    pub cost_work: u64,
-}
+use crate::{Manifest, Operation};
 
 /// Bounded observations for one task. The verifier never receives a
 /// component, private state, a pending settlement or the original request.
@@ -67,7 +53,7 @@ where
     /// Score an exact current revision once, even across groups. A verifier
     /// refusal records nothing and permits a retry. No text from the receipt
     /// or verifier crosses into the signal.
-    pub fn score<C: Component>(
+    pub fn score<C: Operation>(
         &mut self,
         episode: EpisodeId,
         rollout: &mut Rollout<C>,
@@ -93,13 +79,10 @@ where
             return Err(ScoreError::Full);
         }
         let verdict = (self.verify)(receipt).map_err(ScoreError::Verifier)?;
-        if !(MIN_SCORE_BPS..=MAX_SCORE_BPS).contains(&verdict.score_bps) {
-            return Err(ScoreError::Reward);
-        }
         let signal = VerifierSignal::new(
             self.verifier.clone(),
             verdict.passed,
-            verdict.score_bps,
+            verdict.score_bps(),
             verdict.cost_work,
             "",
         );
@@ -115,23 +98,36 @@ where
             .map(|(rev, signal)| (rev, signal))
     }
 
-    /// Compute GRPO and RLOO advantages over the admitted episodes. This
-    /// does not create model responses, route choices or billing records.
-    pub fn advantages(&self) -> Result<GroupAdvantageReport, OptimizerError> {
-        let rewards: Vec<_> = self
-            .observations
-            .iter()
-            .map(|(&episode_id, (_, signal))| RolloutReward {
-                episode_id,
-                score_bps: signal.score_bps(),
-            })
-            .collect();
-        lupo::compute_group_advantages(self.task.clone(), &rewards)
+    /// Compute GRPO and RLOO advantages. A pass always outranks a failure.
+    /// Scores are preserved when the two ranges are already disjoint and ordered.
+    pub fn advantages(&self) -> Result<GroupAdvantageReport, AdvantageError> {
+        self.report(None)
+    }
+
+    /// Deduct one basis point per complete unit of verifier work before
+    /// gating. The recorded signal stays unchanged.
+    pub fn advantages_with_cost(
+        &self,
+        work_per_bp: NonZeroU64,
+    ) -> Result<GroupAdvantageReport, AdvantageError> {
+        self.report(Some(work_per_bp))
+    }
+
+    fn report(&self, rate: Option<NonZeroU64>) -> Result<GroupAdvantageReport, AdvantageError> {
+        crate::rlvr::advantages(
+            &self.task,
+            self.observations
+                .iter()
+                .map(|(&id, (_, signal))| (id, signal.into())),
+            rate,
+        )
     }
 }
 
 /// No observation or scoring right was consumed by this refusal.
+/// Diagnostics and source chains shield private verifier payloads.
 #[derive(PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScoreError<E> {
     /// The rollout belongs to a different operation.
     Operation,
@@ -145,8 +141,6 @@ pub enum ScoreError<E> {
     Full,
     /// The host verifier could not establish a verdict.
     Verifier(E),
-    /// The proposed score exceeds the signed basis-point range.
-    Reward,
 }
 
 impl<E> fmt::Display for ScoreError<E> {
@@ -158,7 +152,6 @@ impl<E> fmt::Display for ScoreError<E> {
             Self::Duplicate(_) => "duplicate episode",
             Self::Full => "task group full",
             Self::Verifier(_) => "verification refused",
-            Self::Reward => "reward out of range",
         })
     }
 }

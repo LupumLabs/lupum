@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 const MAX_PARAMETERS: usize = u32::BITS as usize;
 const MAX_LIST_BYTES: usize = 8192;
 
-/// The JSON type checked by the adapter. Component decoding further
+/// The JSON type checked by the adapter. Operation decoding further
 /// constrains numerical ranges, strings and nested structures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ParameterType {

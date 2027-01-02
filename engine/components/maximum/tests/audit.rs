@@ -3,8 +3,7 @@
 
 mod support;
 
-use lupum::view::Layer;
-use lupum::{Capability, CapabilitySet, Component, RolloutError};
+use lupum::{Capability, CapabilitySet, Operation, RolloutError};
 use maximum::audit::{
     AuditError, Code, Inspect, MAX_BYTES, MAX_FINDINGS, MAX_LINES, Report, ci_audit::CiVerdict,
 };
@@ -29,7 +28,8 @@ fn an_auditor_cannot_override_admission_or_infer_provenance_from_a_marker() {
     let current = inspect
         .prepare(r#"{"text":"[REDACTED:CARD]"}"#)
         .unwrap()
-        .commit();
+        .commit()
+        .unwrap();
     let revision = current.revision().clone();
     assert_eq!(
         serde_json::from_str::<Value>(current.json()).unwrap()["total_redactions"],
@@ -55,19 +55,11 @@ fn an_auditor_cannot_override_admission_or_infer_provenance_from_a_marker() {
 fn inspection_exposes_counts_without_spans_or_source() {
     let mut inspect = rollout::<Inspect>(());
     let input = json!({"text":"private@example.org ".repeat(100)}).to_string();
-    let receipt = inspect.prepare(&input).unwrap().commit();
+    let receipt = inspect.prepare(&input).unwrap().commit().unwrap();
     let report: Value = serde_json::from_str(receipt.json()).unwrap();
     assert_eq!(
         report,
         json!({"blocked":false,"total_redactions":100,"total_findings":0})
-    );
-    assert_eq!(
-        inspect.scene().layers(),
-        &[
-            Layer::Metric("Blocked", 0.0),
-            Layer::Metric("Redactions", 100.0),
-            Layer::Metric("Findings", 0.0)
-        ]
     );
 }
 
@@ -87,7 +79,7 @@ fn all_explicit_readers_apply_fixed_rules_and_withhold_diagnostics() {
         ),
     ] {
         let args = json!({"kind":kind,"content":content}).to_string();
-        let receipt = code.prepare(&args).unwrap().commit();
+        let receipt = code.prepare(&args).unwrap().commit().unwrap();
         let report: Value = serde_json::from_str(receipt.json()).unwrap();
         assert_eq!(report["kind"], kind);
         assert_eq!(report["verdict"], "fail");
@@ -102,13 +94,22 @@ fn the_verdict_includes_every_finding_beyond_the_evidence_limit() {
     let mut code = rollout::<Code>(());
     let content = "axiom excerpt : True\n".repeat(MAX_LINES);
     let input = json!({"kind":"lean_source","content":content}).to_string();
-    let first = code.prepare(&input).unwrap().commit().json().to_owned();
+    let first = code
+        .prepare(&input)
+        .unwrap()
+        .commit()
+        .unwrap()
+        .json()
+        .to_owned();
     let report: Report = serde_json::from_str(&first).unwrap();
     assert_eq!(report.verdict, CiVerdict::Fail);
     assert_eq!(report.blocker_count, MAX_LINES);
     assert_eq!(report.omitted_findings, MAX_LINES - MAX_FINDINGS);
     assert_eq!(report.findings.len(), MAX_FINDINGS);
-    assert_eq!(code.prepare(&input).unwrap().commit().json(), first);
+    assert_eq!(
+        code.prepare(&input).unwrap().commit().unwrap().json(),
+        first
+    );
     let excess = json!({"kind":"lean_source","content":content+"--"}).to_string();
     assert!(matches!(
         code.prepare(&excess),
@@ -119,10 +120,6 @@ fn the_verdict_includes_every_finding_beyond_the_evidence_limit() {
             .unwrap(),
     );
     assert_eq!(code.receipt().unwrap().json(), first);
-    assert_eq!(
-        code.scene().layers()[0],
-        Layer::Metric("Blockers", MAX_LINES as f64)
-    );
 }
 
 #[test]
@@ -145,7 +142,8 @@ fn callers_cannot_override_policy_or_send_positional_or_oversized_inputs() {
     inspect
         .prepare(&json!({"text":text}).to_string())
         .unwrap()
-        .commit();
+        .commit()
+        .unwrap();
     for args in [
         json!({"text":text+"x"}),
         json!({"text":""}),
@@ -165,7 +163,7 @@ proptest! {
         let args = json!({"kind":kind,"content":format!("privateSentinel {text}")}).to_string();
         match code.prepare(&args) {
             Ok(pending) => {
-                let receipt = pending.commit();
+                let receipt = pending.commit().unwrap();
                 let report: Report = serde_json::from_str(receipt.json()).unwrap();
                 prop_assert!(report.findings.len() <= MAX_FINDINGS);
                 prop_assert!(!receipt.json().contains("privateSentinel"));

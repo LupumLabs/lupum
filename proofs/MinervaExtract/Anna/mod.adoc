@@ -1,0 +1,598 @@
+= Module: MinervaExtract.Anna
+
+The `Anna` target checks binary and JSON prefix decisions, format
+discrimination and log framing. It depends only on its own modules, Lean core,
+Mathlib and Aeneas. The entire target uses `autoImplicit = false`.
+
+== Scope
+
+`root.rs` mounts unmodified modules from `anna/src`. The hash manifest
+lists the source files alongside the extraction root and capture pins.
+`Types.lean` and `Funs.lean` are unedited generator output. The results
+assume the Charon and Aeneas translations and their standard machine models.
+Every public theorem has an exact axiom guard.
+
+* `Intervals` proves the BE quotient and LE residue tests equivalent to the
+  existence of a byte suffix of the missing width. The LE witnesses lie in
+  a single residue class.
+* `Budgets` projects a total size interval onto a field, consumes a known
+  width and strips a header. Each resulting count has a compatible suffix,
+  provided sizes on the chosen tag path fill their intervals.
+* `Words` proves the extracted decoder and integer reader correct for zero
+  through the full word width of input, for widths one through eight. Its
+  `length_cut` theorem connects a partial length to the existence of both
+  a concrete suffix and compatible field and tail sizes in the frame.
+* `Flags` proves the mask check for either byte order, including empty
+  input at width eight. A cut admits a suffix with every unseen bit clear.
+  No suffix can repair an observed forbidden bit.
+* `Lengths` checks an entire header, including any visible part of the
+  bitwise complement. Both words must agree with one in-range payload
+  count. Only a complete header returns that count, without narrowing loss.
+* `Starts` proves exact first-byte projection of bounded integers in both
+  byte orders, including a wrapping low byte. The extracted disjointness
+  loop rules out every shared nonempty prefix for a pair of tables that
+  cover their respective languages.
+* `Heads` proves exact tables for flag words and compact JSON token
+  classes. It composes the extracted operations over tagged cases, frame
+  length intervals and records with empty fields. A certificate for a
+  language also covers every restriction of that language.
+* `Routes` proves exact tag-block routing, unique mixed-radix digits,
+  slice-bounded addition and gap-free size intervals on a path.
+* `Branches` connects those offsets to the extracted case loop shared
+  by the verifier and symbolic writer. It returns the declared tag,
+  the actual child and its local index, or rejects an out-of-range path.
+* `Expansion` proves the reverse-order copies and additions used by the
+  const walk. Products and unions preserve the strided slot invariant.
+  The interval in each slot equals the input interval plus the interval
+  for that path in the scanner.
+* `Paths` proves prefix-freeness and path uniqueness after erasing
+  deferred checks. A prefix that can verify on any path can be spliced
+  into a located path while preserving its path index, length and ceiling.
+* `Search` proves termination and the exact whole, strict prefix and
+  foreign cases of the extracted `within` loop. This includes trailing
+  bytes, the single-path shortcut and an unsuccessful verification.
+* `Fields` proves that untrimmed integer, flag and opaque reads obey
+  the local scan contract. Trailing bytes belong to the next field.
+  `Prefixes.literal_read` proves the same for literal fields.
+* `Records` composes those contracts for the extracted mixed-radix
+  record loop. Prefix-free fields with gap-free intervals give exact
+  reads under a compatible budget. Even empty fields make progress.
+  The extracted size loop follows the same digits and sums both
+  endpoints without overflow before reading any fields.
+* `Nodes` ties the extracted size and read dispatch to the search
+  theorem using only the delegations of the Rust driver. `Leaves`
+  constructs this certificate for literals, arbitrary bytes, integers
+  and flags, including their locate and verify behavior.
+* `Headers` and `Selectors` connect a partial header to a full
+  ordinary or complemented selector. `Packets` lifts a body reader for
+  the declared size to a read of the whole field. A header cut has a
+  concrete body completion within the enclosing budget.
+* `Wrapped` derives the full scan certificate for a frame from
+  its child's certificate. Both header encodings preserve path numbers
+  and limit the body to the exact count before reading it.
+* `Counted` proves the same certificate for byte strings. Locating
+  checks the declared size, while verification also checks the visible
+  payload. Both passes leave trailing fields untouched.
+* `Products` composes the field certificates for record sizes and
+  reads. It assumes the driver delegates to the record dispatch, the
+  cached bounds and path count match the field sums and path product,
+  and the combined maximum fits a slice. The first field varies fastest.
+  The singleton fast path keeps the exact interval.
+* `Choices` connects distinct tag bytes to their declaration-order
+  path blocks. `Tags` checks the size and read dispatch for that same
+  child and its local path, including a cut before the tag.
+* `Construct` closes all eight dispatch arms by induction on finite
+  layouts. For any eligible path with a non-foreign location, verification
+  and finishing on that path give the same answer as the full search.
+* `Limits` checks the const counters on every child inclusion. A record
+  multiplies path counts, a tagged union adds them and a frame keeps
+  its child's count. Each use adds the child's entire node count.
+  The checks enforce at most 256 paths, 1024 nodes, 32 compound
+  levels and 16 frame levels. Arithmetic fits even on a rejected step.
+* `LeafBounds` checks fixed widths, integer ranges, flag masks,
+  byte counts and alphabet lengths. For the public payload choices
+  it derives `Payloads.Live` and exact sizes including the length word.
+  Successful checks and matching stored projections supply the leaf
+  cases of `Construct.Built`.
+* `FrameBounds` proves that a payload fits its length word and the
+  complete frame fits a slice exactly when both size checks pass.
+  Given the stored projections and a built child with valid counters,
+  a successful wrap supplies the frame premises of `Construct.Built`.
+* `RecordBounds` folds the extracted initializer and field update over
+  a Lean list in declaration order. Given valid child summaries, it
+  proves exact acceptance by total size, node sum, path product and
+  child heights, including the empty record. With a `Construct.Built`
+  certificate for each child and matching stored projections, a
+  successful fold yields the `Products.Chain` and the record certificate.
+* `TagBounds` folds the extracted tag updates over a Lean list.
+  Given valid child summaries, it checks nonempty distinct tags,
+  path sums, node and height limits, payload extrema and room for
+  the tag. With built children and matching stored projections, a
+  successful fold supplies `Choices.Family` and the tag certificate.
+* `Marks` checks the const loops that mark leading tags in the first-byte
+  table and project path lengths. `Leading` proves exact first-byte sets
+  for literals, arbitrary bytes, integers, flags and counted fields
+  using the same layout language as the scanner.
+* `Carriers` verifies skipping empty record fields and the existence
+  of a value behind every tag. `Slots` projects the union of the path
+  intervals, including gaps and either kind of frame header.
+* `Lookup` relates the extracted first-byte dispatch to the two-pass
+  scanner. Given the Rust driver's child references and the correct
+  path slots, a set bit is equivalent to admission of that single byte.
+  Two binary tables are disjoint exactly when no shared nonempty input
+  is admitted by the two scans.
+* `Columns` proves const record expansion defers just the single-path
+  fields. It checks block endpoints, the stride used for branching
+  children and the remaining size margin after a block is filled.
+* `Deferred` proves that delaying singleton widths preserves path
+  numbering and every attainable size. `Spread` composes the record
+  cursor with the final in-place addition for any valid input stride,
+  using declaration-order traversal and the child expansion contracts.
+* `Blocks` links the last case's index to its declaration-order
+  offset. `Reverse` composes the extracted block copies with child
+  expansion. The last input copy goes to its own location and every
+  earlier case retains its original inputs.
+* `Shifts` proves that a shared tag or frame header advances all
+  path intervals by the same width. `Sizing` composes the extracted
+  expansion dispatch with the record and tag walks.
+* `Scratch` derives the occupied entries of the 256-slot buffer from
+  the same construction that certifies the scanner. It discharges
+  the slot premise of `Lookup` and proves the binary separation
+  equivalence with no assumed agreement between tables and scans.
+* `Construction` composes the leaf, frame, record and tag results.
+  A finite history of successful checks with matching stored nodes
+  gives `Construct.Built` at depth 33, including the final leaf.
+  Given the driver projections below, each such root has exact
+  recognition at any byte ceiling and agreement of every populated
+  const slot with runtime sizing. If every node of the source was
+  constructed this way, the path bound required by `Scratch` follows
+  for first-byte separation as well.
+* `KeyChecks` verifies the const byte scans for names and keys. For
+  Rust strings, valid UTF-8 within the slice limit, the escape check
+  gives exactly `Alternatives.Plain`. Checking each pair of record
+  fields succeeds exactly when their name bytes are distinct.
+* `ShapeLimits` checks the initial budgets, child updates and wrapper
+  steps. A declaration-order Lean fold takes the maximum child depth
+  and wrapper count, and either the maximum fanout for a record or
+  the sum for a union. Each accepted update stays within 256 choices.
+  Only lists and records add JSON depth, at most 127. All four
+  compound constructors add a wrapper, at most 255.
+* `ShapeSummary` verifies the cached opener fold and widths of leaves,
+  names, alternatives and nullable values. `ContainerWidths` accounts
+  for list separators and optional record fields. The longest width is
+  an attained upper bound after saturation at `usize::MAX`. When marked
+  fixed, every spelling that fits a Rust slice has that exact length.
+* `Tokens` verifies the opening classes selected by each JSON kind.
+  `Spellings` proves that the resulting table is exact for compact
+  values, including optional fields, nullable shapes and alternatives.
+  It assumes nonempty name and variant sets, declaration-order field
+  projections and a const cache that combines child masks by bitwise
+  union. The grammar quotes names and keys directly, as permitted by
+  the constructors' check that no escaping is needed.
+* `Admission` proves the JSON opener check skips impossible inputs and
+  preserves the call on every in-bounds prefix of a writer spelling.
+  `Discrimination` rules out shared nonempty admissions for disjoint
+  tables across all binary and JSON pairings. This direction does not
+  require correctness of the external recursive JSON shape matcher.
+* `Ascii` proves the block reduction detects exactly ASCII and bounds
+  each lookahead to the next 128 bytes or the remaining suffix.
+* `Utf8` proves the byte loop against the scalar ranges of RFC 3629.
+  Each block preserves exactly the possible continuations. An ASCII
+  block can be skipped only at a scalar boundary.
+  A field with room for `n` more bytes admits exactly the prefixes that
+  extend to whole text with `n` bytes. Zero means whole and three allows
+  any completable prefix. A partial scalar must fit from its lead byte.
+  Shapes preflight the input so malformed text never reaches competing
+  JSON variants.
+* `Payloads` proves byte runs and RFC 3629 scalar sequences admit
+  exactly the prefixes that can fill a declared payload. `Encodings`
+  checks word widths, byte order and the ordinary or complemented
+  header reader called by the extracted binary dispatch.
+* `Stack` proves the packed JSON container stack agrees with a list of
+  array and object markers. It preserves all bits up to depth 127 and
+  leaves the stack intact on overflow, underflow and mismatched closure.
+* `Numbers` proves the decimal scanner against the compact JSON grammar,
+  including cuts at signs, points and exponents and the first unconsumed
+  container delimiter. Each run skips exactly the contiguous digits in
+  an integer, fraction or exponent, excluding a leading zero.
+* `Integers` proves the separate shape readers against the compact
+  `u64` and `i64` spellings of `Numerals`. They consume the maximal
+  digit run or reject it. Only empty input and a lone signed minus
+  need more bytes. The first non-digit stays with the caller.
+  The accumulator bounds the loop by 20 decimal places. The outer
+  shape reader still checks UTF-8 across the input.
+* `ShapeReads` relates those readers to a value and its remaining
+  bytes. Two writer spellings can extend one another only by digits.
+  This rules out conflicting cuts and different remainders for matches
+  on the same input. It uses `Writers.Limits` and `Spellings.Built`.
+* `ScalarReads` and `HexReads` verify the exact returned suffix for
+  text, booleans, nullable values and fixed lowercase hex. `FlatReads`
+  accounts for a leading literal before a nonnumeric continuation.
+* `NumericPrefixes` shows why a digit run at EOF is already whole.
+  `ShapeRecognition` verifies UTF-8 preflight and classifies a prefix
+  of a writer as cut only if the input is not itself a whole value.
+  These results use exact child reads and the agreement above.
+* `Continuation` proves that a nondigit delimiter separates the
+  returned value from a list or record tail. `ListEntries` and
+  `ListReads` verify the bounded loop against `Lists.ListOf`,
+  including an empty list, an exhausted bound and a trailing comma.
+* `UnionReads` proves the loop shared by `any_of` and `one_of`
+  returns the first match or rejects every choice. Given exact child
+  or quoted-name reads, it recognizes the union of their spellings.
+* `Keys` proves literal and quoted-name reads and discharges the
+  quoted-name premise for `one_of`. It checks the optional comma,
+  quoted field name and colon before any field value is read.
+* `FieldReads` proves one field decision against `Spellings.Members`.
+  For the constructor's distinct keys, a complete key commits to that
+  value. A proper prefix is a cut. Only a mismatched optional field
+  may be skipped with the input and comma unchanged. `RecordReads`
+  threads that decision through every field, consumes the closing
+  brace and returns the exact suffix given the child reads.
+* `ShapeConstruction.Made` records successful assembly from the
+  extracted key, budget, opener and width steps. It entails the
+  writer bounds, distinct keys, populated alternatives and child
+  invariants used by the readers.
+* `ShapeDriver` applies the extracted dispatcher at each node.
+  Every child decreases the wrapper count. From a construction
+  history it proves exact suffixes, whole and cut classification
+  and admission with the cached size and opening filters.
+* `Scalars` proves the untrimmed reader consumes exactly the first
+  Unicode scalar. A following invalid byte belongs to the next read.
+* `Escapes` proves the compact grammar for the seven short escapes and
+  the lowercase numeric escapes of the other control characters.
+* `Characters` proves one JSON character is read exactly and cannot be
+  a strict prefix of another spelling. A raw quote is never a character.
+* `Strings` proves exact quoted reads with a finite character budget
+  or no bound. At the limit, a closing quote still fits.
+* `Atoms` proves the scalar dispatcher and the split into a complete
+  number, quoted string or reserved word and a container continuation.
+  An exact key read can also be followed by a colon.
+* `Grammar` specifies finite derivations of compact JSON objects at most
+  127 containers deep. Every unfinished container can be closed.
+* `Steps` proves the extracted transition preserves strict-prefix
+  recognition. A success advances within the input. Cuts and rejections
+  leave the stack unchanged.
+* `Syntax` proves every object is UTF-8. No nonempty suffix can extend
+  a whole object to a different object.
+* `Objects` proves termination and exactness of the object loop and
+  `cut_short`. For any opening the common bytes must agree. If the
+  opening can start a compact object, acceptance is equivalent to a
+  nonempty completion of the input to an object with that opening.
+  Adding a UTF-8 preflight before the object loop preserves its result.
+* `Geometry` proves the exact conditions for constructing a layout.
+  Both frame bounds and every admitted payload with its header and
+  trailer fit a Rust slice on 32-bit and 64-bit targets. The reader
+  checks the payload ceiling before narrowing the wire length.
+* `Wire` proves that a partial header passes its length check exactly
+  when some full header starting with those bytes fits the configured
+  ceiling. Once the header is complete, the EOF and streaming checks
+  agree. The width also bounds the length on the wire.
+* `Frames` proves exact classification through the end of the trailer.
+  The buffered transfer takes just the bytes up to its target. No cut
+  of a valid frame can be reported as a complete frame, even of a
+  different length.
+* `Positions` proves the shared increments count a complete frame or
+  a line including its newline. Both counters saturate at the u64 limit.
+* `Control` proves the extracted verifier dispatch uses the current
+  position and exact frame bytes. Acceptance advances the counters
+  and leaves the suffix unread. Rejection preserves the counters and
+  discards the suffix. Corruption is interior exactly when some byte
+  follows the rejected frame. An overlength error persists. A torn
+  tail requires a pending prefix, compatible length and caller approval.
+* `Chunks` proves unique, terminating consumption of a stream of
+  prefix-free records and overlength witnesses. The two-chunk law
+  preserves the ordered events, counters, pending bytes, unread
+  error suffix and interior-corruption bit. Conservation accounts for
+  every input byte. Only emitted records contribute to either counter.
+* `FrameStream` instantiates that law for binary frames. The direct
+  boundary, split header and buffered body steps implement the same
+  first-record relation. Verification is a fixed predicate of position
+  and frame bytes.
+* `FrameEnd` proves both EOF callbacks are reached only for a pending
+  prefix with a possible wire length. The fallible check propagates
+  the caller's error separately from an oversized header. The boolean
+  adapter preserves all prior outcomes. A stream suffix is torn
+  exactly when it is pending, admits a strict geometric completion
+  through the trailer and passes the caller's check.
+* `FrameSpot` locates a coupled frame among fixed-width siblings
+  on every encoding of a constructed binary shape. `FrameLocate`
+  verifies the extracted record loop and shallow dispatch.
+  `FramingBridge` applies the reader's offset, word, byte order,
+  header and trailer checks. For `finish_shape` a torn tail needs
+  a single strict completion satisfying both the bounded shape
+  and the reader's wire geometry.
+* `Growth` proves exact reservation sizes for bounded appends.
+  Growth requests fit the effective ceiling, including at the signed
+  slice limit. After reservation the extracted vector write produces
+  exactly the held bytes followed by the incoming piece.
+* `Lines` proves exact and unique decisions for the bounded scan.
+  The first LF terminates a line, including an exact fit. Without LF,
+  exactly one byte beyond the ceiling witnesses overflow.
+* `Resync` proves the extracted slice split returns the bytes to keep
+  and the exact unread suffix. Sticky overflow advances nothing.
+  Draining with the unused budget preserves the result across chunks.
+  Recovery advances through the first LF. An idle drain leaves the
+  input and state unchanged.
+* `Tails` connects the line buffer and overflow state to the extracted
+  EOF policy. Only a pending nonempty suffix reaches the supplied predicate.
+  A sound strict-prefix check for a prefix-free language cannot mark a whole
+  value torn. For JSON, even an object with extra bytes cannot be torn.
+* `LineStream` connects the extracted line cuts, sticky state and
+  counter updates to the stream law. Delivered bytes exclude LF while
+  offsets count it. Pending lines fit and have no LF. An overlong line
+  leaves exactly the unread suffix for any subsequent drain.
+* `Eof` lifts the chunk laws to both final results for a fixed tail
+  predicate. Its buffer view ignores retained bytes after delivery
+  and requires a nonempty buffer while waiting for a payload.
+  `Eof.from_boundary` proves that the extracted `NeedBody` decision
+  supplies this view and that the complete header is present.
+* `LineCalls` derives the logical tail from traces of the extracted
+  line splits, vector writes and position updates. From a valid cursor
+  under the effective ceiling every input slice has a finite trace. Splitting it
+  preserves deliveries, positions, unread bytes and the EOF result
+  across direct and buffered reads. A split line selects the buffer
+  exactly when there were pending bytes. Retaining that buffer for
+  `next_line` and emptying it for `take_line` give the same reset,
+  subsequent reads and EOF result. Rust owns the allocation transfer.
+* `Transfers` proves each buffered fill writes the selected prefix
+  and leaves the exact suffix. A short fill consumes the entire offer.
+  A completed header may require a second fill, even one of zero bytes.
+  The two steps determine a complete frame, an oversized declaration
+  or the next buffer and its pending target.
+* `FrameReads` derives the direct read from the extracted header step
+  and any required fill. A direct oversized header consumes exactly its
+  width. A buffered header has already been consumed. A complete direct
+  frame and its suffix stay separate until verification. Every delivery
+  consumes at least one byte of the offered slice.
+* `FrameCalls` lifts reads, verifier dispatch and cursor updates to
+  finite traces for every offered slice. Splitting input preserves the
+  ordered verifier calls, including the position and bytes of a final
+  rejected frame. Later offers can make the rejection interior without
+  causing another call. An oversized header leaves its suffix unread.
+  Splitting also preserves deliveries, the logical tail and the result
+  of a fixed fallible tail check.
+* `Overlap` proves the extracted common-prefix algebra represents the
+  two unbounded maxima using saturating arithmetic. Only the observable
+  result is capped at the signed slice limit.
+* `Pairs` relates the maxima to concrete byte strings and proves that
+  the capped prefix is attained. An equal empty value and the absence
+  of any equal value have distinct meanings.
+* `Join` proves choice and concatenation preserve exact maxima. Where
+  one value starts a longer one, the first following byte must differ
+  from the next byte of the longer value.
+* `Numerals` verifies the boolean and integer pair formulas against
+  compact decimal bytes within each 64-bit domain. Signed and unsigned
+  integers share at most 19 bytes, attained by a nonnegative integer.
+* `Repeat` proves exact saturated products for unbounded sizes.
+* `TextBound` and `Hex` prove the text and hex pair formulas for
+  the compact string grammar. Six-byte control escapes attain the
+  text bound. A hex character always consumes a single byte.
+* `Names` and `NameHex` prove bytewise comparisons of raw names
+  and keys against other names and fixed widths of lowercase hex.
+  A shared prefix may end inside a scalar. The constructors exclude
+  raw quotes, so a longer name cannot match a closing quote.
+* `Plain` and `NameText` relate the byte index in a plain name
+  to its scalar count. Every common prefix stops by the closing
+  quote of the last permitted character, with an attained maximum.
+* `Syntax.element_limit` rules out a longer JSON element absorbing
+  a delimiter. `ListGrammar` and `Lists` derive exact list overlap
+  from the grammar with independent caps. A zero cap skips the item
+  comparison. Otherwise one exact comparison of the child languages
+  suffices, including when shared prefixes outgrow equal whole items.
+* `Work` proves the exact remaining budget or exhaustion after any
+  sequence of charges. Retrying the same charges with more units
+  preserves a successful answer. The extracted result check rejects
+  an exhausted search even if it supplies a partial estimate.
+* `Classes` and `Intersection` verify every byte predicate,
+  set scan, inclusive interval and full-domain intersection. Empty
+  sets and inverted ranges have no witnesses.
+* `Rows` and `ScalarClass` check the extracted SCALARS table
+  against RFC 3629. A class admits a multibyte scalar of a requested
+  width exactly when the scan finds a matching row.
+* `Residues` and `Tiles` connect all seven nonempty sets of multibyte
+  widths to the lengths of concrete RFC 3629 text over a non-ASCII class.
+  `Bulk` and `Advance` prove the least-width decision and cancellation
+  near the end of a run. Every prefix length is preserved for the
+  same remaining-distance continuation, allowing up to three bytes
+  of a scalar before the next field.
+* `Fringe` proves that continuation model exact for two concrete runs
+  of bytes followed by arbitrary fixed suffixes. Shortening both runs
+  by a bulk skip preserves every attainable common-prefix length after
+  subtracting the skip, including cuts inside a scalar.
+* `Alternatives` and `Enumeration` prove both maxima for the extracted
+  fold over nonempty sets of plain names, including the Cartesian
+  product of two sets. `Pairing` verifies comparison selection after
+  wrapper expansion. It uses compact JSON syntax for list items and
+  delegates overlap only for two records or two lists that both permit items.
+  Disjoint opening classes rule out a common first byte.
+* `RecordMembers` combines quoted keys, the colon, field values
+  and remaining members. `RecordCells` verifies the extracted
+  comparison of one suffix pair in both comma states, including
+  the empty suffix and every permitted omission.
+* `RecordRows` and `RecordOverlap` verify the two reverse loops.
+  For any initial row of the required length the result describes
+  the full two record languages. `RecordPairs` orients the row
+  along the shorter slice and discharges both container cases of
+  `Pairing.select_exact` given comparisons at smaller depths.
+* `ShapeProduct` verifies the Cartesian product of direct kinds.
+  `ShapeChoices` bounds the expanded alternatives and accounts
+  for `null` separately. `ShapeHorizon` descends through constructed
+  shapes. The resulting JSON horizon is attained by a slice admitted
+  by both readers, even with a zero work budget.
+* `Nesting` embeds writer spellings in the compact grammar wherever
+  the enclosing stack leaves sufficient depth. Skipping an optional
+  field preserves whether the next member needs a comma.
+* `Writers` derives the list-item syntax used by `Pairing` from
+  `Spellings.Built`, the constructor depth bounds and the restrictions
+  on plain names and keys. For a written record with the supplied
+  opening, `cut_short` accepts every strict cut and rejects the whole
+  record and all extensions.
+* `BoxBounds` shows that peeling a range gains alignment or
+  leaves fewer free digits. `Boxes` verifies the extracted range
+  step, each emitted byte class and the continuation. For either
+  byte order the boxes partition the inclusive interval, even
+  at the largest 64-bit endpoint. A word of width w bytes needs
+  at most 2w boxes.
+* `JsonSkip` computes the exact capacity and byte changes for
+  text and lists. `TextSkip` preserves the complete suffix past
+  an opaque run, including a partially covered escape.
+  `CoveredItems` and `ListSkip` derive the same equivalence for
+  constructed list items, accounting for saturation, the initial
+  comma discount and the possible number of short items.
+* `RunStep` checks the extracted guard for all byte classes. Both
+  ASCII and multibyte skips preserve every attainable common-prefix
+  length after subtracting the skip. A mixed run can leave three bytes
+  of a scalar that ends in the next field. Branching starts at the
+  least admissible multibyte width with room for all widths.
+* `Prefixes` proves termination and exact classification for literal and
+  opaque words. It lifts the literal matcher to a finite language of wire
+  words, proves disjoint whole and strict prefix witnesses for prefix-free
+  languages, and proves all four cases of the extracted classifier.
+
+The finite language and layouts are specifications. Layout selectors are
+fixed-width headers with a deterministic child, as for distinct tags or
+a decoded length. A frame restricts the child to the declared size. Each
+deferred field has a valid spelling of its width.
+
+`Construction.Made` records successful constructor calls on the stored
+children. Records and tags use the Lean folds of the extracted updates.
+The proof derives the representation invariants in `Construct.Built`.
+Three projections of the recursive Rust driver remain assumptions.
+The driver returns the stored path count and forwards sizing and
+reading to the extracted kind with the same cached bounds and
+arguments. The proof derives `Search.Bounded`, including path coverage
+and exact reads on every compatible subinterval. It assumes no
+agreement between competing paths.
+For the const projection, the driver visits record fields in order
+and tag cases in reverse, follows the child returned by each step
+and uses the first nonempty record field. Construction bounds the
+path count by 256. The driver initializes all 256 slots to [0, 0]
+and passes the populated slice to the length projection.
+The Rust record and tag constructor loops and final assembly remain
+external. Each loop must pass every stored child summary and any
+corresponding tag to the update exactly once in declaration order.
+Assembly must store the resulting size and counters with the original
+field or case slice. The Rust leaf constructors must pass the chosen
+arguments, including the literal length and the mapping of `Content`
+to a byte class or UTF-8, and store the checked node.
+The Rust JSON constructor drivers supply the UTF-8 string slices,
+visit all earlier keys for each new field, and pass child projections
+to the extracted steps in declaration order. Traversal and storage
+of the resulting counters, widths and masks remain external.
+The recursive JSON driver must pass the stored kind, project each
+name and field to its stored bytes and flags, and recurse on the
+specified child with the remaining input. The proofs derive the
+child read contract and show that 256 levels suffice.
+The Rust drivers for static references, wrapper expansion,
+allocation and caching remain external. The projection uses
+reverse declaration order for the wrapper stack, one row for
+the shorter record and plain strings as UTF-8 bytes. Cache hits
+must preserve the comparison for the same immutable slices.
+The binary and mixed horizon search drivers remain external.
+The integer driver must visit every digit in wire order and
+resume at the returned lower bound with the same upper bound.
+For bulk skips the driver must reserve a bound on the continuation
+including the closing delimiter, compute slack from the remaining
+maximum and apply the returned capacity, byte and comma changes.
+
+The stream proofs compose the extracted decisions on logical byte lists.
+They cover `lines`, `log` and `binlog` with identical verification answers for
+identical positions and records. They assume successful reservations preserve
+held bytes and the Rust driver clears or transfers storage as specified.
+The driver selects the storage and builds the caller's frame view.
+For shape recovery it must pass the stored child sizes and selected
+offset through the recursive lookup, then check the same pending
+bytes against the supplied frame ceiling.
+Allocation, Rust borrows, I/O, callback policy and side effects,
+storage durability and repair are outside these results.
+SSE and Content-Length framing have separate tests.
+
+== Replay
+
+`capture.json` pins Lean, Aeneas, Charon, its Rust nightly and the ordered
+extraction roots. The ordinary `prefix_extraction` test checks hashes and
+agreement with the Lake pins. The explicit replay test needs the pinned
+`AENEAS_ROOT` checkout with its Charon submodule and both tools built.
+It writes only to a fresh output directory. Run from the repository root
+with absolute external scratch and build paths.
+
+[source,sh]
+----
+set -e
+model=proofs/MinervaExtract/Anna
+if command -v sha256sum >/dev/null; then
+  sha256sum -c "$model/extraction.sha256"
+else
+  shasum -a 256 -c "$model/extraction.sha256"
+fi
+out=$(mktemp -d "${TMPDIR:?}/anna.XXXXXXXX") || exit 1
+export ANNA_REPLAY_DIR="$out/capture"
+cargo test --locked --offline -p anna --test prefix_extraction -- --include-ignored
+(cd proofs && lake build Anna)
+----
+
+== Updating a kernel
+
+Generate independently of the old hashes. If the translation changed,
+the byte comparison fails after writing the candidate. Confirm this is
+the only failure and inspect both modules in `$ANNA_REPLAY_DIR/Anna`.
+
+[source,sh]
+----
+out=$(mktemp -d "${TMPDIR:?}/anna.XXXXXXXX") || exit 1
+export ANNA_REPLAY_DIR="$out/capture"
+cargo test --locked --offline -p anna --test prefix_extraction -- --ignored --exact regenerate_prefix_model
+----
+
+Replace the generated pair together. Keep the input list in the Cargo
+test and LF attributes in sync with the mounts. After checking the proofs,
+refresh the binding, then repeat the full replay above with a fresh directory.
+
+[source,sh]
+----
+set -e
+model=proofs/MinervaExtract/Anna
+cp "${ANNA_REPLAY_DIR:?}/Anna/Types.lean" "$ANNA_REPLAY_DIR/Anna/Funs.lean" "$model/"
+(cd proofs && lake build Anna)
+if command -v sha256sum >/dev/null; then
+  sha256sum \
+    anna/src/prefix.rs anna/src/first.rs anna/src/paths.rs \
+    anna/src/utf8.rs anna/src/json.rs anna/src/binlog/geometry.rs \
+    anna/src/position.rs anna/src/binlog/control.rs anna/src/buffer.rs \
+    anna/src/lines/scan.rs anna/src/log/end.rs anna/src/shape/overlap/common.rs \
+    anna/src/horizon/budget.rs anna/src/horizon/classes.rs anna/src/wire.rs \
+    anna/src/shape/kind.rs anna/src/shape/overlap/pair.rs \
+    anna/src/shape/integer.rs anna/src/shape/choice.rs \
+    anna/src/shape/spelling.rs \
+    anna/src/binshape/limits.rs anna/src/binshape/summary.rs \
+    anna/src/shape/summary.rs \
+    anna/src/shape/read.rs \
+    anna/src/shape/overlap/table.rs \
+    anna/src/binshape/emit/boxes.rs \
+    anna/src/shape/emit/skip.rs \
+    anna/src/binshape/scan/framing.rs \
+    anna/src/binlog/bridge.rs \
+    "$model/root.rs" "$model/capture.json" \
+    "$model/Types.lean" "$model/Funs.lean" > "$model/extraction.sha256"
+else
+  shasum -a 256 \
+    anna/src/prefix.rs anna/src/first.rs anna/src/paths.rs \
+    anna/src/utf8.rs anna/src/json.rs anna/src/binlog/geometry.rs \
+    anna/src/position.rs anna/src/binlog/control.rs anna/src/buffer.rs \
+    anna/src/lines/scan.rs anna/src/log/end.rs anna/src/shape/overlap/common.rs \
+    anna/src/horizon/budget.rs anna/src/horizon/classes.rs anna/src/wire.rs \
+    anna/src/shape/kind.rs anna/src/shape/overlap/pair.rs \
+    anna/src/shape/integer.rs anna/src/shape/choice.rs \
+    anna/src/shape/spelling.rs \
+    anna/src/binshape/limits.rs anna/src/binshape/summary.rs \
+    anna/src/shape/summary.rs \
+    anna/src/shape/read.rs \
+    anna/src/shape/overlap/table.rs \
+    anna/src/binshape/emit/boxes.rs \
+    anna/src/shape/emit/skip.rs \
+    anna/src/binshape/scan/framing.rs \
+    anna/src/binlog/bridge.rs \
+    "$model/root.rs" "$model/capture.json" \
+    "$model/Types.lean" "$model/Funs.lean" > "$model/extraction.sha256"
+fi
+----

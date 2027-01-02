@@ -8,54 +8,115 @@
 //! Topology checks enforce local oriented incidence. They cannot certify a
 //! global embedding, physical units or the truth of a published simulation.
 
+mod binding;
+mod builder;
 mod fields;
 mod geometry;
 mod interaction;
+mod lanes;
+mod layout;
 mod mesh;
+mod overlay;
+mod series;
 mod spatial;
+mod time;
 
-use alloc::boxed::Box;
+pub use crate::environment::{MAX_VIEWS, Presentation, ViewExtractor, ViewId, ViewRequest};
+use crate::kernel::scene_budget;
+pub use crate::telemetry::TelemetryValue;
+use alloc::{boxed::Box, vec::Vec};
+pub use binding::{ControlBinding, ControlBindings, Playback};
+pub use builder::SceneBuilder;
 use core::{fmt, num::NonZeroU32};
 pub use geometry::{Indices, Mesh, PrimitiveTopology};
 pub use interaction::{Action, Interaction, MAX_SAVED_TIMES, ViewportControl};
+pub use lanes::{Lane, LaneField, LaneGroup, Layout, PairedView, ViewLane};
+pub use layout::{FieldBlock, FieldBlocks, FieldLayout};
+pub use overlay::{ChannelEncoding, MaskChannel, MaskCrop, MaskFormat, ShaderMask, Telemetry};
+pub use series::{Series1D, SeriesData, SeriesStyle};
 pub use spatial::{
-    Camera3d, Color, LinearRgba, OrthographicProjection, PerspectiveProjection, Projection, Quat,
-    Spatial, Srgba, Transform, Vec2, Vec3, Visibility,
+    Color, LinearRgba, OrthoScaling, OrthographicProjection, PerspectiveProjection, Projection,
+    Quat, Spatial, Srgba, Transform, Vec2, Vec3, ViewportCamera, Visibility,
 };
+pub use time::{SampleOrigin, TimeBase};
 
 pub use fields::{
     CompareMode, FieldChannel, FieldKind, FieldSite, FieldSlice, RenderLayer, SliceAxis,
 };
 
-/// Maximum number of distinct points, including implicit lattice corners.
+/// Display authority and named extractors for a metered reset. Supplying
+/// just the table keeps the reset state and remaining credits private.
+#[cfg(feature = "host")]
+pub struct SeedViewport<'a, E: crate::Operation> {
+    /// One through 16 distinct views. Registration copies the function pointers.
+    pub views: &'a [(ViewId, ViewExtractor<E>)],
+    /// Independent frame budgets and evidence checks.
+    pub policy: ViewportPolicy,
+    /// Actions available to controls on subsequently committed frames.
+    pub bindings: ControlBindings<E::Action>,
+}
+
+impl ViewRequest {
+    /// Static extractors must reject framing choices they cannot honor.
+    /// The schedule has already resolved the view identifier.
+    pub fn require_default_framing(&self) -> Result<(), SceneError> {
+        if *self == Self::new(self.view) {
+            Ok(())
+        } else {
+            Err(SceneError::Unsupported)
+        }
+    }
+}
+
+/// Maximum number of explicitly stored vertices.
 pub const MAX_VERTICES: usize = 524_288;
-/// Maximum number of derived simplices, counting six tetrahedra per cube.
-pub const MAX_SIMPLICES: usize = 2_097_152;
-/// Smaller bound for meshes requiring explicit incidence scratch.
+/// Maximum number of cells in a structured lattice, including masked cells.
+pub const MAX_LATTICE_CELLS: usize = 128 * 128 * 128;
+/// Maximum number of elements requiring explicit incidence scratch.
 pub const MAX_EXPLICIT_SIMPLICES: usize = 65_536;
 /// Maximum number of fields in one update.
 pub const MAX_CHANNELS: usize = 16;
+/// Maximum independent measurements, shared across all lanes.
+pub const MAX_TELEMETRY: usize = 64;
 /// Maximum number of scientific layers in one update.
 pub const MAX_LAYERS: usize = 16;
+/// Maximum controls in one frame.
+pub const MAX_CONTROLS: usize = 16;
+/// Maximum number of frames addressable by one timeline.
+pub const MAX_OPTIONS: u32 = 1 << 20;
 /// Maximum levels per isoline family.
 pub const MAX_LEVELS: usize = 32;
 /// Maximum ray-march iterations per pixel of one volume layer.
-pub const MAX_VOLUME_STEPS: u16 = 512;
+pub const MAX_VOLUME_STEPS: u16 = 2048;
 
-/// Dense data use x-fastest order, including masked cells. Staggered
-/// edge and face data concatenate the x, y and z orientation blocks.
+/// Renderer sampling at one lattice boundary. Storage always includes
+/// explicit far seams so staggered fields remain co-located.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BoundaryMode {
+    /// Stop traces at the boundary.
+    #[default]
+    Bounded,
+    /// Wrap sampling and trajectories across this axis.
+    Periodic,
+}
+
+/// A structured grid. Each channel declares its own [`FieldLayout`].
 #[derive(PartialEq)]
 pub struct CubicalLattice<const D: usize = 3> {
     /// Positive cell counts along each axis.
     pub extents: [u32; D],
     /// Positive physical cell dimensions in metres.
     pub spacing: [f32; D],
-    /// Optional binary occupancy at every cell.
+    /// One sampling rule per axis in coordinate order.
+    pub boundary: [BoundaryMode; D],
+    /// Optional X-fastest binary occupancy at every cell.
     pub mask: Option<Box<[u8]>>,
 }
 
 /// Oriented, zero-based indices into a vertex array.
 #[derive(PartialEq)]
+#[non_exhaustive]
 pub enum Simplices {
     /// Surface elements with opposite winding along shared edges.
     Triangles(Box<[[u32; 3]]>),
@@ -75,7 +136,10 @@ pub struct SimplicialMesh {
 
 /// Exactly one geometry supplies sample sites for the entire frame.
 #[derive(PartialEq)]
+#[non_exhaustive]
 pub enum MeshSource {
+    /// Screen-space overlays with no geometric sample sites.
+    Screen,
     /// Ordinary display geometry with typed vertex attributes.
     Mesh(Mesh),
     /// Regular grid.
@@ -84,21 +148,6 @@ pub enum MeshSource {
     Sheet(CubicalLattice<2>),
     /// Oriented triangles or tetrahedra.
     Simplicial(SimplicialMesh),
-}
-
-/// Both lanes share the same geometry, orientation and camera.
-#[derive(Default, PartialEq)]
-pub enum Layout {
-    /// One stack of layers.
-    #[default]
-    Overlay,
-    /// Two aligned stacks in a shared frame.
-    SideBySide {
-        /// First layer of the right lane. Each lane needs at least one.
-        split_at: u8,
-        /// Display titles in left, right order.
-        titles: [Box<str>; 2],
-    },
 }
 
 /// A proposed frame. Only [`ViewportScene`] is ready to display.
@@ -112,6 +161,9 @@ pub struct SceneFrame {
     pub mesh: MeshSource,
     /// Dense channels in reference order.
     pub channels: Box<[FieldChannel]>,
+    /// Proposed measurements, independent of layer visibility. Admission
+    /// requires the host to verify each value and its lane attribution.
+    pub telemetry: Box<[Telemetry]>,
     /// Closed rendering presets in draw order.
     pub layers: Box<[RenderLayer]>,
     /// Interactions offered by the publisher, in event index order.
@@ -130,6 +182,7 @@ impl SceneFrame {
             layout: Layout::Overlay,
             mesh,
             channels,
+            telemetry: Box::new([]),
             layers,
             controls: Box::new([]),
         }
@@ -158,12 +211,14 @@ pub struct Extensions {
     pub shell_color: bool,
 }
 
-type LedgerVerifier = dyn Fn(&FieldChannel) -> bool + Send + Sync;
+type MaskVerifier = dyn Fn(&SceneFrame, u8, &ShaderMask) -> bool + Send + Sync;
+type TelemetryVerifier = dyn Fn(&SceneFrame, &Telemetry) -> bool + Send + Sync;
 type FluxVerifier = dyn Fn(&SceneFrame, u8) -> FluxProvenance + Send + Sync;
 
 /// Renderer evidence for a signed flux channel and ribbons derived from it.
 /// The bound is on the physical flux, not the positional error of a streamline.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub enum FluxProvenance {
     /// Reconstructed samples without a verified physical error bound.
     #[default]
@@ -178,11 +233,16 @@ pub enum FluxProvenance {
 /// Host-owned resource and presentation policy.
 pub struct ViewportPolicy {
     max_bytes: u32,
-    max_items: u32,
+    max_items: u64,
+    max_cells: usize,
     extensions: Extensions,
-    ledger: Option<Box<LedgerVerifier>>,
+    telemetry: Option<Box<TelemetryVerifier>>,
     volume_pixels: Option<NonZeroU32>,
+    mask_pixels: Option<NonZeroU32>,
+    mask: Option<Box<MaskVerifier>>,
+    require_verified_mask: bool,
     flux: Option<Box<FluxVerifier>>,
+    require_pinned_flux: bool,
     controls: bool,
     #[cfg(feature = "host")]
     pub(crate) captures: u16,
@@ -191,18 +251,31 @@ pub struct ViewportPolicy {
 impl ViewportPolicy {
     /// Set the per-frame logical byte and display-work ceilings. A zero
     /// ceiling disables admission. Renderers must independently cap GPU work.
-    pub fn new(max_bytes: u32, max_items: u32) -> Self {
+    pub fn new(max_bytes: u32, max_items: u64) -> Self {
         Self {
             max_bytes,
             max_items,
+            max_cells: MAX_LATTICE_CELLS,
             extensions: Extensions::default(),
-            ledger: None,
+            telemetry: None,
             volume_pixels: None,
+            mask_pixels: None,
+            mask: None,
+            require_verified_mask: false,
             flux: None,
+            require_pinned_flux: false,
             controls: false,
             #[cfg(feature = "host")]
             captures: 0,
         }
+    }
+
+    /// Set the structured cell ceiling, capped at [`MAX_LATTICE_CELLS`].
+    /// Zero rejects every lattice. Explicit meshes have independent limits.
+    #[must_use]
+    pub fn max_cells(mut self, cells: usize) -> Self {
+        self.max_cells = cells.min(MAX_LATTICE_CELLS);
+        self
     }
 
     /// Authorize validated renderer interactions. Opt-in per binding.
@@ -237,6 +310,14 @@ impl ViewportPolicy {
         self
     }
 
+    /// Grant a framebuffer area per mask layer. Zero disables masks.
+    /// Charge one item per uploaded temporal texel plus the full pixel grant.
+    #[must_use]
+    pub fn allow_shader_mask(mut self, pixels: u32) -> Self {
+        self.mask_pixels = NonZeroU32::new(pixels);
+        self
+    }
+
     /// Consult independent host evidence for each normal or planar flux.
     /// Match the mesh, channel and samples against the trusted run. Return
     /// [`FluxProvenance::Reconstructed`] when evidence is absent.
@@ -249,14 +330,41 @@ impl ViewportPolicy {
         self
     }
 
-    /// Supply a host check against independently verified ledger evidence.
-    /// A component's own claim of provenance cannot grant a ledger.
+    /// Require independent pins for every normal and planar flux channel,
+    /// including channels that no current layer draws.
     #[must_use]
-    pub fn verify_ledger(
+    pub fn require_pinned_flux(mut self, required: bool) -> Self {
+        self.require_pinned_flux = required;
+        self
+    }
+
+    /// Verify each mask against trusted evidence. The index addresses the
+    /// complete layer table. A negative answer always refuses the frame.
+    #[must_use]
+    pub fn verify_mask(
         mut self,
-        check: impl Fn(&FieldChannel) -> bool + Send + Sync + 'static,
+        check: impl Fn(&SceneFrame, u8, &ShaderMask) -> bool + Send + Sync + 'static,
     ) -> Self {
-        self.ledger = Some(Box::new(check));
+        self.mask = Some(Box::new(check));
+        self
+    }
+
+    /// Require at least one mask and positive evidence for every mask,
+    /// including hidden layers and shared overlays.
+    #[must_use]
+    pub fn require_verified_mask(mut self, required: bool) -> Self {
+        self.require_verified_mask = required;
+        self
+    }
+
+    /// Check each exact measurement against independent evidence for this
+    /// frame. Values and labels supplied by the publisher are untrusted.
+    #[must_use]
+    pub fn verify_telemetry(
+        mut self,
+        check: impl Fn(&SceneFrame, &Telemetry) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.telemetry = Some(Box::new(check));
         self
     }
 }
@@ -268,7 +376,8 @@ pub struct ViewportScene {
     bytes: u64,
     items: u64,
     volume_pixels: Option<NonZeroU32>,
-    pins: Option<Box<[FluxProvenance; MAX_CHANNELS]>>,
+    mask_pixels: Option<NonZeroU32>,
+    pins: [FluxProvenance; MAX_CHANNELS],
 }
 
 impl fmt::Debug for ViewportScene {
@@ -284,67 +393,91 @@ impl ViewportScene {
     /// Check descriptor counts and bytes before touching sample arrays or
     /// allocating topology scratch. No partially validated frame escapes.
     pub fn decode(frame: SceneFrame, policy: &ViewportPolicy) -> Result<Self, SceneError> {
-        let ordinary = matches!(frame.mesh, MeshSource::Mesh(_));
-        if frame.channels.is_empty() != ordinary || frame.channels.len() > MAX_CHANNELS {
+        let no_fields = matches!(frame.mesh, MeshSource::Screen | MeshSource::Mesh(_));
+        if frame.channels.is_empty() != no_fields || frame.channels.len() > MAX_CHANNELS {
             return Err(SceneError::Channels);
         }
-        if !(1..=MAX_LAYERS).contains(&frame.layers.len()) {
+        if frame.telemetry.len() > MAX_TELEMETRY {
+            return Err(SceneError::Telemetry);
+        }
+        if frame.layers.len() > MAX_LAYERS
+            || (frame.layers.is_empty() && frame.telemetry.is_empty())
+        {
             return Err(SceneError::Layers);
         }
         if !policy.controls && !frame.controls.is_empty() {
             return Err(SceneError::Unsupported);
         }
-        if frame.controls.len() > crate::view::MAX_CONTROLS {
+        if frame.controls.len() > MAX_CONTROLS {
             return Err(SceneError::Control);
         }
         let bytes = charge(&frame, policy.max_bytes)?;
         frame.spatial.validate()?;
-        if let Layout::SideBySide { split_at, titles } = &frame.layout {
-            if !(1..frame.layers.len()).contains(&usize::from(*split_at)) {
-                return Err(SceneError::Layers);
-            }
-            for title in titles {
-                fields::label(title, 48)?;
-            }
-        }
-        let shape = mesh::validate(&frame.mesh)?;
+        frame.layout.validate(&frame)?;
+        let shape = mesh::validate(&frame.mesh, policy.max_cells)?;
         fields::validate(&frame, &shape, policy.extensions)?;
-        let mut items = 0u64;
+        let mut items = frame.telemetry.len() as u64;
+        if items > policy.max_items {
+            return Err(SceneError::Work);
+        }
         let mut volume_pixels = None;
-        for layer in &frame.layers {
-            let cost = fields::cost(&frame, &shape, layer, policy)?;
+        let mut mask_pixels = None;
+        for (index, layer) in frame.layers.iter().enumerate() {
+            let scope = frame.layout.scope(index, layer)?;
+            let cost = fields::cost(&frame, &shape, layer, scope, policy)?;
             if matches!(layer, RenderLayer::Volume { .. }) {
                 volume_pixels = policy.volume_pixels;
             }
-            items = items
-                .checked_add(cost)
-                .filter(|&n| n <= policy.max_items.into())
-                .ok_or(SceneError::Work)?;
+            if matches!(layer, RenderLayer::ShaderMask(_)) {
+                mask_pixels = policy.mask_pixels;
+            }
+            items =
+                scene_budget::charge(items, cost, 1, policy.max_items).ok_or(SceneError::Work)?;
+        }
+        // Check the aggregate point allowance before traversing any series.
+        for layer in &frame.layers {
+            if let RenderLayer::Series1D(series) = layer {
+                series.validate()?;
+            }
         }
         interaction::validate(&frame)?;
-        for layer in &frame.layers {
-            if let RenderLayer::TelemetryLedger(index) = *layer {
-                let verify = policy.ledger.as_ref().ok_or(SceneError::Provenance)?;
-                if !verify(&frame.channels[usize::from(index)]) {
+        if policy.require_verified_mask && (mask_pixels.is_none() || policy.mask.is_none()) {
+            return Err(SceneError::Provenance);
+        }
+        if let Some(verify) = &policy.mask {
+            for (index, layer) in frame.layers.iter().enumerate() {
+                if let RenderLayer::ShaderMask(mask) = layer
+                    && !verify(&frame, index as u8, mask)
+                {
                     return Err(SceneError::Provenance);
                 }
             }
         }
-        let mut pins = None;
-        if let Some(verify) = &policy.flux {
-            for (index, channel) in frame.channels.iter().enumerate() {
-                if !channel.flux() {
-                    continue;
+        for entry in &frame.telemetry {
+            let verify = policy.telemetry.as_ref().ok_or(SceneError::Provenance)?;
+            if !verify(&frame, entry) {
+                return Err(SceneError::Provenance);
+            }
+        }
+        let mut pins = [FluxProvenance::Reconstructed; MAX_CHANNELS];
+        for (index, channel) in frame.channels.iter().enumerate() {
+            if !channel.flux() {
+                continue;
+            }
+            let evidence = policy
+                .flux
+                .as_ref()
+                .map_or(FluxProvenance::Reconstructed, |verify| {
+                    verify(&frame, index as u8)
+                });
+            match evidence {
+                FluxProvenance::Reconstructed if !policy.require_pinned_flux => {}
+                FluxProvenance::PinConstrained { max_error_si }
+                    if channel.admits_error(max_error_si) =>
+                {
+                    pins[index] = evidence;
                 }
-                let evidence = verify(&frame, index as u8);
-                if let FluxProvenance::PinConstrained { max_error_si } = evidence {
-                    if !channel.admits_error(max_error_si) {
-                        return Err(SceneError::Provenance);
-                    }
-                    pins.get_or_insert_with(|| {
-                        Box::new([FluxProvenance::Reconstructed; MAX_CHANNELS])
-                    })[index] = evidence;
-                }
+                _ => return Err(SceneError::Provenance),
             }
         }
         Ok(Self {
@@ -352,6 +485,7 @@ impl ViewportScene {
             bytes,
             items,
             volume_pixels,
+            mask_pixels,
             pins,
         })
     }
@@ -367,26 +501,29 @@ impl ViewportScene {
         self.volume_pixels.map(NonZeroU32::get)
     }
 
+    /// Maximum framebuffer area per mask. A larger target needs new admission.
+    pub fn shader_mask_pixels(&self) -> Option<u32> {
+        self.mask_pixels.map(NonZeroU32::get)
+    }
+
     /// Evidence for a ribbon's source channel, or `None` for non-flux fields
     /// and invalid indices. This is captured once at admission.
     pub fn flux_provenance(&self, channel: u8) -> Option<FluxProvenance> {
         let index = usize::from(channel);
-        self.frame.channels.get(index)?.flux().then(|| {
-            self.pins
-                .as_ref()
-                .map_or(FluxProvenance::Reconstructed, |pins| pins[index])
-        })
+        self.frame
+            .channels
+            .get(index)?
+            .flux()
+            .then_some(self.pins[index])
     }
 
     /// All display strings for a host's separate content inspection.
     pub fn labels(&self) -> impl Iterator<Item = &str> {
-        let titles = match &self.frame.layout {
-            Layout::Overlay => &[][..],
-            Layout::SideBySide { titles, .. } => titles.as_slice(),
-        };
-        titles
+        self.frame
+            .layout
+            .lanes()
             .iter()
-            .map(AsRef::as_ref)
+            .map(Lane::title)
             .chain(
                 self.frame
                     .channels
@@ -395,11 +532,21 @@ impl ViewportScene {
             )
             .chain(
                 self.frame
-                    .controls
+                    .telemetry
                     .iter()
-                    .filter_map(ViewportControl::labels)
+                    .flat_map(|t| [t.name.as_ref(), t.unit.as_ref()]),
+            )
+            .chain(
+                self.frame
+                    .layers
+                    .iter()
+                    .filter_map(|layer| match layer {
+                        RenderLayer::Series1D(series) => Some(series.labels()),
+                        _ => None,
+                    })
                     .flatten(),
             )
+            .chain(self.frame.controls.iter().flat_map(ViewportControl::labels))
     }
 
     /// Logical payload charge, including descriptors and all array contents.
@@ -407,7 +554,8 @@ impl ViewportScene {
         self.bytes
     }
 
-    /// Sum of layer work bounds, including integration steps and shell triangles.
+    /// Layer work bounds plus one item per measurement, including frames
+    /// whose only content is telemetry.
     pub fn display_items(&self) -> u64 {
         self.items
     }
@@ -417,39 +565,67 @@ fn charge(frame: &SceneFrame, limit: u32) -> Result<u64, SceneError> {
     // Baseline widths plus binary64 SI scales and the optional lane descriptor.
     let mut bytes = 72u64;
     let mut add = |count: usize, width: u64| {
-        bytes = (count as u64)
-            .checked_mul(width)
-            .and_then(|n| bytes.checked_add(n))
-            .filter(|&n| n <= u64::from(limit))
+        bytes = scene_budget::charge(bytes, count as u64, width, u64::from(limit))
             .ok_or(SceneError::Bytes)?;
         Ok(())
     };
     // Transform, visibility and option tags, then any camera and clear color.
     add(1, 44)?;
-    add(usize::from(frame.spatial.camera.is_some()), 60)?;
+    if let Some(camera) = frame.spatial.camera {
+        // Transform, projection tag and the selected lens parameters.
+        add(
+            1,
+            match camera.projection {
+                Projection::Perspective(_) => 60,
+                Projection::Orthographic(_) => 64,
+            },
+        )?;
+    }
     add(usize::from(frame.spatial.clear_color.is_some()), 20)?;
-    add(frame.channels.len(), 16 + 8)?;
+    add(frame.channels.len(), 16 + 8 + 1)?;
+    // Two label lengths, optional lane tag and the exact scalar.
+    for entry in &frame.telemetry {
+        add(1, 3 + u64::from(entry.lane.is_some()) + entry.value_bytes())?;
+        add(entry.name.len(), 1)?;
+        add(entry.unit.len(), 1)?;
+    }
     add(frame.layers.len(), 12)?;
     for layer in &frame.layers {
-        if let RenderLayer::Isolines { levels, .. } = layer {
-            add(levels.len(), 4)?;
+        match layer {
+            RenderLayer::Series1D(series) => series.charge(&mut add)?,
+            RenderLayer::Isolines { levels, .. } => add(levels.len(), 4)?,
+            RenderLayer::ShaderMask(mask) => {
+                add(1, mask.descriptor_bytes())?;
+                add(mask.bytes().len(), 1)?;
+            }
+            _ => {}
         }
     }
     add(frame.controls.len(), 20)?;
     for control in &frame.controls {
-        if let Some([name, unit]) = control.labels() {
-            add(name.len(), 1)?;
-            add(unit.len(), 1)?;
+        for text in control.labels() {
+            add(text.len(), 1)?;
         }
-        if let ViewportControl::Timeline { saved_times, .. } = control {
+        if matches!(control, ViewportControl::Parameter { .. }) {
+            // Three binary64 quantities replace the baseline binary32 values.
+            add(3, 4)?;
+        }
+        if let ViewportControl::Timeline {
+            saved_times,
+            time_base,
+            ..
+        } = control
+        {
             add(saved_times.len(), 8)?;
+            if let Some(clock) = time_base {
+                add(1, clock.bytes())?;
+            }
         }
     }
-    if let Layout::SideBySide { titles, .. } = &frame.layout {
-        add(1, 4)?;
-        for title in titles {
-            add(title.len(), 1)?;
-        }
+    // Local channel and layer counts plus the title length.
+    add(frame.layout.lanes().len(), 4)?;
+    for lane in frame.layout.lanes() {
+        add(lane.title().len(), 1)?;
     }
     for field in &frame.channels {
         add(field.name.len(), 1)?;
@@ -457,13 +633,16 @@ fn charge(frame: &SceneFrame, limit: u32) -> Result<u64, SceneError> {
         add(field.samples.len(), 4)?;
     }
     match &frame.mesh {
+        MeshSource::Screen => {}
         MeshSource::Mesh(mesh) => mesh.charge(&mut add)?,
         MeshSource::Cubical(grid) => {
+            add(grid.boundary.len(), 1)?;
             if let Some(mask) = &grid.mask {
                 add(mask.len(), 1)?;
             }
         }
         MeshSource::Sheet(grid) => {
+            add(grid.boundary.len(), 1)?;
             if let Some(mask) = &grid.mask {
                 add(mask.len(), 1)?;
             }
@@ -479,14 +658,26 @@ fn charge(frame: &SceneFrame, limit: u32) -> Result<u64, SceneError> {
     Ok(bytes)
 }
 
+fn storage<T>(count: usize) -> Result<Vec<T>, SceneError> {
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(count)
+        .map_err(|_| SceneError::Storage)?;
+    Ok(values)
+}
+
 /// Redacted reason for refusing an entire scientific view.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum SceneError {
+    /// The bounded topology or scene storage could not be reserved.
+    Storage,
     /// Byte ceiling exceeded.
     Bytes,
     /// Display work ceiling exceeded.
     Work,
+    /// Invalid recording period, extent or held tail.
+    Time,
     /// Invalid pose, lens or color.
     Spatial,
     /// Mesh complexity exceeds the profile.
@@ -495,6 +686,8 @@ pub enum SceneError {
     Axis,
     /// Invalid occupancy mask.
     Mask,
+    /// Invalid temporal mask shape, channel order or byte count.
+    Atlas,
     /// Missing, duplicate or non-finite vertices.
     Vertices,
     /// Invalid vertex attribute cardinality or value.
@@ -507,6 +700,8 @@ pub enum SceneError {
     Simplex,
     /// Incompatible winding or too many incident elements.
     Incidence,
+    /// Too many measurements or an invalid lane assignment.
+    Telemetry,
     /// Invalid channel count.
     Channels,
     /// Invalid or duplicate label.
@@ -521,7 +716,7 @@ pub enum SceneError {
     Layers,
     /// Incompatible channel, geometry or parameters.
     Layer,
-    /// The host did not grant a requested extension.
+    /// Unsupported framing or a missing host grant for an extension.
     Unsupported,
     /// Missing or rejected host evidence.
     Provenance,

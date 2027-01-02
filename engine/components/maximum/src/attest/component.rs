@@ -79,10 +79,6 @@ impl DigestReceipt {
             bytes: bytes.len(),
         }
     }
-
-    fn view(&self, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Bytes hashed", self.bytes as f64)
-    }
 }
 
 /// Equality with the supplied receipt. This does not authenticate its issuer.
@@ -90,12 +86,6 @@ impl DigestReceipt {
 pub struct Comparison {
     /// Whether the complete commitment matches.
     pub matches: bool,
-}
-
-impl Comparison {
-    fn view(&self, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Receipt matches", u8::from(self.matches).into())
-    }
 }
 
 fn manifest(name: &'static str) -> Result<Manifest, DefinitionError> {
@@ -106,40 +96,26 @@ fn manifest(name: &'static str) -> Result<Manifest, DefinitionError> {
     )
 }
 
-fn request<'a, I>(event: Event<'a, Object<I>>) -> Result<&'a I, AttestError> {
-    match event {
-        Event::Run(Object(input)) => Ok(input),
-        Event::Select { .. } => Err(AttestError::Control),
-    }
-}
-
 fn charge(work: &mut Work<'_>, bytes: usize) -> Result<(), AttestError> {
-    let units = u32::try_from(bytes).map_err(|_| AttestError::Budget)?;
+    let units = u64::try_from(bytes).map_err(|_| AttestError::Budget)?;
     work.charge(units).map_err(|_| AttestError::Budget)
 }
 
-impl Component for Hash {
-    type State = ();
-    type Input = Object<Payload>;
-    type Output = DigestReceipt;
-    type Error = AttestError;
+impl Hash {
+    fn measure(input: &Payload, work: &mut Work<'_>) -> Result<DigestReceipt, AttestError> {
+        let bytes = input.payload.as_bytes();
+        charge(work, bytes.len())?;
+        Ok(DigestReceipt::new(bytes))
+    }
+}
+
+measurement!(Hash, Object<Payload>, DigestReceipt, AttestError);
+
+impl Operation for Hash {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         manifest("lupum.attest.receipt")
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), DigestReceipt>, AttestError> {
-        let bytes = request(event)?.payload.as_bytes();
-        charge(work, bytes.len())?;
-        Ok(Step::new((), DigestReceipt::new(bytes)))
-    }
-
-    fn view(visible: &DigestReceipt, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        visible.view(frame)
     }
 }
 
@@ -159,48 +135,24 @@ fn commitment(
     Provenance::new(subject, materials).map_err(AttestError::Provenance)
 }
 
-impl Component for Commit {
-    type State = ();
-    type Input = Object<Subject>;
-    type Output = Provenance;
-    type Error = AttestError;
+impl Commit {
+    fn measure(input: &Subject, work: &mut Work<'_>) -> Result<Provenance, AttestError> {
+        commitment(&input.subject_payload, &input.materials, work)
+    }
+}
+
+measurement!(Commit, Object<Subject>, Provenance, AttestError);
+
+impl Operation for Commit {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         manifest("lupum.attest.provenance")
     }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), Provenance>, AttestError> {
-        let input = request(event)?;
-        let receipt = commitment(&input.subject_payload, &input.materials, work)?;
-        Ok(Step::new((), receipt))
-    }
-
-    fn view(visible: &Provenance, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Leaves", visible.leaf_count as f64)?;
-        frame.metric("Proof depth", visible.subject_merkle_proof.len() as f64)
-    }
 }
 
-impl Component for VerifyProvenance {
-    type State = ();
-    type Input = Object<CheckProvenance>;
-    type Output = Comparison;
-    type Error = AttestError;
-
-    fn manifest() -> Result<Manifest, DefinitionError> {
-        manifest("lupum.attest.verify_provenance")
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), Comparison>, AttestError> {
-        let input = request(event)?;
+impl VerifyProvenance {
+    fn measure(input: &CheckProvenance, work: &mut Work<'_>) -> Result<Comparison, AttestError> {
         let expected = &input.expected.0;
         if !(1..=129).contains(&expected.leaf_count)
             || !is_digest(&expected.subject_sha256)
@@ -214,16 +166,24 @@ impl Component for VerifyProvenance {
         }
         let actual = commitment(&input.subject_payload, &input.materials, work)?;
         // Odd levels duplicate their final leaf. Bind the count and path too.
-        Ok(Step::new(
-            (),
-            Comparison {
-                matches: actual == *expected,
-            },
-        ))
+        Ok(Comparison {
+            matches: actual == *expected,
+        })
     }
+}
 
-    fn view(visible: &Comparison, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        visible.view(frame)
+measurement!(
+    VerifyProvenance,
+    Object<CheckProvenance>,
+    Comparison,
+    AttestError
+);
+
+impl Operation for VerifyProvenance {
+    type Input = Self::Action;
+
+    fn manifest() -> Result<Manifest, DefinitionError> {
+        manifest("lupum.attest.verify_provenance")
     }
 }
 
@@ -267,59 +227,46 @@ fn full_receipt(doc: &SbomDocument, work: &mut Work<'_>) -> Result<DigestReceipt
     Ok(DigestReceipt::new(&bytes))
 }
 
-impl Component for SbomReceipt {
-    type State = ();
-    type Input = Object<SbomDocument>;
-    type Output = DigestReceipt;
-    type Error = AttestError;
+impl SbomReceipt {
+    fn measure(input: &SbomDocument, work: &mut Work<'_>) -> Result<DigestReceipt, AttestError> {
+        full_receipt(input, work)
+    }
+}
+
+measurement!(
+    SbomReceipt,
+    Object<SbomDocument>,
+    DigestReceipt,
+    AttestError
+);
+
+impl Operation for SbomReceipt {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         manifest("lupum.attest.sbom_receipt")
     }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), DigestReceipt>, AttestError> {
-        Ok(Step::new((), full_receipt(request(event)?, work)?))
-    }
-
-    fn view(visible: &DigestReceipt, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        visible.view(frame)
-    }
 }
 
-impl Component for VerifySbom {
-    type State = ();
-    type Input = Object<CheckSbom>;
-    type Output = Comparison;
-    type Error = AttestError;
-
-    fn manifest() -> Result<Manifest, DefinitionError> {
-        manifest("lupum.attest.verify_sbom")
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), Comparison>, AttestError> {
-        let input = request(event)?;
+impl VerifySbom {
+    fn measure(input: &CheckSbom, work: &mut Work<'_>) -> Result<Comparison, AttestError> {
         if !is_digest(&input.expected_sha256) {
             return Err(AttestError::Receipt);
         }
         let actual = full_receipt(&input.document.0, work)?;
-        Ok(Step::new(
-            (),
-            Comparison {
-                matches: actual.sha256 == input.expected_sha256,
-            },
-        ))
+        Ok(Comparison {
+            matches: actual.sha256 == input.expected_sha256,
+        })
     }
+}
 
-    fn view(visible: &Comparison, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        visible.view(frame)
+measurement!(VerifySbom, Object<CheckSbom>, Comparison, AttestError);
+
+impl Operation for VerifySbom {
+    type Input = Self::Action;
+
+    fn manifest() -> Result<Manifest, DefinitionError> {
+        manifest("lupum.attest.verify_sbom")
     }
 }
 
@@ -334,8 +281,6 @@ pub enum AttestError {
     Receipt,
     /// An invalid or inconsistent gateway SBOM.
     Document,
-    /// Attestations have no mutable controls.
-    Control,
     /// Insufficient remaining work.
     Budget,
 }
@@ -347,7 +292,6 @@ impl fmt::Display for AttestError {
             Self::Material => "invalid material label",
             Self::Receipt => "invalid reference receipt",
             Self::Document => "invalid SBOM",
-            Self::Control => "unexpected control",
             Self::Budget => "insufficient attestation budget",
         })
     }

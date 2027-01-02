@@ -476,14 +476,6 @@ fn attach_s3_headers(headers: &mut HeaderMap, meta: &PlethosObjectMeta, synopsis
     if let Ok(v) = HeaderValue::from_str(&meta.classification) {
         headers.insert(HeaderName::from_static("x-lupum-classification"), v);
     }
-    headers.insert(
-        HeaderName::from_static("x-content-type-options"),
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        HeaderName::from_static("content-security-policy"),
-        HeaderValue::from_static("default-src 'none'; sandbox"),
-    );
 }
 
 pub(super) async fn put_s3_object(

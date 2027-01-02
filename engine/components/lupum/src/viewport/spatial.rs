@@ -47,6 +47,8 @@ impl Vec3 {
 }
 
 /// Rotation with vector part xyz followed by scalar part w.
+/// Use the host's `from_xyzw` constructor. SIMD quaternions can require
+/// 16-byte alignment and have no shared byte layout with this type.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quat {
     /// X component.
@@ -132,6 +134,22 @@ pub struct LinearRgba {
     pub alpha: f32,
 }
 
+impl LinearRgba {
+    /// Linear components in red, green, blue, alpha order.
+    pub const fn new(red: f32, green: f32, blue: f32, alpha: f32) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha,
+        }
+    }
+
+    pub(super) fn valid(self) -> bool {
+        Color::LinearRgba(self).valid()
+    }
+}
+
 /// Gamma-encoded sRGB with linear alpha.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Srgba {
@@ -147,6 +165,7 @@ pub struct Srgba {
 
 /// Color space is explicit. This profile uses normalized components.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Color {
     /// Linear RGB.
     LinearRgba(LinearRgba),
@@ -186,6 +205,7 @@ impl Color {
 
 /// Visibility is a presentation hint. Hidden geometry still incurs full validation.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Visibility {
     /// Follow the host's parent visibility.
     #[default]
@@ -196,7 +216,8 @@ pub enum Visibility {
     Hidden,
 }
 
-/// Perspective camera parameters.
+/// Bevy 0.20.1 uses an infinite reverse-Z perspective matrix. The far
+/// distance limits culling and does not truncate the projection matrix.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PerspectiveProjection {
     /// Vertical field of view in radians.
@@ -209,9 +230,24 @@ pub struct PerspectiveProjection {
     pub far: f32,
 }
 
+/// Reference dimension before applying the orthographic zoom factor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum OrthoScaling {
+    /// Preserve this vertical span in world units as the viewport resizes.
+    FixedVertical {
+        /// Positive world-space height.
+        height: f32,
+    },
+    /// World units per logical pixel at scale one.
+    WindowScale(f32),
+}
+
 /// Orthographic camera parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OrthographicProjection {
+    /// Reference span or per-pixel scale.
+    pub scaling: OrthoScaling,
     /// Positive view scale.
     pub scale: f32,
     /// Near-plane offset.
@@ -220,8 +256,9 @@ pub struct OrthographicProjection {
     pub far: f32,
 }
 
-/// Closed camera projections.
+/// Supported camera projections.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Projection {
     /// Perspective view.
     Perspective(PerspectiveProjection),
@@ -234,23 +271,42 @@ impl Projection {
         let positive = |v: f32| v.is_finite() && v > 0.0 && v.recip().is_finite();
         match self {
             Self::Perspective(p) => {
+                // cot(x) <= 1/x. A subnormal half-angle can round either
+                // way, so cover both binary32 and widened half-angle evaluation.
+                let half = p.fov * 0.5;
+                let focal_bound = half.recip().max(2.0 / p.fov);
                 positive(p.fov)
                     && p.fov < core::f32::consts::PI
                     && positive(p.aspect_ratio)
+                    && focal_bound.is_finite()
+                    && (focal_bound / p.aspect_ratio).is_finite()
                     && positive(p.near)
                     && positive(p.far - p.near)
             }
-            Self::Orthographic(p) => positive(p.scale) && positive(p.far - p.near),
+            Self::Orthographic(p) => {
+                let reference = match p.scaling {
+                    OrthoScaling::FixedVertical { height } => height,
+                    OrthoScaling::WindowScale(units) => units,
+                };
+                // Check the full normalized device span, including a one-pixel window.
+                let span = reference * p.scale;
+                positive(reference)
+                    && positive(p.scale)
+                    && span.is_finite()
+                    && (2.0 / span).is_finite()
+                    && positive(p.far - p.near)
+            }
         }
     }
 }
 
 /// A pose and lens shared by both lanes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Camera3d {
+pub struct ViewportCamera {
     /// Camera transform.
     pub transform: Transform,
-    /// Bounded lens parameters.
+    /// Bounded lens parameters. The host must also check both effective
+    /// spans and projection coefficients for its actual viewport dimensions.
     pub projection: Projection,
 }
 
@@ -262,7 +318,7 @@ pub struct Spatial {
     /// Initial drawing preference.
     pub visibility: Visibility,
     /// Optional initial camera. The host supplies a default when omitted.
-    pub camera: Option<Camera3d>,
+    pub camera: Option<ViewportCamera>,
     /// Optional background color.
     pub clear_color: Option<Color>,
 }

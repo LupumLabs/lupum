@@ -3,9 +3,11 @@
 #[path = "../../components/lupum/examples/tabular/component.rs"]
 mod tabular;
 
-use lupum::beowulf::PolicyEnforcer;
-use lupum::wolves::{PolicyGrant, PrincipalId, ToolPolicy, WolfgangConfig};
-use lupum::{Capability, CapabilitySet, Limits, Rollout, RolloutError};
+#[cfg(feature = "viewport")]
+use lupum::viewport::{Action, ViewRequest, ViewportControl};
+use lupum::{CancelSignal, Capability, CapabilitySet, Limits, Rollout, RolloutError};
+use lupum::{HostPolicy, PendingSettlement, Receipt};
+use lupum::{PolicyGrant, PrincipalId, ToolPolicy, WolfgangConfig};
 use lupum_plugin::{Adapter, BindError, Binding, CallError, Parameter, ParameterType};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -28,8 +30,21 @@ fn session() -> Rollout<Tabular> {
     grant.capabilities =
         CapabilitySet::from_slice(&[Capability::ToolInvoke, Capability::DomainPlugin]);
     grant.tool_policy = ToolPolicy::allow_only([NAME], 4096).unwrap();
-    let host = PolicyEnforcer::new(grant, WolfgangConfig::strict_preset()).unwrap();
-    Rollout::trusted_native(NAME, None, &host, Limits::new(16, 2_000_000, 4096).unwrap()).unwrap()
+    let host = HostPolicy::new(grant, WolfgangConfig::strict_preset()).unwrap();
+    let limits = Limits::new(16, 2_000_000, 4096).unwrap();
+    #[cfg(feature = "viewport")]
+    let session = tabular::interactive(&host, limits);
+    #[cfg(not(feature = "viewport"))]
+    let session = Rollout::trusted_native(NAME, None, &host, limits).unwrap();
+    session
+}
+
+fn publish(pending: PendingSettlement<'_, Tabular>) -> &Receipt {
+    #[cfg(feature = "viewport")]
+    let pending = pending
+        .stage_presentation(&ViewRequest::default(), &mut 2, CancelSignal::NEVER)
+        .unwrap();
+    pending.commit().unwrap()
 }
 
 #[test]
@@ -51,13 +66,73 @@ fn discovery_exposes_exactly_one_approved_tool_and_no_session_data() {
     let result = adapter
         .call(TOOL.name, r#"{"csv":"private,value\nA,4"}"#)
         .unwrap()
-        .commit();
+        .commit()
+        .unwrap();
     assert_eq!(
         result.json(),
         r#"{"column":0,"columns":2,"rows":1,"present":1,"missing":0}"#
     );
     assert_eq!(adapter.list_tools(), listing);
     assert_eq!(adapter.session().steps_left(), 15);
+}
+
+#[test]
+fn cancelled_calls_cannot_publish_after_preparation() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let mut adapter = Adapter::bind(session(), TOOL).unwrap();
+    let stopped = AtomicBool::new(false);
+    let probe = || stopped.load(Ordering::Relaxed);
+    let pending = adapter
+        .call_checked(
+            TOOL.name,
+            r#"{"csv":"a,b\n1,2"}"#,
+            CancelSignal::new(&probe),
+        )
+        .unwrap();
+    #[cfg(feature = "viewport")]
+    let pending = pending
+        .stage_presentation(&ViewRequest::default(), &mut 2, CancelSignal::NEVER)
+        .unwrap();
+    stopped.store(true, Ordering::Relaxed);
+    assert!(matches!(pending.commit(), Err(RolloutError::Cancelled)));
+    assert!(adapter.session().receipt().is_none());
+    assert_eq!(adapter.session().steps_left(), 15);
+}
+
+#[cfg(feature = "viewport")]
+#[test]
+fn cancelling_a_staged_control_preserves_the_prior_grant() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let mut adapter = Adapter::bind(session(), TOOL).unwrap();
+    let revision = publish(adapter.call(TOOL.name, r#"{"csv":"a,b\n1,2"}"#).unwrap())
+        .revision()
+        .clone();
+    let stopped = AtomicBool::new(false);
+    let probe = || stopped.load(Ordering::Relaxed);
+    let pending = adapter
+        .interact(&revision, 0, Action::Choice(1), CancelSignal::new(&probe))
+        .unwrap()
+        .stage_presentation(&ViewRequest::default(), &mut 2, CancelSignal::NEVER)
+        .unwrap();
+    stopped.store(true, Ordering::Relaxed);
+    assert!(matches!(pending.commit(), Err(RolloutError::Cancelled)));
+    assert_eq!(adapter.session().receipt().unwrap().revision(), &revision);
+    let displayed = adapter.session().displayed().unwrap();
+    assert!(matches!(
+        &*displayed.frame().controls,
+        [ViewportControl::Choice { selected: 0, .. }]
+    ));
+    let fresh = adapter
+        .session()
+        .present(&ViewRequest::default(), &mut 2, CancelSignal::NEVER)
+        .unwrap();
+    assert_eq!(displayed, &fresh);
+    let retry = adapter
+        .interact(&revision, 0, Action::Choice(1), CancelSignal::NEVER)
+        .unwrap();
+    assert_eq!(publish(retry).revision().number(), revision.number() + 1);
 }
 
 #[test]
@@ -126,10 +201,11 @@ fn name_resolution_cannot_fall_back_to_internal_names_or_partially_matching_alia
 #[test]
 fn refusal_and_cancellation_preserve_the_original_checked_selection() {
     let mut adapter = Adapter::bind(session(), TOOL).unwrap();
-    let initial = adapter
-        .call(TOOL.name, r#"{"csv":"one,two\n1,2\n3,"}"#)
-        .unwrap()
-        .commit();
+    let initial = publish(
+        adapter
+            .call(TOOL.name, r#"{"csv":"one,two\n1,2\n3,"}"#)
+            .unwrap(),
+    );
     let rev = initial.revision().clone();
     drop(adapter.call(TOOL.name, r#"{"csv":"other\nnew"}"#).unwrap());
     for bad in [
@@ -154,16 +230,23 @@ fn refusal_and_cancellation_preserve_the_original_checked_selection() {
         adapter.call(TOOL.name, &" ".repeat(4097)),
         Err(CallError::Refused(RolloutError::Size))
     ));
-    let result = adapter.select(&rev, 0, 1).unwrap().commit();
-    assert_eq!(
-        result.json(),
-        r#"{"column":1,"columns":2,"rows":2,"present":1,"missing":1}"#
-    );
-    assert!(matches!(
-        adapter.select(&rev, 0, 0),
-        Err(RolloutError::Stale)
-    ));
-    assert_eq!(adapter.session().steps_left(), 1);
+    #[cfg(feature = "viewport")]
+    {
+        let result = publish(
+            adapter
+                .interact(&rev, 0, Action::Choice(1), CancelSignal::NEVER)
+                .unwrap(),
+        );
+        assert_eq!(
+            result.json(),
+            r#"{"column":1,"columns":2,"rows":2,"present":1,"missing":1}"#
+        );
+        assert!(matches!(
+            adapter.interact(&rev, 0, Action::Choice(0), CancelSignal::NEVER),
+            Err(RolloutError::Stale)
+        ));
+        assert_eq!(adapter.session().steps_left(), 1);
+    }
 }
 
 #[test]
@@ -192,22 +275,25 @@ proptest! {
         rows in prop::collection::vec(("[a-z]{1,10}", "[a-z]{0,5}"), 0..20),
         column in 0u32..2,
     ) {
-        let mut csv = String::from("code,value\n");
+        let mut csv = String::from(if column == 0 { "code,value\n" } else { "id,count\n" });
         for (code,value) in rows { csv.push_str(&format!("{code},{value}\n")); }
         let args = json!({"csv":csv}).to_string();
         let mut native = session();
         let mut adapter = Adapter::bind(session(),TOOL).unwrap();
-        let a = native.prepare(&args).unwrap().commit();
-        let b = adapter.call(TOOL.name,&args).unwrap().commit();
+        let a = publish(native.prepare(&args).unwrap());
+        let b = publish(adapter.call(TOOL.name,&args).unwrap());
         prop_assert_eq!(a.json().as_bytes(),b.json().as_bytes());
         let (a_rev,b_rev) = (a.revision().clone(),b.revision().clone());
         prop_assert_ne!(&a_rev,&b_rev);
-        prop_assert_eq!(native.scene(),adapter.session().scene());
-        let a = native.select(&a_rev,0,column).unwrap().commit();
-        let b = adapter.select(&b_rev,0,column).unwrap().commit();
-        prop_assert_eq!(a.json(),b.json());
-        prop_assert_eq!(a.revision().number(),b.revision().number());
-        prop_assert_eq!(native.scene(),adapter.session().scene());
+        #[cfg(feature = "viewport")]
+        {
+            prop_assert_eq!(native.displayed(),adapter.session().displayed());
+            let a = publish(native.interact(&a_rev,0,Action::Choice(column)).unwrap());
+            let b = publish(adapter.interact(&b_rev,0,Action::Choice(column),CancelSignal::NEVER).unwrap());
+            prop_assert_eq!(a.json(),b.json());
+            prop_assert_eq!(a.revision().number(),b.revision().number());
+            prop_assert_eq!(native.displayed(),adapter.session().displayed());
+        }
         prop_assert_eq!(native.work_left(),adapter.session().work_left());
     }
 }
@@ -231,6 +317,33 @@ fn echo(parameters: &'static [Parameter]) -> Adapter<native_value::Echo> {
 }
 
 #[test]
+fn a_domain_refusal_cannot_expose_private_evidence() {
+    let mut adapter = echo(&[Parameter {
+        name: "value",
+        kind: ParameterType::String,
+        required: true,
+    }]);
+    drop(adapter.call("echo", r#"{"value":"refuse"}"#).unwrap());
+    assert!(adapter.session().receipt().is_none());
+    let receipt = adapter
+        .call("echo", r#"{"value":"refuse"}"#)
+        .unwrap()
+        .commit()
+        .unwrap();
+    let lupum::ReceiptOutcome::Refused {
+        reason_json,
+        observation_json,
+    } = receipt.outcome()
+    else {
+        panic!("expected a checked refusal");
+    };
+    for value in [reason_json, observation_json] {
+        assert!(value.contains("[REDACTED:"));
+        assert!(!value.contains("123-45") && !value.contains("4111"));
+    }
+}
+
+#[test]
 fn masking_cannot_change_an_argument_into_or_out_of_its_advertised_type() {
     const STRING: Parameter = Parameter {
         name: "value",
@@ -245,7 +358,8 @@ fn masking_cannot_change_an_argument_into_or_out_of_its_advertised_type() {
     let first = strings
         .call("echo", r#"{"value":"4111 1111 1111 1111"}"#)
         .unwrap()
-        .commit();
+        .commit()
+        .unwrap();
     assert!(first.json().contains("[REDACTED:"));
     assert!(!first.json().contains("4111"));
     let current = first.revision().clone();
@@ -283,7 +397,7 @@ fn decimals_in_scalar_and_nested_arguments_reach_the_component() {
         (echo(&[OBJECT]), r#"{"value":{"n":[-2.5e2,0.25]}}"#),
     ] {
         let expected = serde_json::from_str::<Value>(input).unwrap();
-        let receipt = tool.call("echo", input).unwrap().commit();
+        let receipt = tool.call("echo", input).unwrap().commit().unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(receipt.json()).unwrap(),
             expected["value"]
@@ -299,7 +413,7 @@ fn value_typed_fields_cannot_reinterpret_reserved_keys_at_any_depth() {
         required: true,
     }]);
     let regular = r#"{"value":{"data":[null,{},true,1,"$serde_json::private::RawValue"]}}"#;
-    let first = objects.call("echo", regular).unwrap().commit();
+    let first = objects.call("echo", regular).unwrap().commit().unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(first.json()).unwrap(),
         json!({"data":[null,{},true,1,"$serde_json::private::RawValue"]})

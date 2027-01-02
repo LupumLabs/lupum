@@ -55,11 +55,27 @@ pub struct Profile {
     pub matched_profile: RgbColor,
 }
 
-impl Component for Header {
-    type State = ();
-    type Input = Object<Prefix>;
-    type Output = ImageHeader;
-    type Error = MediaError;
+impl Header {
+    fn measure(prefix: &Prefix, work: &mut Work<'_>) -> Result<ImageHeader, MediaError> {
+        if prefix.bytes.len() > MAX_HEADER_BYTES {
+            return Err(MediaError::Prefix);
+        }
+        work.charge(prefix.bytes.len() as u64)
+            .map_err(|_| MediaError::Budget)?;
+        let header = image_header(&prefix.bytes)
+            .map_err(MediaError::Invalid)?
+            .ok_or(MediaError::Unknown)?;
+        if !header.image.fits_kalos_decode_budget {
+            return Err(MediaError::Pixels);
+        }
+        Ok(header)
+    }
+}
+
+measurement!(Header, Object<Prefix>, ImageHeader, MediaError);
+
+impl Operation for Header {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         Manifest::new(
@@ -68,78 +84,29 @@ impl Component for Header {
             Limits::new(16, 1 << 18, 64 * 1024)?,
         )
     }
+}
 
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), ImageHeader>, MediaError> {
-        let Event::Run(Object(prefix)) = event else {
-            return Err(MediaError::Control);
-        };
-        if prefix.bytes.len() > MAX_HEADER_BYTES {
-            return Err(MediaError::Prefix);
-        }
-        work.charge(prefix.bytes.len() as u32)
-            .map_err(|_| MediaError::Budget)?;
-        let header = image_header(&prefix.bytes)
-            .map_err(MediaError::Invalid)?
-            .ok_or(MediaError::Unknown)?;
-        if !header.image.fits_kalos_decode_budget {
-            return Err(MediaError::Pixels);
-        }
-        Ok(Step::new((), header))
-    }
-
-    fn view(visible: &ImageHeader, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Width in pixels", f64::from(visible.image.width))?;
-        frame.metric("Height in pixels", f64::from(visible.image.height))?;
-        frame.metric(
-            "Decoded RGBA bytes",
-            visible.image.decoded_rgba_bytes as f64,
-        )
+impl RgbProfile {
+    fn measure(input: &Stimulus, _: &mut Work<'_>) -> Result<Profile, MediaError> {
+        let (final_phase, matched_profile) =
+            rgb_profile_after(input.initial_phase, input.stimulus.0, input.steps);
+        Ok(Profile {
+            final_phase,
+            matched_profile,
+        })
     }
 }
 
-impl Component for RgbProfile {
-    type State = ();
-    type Input = Object<Stimulus>;
-    type Output = Profile;
-    type Error = MediaError;
+measurement!(RgbProfile, Object<Stimulus>, Profile, MediaError);
+
+impl Operation for RgbProfile {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         Manifest::new(
             "lupum.media.rgb_profile",
             CapabilitySet::EMPTY,
             Limits::new(16, 32, 1024)?,
-        )
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        _: &mut Work<'_>,
-    ) -> Result<Step<(), Profile>, MediaError> {
-        let Event::Run(Object(input)) = event else {
-            return Err(MediaError::Control);
-        };
-        let (final_phase, matched_profile) =
-            rgb_profile_after(input.initial_phase, input.stimulus.0, input.steps);
-        Ok(Step::new(
-            (),
-            Profile {
-                final_phase,
-                matched_profile,
-            },
-        ))
-    }
-
-    fn view(visible: &Profile, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        let RgbColor { r, g, b } = visible.matched_profile;
-        frame.plot(
-            "Matched RGB channels",
-            Plot::Bars,
-            &[r.into(), g.into(), b.into()],
         )
     }
 }
@@ -157,8 +124,6 @@ pub enum MediaError {
     Pixels,
     /// Insufficient work for this prefix.
     Budget,
-    /// Neither component defines a selector.
-    Control,
 }
 
 impl fmt::Display for MediaError {
@@ -169,7 +134,6 @@ impl fmt::Display for MediaError {
             Self::Invalid(error) => return error.fmt(f),
             Self::Pixels => "image exceeds pixel budget",
             Self::Budget => "insufficient inspection budget",
-            Self::Control => "unexpected control",
         })
     }
 }

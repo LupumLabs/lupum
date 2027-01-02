@@ -2,10 +2,11 @@
 
 extern crate alloc;
 
-use alloc::{string::String, sync::Arc, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 
-use lupum::view::{Frame, Plot, ViewError};
-use lupum::{CapabilitySet, Component, DefinitionError, Event, Limits, Manifest, Step, Work};
+use lupum::prelude::*;
+#[cfg(feature = "viewport")]
+use lupum::{HostPolicy, Presentation, Rollout, viewport::*};
 use serde::{Deserialize, Serialize};
 
 pub const NAME: &str = "lupum.tabular.analyze";
@@ -20,7 +21,7 @@ pub struct Request {
     csv: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 pub struct Summary {
     column: u32,
     columns: u32,
@@ -29,11 +30,16 @@ pub struct Summary {
     missing: u16,
 }
 
-#[derive(Clone)]
+pub enum Update {
+    Replace(Counts),
+    #[cfg(feature = "viewport")]
+    Select(u32),
+}
+
 pub struct Counts {
+    selected: u32,
     rows: u16,
-    // A selection shares the immutable counts with the still-visible state.
-    present: Arc<[u16]>,
+    present: Box<[u16]>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -44,13 +50,78 @@ pub enum Error {
     Row,
     Column,
     Budget,
+    #[cfg(feature = "viewport")]
+    Scene(SceneError),
 }
 
-impl Component for Tabular {
+/// A new request or a selection within the committed results.
+pub enum TableAction {
+    /// Prepare a new result set.
+    Run(Request),
+    /// Select a zero-based column without replacing the results.
+    #[cfg(feature = "viewport")]
+    Column(u32),
+}
+
+impl From<Request> for TableAction {
+    fn from(input: Request) -> Self {
+        Self::Run(input)
+    }
+}
+
+impl Environment for Tabular {
     type State = Option<Counts>;
-    type Input = Request;
-    type Output = Summary;
+    type Scratch = ();
+    type Action = TableAction;
+    type Delta = Update;
+    type Observation = Summary;
+    type Certificate = ();
+    type Refusal = lupum::NoRefusal;
     type Error = Error;
+
+    fn step(
+        _current: &Self::State,
+        action: &Self::Action,
+        _: &mut (),
+        ctx: &mut StepContext<'_>,
+    ) -> Result<Proposal<Self>, Self::Error> {
+        let update = match action {
+            TableAction::Run(input) => Update::Replace(analyze(&input.csv, ctx.work())?),
+            #[cfg(feature = "viewport")]
+            TableAction::Column(index) => Update::Select(*index),
+        };
+        let output = match &update {
+            Update::Replace(counts) => counts.summary(counts.selected)?,
+            #[cfg(feature = "viewport")]
+            Update::Select(column) => _current.as_ref().ok_or(Error::Column)?.summary(*column)?,
+        };
+        Ok(Proposal::accept(update, output, ()))
+    }
+
+    fn commit(state: &mut Self::State, _: &mut (), update: Self::Delta) {
+        match update {
+            Update::Replace(counts) => *state = Some(counts),
+            #[cfg(feature = "viewport")]
+            Update::Select(column) => state.as_mut().expect("validated column").selected = column,
+        }
+    }
+}
+
+impl Counts {
+    fn summary(&self, column: u32) -> Result<Summary, Error> {
+        let present = *self.present.get(column as usize).ok_or(Error::Column)?;
+        Ok(Summary {
+            column,
+            columns: self.present.len() as u32,
+            rows: self.rows,
+            present,
+            missing: self.rows - present,
+        })
+    }
+}
+
+impl Operation for Tabular {
+    type Input = Request;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         Manifest::new(
@@ -59,44 +130,87 @@ impl Component for Tabular {
             Limits::new(64, 2_000_000, 1 << 20)?,
         )
     }
+}
 
-    fn compute(
-        current: &Self::State,
-        event: Event<'_, Request>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<Self::State, Summary>, Error> {
-        let (counts, column) = match event {
-            Event::Run(request) => (analyze(&request.csv, work)?, 0),
-            Event::Select { control: 0, option } => (current.clone().ok_or(Error::Column)?, option),
-            Event::Select { .. } => return Err(Error::Column),
-        };
-        let present = *counts.present.get(column as usize).ok_or(Error::Column)?;
-        let output = Summary {
-            column,
-            columns: counts.present.len() as u32,
-            rows: counts.rows,
-            present,
-            missing: counts.rows - present,
-        };
-        Ok(Step::new(Some(counts), output))
-    }
+#[cfg(feature = "viewport")]
+fn extract(
+    source: Presentation<'_, Tabular>,
+    request: &ViewRequest,
+    ctx: &mut StepContext<'_>,
+) -> Result<SceneFrame, Error> {
+    request.require_default_framing().map_err(Error::Scene)?;
+    ctx.work().charge(1).map_err(|_| Error::Budget)?;
+    let summary;
+    let selected = match source {
+        Presentation::Refused { reason, .. } => match *reason {},
+        Presentation::Pending { observation, .. } => observation,
+        Presentation::Committed(counts) => {
+            let counts = counts.as_ref().ok_or(Error::Column)?;
+            summary = counts.summary(counts.selected)?;
+            &summary
+        }
+    };
+    selected.frame().map_err(Error::Scene)
+}
 
-    fn view(visible: &Summary, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Matched rows", visible.rows.into())?;
-        frame.plot(
-            "Present / missing",
-            Plot::Bars,
-            &[visible.present.into(), visible.missing.into()],
-        )?;
-        frame.control("Column", visible.columns, visible.column)
+#[cfg(feature = "viewport")]
+impl Summary {
+    fn frame(&self) -> Result<SceneFrame, SceneError> {
+        let mut scene = SceneBuilder::new(MeshSource::Screen);
+        scene.add_layer(RenderLayer::Series1D(Series1D {
+            name: "Present / missing".into(),
+            style: SeriesStyle::Bars,
+            data: SeriesData::Samples(Box::new([self.present.into(), self.missing.into()])),
+            x_origin: 0.0,
+            x_stride: 1.0,
+            x_unit: "1".into(),
+            y_unit: "1".into(),
+            scale_to_si: 1.0,
+            y_offset_si: 0.0,
+            range: [0.0, self.rows.max(1).into()],
+            exact_zero: true,
+            time_base: None,
+        }))?;
+        scene.add_control(ViewportControl::Choice {
+            name: "Column".into(),
+            options: self.columns,
+            selected: self.column,
+        })?;
+        scene.build()
     }
+}
+
+#[cfg(feature = "viewport")]
+pub fn interactive(host: &HostPolicy, limits: Limits) -> Rollout<Tabular> {
+    let mut app = EnvAppBuilder::<Tabular>::new(None, (), limits, 1);
+    app.add_view(ViewId::DEFAULT, extract).unwrap();
+    let mut bindings = ControlBindings::default();
+    bindings
+        .insert(
+            0,
+            ControlBinding::Choice {
+                name: "Column",
+                max_options: MAX_OPTIONS,
+                map: Box::new(|column| Some(TableAction::Column(column))),
+            },
+        )
+        .unwrap();
+    Rollout::trusted_native_with_viewport(
+        NAME,
+        app.build().unwrap(),
+        host,
+        limits,
+        ViewportPolicy::new(1024, 2).allow_controls(),
+        bindings,
+    )
+    .unwrap()
 }
 
 fn analyze(csv: &str, work: &mut Work<'_>) -> Result<Counts, Error> {
     if csv.len() > MAX_BYTES {
         return Err(Error::Size);
     }
-    work.charge(csv.len() as u32).map_err(|_| Error::Budget)?;
+    work.charge(csv.len() as u64).map_err(|_| Error::Budget)?;
     let mut lines = csv.strip_prefix('\u{feff}').unwrap_or(csv).lines();
     let header = lines
         .next()
@@ -120,6 +234,7 @@ fn analyze(csv: &str, work: &mut Work<'_>) -> Result<Counts, Error> {
         })?;
     }
     Ok(Counts {
+        selected: 0,
         rows,
         present: present.into(),
     })

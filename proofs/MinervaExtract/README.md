@@ -76,6 +76,11 @@ actual record witness and returned scratch state, with exact prefix and frame la
 > `merci verify run hygiene --repo-root .` and
 > `merci verify run default --repo-root .`).
 
+The [Anna byte-prefix kernel](Anna/mod.adoc) covers integer completions,
+frame budgets, literal and opaque fields, and four-way discrimination.
+The [LupumKernel](LupumKernel/mod.adoc) proves the 37 guarded `lupum` kernel
+theorems over exact settlement, budget, viewport, and evidence invariants.
+
 | Path | Origin | Content |
 | --- | --- | --- |
 | `../../horatio/src/prepared_native.rs`, `../../horatio/source-snapshots/desc-native.json` | hand / recorded | Pre-erasure structural audit of the actual bank event take, reservation-result mapping, cumulative helper, and scalar append. Complete selected bodies retain their declaration/type/trait context, moves, branches, conditional drops, and unwind edges. `extract-desc.sh` requires this audit before translating the same LLBC. It supplies no native ownership or progress theorem. |

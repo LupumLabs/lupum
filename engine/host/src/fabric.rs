@@ -1,7 +1,7 @@
 //! Clean-room accelerator fabric link-state routing (NVLink, PCIe, RDMA, Ethernet)
 //! for `lupum` (`MIT OR Apache-2.0`).
 //!
-//! Designed as a protocol-compatible link-state router for `lupum`:
+//! Designed as a protocol-compatible companion to `owlrouter`:
 //! - Maintains causal-stamped link-state advertisements across heterogeneous
 //!   interconnects (`nvlink`, `pcie`, `rdma`, `ethernet`).
 //! - Computes deterministic shortest-path routes (minimizing latency + congestion

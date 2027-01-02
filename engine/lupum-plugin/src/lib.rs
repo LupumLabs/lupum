@@ -9,7 +9,7 @@
 //! stays pending until the host finishes preparation and commits it.
 //!
 //! The `viewport` feature exposes accepted scenes through [`Adapter::session`].
-//! Capture and viewport interactions require a native host that owns the rollout.
+//! Only the local host can stage renderer interactions.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -23,17 +23,19 @@ pub use lupum;
 
 use alloc::string::String;
 use core::fmt;
-use lupum::{Component, PendingSettlement, Revision, Rollout, RolloutError};
+use lupum::{CancelSignal, Operation, PendingSettlement, Rollout, RolloutError};
+#[cfg(feature = "viewport")]
+use lupum::{Revision, viewport::Action};
 use serde::{Serialize, de::DeserializeOwned};
 
 /// An exact external name bound to one host-approved operation.
-pub struct Adapter<C: Component> {
+pub struct Adapter<C: Operation> {
     session: Rollout<C>,
     binding: Binding,
     listing: String,
 }
 
-impl<C: Component> Adapter<C> {
+impl<C: Operation> Adapter<C> {
     /// Consume one approved session. Client requests can never supply a
     /// grant, choose a different operation or change the published schema.
     pub fn bind(session: Rollout<C>, binding: Binding) -> Result<Self, BindError> {
@@ -61,38 +63,54 @@ impl<C: Component> Adapter<C> {
 
 impl<C> Adapter<C>
 where
-    C: Component,
+    C: Operation,
     C::Input: DeserializeOwned,
-    C::Output: Serialize + DeserializeOwned,
+    C::Observation: Serialize,
+    C::Refusal: Serialize,
 {
     /// Stage a local tools/call request without reserializing its arguments.
     /// A wrong name cannot dispatch. Once resolved, malformed requests count
     /// against the same budget as calls from a native host.
+    /// Use [`Self::call_checked`] for cancellation through publication.
     pub fn call(
         &mut self,
         name: &str,
         arguments: &str,
     ) -> Result<PendingSettlement<'_, C>, CallError<C::Error>> {
+        self.call_checked(name, arguments, CancelSignal::NEVER)
+    }
+
+    /// Keep the host cancellation signal live through the final commit check.
+    pub fn call_checked<'a>(
+        &'a mut self,
+        name: &str,
+        arguments: &str,
+        cancel: CancelSignal<'a>,
+    ) -> Result<PendingSettlement<'a, C>, CallError<C::Error>> {
         if name != self.binding.name {
             return Err(CallError::UnknownTool);
         }
         self.session
-            .prepare_with_schema(arguments, |json| self.binding.accepts(json))
+            .prepare_checked(arguments, |json| self.binding.accepts(json), cancel)
             .map_err(CallError::Refused)
     }
 
-    /// Stage a selection against a previously committed local view.
-    pub fn select(
-        &mut self,
+    /// Stage a typed control against the current local display grant.
+    #[cfg(feature = "viewport")]
+    pub fn interact<'a>(
+        &'a mut self,
         revision: &Revision,
         control: u8,
-        option: u32,
-    ) -> Result<PendingSettlement<'_, C>, RolloutError<C::Error>> {
-        self.session.select(revision, control, option)
+        action: Action,
+        cancel: CancelSignal<'a>,
+    ) -> Result<PendingSettlement<'a, C>, RolloutError<C::Error>> {
+        self.session
+            .interact_checked(revision, control, action, cancel)
     }
 }
 
-/// Redacted dispatch failure retaining the component's typed refusal locally.
+/// Environment errors remain typed locally. Domain decisions settle as
+/// checked receipts, separate from dispatch failures.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError<E> {
     /// No binding has this exact external name.

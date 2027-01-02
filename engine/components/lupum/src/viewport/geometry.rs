@@ -1,11 +1,12 @@
 //! Ordinary render meshes. Scientific incidence belongs to [`super::SimplicialMesh`].
 
 use super::mesh::{Shape, check_triangle};
-use super::{Color, MAX_EXPLICIT_SIMPLICES, MAX_VERTICES, SceneError, Vec2, Vec3};
+use super::{LinearRgba, MAX_EXPLICIT_SIMPLICES, MAX_VERTICES, SceneError, Vec2, Vec3};
 use alloc::boxed::Box;
 
 /// Independent primitives, without strips or restart indices.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum PrimitiveTopology {
     /// One vertex per point.
     PointList,
@@ -17,6 +18,7 @@ pub enum PrimitiveTopology {
 
 /// Zero-based vertex references. The original width is retained for upload.
 #[derive(PartialEq)]
+#[non_exhaustive]
 pub enum Indices {
     /// Narrow indices.
     U16(Box<[u16]>),
@@ -35,8 +37,8 @@ pub struct Mesh {
     pub normals: Option<Box<[Vec3]>>,
     /// Optional texture coordinates.
     pub uv_0: Option<Box<[Vec2]>>,
-    /// Optional normalized colors.
-    pub colors: Option<Box<[Color]>>,
+    /// Optional normalized linear-light vertex colors.
+    pub colors: Option<Box<[LinearRgba]>>,
     /// Omit to use consecutive positions.
     pub indices: Option<Indices>,
 }
@@ -67,7 +69,7 @@ impl Mesh {
             add(values.len(), 8)?;
         }
         if let Some(values) = &self.colors {
-            add(values.len(), 20)?;
+            add(values.len(), 16)?;
         }
         match &self.indices {
             Some(Indices::U16(ids)) => add(ids.len(), 2),

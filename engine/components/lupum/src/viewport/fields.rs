@@ -1,11 +1,13 @@
 // Adapted from the MIT OR Apache-2.0 marceline viewport, Will / LupumLabs, 584c89449.
 use super::{
-    Extensions, MeshSource, SceneError, SceneFrame, Simplices, ViewportPolicy, mesh::Shape,
+    Extensions, FieldLayout, MeshSource, SceneError, SceneFrame, Simplices, ViewportPolicy,
+    mesh::Shape,
 };
 use alloc::boxed::Box;
 
 /// Where a field is sampled on the shared mesh.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FieldSite {
     /// One sample per cell, including masked cells.
     Cell,
@@ -21,6 +23,7 @@ pub enum FieldSite {
 
 /// Per-site sample representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FieldKind {
     /// One binary32 value.
     Scalar,
@@ -48,16 +51,21 @@ pub struct FieldChannel {
     pub kind: FieldKind,
     /// Mesh attachment.
     pub site: FieldSite,
-    /// Inclusive range of stored values.
+    /// Order within each block. Staggering is determined by the site.
+    pub layout: FieldLayout,
+    /// Inclusive range of stored values. For non-uniform fields, degenerate
+    /// constant ranges (`min == max`) return [`SceneError::Domain`], so widen
+    /// constant non-uniform fields before submission.
     pub range: [f32; 2],
     /// Request a distinguished zero contour within the range.
     pub exact_zero: bool,
-    /// Dense data in geometry order.
+    /// Dense data in the declared order, including masked cells.
     pub samples: Box<[f32]>,
 }
 
 /// Normal to an axis-aligned slice.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum SliceAxis {
     /// YZ plane.
     X,
@@ -81,6 +89,7 @@ pub struct FieldSlice {
 /// Operation on co-located fields with identical units and scales.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize))]
+#[non_exhaustive]
 pub enum CompareMode {
     /// Aligned left and right channels.
     SideBySide,
@@ -88,9 +97,12 @@ pub enum CompareMode {
     SignedDifference,
 }
 
-/// Closed host rendering presets. Channels are zero-based indices.
+/// Host rendering presets. Channels are zero-based indices.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum RenderLayer {
+    /// Calibrated track independent of the shared geometry.
+    Series1D(super::Series1D),
     /// Draw ordinary geometry with its vertex attributes.
     Mesh,
     /// Scalar heatmap.
@@ -146,8 +158,8 @@ pub enum RenderLayer {
         /// Presentation and subtraction order.
         mode: CompareMode,
     },
-    /// A uniform scalar with independent host evidence.
-    TelemetryLedger(u8),
+    /// Packed temporal data for a host-controlled screen shader.
+    ShaderMask(super::ShaderMask),
 }
 
 pub(super) fn label(text: &str, max: usize) -> Result<(), SceneError> {
@@ -165,13 +177,9 @@ pub(super) fn validate(
     shape: &Shape,
     extensions: Extensions,
 ) -> Result<(), SceneError> {
-    let channels = &frame.channels;
-    for (index, field) in channels.iter().enumerate() {
-        label(&field.name, 48)?;
-        label(&field.unit, 24)?;
-        if channels[..index].iter().any(|c| c.name == field.name) {
-            return Err(SceneError::Labels);
-        }
+    validate_labels(frame)?;
+    for field in &frame.channels {
+        field.layout.validate(&frame.mesh, field.site)?;
         let sites = match field.site {
             FieldSite::Vertex => shape.vertices,
             FieldSite::Cell => shape.cells,
@@ -206,6 +214,41 @@ pub(super) fn validate(
         {
             return Err(SceneError::Domain);
         }
+    }
+    Ok(())
+}
+
+// Counts were bounded at admission. Check lengths before comparing names.
+fn validate_labels(frame: &SceneFrame) -> Result<(), SceneError> {
+    for field in &frame.channels {
+        label(&field.name, 48)?;
+        label(&field.unit, 24)?;
+    }
+    for entry in &frame.telemetry {
+        entry.validate()?;
+        if entry
+            .lane
+            .is_some_and(|lane| usize::from(lane) >= frame.layout.lanes().len())
+        {
+            return Err(SceneError::Telemetry);
+        }
+    }
+    let fields = frame.channels.len();
+    let name = |i: usize| -> &str {
+        if i < fields {
+            &frame.channels[i].name
+        } else {
+            &frame.telemetry[i - fields].name
+        }
+    };
+    let mut indices = [0usize; super::MAX_CHANNELS + super::MAX_TELEMETRY];
+    let used = &mut indices[..fields + frame.telemetry.len()];
+    for (i, index) in used.iter_mut().enumerate() {
+        *index = i;
+    }
+    used.sort_unstable_by_key(|&i| name(i));
+    if used.windows(2).any(|pair| name(pair[0]) == name(pair[1])) {
+        return Err(SceneError::Labels);
     }
     Ok(())
 }
@@ -272,11 +315,19 @@ pub(super) fn cost(
     frame: &SceneFrame,
     shape: &Shape,
     layer: &RenderLayer,
+    scope: core::ops::Range<usize>,
     policy: &ViewportPolicy,
 ) -> Result<u64, SceneError> {
     use RenderLayer::*;
     let extensions = policy.extensions;
-    let get = |id: u8| frame.channels.get(usize::from(id)).ok_or(SceneError::Layer);
+    let get = |id: u8| {
+        let index = usize::from(id);
+        frame
+            .channels
+            .get(index)
+            .filter(|_| scope.contains(&index))
+            .ok_or(SceneError::Layer)
+    };
     let plane = |slice: FieldSlice| {
         let field = get(slice.channel)?;
         let dimensions = plane_size(&frame.mesh, slice, field.site)?;
@@ -303,7 +354,14 @@ pub(super) fn cost(
                     && (1..=super::MAX_LEVELS).contains(&levels.len())
                     && levels.iter().all(|&level| field.level(level)),
             )?;
-            Ok(2 * (u - 1) * (v - 1) * levels.len() as u64)
+            let [x, y] = match (&frame.mesh, field.site) {
+                (MeshSource::Sheet(grid), FieldSite::Cell) => dual_intervals(grid),
+                (MeshSource::Cubical(grid), FieldSite::Cell) => {
+                    slice_axes(slice.axis, dual_intervals(grid)).1
+                }
+                _ => [u - 1, v - 1],
+            };
+            Ok(2 * x * y * levels.len() as u64)
         }
         WhitneyLic { slice, steps } => {
             let (field, [u, v]) = plane(slice)?;
@@ -330,9 +388,8 @@ pub(super) fn cost(
                     if !extensions.cell_shells {
                         return Err(SceneError::Unsupported);
                     }
-                    // Only interior dual cubes have all eight centers.
-                    let [x, y, z] = grid.extents.map(|n| u64::from(n - 1));
-                    require(x > 0 && y > 0 && z > 0)?;
+                    require(grid.extents.iter().all(|&n| n > 1))?;
+                    let [x, y, z] = dual_intervals(grid);
                     6 * x * y * z
                 }
                 (MeshSource::Simplicial(mesh), FieldSite::Vertex)
@@ -379,9 +436,10 @@ pub(super) fn cost(
             compare(a, b, mode)?;
             Ok(2 * a.samples.len() as u64)
         }
-        TelemetryLedger(index) => {
-            require(get(index)?.site == FieldSite::Uniform)?;
-            Ok(1)
+        Series1D(ref series) => Ok(series.points() as u64),
+        ShaderMask(ref mask) => {
+            let pixels = policy.mask_pixels.ok_or(SceneError::Unsupported)?;
+            Ok(mask.texels() + u64::from(pixels.get()))
         }
     }
 }
@@ -404,6 +462,21 @@ fn require(valid: bool) -> Result<(), SceneError> {
     valid.then_some(()).ok_or(SceneError::Layer)
 }
 
+// Vertex samples already include the seam. Only cell centers need a wrap interval.
+fn dual_intervals<const D: usize>(grid: &super::CubicalLattice<D>) -> [u64; D] {
+    core::array::from_fn(|i| {
+        u64::from(grid.extents[i]) - u64::from(grid.boundary[i] == super::BoundaryMode::Bounded)
+    })
+}
+
+fn slice_axes(axis: SliceAxis, [x, y, z]: [u64; 3]) -> (u64, [u64; 2]) {
+    match axis {
+        SliceAxis::X => (x, [y, z]),
+        SliceAxis::Y => (y, [x, z]),
+        SliceAxis::Z => (z, [x, y]),
+    }
+}
+
 // Staggered channels reconstruct at cell centers. Vertex slices include the far boundary.
 pub(super) fn plane_size(
     mesh: &MeshSource,
@@ -417,14 +490,11 @@ pub(super) fn plane_size(
             (1, grid.extents.map(|n| u64::from(n) + extra))
         }
         MeshSource::Cubical(grid) => {
-            let [x, y, z] = grid.extents.map(|n| u64::from(n) + extra);
-            match slice.axis {
-                SliceAxis::X => (x, [y, z]),
-                SliceAxis::Y => (y, [x, z]),
-                SliceAxis::Z => (z, [x, y]),
-            }
+            slice_axes(slice.axis, grid.extents.map(|n| u64::from(n) + extra))
         }
-        MeshSource::Simplicial(_) | MeshSource::Mesh(_) => return Err(SceneError::Layer),
+        MeshSource::Simplicial(_) | MeshSource::Mesh(_) | MeshSource::Screen => {
+            return Err(SceneError::Layer);
+        }
     };
     require(u64::from(slice.index) < depth)?;
     Ok(size)

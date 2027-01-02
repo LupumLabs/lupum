@@ -77,11 +77,17 @@ pub fn present_value(flows: &[i64], discount_bps: u16) -> Result<Discounted, Fin
     })
 }
 
-impl Component for PresentValue {
-    type State = ();
-    type Input = Object<CashFlows>;
-    type Output = Discounted;
-    type Error = FinanceError;
+impl PresentValue {
+    fn measure(input: &CashFlows, work: &mut Work<'_>) -> Result<Discounted, FinanceError> {
+        work.charge(5).map_err(|_| FinanceError::Budget)?;
+        present_value(&input.cash_flows_minor, input.discount_bps)
+    }
+}
+
+measurement!(PresentValue, Object<CashFlows>, Discounted, FinanceError);
+
+impl Operation for PresentValue {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         Manifest::new(
@@ -89,28 +95,6 @@ impl Component for PresentValue {
             CapabilitySet::EMPTY,
             Limits::new(32, 192, 1024)?,
         )
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), Discounted>, FinanceError> {
-        let Event::Run(Object(input)) = event else {
-            return Err(FinanceError::Control);
-        };
-        work.charge(5).map_err(|_| FinanceError::Budget)?;
-        let value = present_value(&input.cash_flows_minor, input.discount_bps)?;
-        Ok(Step::new((), value))
-    }
-
-    fn view(value: &Discounted, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        // Five bounded payments fit exactly in the f64 significand.
-        frame.metric(
-            "Present value in minor units",
-            value.present_value_minor as f64,
-        )?;
-        frame.metric("Rounded", u8::from(value.rounded).into())
     }
 }
 
@@ -217,11 +201,26 @@ impl Statements {
     }
 }
 
-impl Component for Analyze {
-    type State = ();
-    type Input = Object<Statements>;
-    type Output = FinancialAnalysisReport;
-    type Error = FinanceError;
+impl Analyze {
+    fn measure(
+        request: &Statements,
+        work: &mut Work<'_>,
+    ) -> Result<FinancialAnalysisReport, FinanceError> {
+        // At most 20 statements and eleven five-year projections including the grid.
+        work.charge(75).map_err(|_| FinanceError::Budget)?;
+        request.analyze()
+    }
+}
+
+measurement!(
+    Analyze,
+    Object<Statements>,
+    FinancialAnalysisReport,
+    FinanceError
+);
+
+impl Operation for Analyze {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         Manifest::new(
@@ -229,30 +228,6 @@ impl Component for Analyze {
             CapabilitySet::EMPTY,
             Limits::new(16, 1280, 64 * 1024)?,
         )
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), FinancialAnalysisReport>, FinanceError> {
-        let Event::Run(Object(request)) = event else {
-            return Err(FinanceError::Control);
-        };
-        // At most 20 statements and eleven five-year projections including the grid.
-        work.charge(75).map_err(|_| FinanceError::Budget)?;
-        Ok(Step::new((), request.analyze()?))
-    }
-
-    fn view(value: &FinancialAnalysisReport, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("DCF per share", value.dcf_per_share)?;
-        frame.metric("Residual income per share", value.residual_income_per_share)?;
-        let flows: Vec<_> = value
-            .accounting_checks
-            .iter()
-            .map(|p| p.free_cash_flow)
-            .collect();
-        frame.plot("Annual free cash flow", Plot::Bars, &flows)
     }
 }
 
@@ -273,8 +248,6 @@ pub enum FinanceError {
     Model,
     /// Checked integer operation could not be represented.
     Overflow,
-    /// Financial reports have no mutable controls.
-    Control,
     /// Insufficient work to complete the calculation.
     Budget,
 }
@@ -289,7 +262,6 @@ impl fmt::Display for FinanceError {
             Self::Amount => "invalid financial amount",
             Self::Model => "invalid valuation parameters",
             Self::Overflow => "financial arithmetic overflow",
-            Self::Control => "unexpected control",
             Self::Budget => "insufficient valuation budget",
         })
     }

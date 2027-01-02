@@ -1,20 +1,21 @@
 [package]
 name = "anna"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.98"
-description = "Bounded line reading and crash-safe log recovery without I/O"
+description = "Exact binary and JSON prefix recognition, bounded framing and crash-safe log recovery"
 readme = "README.md"
 homepage = "https://lupum.io"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["no-std", "sans-io", "framing", "log", "recovery"]
 categories = ["no-std", "encoding", "parser-implementations"]
-exclude = ["/tests/licence.rs"]
+exclude = ["/tests/licence.rs", "/tests/prefix_extraction.rs"]
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
 serde_json = "1"
+sha2 = { version = "0.10", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

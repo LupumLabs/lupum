@@ -43,6 +43,10 @@ dir = "proofs"
 dir = "proofs"
 targets = ["Lupum"]
 
+[suite.lupum_kernel.lean]
+dir = "proofs"
+targets = ["LupumKernel"]
+
 [suite.minerva.lean]
 dir = "proofs"
 targets = ["Minerva"]
@@ -54,3 +58,7 @@ targets = ["Issy"]
 [suite.vav.lean]
 dir = "proofs"
 targets = ["Vav"]
+
+[suite.anna.lean]
+dir = "proofs"
+targets = ["Anna"]

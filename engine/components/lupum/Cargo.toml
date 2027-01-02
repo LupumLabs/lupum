@@ -1,15 +1,17 @@
 [package]
 name = "lupum"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.98"
-description = "Bounded compute and declarative views for deterministic components"
+description = "no_std deterministic RLVR environments, bounded ECS transitions, and scientific viewports for LUPUM"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 homepage = "https://lupum.io"
 repository = "https://github.com/LupumLabs/lupum"
 keywords = ["no-std", "components", "deterministic", "rlvr", "capabilities"]
 categories = ["no-std", "algorithms", "development-tools"]
+# Reads the Lean extraction, which lives outside the published crate.
+exclude = ["/tests/kernel_extraction.rs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -18,9 +20,11 @@ all-features = true
 default = []
 viewport = []
 host = ["dep:beowulf", "dep:serde", "dep:serde_json"]
-rlvr = ["host", "dep:lupo"]
+rlvr = ["dep:lupo", "dep:sha2"]
+lupum = ["rlvr", "viewport"]
 
 [dependencies]
+sha2 = { version = "0.10", default-features = false, optional = true }
 lupo = { path = "../../lupo", version = "0.1.3", optional = true }
 wolves = { path = "../../wolves", version = "0.1.3", default-features = false, features = ["alloc"] }
 beowulf = { path = "../../beowulf", version = "0.1.3", default-features = false, features = ["alloc"], optional = true }
@@ -28,11 +32,26 @@ serde = { version = "1", default-features = false, features = ["alloc", "derive"
 serde_json = { version = "1", default-features = false, features = ["alloc"], optional = true }
 
 [dev-dependencies]
+sha2 = { version = "0.10", default-features = false }
+allocation-counter = "0.8.1"
+dogfood = "0.1.0"
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [[example]]
+name = "convection"
+crate-type = ["lib"]
+required-features = ["rlvr", "viewport"]
+test = true
+
+[[example]]
+name = "counterfactual"
+crate-type = ["lib"]
+required-features = ["rlvr"]
+test = true
+
+[[example]]
 name = "tabular"
-required-features = ["host"]
+required-features = ["host", "viewport"]
 test = true
 
 [lints.rust]

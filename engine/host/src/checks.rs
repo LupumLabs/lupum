@@ -380,15 +380,13 @@ fn file_id(path: &Path, _meta: &fs::Metadata) -> Option<FileId> {
     fs::canonicalize(path).ok()
 }
 
-/// Effective audit parser mode determined by filename, matching `run_ci_audit` (including exact
-/// `package.json` JSON parsing vs `*package.json` line-by-line fallback).
+/// Cache aliases together when `run_ci_audit` applies the same parser.
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum AuditMode {
     CargoToml,
     RustSource,
     LeanSource,
-    PackageJsonStrict,
-    PackageJsonLineByLine,
+    PackageJson,
     Generic,
     /// Folder-discovered documentation file checked only for enabled text rules.
     TextOnly,
@@ -401,16 +399,7 @@ impl AuditMode {
             CiArtifactKind::CargoToml => Self::CargoToml,
             CiArtifactKind::RustSource => Self::RustSource,
             CiArtifactKind::LeanSource => Self::LeanSource,
-            CiArtifactKind::PackageJson => {
-                let is_exact = trimmed
-                    .and_then(|name| name.rsplit(['/', '\\']).next())
-                    .is_some_and(|name| name.eq_ignore_ascii_case("package.json"));
-                if is_exact {
-                    Self::PackageJsonStrict
-                } else {
-                    Self::PackageJsonLineByLine
-                }
-            }
+            CiArtifactKind::PackageJson => Self::PackageJson,
             CiArtifactKind::Generic => Self::Generic,
         };
         (kind, mode)

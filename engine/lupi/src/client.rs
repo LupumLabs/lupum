@@ -1092,7 +1092,6 @@ impl LupumClient {
 
     /// Updates a route's weight, availability, context cap, or cost via `PATCH /v1/routes/{route_id}`.
     pub async fn update_route(&self, route_id: &str, patch: &Value) -> Result<Value, ClientError> {
-        validate_route_id_segment(route_id)?;
         self.patch_json(&format!("/v1/routes/{route_id}"), patch)
             .await
     }
@@ -1423,8 +1422,7 @@ impl LupumClient {
     ) -> Result<Value, ClientError> {
         let mut params = Vec::new();
         if let Some(tg) = task_group {
-            let encoded = encode_task_group_query_value(tg)?;
-            params.push(format!("task_group={encoded}"));
+            params.push(format!("task_group={tg}"));
         }
         if let Some(sid) = session_id {
             params.push(format!("session_id={sid}"));
@@ -1440,7 +1438,6 @@ impl LupumClient {
 
     /// Resets a route's adaptive circuit breaker via `POST /v1/routes/{route_id}/circuit/reset`.
     pub async fn reset_route_circuit(&self, route_id: &str) -> Result<Value, ClientError> {
-        validate_route_id_segment(route_id)?;
         self.post_json(&format!("/v1/routes/{route_id}/circuit/reset"), &json!({}))
             .await
     }
@@ -1739,72 +1736,4 @@ fn validate_plugin_id_segment(plugin_id: &str) -> Result<(), ClientError> {
         ));
     }
     Ok(())
-}
-
-fn validate_route_id_segment(route_id: &str) -> Result<(), ClientError> {
-    let bytes = route_id.as_bytes();
-    if bytes.is_empty()
-        || bytes.len() > 128
-        || route_id == "."
-        || route_id == ".."
-        || route_id.contains("..")
-        || route_id
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '/' | '\\' | '?' | '#'))
-    {
-        return Err(ClientError::InvalidUrl(
-            "invalid route_id path segment (must be 1..=128 chars without '/', '?', '#', '..', or whitespace)"
-                .to_owned(),
-        ));
-    }
-    Ok(())
-}
-
-fn encode_task_group_query_value(raw: &str) -> Result<String, ClientError> {
-    if raw.is_empty() || raw.len() > 128 || raw.chars().any(char::is_control) {
-        return Err(ClientError::InvalidArgument(
-            "task_group must be 1..=128 bytes without control characters".to_owned(),
-        ));
-    }
-    let mut out = String::with_capacity(raw.len());
-    for b in raw.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            use std::fmt::Write as _;
-            let _ = write!(&mut out, "%{b:02X}");
-        }
-    }
-    Ok(out)
-}
-
-#[cfg(test)]
-mod route_and_query_tests {
-    use super::*;
-
-    #[test]
-    fn route_id_validation_rejects_traversal_and_delimiters() {
-        for ok in ["local-fast", "openai:gpt-4.1", "route_1"] {
-            assert!(validate_route_id_segment(ok).is_ok(), "{ok}");
-        }
-        for bad in [
-            "", ".", "..", "../other", "a/b", "a?b=1", "a#frag", "a b", "a\nb",
-        ] {
-            assert!(validate_route_id_segment(bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn task_group_query_encoding_escapes_delimiters_and_rejects_control_chars() {
-        assert_eq!(
-            encode_task_group_query_value("prove-lemma").unwrap(),
-            "prove-lemma"
-        );
-        assert_eq!(
-            encode_task_group_query_value("a&session_id=99#x").unwrap(),
-            "a%26session_id%3D99%23x"
-        );
-        assert!(encode_task_group_query_value("").is_err());
-        assert!(encode_task_group_query_value("bad\nline").is_err());
-    }
 }

@@ -3,33 +3,48 @@
 mod component;
 
 use component::{NAME, Tabular};
-use lupum::beowulf::PolicyEnforcer;
-use lupum::wolves::{MAX_SCAN_BYTES, PolicyGrant, PrincipalId, ToolPolicy, WolfgangConfig};
+use lupum::{
+    CancelSignal, HostPolicy, PendingSettlement, Receipt,
+    viewport::{Action, ViewRequest},
+};
 use lupum::{Capability, CapabilitySet, Limits, Rollout};
+use lupum::{Operation, PolicyGrant, PrincipalId, ToolPolicy, WolfgangConfig};
 
 fn session() -> Rollout<Tabular> {
+    let max_bytes = Tabular::manifest().unwrap().limits().bytes();
     let mut grant = PolicyGrant::deny_all(PrincipalId::new("example").unwrap());
     grant.capabilities =
         CapabilitySet::from_slice(&[Capability::ToolInvoke, Capability::DomainPlugin]);
-    grant.tool_policy = ToolPolicy::allow_only([NAME], MAX_SCAN_BYTES).unwrap();
+    grant.tool_policy = ToolPolicy::allow_only([NAME], max_bytes).unwrap();
     let config = WolfgangConfig {
-        max_scan_bytes: MAX_SCAN_BYTES,
+        max_scan_bytes: max_bytes,
         ..WolfgangConfig::strict_preset()
     };
-    let policy = PolicyEnforcer::new(grant, config).unwrap();
-    let limits = Limits::new(12, 1_500_000, MAX_SCAN_BYTES).unwrap();
-    Rollout::trusted_native(NAME, None, &policy, limits).unwrap()
+    let policy = HostPolicy::new(grant, config).unwrap();
+    let limits = Limits::new(12, 1_500_000, max_bytes).unwrap();
+    component::interactive(&policy, limits)
+}
+
+fn publish(step: PendingSettlement<'_, Tabular>) -> &Receipt {
+    step.stage_presentation(&ViewRequest::default(), &mut 2, CancelSignal::NEVER)
+        .unwrap()
+        .commit()
+        .unwrap()
 }
 
 fn main() {
     let mut table = session();
-    let result = table
-        .prepare(r#"{"csv":"city,units\nUlm,3\nRoma,"}"#)
-        .unwrap()
-        .commit();
+    let result = publish(
+        table
+            .prepare(r#"{"csv":"city,units\nUlm,3\nRoma,"}"#)
+            .unwrap(),
+    );
     let revision = result.revision().clone();
     println!("{}", result.json());
-    println!("{}", table.select(&revision, 0, 1).unwrap().commit().json());
+    println!(
+        "{}",
+        publish(table.interact(&revision, 0, Action::Choice(1)).unwrap()).json()
+    );
 }
 
 #[cfg(test)]
@@ -38,9 +53,37 @@ mod tests {
     use component::{Error, MAX_BYTES, MAX_ROWS};
     use lupum::{
         RolloutError,
-        view::{Layer, Plot},
+        viewport::{RenderLayer, SeriesData, SeriesStyle, ViewportControl},
     };
     use proptest::prelude::*;
+
+    #[test]
+    fn a_static_table_cannot_attest_a_slice() {
+        let mut table = session();
+        let mut view = ViewRequest::default();
+        view.slice = Some((lupum::viewport::SliceAxis::X, 0));
+        let pending = table.prepare(&request("a,b\n1,2")).unwrap();
+        assert!(matches!(
+            pending.stage_presentation(&view, &mut 2, CancelSignal::NEVER),
+            Err(RolloutError::Compute(Error::Scene(
+                lupum::viewport::SceneError::Unsupported
+            )))
+        ));
+        assert!(table.receipt().is_none());
+    }
+
+    fn occupancy(table: &Rollout<Tabular>) -> &[f32] {
+        let frame = table.displayed().unwrap().frame();
+        let [RenderLayer::Series1D(series)] = frame.layers.as_ref() else {
+            panic!("missing occupancy")
+        };
+        assert_eq!(series.name.as_ref(), "Present / missing");
+        assert_eq!(series.style, SeriesStyle::Bars);
+        let SeriesData::Samples(samples) = &series.data else {
+            panic!("expected counts")
+        };
+        samples
+    }
 
     fn request(csv: &str) -> String {
         serde_json::json!({"csv": csv}).to_string()
@@ -53,16 +96,17 @@ mod tests {
         let csv = "a,".repeat(columns - 1) + "b\n" + &"1\n".repeat(rows);
         assert_eq!(csv.len(), MAX_BYTES);
         let mut table = session();
-        let first = table.prepare(&request(&csv)).unwrap().commit();
+        let first = publish(table.prepare(&request(&csv)).unwrap());
         assert_eq!(
             first.json(),
             r#"{"column":0,"columns":257144,"rows":5000,"present":5000,"missing":0}"#
         );
         let revision = first.revision().clone();
-        let last = table
-            .select(&revision, 0, columns as u32 - 1)
-            .unwrap()
-            .commit();
+        let last = publish(
+            table
+                .interact(&revision, 0, Action::Choice(columns as u32 - 1))
+                .unwrap(),
+        );
         assert_eq!(
             last.json(),
             r#"{"column":257143,"columns":257144,"rows":5000,"present":0,"missing":5000}"#
@@ -73,7 +117,7 @@ mod tests {
     fn no_anonymized_value_or_header_in_result_or_scene() {
         let csv = "\u{feff}\"private,label\",region\r\n48151623,Ulm\r\n\"10815\"\"421\",Roma\r\n48151623,";
         let mut table = session();
-        let result = table.prepare(&request(csv)).unwrap().commit();
+        let result = publish(table.prepare(&request(csv)).unwrap());
         assert_eq!(
             result.json(),
             r#"{"column":0,"columns":2,"rows":3,"present":3,"missing":0}"#
@@ -82,35 +126,36 @@ mod tests {
         let pending = table.prepare(&request("other\nx")).unwrap();
         drop(pending);
         assert!(matches!(
-            table.select(&revision, 0, 2),
+            table.interact(&revision, 0, Action::Choice(2)),
             Err(RolloutError::Control)
         ));
-        let result = table.select(&revision, 0, 1).unwrap().commit();
+        let result = publish(table.interact(&revision, 0, Action::Choice(1)).unwrap());
         assert_eq!(
             result.json(),
             r#"{"column":1,"columns":2,"rows":3,"present":2,"missing":1}"#
         );
-        assert_eq!(
-            table.scene().layers(),
-            &[
-                Layer::Metric("Matched rows", 3.0),
-                Layer::Plot("Present / missing", Plot::Bars, vec![2.0, 1.0]),
-            ]
+        assert_eq!(occupancy(&table), &[2.0, 1.0]);
+        let scene = table.displayed().unwrap();
+        assert!(
+            matches!(&*scene.frame().controls, [ViewportControl::Choice {name, options:2, selected:1}] if &**name == "Column")
         );
-        let control = table.scene().controls()[0];
         assert_eq!(
-            (control.label, control.options, control.selected),
-            ("Column", 2, 1)
+            scene.labels().collect::<Vec<_>>(),
+            ["Present / missing", "1", "1", "Column"]
         );
+        let committed = table
+            .present(&ViewRequest::default(), &mut 2, CancelSignal::NEVER)
+            .unwrap();
+        assert_eq!(scene, &committed);
     }
 
     #[test]
     fn redaction_spanning_csv_records_cannot_merge_rows() {
         let mut table = session();
-        let first = table.prepare(&request("a,b\n1,2\n3,")).unwrap().commit();
+        let first = publish(table.prepare(&request("a,b\n1,2\n3,")).unwrap());
         let revision = first.revision().clone();
         let previous = first.json().to_owned();
-        let layers = table.scene().layers().to_vec();
+        let bars = occupancy(&table).to_vec();
         let csv =
             "key,city\n\"-----BEGIN PRIVATE KEY-----\",Ulm\n\"-----END PRIVATE KEY-----\",Roma";
         assert!(matches!(
@@ -119,8 +164,8 @@ mod tests {
         ));
         assert_eq!(table.receipt().unwrap().revision(), &revision);
         assert_eq!(table.receipt().unwrap().json(), previous);
-        assert_eq!(table.scene().layers(), layers);
-        let selected = table.select(&revision, 0, 1).unwrap().commit();
+        assert_eq!(occupancy(&table), bars);
+        let selected = publish(table.interact(&revision, 0, Action::Choice(1)).unwrap());
         assert_eq!(
             selected.json(),
             r#"{"column":1,"columns":2,"rows":2,"present":1,"missing":1}"#
@@ -130,10 +175,7 @@ mod tests {
     #[test]
     fn malformed_or_oversized_input_never_replaces_counts() {
         let mut table = session();
-        let revision = table
-            .prepare(&request("a,b\n1,2"))
-            .unwrap()
-            .commit()
+        let revision = publish(table.prepare(&request("a,b\n1,2")).unwrap())
             .revision()
             .clone();
         for bad in [
@@ -161,7 +203,7 @@ mod tests {
             Err(RolloutError::Compute(Error::Rows))
         ));
         assert_eq!(table.receipt().unwrap().revision(), &revision);
-        assert!(table.select(&revision, 0, 1).is_ok());
+        assert!(table.interact(&revision, 0, Action::Choice(1)).is_ok());
     }
 
     proptest! {
@@ -176,10 +218,9 @@ mod tests {
                 present += usize::from(!value.trim().is_empty());
             }
             let mut table = session();
-            let rev = table.prepare(&request(&csv)).unwrap().commit().revision().clone();
-            table.select(&rev, 0, 1).unwrap().commit();
-            prop_assert_eq!(&table.scene().layers()[1],
-                &Layer::Plot("Present / missing", Plot::Bars, vec![present as f64, (rows.len()-present) as f64]));
+            let rev = publish(table.prepare(&request(&csv)).unwrap()).revision().clone();
+            publish(table.interact(&rev, 0, Action::Choice(1)).unwrap());
+            prop_assert_eq!(occupancy(&table), &[present as f32, (rows.len()-present) as f32]);
         }
     }
 }

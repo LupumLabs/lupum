@@ -1,9 +1,8 @@
-//! Signed PCM16 measurements through host admission, settlement and display.
+//! Signed PCM16 measurements through host admission and settlement.
 #![cfg(feature = "audio")]
 
 mod support;
 
-use lupum::view::{Layer, Plot};
 use maximum::audio::{AudioError, HAAR_BANDS, Haar4, MAX_SAMPLES, analyze_pcm16};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -20,17 +19,20 @@ fn exact_band_peaks_and_silence_use_only_complete_frames() {
         ([1, -1, 1, -1], Some(3)),
     ] {
         let args = json!({"samples":samples}).to_string();
-        let receipt = audio.prepare(&args).unwrap().commit();
+        let receipt = audio.prepare(&args).unwrap().commit().unwrap();
         let report: Value = serde_json::from_str(receipt.json()).unwrap();
         assert!(report.get("samples").is_none());
-        let mut expected = vec![0.0; 4];
+        let mut expected = [0.0; 4];
         if let Some(index) = peak {
             expected[index] = 1.0;
         }
-        assert_eq!(
-            audio.scene().layers()[1],
-            Layer::Plot("Energy fractions from low to high", Plot::Bars, expected)
-        );
+        let bands = [
+            "low_fraction",
+            "low_mid_fraction",
+            "high_mid_fraction",
+            "high_fraction",
+        ];
+        assert_eq!(bands.map(|key| report[key].as_f64().unwrap()), expected);
     }
 }
 
@@ -39,7 +41,7 @@ fn the_largest_negative_frame_buffer_is_exact_and_bounded() {
     let mut audio = rollout::<Haar4>(());
     let samples = vec![i16::MIN; MAX_SAMPLES];
     let input = json!({"samples":samples}).to_string();
-    let receipt = audio.prepare(&input).unwrap().commit();
+    let receipt = audio.prepare(&input).unwrap().commit().unwrap();
     let summary: Value = serde_json::from_str(receipt.json()).unwrap();
     assert_eq!(summary["time_energy"], MAX_SAMPLES as f64);
     assert_eq!(summary["low_fraction"], 1.0);
@@ -58,9 +60,10 @@ fn malformed_or_abandoned_buffers_preserve_the_last_measurement() {
         .prepare(r#"{"samples":[1,1,1,1]}"#)
         .unwrap()
         .commit()
+        .unwrap()
         .revision()
         .clone();
-    let scene = audio.scene().layers().to_vec();
+    let prior = audio.receipt().unwrap().json().to_owned();
     for input in [
         json!({"samples":[]}),
         json!({"samples":[1,2,3]}),
@@ -77,7 +80,7 @@ fn malformed_or_abandoned_buffers_preserve_the_last_measurement() {
     }
     drop(audio.prepare(r#"{"samples":[1,-1,1,-1]}"#).unwrap());
     assert_eq!(audio.receipt().unwrap().revision(), &revision);
-    assert_eq!(audio.scene().layers(), scene);
+    assert_eq!(audio.receipt().unwrap().json(), prior);
 }
 
 proptest! {

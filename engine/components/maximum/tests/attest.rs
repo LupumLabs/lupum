@@ -3,8 +3,7 @@
 
 mod support;
 
-use lupum::view::Layer;
-use lupum::{Component, RolloutError};
+use lupum::{Operation, RolloutError};
 use maximum::attest::*;
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
@@ -13,19 +12,24 @@ use support::rollout;
 
 fn invoke<C>(input: Value) -> Result<Value, RolloutError<AttestError>>
 where
-    C: Component<State = (), Error = AttestError>,
+    C: Operation<State = (), Scratch = (), Error = AttestError>,
     C::Input: DeserializeOwned,
-    C::Output: DeserializeOwned + Serialize,
+    C::Observation: Serialize,
+    C::Refusal: Serialize,
 {
     let mut run = rollout::<C>(());
-    let receipt = run.prepare(&input.to_string())?.commit();
+    let receipt = run.prepare(&input.to_string())?.commit()?;
     Ok(serde_json::from_str(receipt.json()).unwrap())
 }
 
 #[test]
 fn hashes_decoded_utf8_and_never_accepts_signing_authority() {
     let mut run = rollout::<Hash>(());
-    let hash = run.prepare(r#"{"payload":"\u0061bc"}"#).unwrap().commit();
+    let hash = run
+        .prepare(r#"{"payload":"\u0061bc"}"#)
+        .unwrap()
+        .commit()
+        .unwrap();
     let receipt: DigestReceipt = serde_json::from_str(hash.json()).unwrap();
     assert_eq!(
         receipt.sha256,
@@ -33,7 +37,7 @@ fn hashes_decoded_utf8_and_never_accepts_signing_authority() {
     );
     assert_eq!(receipt.bytes, 3);
     let revision = hash.revision().clone();
-    assert_eq!(run.scene().layers(), &[Layer::Metric("Bytes hashed", 3.0)]);
+    let prior = hash.json().to_owned();
     drop(run.prepare(r#"{"payload":"different"}"#).unwrap());
     for rejected in [
         r#"["abc"]"#,
@@ -44,7 +48,7 @@ fn hashes_decoded_utf8_and_never_accepts_signing_authority() {
         assert!(run.prepare(rejected).is_err());
     }
     assert_eq!(run.receipt().unwrap().revision(), &revision);
-    assert_eq!(run.scene().layers(), &[Layer::Metric("Bytes hashed", 3.0)]);
+    assert_eq!(run.receipt().unwrap().json(), prior);
     let utf8 = invoke::<Hash>(json!({"payload":" ü🔬 "})).unwrap();
     assert_eq!(utf8["bytes"], 8);
     assert_eq!(utf8["sha256"], sha256_hex(" ü🔬 ".as_bytes()));

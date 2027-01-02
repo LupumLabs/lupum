@@ -1,22 +1,23 @@
 //! A request owns its corpus. Only the bounded, masked results can survive a step.
 
 use super::{
-    MAX_SEARCH_DOC_BYTES, MAX_SEARCH_TOP_K, SearchEngine, SearchQueryRequest, default_top_k,
-    tokenize, validate_doc_id,
+    InspectedTag, MAX_SEARCH_DOC_BYTES, MAX_SEARCH_TOP_K, MAX_TAGS, SearchEngine,
+    SearchQueryRequest, TAG_BYTES, TITLE_BYTES, default_top_k, tokenize, validate_doc_id,
 };
-use crate::input::Object;
-use alloc::{collections::BTreeSet, string::String, sync::Arc, vec::Vec};
+use crate::{
+    input::Object,
+    selection::{SelectionUpdate, bars},
+};
+use alloc::{boxed::Box, collections::BTreeSet, string::String, vec::Vec};
 use beowulf::mask_sensitive_text;
 use core::fmt;
 use lupum::prelude::*;
+use lupum::{Presentation, viewport::*};
 use serde::{Deserialize, Serialize};
 
 const MAX_BYTES: usize = 64 * 1024;
 const MAX_DOCS: usize = 64;
-const TITLE_BYTES: usize = 240;
 const QUERY_BYTES: usize = 2_048;
-const TAG_BYTES: usize = 48;
-const MAX_TAGS: usize = 16;
 
 /// Build and summarize a corpus without retaining its contents.
 pub struct Index;
@@ -110,12 +111,12 @@ pub struct Ranking {
     pub selected: Option<Focus>,
 }
 
-/// Session-local result pages shared across pending selections.
-#[derive(Clone)]
+/// Session-local result pages borrowed by selections.
 pub struct ResultSet {
+    selected: u32,
     searched_docs: usize,
     corpus_sha256: String,
-    hits: Arc<[(ScoredDocument, Focus)]>,
+    hits: Box<[(ScoredDocument, Focus)]>,
 }
 
 /// Caps before and after masking are independent. A placeholder can be
@@ -133,11 +134,20 @@ impl CorpusBudget {
         if text.len() > limit {
             return Err(SearchError::Field);
         }
-        self.remaining = self
-            .remaining
-            .checked_sub(text.len())
-            .ok_or(SearchError::Size)?;
+        self.charge(text.len())?;
         Ok(text)
+    }
+
+    fn tag(&mut self, raw: &str) -> Result<InspectedTag, SearchError> {
+        let (tag, _) = InspectedTag::inspect(raw);
+        let tag = tag.ok_or(SearchError::Field)?;
+        self.charge(tag.bytes)?;
+        Ok(tag)
+    }
+
+    fn charge(&mut self, bytes: usize) -> Result<(), SearchError> {
+        self.remaining = self.remaining.checked_sub(bytes).ok_or(SearchError::Size)?;
+        Ok(())
     }
 
     fn build(&mut self, documents: &[Object<Document>]) -> Result<SearchEngine, SearchError> {
@@ -159,10 +169,7 @@ impl CorpusBudget {
             let tags = doc
                 .tags
                 .iter()
-                .map(|tag| {
-                    self.masked(tag, TAG_BYTES)
-                        .map(|s| s.trim().to_ascii_lowercase())
-                })
+                .map(|raw| self.tag(raw).map(|tag| tag.label))
                 .collect::<Result<BTreeSet<_>, _>>()?;
             engine
                 .insert_internal(
@@ -187,18 +194,8 @@ impl CorpusBudget {
         let tag = input
             .tag
             .as_deref()
-            .map(|tag| {
-                self.masked(tag, TAG_BYTES)
-                    .map(|s| s.trim().to_ascii_lowercase())
-            })
+            .map(|tag| self.tag(tag)?.into_filter().ok_or(SearchError::Query))
             .transpose()?;
-        // Distinct private labels can map to the same replacement.
-        if tag
-            .as_deref()
-            .is_some_and(|label| label.contains("[redacted:"))
-        {
-            return Err(SearchError::Query);
-        }
         Ok(SearchQueryRequest {
             query,
             tag,
@@ -223,45 +220,32 @@ fn manifest(name: &'static str) -> Result<Manifest, DefinitionError> {
 
 fn reserve(work: &mut Work<'_>) -> Result<CorpusBudget, SearchError> {
     // Bound both the pass over the admitted packet and the indexed text.
-    work.charge(2 * MAX_BYTES as u32)
+    work.charge(2 * MAX_BYTES as u64)
         .map_err(|_| SearchError::Budget)?;
     Ok(CorpusBudget {
         remaining: MAX_BYTES,
     })
 }
 
-impl Component for Index {
-    type State = ();
-    type Input = Object<IndexRequest>;
-    type Output = IndexSummary;
-    type Error = SearchError;
-
-    fn manifest() -> Result<Manifest, DefinitionError> {
-        manifest("lupum.search.index")
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), IndexSummary>, SearchError> {
-        let Event::Run(Object(input)) = event else {
-            return Err(SearchError::Selection);
-        };
+impl Index {
+    fn measure(input: &IndexRequest, work: &mut Work<'_>) -> Result<IndexSummary, SearchError> {
         let stats = reserve(work)?.build(&input.documents)?.stats();
-        let summary = IndexSummary {
+        Ok(IndexSummary {
             total_docs: stats.total_docs,
             unique_terms: stats.unique_terms,
             avg_doc_len: stats.avg_doc_len,
             corpus_sha256: stats.corpus_sha256,
-        };
-        Ok(Step::new((), summary))
+        })
     }
+}
 
-    fn view(summary: &IndexSummary, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Documents", summary.total_docs as f64)?;
-        frame.metric("Unique terms", summary.unique_terms as f64)?;
-        frame.metric("Average length", summary.avg_doc_len)
+measurement!(Index, Object<IndexRequest>, IndexSummary, SearchError);
+
+impl Operation for Index {
+    type Input = Self::Action;
+
+    fn manifest() -> Result<Manifest, DefinitionError> {
+        manifest("lupum.search.index")
     }
 }
 
@@ -290,13 +274,14 @@ impl ResultSet {
             })
             .collect();
         Ok(Self {
+            selected: 0,
             searched_docs: result.searched_docs,
             corpus_sha256: result.corpus_sha256,
             hits,
         })
     }
 
-    fn show(self, index: Option<u32>) -> Result<Step<Option<Self>, Ranking>, SearchError> {
+    fn show(&self, index: Option<u32>) -> Result<Ranking, SearchError> {
         let selected = match index {
             None => self.hits.first().map(|(_, focus)| focus.clone()),
             Some(rank) => Some(
@@ -307,55 +292,136 @@ impl ResultSet {
                     .clone(),
             ),
         };
-        let output = Ranking {
+        Ok(Ranking {
             searched_docs: self.searched_docs,
             corpus_sha256: self.corpus_sha256.clone(),
             hits: self.hits.iter().map(|(hit, _)| hit.clone()).collect(),
             selected,
-        };
-        Ok(Step::new(Some(self), output))
+        })
     }
 }
 
-impl Component for Query {
+/// A new request or a selection within the committed results.
+pub enum QueryAction {
+    /// Prepare a new result set.
+    Run(QueryRequest),
+    /// Select a zero-based hit without replacing the results.
+    Hit(u32),
+}
+
+impl From<Object<QueryRequest>> for QueryAction {
+    fn from(input: Object<QueryRequest>) -> Self {
+        Self::Run(input.0)
+    }
+}
+
+impl Environment for Query {
     type State = Option<ResultSet>;
-    type Input = Object<QueryRequest>;
-    type Output = Ranking;
+    type Scratch = ();
+    type Action = QueryAction;
+    type Delta = SelectionUpdate<ResultSet>;
+    type Observation = Ranking;
+    type Certificate = ();
+    type Refusal = lupum::NoRefusal;
     type Error = SearchError;
+
+    fn step(
+        current: &Self::State,
+        action: &Self::Action,
+        _: &mut (),
+        ctx: &mut StepContext<'_>,
+    ) -> Result<Proposal<Self>, Self::Error> {
+        let (update, output) = match action {
+            QueryAction::Run(input) => {
+                let set = ResultSet::run(input, ctx.work())?;
+                let output = set.show(None)?;
+                (SelectionUpdate::Replace(set), output)
+            }
+            QueryAction::Hit(rank) => {
+                let set = current.as_ref().ok_or(SearchError::Selection)?;
+                (SelectionUpdate::Select(*rank), set.show(Some(*rank))?)
+            }
+        };
+        Ok(Proposal::accept(update, output, ()))
+    }
+
+    fn commit(state: &mut Self::State, _: &mut (), update: Self::Delta) {
+        match update {
+            SelectionUpdate::Replace(next) => *state = Some(next),
+            SelectionUpdate::Select(index) => {
+                state.as_mut().expect("validated selection").selected = index
+            }
+        }
+    }
+}
+
+impl Operation for Query {
+    type Input = Object<QueryRequest>;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         manifest("lupum.search.query")
     }
+}
 
-    fn compute(
-        current: &Self::State,
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<Self::State, Ranking>, SearchError> {
-        match event {
-            Event::Run(Object(input)) => ResultSet::run(input, work)?.show(None),
-            Event::Select { control: 0, option } => current
-                .clone()
-                .ok_or(SearchError::Selection)?
-                .show(Some(option)),
-            Event::Select { .. } => Err(SearchError::Selection),
+impl Query {
+    /// Extract public numbers only. No input text becomes a renderer label.
+    pub fn extract(
+        source: Presentation<'_, Self>,
+        request: &ViewRequest,
+        ctx: &mut StepContext<'_>,
+    ) -> Result<SceneFrame, SearchError> {
+        request
+            .require_default_framing()
+            .map_err(SearchError::Scene)?;
+        let (data, selected) = match source {
+            Presentation::Committed(current) => current.as_ref().map(|data| (data, data.selected)),
+            Presentation::Refused { reason, .. } => match *reason {},
+            Presentation::Pending { current, delta, .. } => delta.preview(current),
         }
+        .ok_or(SearchError::Selection)?;
+        ctx.work()
+            .charge(1 + data.hits.len() as u64)
+            .map_err(|_| SearchError::Budget)?;
+        data.frame(selected).map_err(SearchError::Scene)
     }
 
-    fn view(visible: &Ranking, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Candidates", visible.searched_docs as f64)?;
-        if let Some(focus) = &visible.selected {
-            let scores: Vec<_> = visible.hits.iter().map(|hit| hit.score).collect();
-            frame.plot("Relevance", Plot::Bars, &scores)?;
-            frame.control("Hit", scores.len() as u32, focus.rank)?;
+    /// Host binding for the first control of the numeric view.
+    pub fn choice() -> ControlBinding<QueryAction> {
+        ControlBinding::Choice {
+            name: "Hit",
+            max_options: MAX_SEARCH_TOP_K as u32,
+            map: Box::new(|index| Some(QueryAction::Hit(index))),
         }
-        Ok(())
+    }
+}
+
+impl ResultSet {
+    fn frame(&self, selected: u32) -> Result<SceneFrame, SceneError> {
+        let mut scene = SceneBuilder::new(MeshSource::Screen);
+        scene.add_layer(bars("Candidates", Box::new([self.searched_docs as f32])))?;
+        if !self.hits.is_empty() {
+            let mut scores = Vec::new();
+            scores
+                .try_reserve_exact(self.hits.len())
+                .map_err(|_| SceneError::Storage)?;
+            scores.extend(self.hits.iter().map(|(hit, _)| hit.score as f32));
+            scene.add_layer(bars("Relevance", scores.into_boxed_slice()))?;
+            scene.add_control(ViewportControl::Choice {
+                name: "Hit".into(),
+                options: self.hits.len() as u32,
+                selected,
+            })?;
+        }
+        scene.build()
     }
 }
 
 /// Refusals contain no document contents or search terms.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum SearchError {
+    /// Bounded scene construction failed.
+    Scene(SceneError),
     /// The corpus size is outside the component's bounds.
     Size,
     /// Identifiers must be unique, public and valid.
@@ -373,6 +439,7 @@ pub enum SearchError {
 impl fmt::Display for SearchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Scene(error) => return error.fmt(f),
             Self::Size => "invalid corpus size",
             Self::Identifier => "invalid document identifier",
             Self::Field => "blank or oversized search field",
@@ -383,7 +450,14 @@ impl fmt::Display for SearchError {
     }
 }
 
-impl core::error::Error for SearchError {}
+impl core::error::Error for SearchError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Scene(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

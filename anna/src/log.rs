@@ -3,6 +3,7 @@
 //! The log is newline-ended records, one line each. [`Reader::finish`] tells its three possible
 //! ends apart, and which repair each allows. The repair is safe if:
 //!
+//! - the entire log, including any incomplete tail, fits in `u64` bytes.
 //! - no whole record is the start of another. JSON objects qualify. Decimal numbers do not: `4`
 //!   may be a record, or what a crash left of `42`;
 //! - the writer appends a record and its newline in one write, syncs, and only then acknowledges it;
@@ -18,8 +19,14 @@
 use core::fmt;
 
 use crate::lines::Lines;
+use crate::position::Position;
+
+mod end;
+pub use end::{End, Record, RecordTooLong};
 
 /// Reads a log's records in order, counting where each one starts.
+///
+/// Positions saturate at [`u64::MAX`]. Recovery requires a log whose byte length fits in `u64`.
 ///
 /// ```
 /// use anna::{json, log::{End, Reader}};
@@ -38,49 +45,17 @@ use crate::lines::Lines;
 #[derive(Clone, Debug)]
 pub struct Reader {
     lines: Lines,
-    /// Records ended so far.
-    ended: u64,
-    /// Where the record being read starts, just past the last newline.
-    start: u64,
-}
-
-/// One record, without its newline.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Record<'a> {
-    /// Counted from 1, as an editor counts lines.
-    pub number: u64,
-    /// Bytes before the record.
-    pub start: u64,
-    /// The record itself.
-    pub bytes: &'a [u8],
-}
-
-/// How a log ends.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum End<'a> {
-    /// With the newline of its last record, or empty.
-    Clean,
-    /// With bytes that start a record and are not a whole one. Under the conditions
-    /// [above](self), and if every record before them was verified, shortening the log to `keep`
-    /// bytes loses nothing that was acknowledged.
-    Torn {
-        /// Bytes up to and including the last newline.
-        keep: u64,
-    },
-    /// With bytes that no newline follows and that are not a record cut short. If they verify as a
-    /// record, then under the conditions [above](self) only the newline is missing, and it must be
-    /// written before anything else is appended. If they do not, the log is damaged.
-    Unended(Record<'a>),
+    position: Position,
 }
 
 impl Reader {
-    /// Reads records of at most `max` bytes, newline excluded.
+    /// Reads records of at most `max` bytes, newline excluded. The
+    /// effective ceiling is at most [`isize::MAX`] as in [`Lines::new`].
     #[must_use]
     pub const fn new(max: usize) -> Self {
         Self {
             lines: Lines::new(max),
-            ended: 0,
-            start: 0,
+            position: Position::first(),
         }
     }
 
@@ -90,23 +65,21 @@ impl Reader {
     /// # Errors
     ///
     /// [`RecordTooLong`] once a record passes the ceiling, and on every later call.
-    pub fn next_record(&mut self, input: &mut &[u8]) -> Result<Option<Record<'_>>, RecordTooLong> {
-        let (number, start) = (self.ended + 1, self.start);
+    pub fn next_record<'a, 'b: 'a>(
+        &'a mut self,
+        input: &mut &'b [u8],
+    ) -> Result<Option<Record<'a>>, RecordTooLong> {
+        let position = self.position;
         let line = self.lines.next_line(input).map_err(|error| RecordTooLong {
-            number,
-            start,
+            number: position.number(),
+            start: position.start,
             max: error.max,
         })?;
         let Some(bytes) = line else {
             return Ok(None);
         };
-        self.ended = number;
-        self.start = start + bytes.len() as u64 + 1;
-        Ok(Some(Record {
-            number,
-            start,
-            bytes,
-        }))
+        self.position = position.after_line(bytes.len());
+        Ok(Some(Record::new(position, bytes)))
     }
 
     /// Says how the log ends, given that all of it was read. `cut_short` is asked whether the bytes
@@ -118,37 +91,8 @@ impl Reader {
     ///
     /// [`RecordTooLong`] if reading already failed with it: such a log has no known end.
     pub fn finish(&self, cut_short: impl FnOnce(&[u8]) -> bool) -> Result<End<'_>, RecordTooLong> {
-        let record = Record {
-            number: self.ended + 1,
-            start: self.start,
-            bytes: self.lines.rest(),
-        };
-        if let Some(max) = self.lines.passed() {
-            return Err(RecordTooLong {
-                number: record.number,
-                start: record.start,
-                max,
-            });
-        }
-        Ok(if record.bytes.is_empty() {
-            End::Clean
-        } else if cut_short(record.bytes) {
-            End::Torn { keep: record.start }
-        } else {
-            End::Unended(record)
-        })
+        Record::new(self.position, self.lines.rest()).finish(self.lines.passed(), cut_short)
     }
-}
-
-/// A record passed the ceiling given to [`Reader::new`].
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RecordTooLong {
-    /// The record, counted from 1.
-    pub number: u64,
-    /// Bytes before the record.
-    pub start: u64,
-    /// The ceiling, in bytes.
-    pub max: usize,
 }
 
 impl fmt::Display for RecordTooLong {
@@ -205,6 +149,55 @@ mod tests {
 
     fn line(record: &Value) -> Vec<u8> {
         format!("{record}\n").into_bytes()
+    }
+
+    #[test]
+    fn newline_and_record_counters_never_wrap() {
+        let mut reader = Reader::new(2);
+        reader.position = Position {
+            ended: u64::MAX - 1,
+            start: u64::MAX - 1,
+        };
+        let mut input = &b"x\n\ny"[..];
+        let first = reader.next_record(&mut input).unwrap().unwrap();
+        assert_eq!((first.number, first.start), (u64::MAX, u64::MAX - 1));
+        let empty = reader.next_record(&mut input).unwrap().unwrap();
+        assert_eq!((empty.number, empty.start), (u64::MAX, u64::MAX));
+        assert_eq!(reader.next_record(&mut input), Ok(None));
+        assert_eq!(
+            reader.finish(|_| false),
+            Ok(End::Unended(Record {
+                number: u64::MAX,
+                start: u64::MAX,
+                bytes: b"y"
+            }))
+        );
+    }
+
+    #[test]
+    fn only_a_nonempty_pending_record_reaches_the_tail_predicate() {
+        let mut reader = Reader::new(2);
+        assert_eq!(reader.finish(|_| panic!("empty log")), Ok(End::Clean));
+        assert_eq!(reader.next_record(&mut &b"{"[..]), Ok(None));
+        assert_eq!(
+            reader.finish(|bytes| cut_short(b"{", bytes)),
+            Ok(End::Torn { keep: 0 })
+        );
+        let mut rest = &b"}\n{}"[..];
+        let record = reader.next_record(&mut rest).unwrap().unwrap();
+        assert_eq!(record.bytes, b"{}");
+        assert_eq!(reader.finish(|_| panic!("ended line")), Ok(End::Clean));
+        assert_eq!(reader.next_record(&mut rest), Ok(None));
+        assert_eq!(
+            reader.finish(|bytes| cut_short(b"{", bytes)),
+            Ok(End::Unended(Record {
+                number: 2,
+                start: 3,
+                bytes: b"{}",
+            }))
+        );
+        let err = reader.next_record(&mut &b"x\n"[..]).unwrap_err();
+        assert_eq!(reader.finish(|_| panic!("overlong")), Err(err));
     }
 
     #[test]

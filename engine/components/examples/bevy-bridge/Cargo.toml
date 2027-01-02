@@ -1,0 +1,30 @@
+# Separate from both the SDK runtime and its test graph.
+[workspace]
+resolver = "3"
+
+[package]
+name = "lupum-bevy-bridge-example"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+lupum = { path = "../../lupum", version = "=0.1.5", default-features = false, features = ["viewport", "rlvr"] }
+bevy_app = "=0.20.1"
+bevy_ecs = "=0.20.1"
+bevy_image = { version = "=0.20.1", default-features = false }
+bevy_shader = "=0.20.1"
+wgpu-types = "=30.0.0"
+
+[dev-dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = ["std", "bevy_camera", "bevy_color", "bevy_image", "bevy_mesh", "bevy_shader", "bevy_state"] }
+naga = { version = "=30.0.0", features = ["wgsl-in"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = "deny"

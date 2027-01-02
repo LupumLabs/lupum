@@ -185,15 +185,18 @@ pub struct FinancialAnalysisReport {
     pub margin_of_safety: Option<f64>,
     /// `3 x 3` sensitivity matrix around `(wacc, terminal_growth)`.
     pub sensitivity: Vec<ValuationSensitivityCell>,
-    /// SHA-256 certificate digest over entity, latest year, and blended intrinsic value.
+    /// SHA-256 over `lupum.finance.valuation.v2\0`, the trimmed UTF-8 entity, the
+    /// latest year (big-endian u16) and the unrounded blend formatted to six decimals.
+    /// Both strings carry a big-endian u64 byte length. Historical v1 digests used
+    /// the v1 prefix and omitted lengths, so identical inputs yield different digests.
     pub valuation_certificate_sha256: String,
 }
 
 /// Runs fundamental accounting validation, ratio computation, and intrinsic valuation.
 ///
 /// # Errors
-/// Refuses empty periods, non-finite/invalid rates (`wacc <= terminal_growth`), or
-/// non-positive revenue/assets/shares.
+/// Refuses empty periods, invalid rates, non-positive revenue/assets/shares,
+/// non-finite inputs or arithmetic overflow.
 pub fn analyze_financials(
     req: &FinancialAnalysisRequest,
 ) -> Result<FinancialAnalysisReport, String> {
@@ -218,6 +221,9 @@ pub fn analyze_financials(
     }
     if !req.tax_rate.is_finite() || !(0.0..=0.60).contains(&req.tax_rate) {
         return Err("tax_rate must be in [0.0, 0.60]".into());
+    }
+    if req.current_share_price.is_some_and(|px| !px.is_finite()) {
+        return Err("current_share_price must be finite".into());
     }
 
     let mut checks = Vec::with_capacity(req.periods.len());
@@ -264,8 +270,9 @@ pub fn analyze_financials(
     let latest = req.periods.last().expect("non-empty checked");
     let latest_fcf = latest.operating_cash_flow - latest.capex;
     let nopat = latest.ebit * (1.0 - req.tax_rate);
-    let invested_capital = (latest.total_debt + latest.total_equity - latest.cash).max(1.0);
-    let roic = nopat / invested_capital;
+    let invested_capital = finite(latest.total_debt + latest.total_equity - latest.cash)
+        .ok_or("non-finite invested capital")?;
+    let roic = nopat / invested_capital.max(1.0);
     let roe = if latest.total_equity.abs() > 1e-6 {
         latest.net_income / latest.total_equity
     } else {
@@ -320,12 +327,13 @@ pub fn analyze_financials(
         req.stage1_growth,
         req.wacc,
         req.terminal_growth,
-    );
+    )
+    .ok_or("non-finite residual income valuation")?;
     let ri_per_share = ri_eq / latest.diluted_shares;
     let blended = 0.5 * (dcf_per_share + ri_per_share);
 
     let margin_of_safety = req.current_share_price.and_then(|px| {
-        if px.is_finite() && px > 0.0 && blended > 1e-6 {
+        if px > 0.0 && blended > 1e-6 {
             Some(round4((blended - px) / blended))
         } else {
             None
@@ -450,27 +458,32 @@ fn compute_two_stage_dcf_ev(base_fcf: f64, g1: f64, wacc: f64, g_term: f64) -> f
     pv + terminal_value / discounts[4]
 }
 
+// A floor or division by infinity can turn a failed projection into a finite value.
+fn finite(value: f64) -> Option<f64> {
+    value.is_finite().then_some(value)
+}
+
 fn compute_residual_income_eq(
     book_equity: f64,
     base_ni: f64,
     g1: f64,
     coe: f64,
     g_term: f64,
-) -> f64 {
+) -> Option<f64> {
     let mut bv = book_equity;
     let mut ni = base_ni;
     let mut pv_ri = 0.0;
     let retention = 0.65;
     let discounts = discount_factors(coe);
     for discount in discounts {
-        ni *= 1.0 + g1;
-        let ri = ni - coe * bv;
-        pv_ri += ri / discount;
-        bv += (ni * retention).max(0.0);
+        ni = finite(ni * (1.0 + g1))?;
+        let ri = finite(ni - coe * bv)?;
+        pv_ri = finite(pv_ri + ri / discount)?;
+        bv = finite(bv + (ni * retention).max(0.0))?;
     }
-    let terminal_ri = (ni * (1.0 + g_term) - coe * bv).max(0.0);
+    let terminal_ri = finite(ni * (1.0 + g_term) - coe * bv)?.max(0.0);
     let pv_term = (terminal_ri / (coe - g_term)) / discounts[4];
-    (book_equity + pv_ri + pv_term).max(0.0)
+    finite(book_equity + pv_ri + pv_term).map(|equity| equity.max(0.0))
 }
 
 /// Returns a built-in realistic 3-year software/cloud issuer fixture for quick console evaluation.
@@ -536,7 +549,7 @@ pub fn builtin_financial_sample() -> FinancialAnalysisRequest {
     }
 }
 
-// Binary64 is already integral at or above 2^52; scaling there risks overflow to infinity.
+// Scaling an already integral binary64 value at or above 2^52 risks overflow.
 const INTEGRAL_THRESHOLD: f64 = (1_u64 << 52) as f64;
 
 fn round3(v: f64) -> f64 {

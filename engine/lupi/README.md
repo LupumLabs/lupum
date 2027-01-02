@@ -1,38 +1,57 @@
 # lupi
 
-`lupi` is LUPUM's async HTTP control client and live terminal operations monitor (`#![forbid(unsafe_code)]`). It connects to any local or hosted LUPUM gateway over HTTP/HTTPS and Server-Sent Events (`GET /v1/stream`), providing bounded telemetry rings, redacted error diagnostics, capability-gated plugin discovery and invocation, and lossless autopilot billing reconciliation.
+Watch live routing telemetry, episode verdicts, `wolves::spoor` flow denials,
+and pending autopilot billing right from your terminal or async Rust service.
+`lupi` connects to any local or hosted [LUPUM](https://lupum.io) gateway
+(`maximus`) over HTTP/HTTPS and Server-Sent Events (`GET /v1/stream`), pairing
+a typed control client with a live TUI dashboard in `#![forbid(unsafe_code)]`
+Rust.
 
-## What It Provides
-
-- **Typed gateway client (`LuposClient` / `LupumClient`):** Supports bearer authentication, strict URL and `PluginId` validation, bounded response reads, and automatic secret redaction in error payloads and headers.
-- **Plugin discovery and raw-JSON invocation:** Exposes `list_plugins`, `invoke_plugin`, and `invoke_plugin_raw` (preserving exact RFC 8259 numeric tokens and duplicate-key checks across `/v1/plugins/{plugin_id}/invoke`).
-- **Autopilot billing lifecycle:** Exposes `list_pending_autopilots`, `reconcile_autopilot` (with lossless `u128` `measured_tokens_str`), and `resume_autopilot`.
-- **Live SSE streaming and terminal dashboard (`DashboardState`, `render_dashboard`):** Buffers multi-line SSE frames into bounded rings; the `lupi` CLI accepts an initial `--tab` view, while `DashboardState` exposes programmatic tab switching across routes, episodes, policy versions, and live events.
+Every error payload, header, and query parameter passes through automatic
+secret redaction before reaching logs or terminal output. `lupi` 0.1.5 requires
+Rust 1.98 or later and is dual-licensed under `MIT OR Apache-2.0`.
 
 ## Install
 
-Add as a Rust library dependency:
+Install the `lupi` terminal monitor binary:
+
+```sh
+cargo install --locked lupi
+```
+
+Or add the async client library to a Rust project:
 
 ```toml
 [dependencies]
-lupi = "0.1.4"
+lupi = "0.1.5"
 ```
 
-Or install the `lupi` terminal monitor binary:
+## Capabilities
 
-```sh
-cargo install lupi
-```
+- **Typed gateway client (`LupumClient` / `LuposClient`):** Validates URLs and
+  `PluginId` values strictly, enforces bounded response reads, supports bearer
+  authentication, and redacts credentials across structured errors, headers,
+  query strings, and raw bodies (`ClientError`).
+- **Plugin discovery and verbatim JSON invocation:** Exposes `list_plugins`,
+  `invoke_plugin`, and `invoke_plugin_raw`, preserving exact RFC 8259 numeric
+  tokens and duplicate-key rejection on `/v1/plugins/{plugin_id}/invoke`.
+- **Autopilot billing reconciliation:** Exposes `list_pending_autopilots`,
+  `reconcile_autopilot` (with lossless `u128` `measured_tokens_str`), and
+  `resume_autopilot`.
+- **Live SSE stream and terminal dashboard (`DashboardState`, `DashboardTab`, `render_dashboard`):**
+  Buffers multi-line SSE frames into bounded rings (`summarize_sse_payload`).
+  Pass `--tab` on the CLI for an initial view, or drive tab switches
+  programmatically across routes, episodes, policy state, and live events.
 
 ## Quick Example
 
 ### Terminal Monitor CLI
 
 ```sh
-# Monitor a local lupum gateway
+# Watch a local maximus gateway
 lupi --url http://127.0.0.1:8080
 
-# Monitor a hosted gateway with bearer auth
+# Watch a hosted gateway with bearer authentication
 LUPUM_API_TOKEN=... lupi --url https://lupum.io/api
 ```
 
@@ -73,12 +92,15 @@ async fn inspect_gateway() -> Result<(), lupi::ClientError> {
 }
 ```
 
-## Documentation & Ecosystem
+## Documentation and Ecosystem
 
 - API reference: [docs.rs/lupi](https://docs.rs/lupi)
-- Gateway, CLI, kernels, and Python (`lupum.lupi`) / TypeScript / Ruby SDKs: [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and [lupum.io](https://lupum.io)
-- Requires Rust 1.98 or later.
+- Source repository and companion crates (`maximus`, `lupum`, `maximum`,
+  `lupum-plugin`, plus Python `lupum.lupi`, TypeScript, and Ruby SDKs):
+  [LupumLabs/lupum](https://github.com/LupumLabs/lupum) and
+  [lupum.io](https://lupum.io)
 
 ## License
 
-Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

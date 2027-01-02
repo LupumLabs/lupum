@@ -105,47 +105,27 @@ pub struct Pcm16 {
 /// Measure energy in each Walsh-Haar band.
 pub struct Haar4;
 
-impl Component for Haar4 {
-    type State = ();
-    type Input = Object<Pcm16>;
-    type Output = HaarEnergyProfile;
-    type Error = AudioError;
+impl Haar4 {
+    fn measure(pcm: &Pcm16, work: &mut Work<'_>) -> Result<HaarEnergyProfile, AudioError> {
+        if pcm.samples.len() > MAX_SAMPLES {
+            return Err(AudioError::Length);
+        }
+        work.charge(pcm.samples.len() as u64)
+            .map_err(|_| AudioError::Budget)?;
+        analyze_pcm16(&pcm.samples)
+    }
+}
+
+measurement!(Haar4, Object<Pcm16>, HaarEnergyProfile, AudioError);
+
+impl Operation for Haar4 {
+    type Input = Self::Action;
 
     fn manifest() -> Result<Manifest, DefinitionError> {
         Manifest::new(
             "lupum.audio.haar4",
             CapabilitySet::EMPTY,
             Limits::new(16, 1 << 17, 32 * 1024)?,
-        )
-    }
-
-    fn compute(
-        _: &(),
-        event: Event<'_, Self::Input>,
-        work: &mut Work<'_>,
-    ) -> Result<Step<(), Self::Output>, AudioError> {
-        let Event::Run(Object(pcm)) = event else {
-            return Err(AudioError::Control);
-        };
-        if pcm.samples.len() > MAX_SAMPLES {
-            return Err(AudioError::Length);
-        }
-        work.charge(pcm.samples.len() as u32)
-            .map_err(|_| AudioError::Budget)?;
-        Ok(Step::new((), analyze_pcm16(&pcm.samples)?))
-    }
-
-    fn view(profile: &HaarEnergyProfile, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Energy", profile.time_energy)?;
-        frame.plot(
-            "Energy fractions from low to high",
-            Plot::Bars,
-            &[
-                profile.low_fraction,
-                profile.low_mid_fraction,
-                profile.high_mid_fraction,
-                profile.high_fraction,
-            ],
         )
     }
 }
@@ -157,8 +137,6 @@ pub enum AudioError {
     Length,
     /// The exact reconstruction or energy check failed.
     Conservation,
-    /// No interactive controls.
-    Control,
     /// Insufficient scan budget.
     Budget,
 }
@@ -168,7 +146,6 @@ impl fmt::Display for AudioError {
         f.write_str(match self {
             Self::Length => "expected 1 to 1024 complete PCM16 frames",
             Self::Conservation => "inconsistent Walsh-Haar measurement",
-            Self::Control => "unexpected control",
             Self::Budget => "insufficient audio budget",
         })
     }

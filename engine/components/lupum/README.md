@@ -1,102 +1,209 @@
 # lupum
 
-Core `#![no_std]` + `alloc` component SDK for the [LUPUM](https://lupum.io)
-platform. `lupum` forbids `unsafe` code, performs no I/O, and introduces no
-ambient runtime or global registration.
+Write one deterministic Rust environment and reuse it across headless RLVR
+training, replayable counterfactual branches, and on-demand scientific
+viewports. Built as the `#![no_std]` environment SDK for
+[LUPUM](https://lupum.io), `lupum` separates proposing a transition from
+committing it: every step prepares a typed proposal against borrowed state, and
+only an accepted, checked proposal mutates that state.
 
-Authors implement `Component` to compute a bounded candidate transition and
-describe its visible result declaratively. Hosts separately approve each
-operation's `Manifest`, `CapabilitySet`, and `Limits`, validate and mask
-outputs before rendering, and commit state only after explicit settlement.
+There is no async runtime, thread pool, renderer, or ambient clock to start.
+`lupum` 0.1.5 requires Rust 1.98 or later, uses `#![no_std]` with `alloc`,
+forbids `unsafe` code, and is dual-licensed under `MIT OR Apache-2.0` so any
+Rust workspace can adopt deterministic stepping, viewport extraction, and RLVR
+settlement without duplicating host plumbing.
 
-## Breaking Change in 0.1.4: SDK vs Gateway Split
+## Install and Feature Boundaries
 
-In `0.1.3`, the `lupum` crate shipped the Axum HTTP/SSE gateway and the `lupum`
-CLI executable. Starting in **`0.1.4`**, those responsibilities are split
-across four permissive (`MIT OR Apache-2.0`) crates:
+Default features are empty so you compile only the layers your runtime uses:
 
-- **`lupum` (this crate):** Library-only `#![no_std]` + `alloc` component SDK
-  (`Component`, `Manifest`, `Limits`, `Event`, `Step`, `Work`, `view`,
-  optional `viewport`, `host`, and `rlvr`). No `[[bin]]` target.
-- **`lupum-plugin`:** In-process tool adapter (`Adapter`, `Binding`,
-  `Parameter`) binding an approved `lupum::Component` rollout behind closed
-  JSON schemas.
-- **`maximum`:** Opt-in deterministic `lupum::Component` implementations
-  (`tabular`, `attest`, `search`, `finance`, `audit`, `audio`, `media`, with
-  additional domains arriving in `0.1.x`).
-- **`maximus`:** The Axum HTTP/SSE gateway, verification runtime, and `lupum`
-  CLI binary (`cargo install maximus`; pass `--features gateway` if default
-  features are disabled).
+```toml
+[dependencies]
+lupum = { version = "0.1.5", features = ["rlvr"] }
+```
 
-To stay on the pre-split gateway crate and standalone plugin trait, pin
-`lupum = "=0.1.3"` and `lupum-plugin = "=0.1.3"`.
+| Features | Role |
+| :--- | :--- |
+| Default (empty) | Typed transitions (`Environment`, `EnvApp`, `EnvAppBuilder`), `EnvWorld` resources, `EnvPlugin`, work accounting, and `CapabilitySet` grants |
+| `rlvr` | Stateful verification (`VerifierSession`), canonical transcripts, forked episodes (`ForkGroup`, `EpisodeBatch`), and exact group advantages (`ExactSum64`) |
+| `viewport` | Independent frame extractors, scientific scenes (`ViewportScene`, `SceneFrame`, `Series1D`), controls, and admission policy |
+| `lupum` | Convenience bundle enabling both `rlvr` and `viewport` |
+| `host` | JSON `Operation` settlement, `beowulf` masking policy, and exclusive `prepare_checked` commits |
+| `host,rlvr` | Score the current checked receipt at most once per revision |
+| `host,viewport` | Admit rendered frames and bind interactive controls to a committed revision |
 
-## Example
+Import `lupum::prelude::*` for environment authoring, RLVR (`Episode`,
+`EpisodeBatch`, `LaneScore`, `VerifierSession`, `ExactSum64`), and
+non-colliding viewport entry types (`ViewId`, `ViewRequest`, `Presentation`,
+`ViewportPolicy`, `SceneBuilder`, `ViewportCamera`, `OrthoScaling`). Spatial
+and scene geometry types live under `lupum::viewport` so `lupum::prelude::*`
+compiles alongside `bevy::prelude::*`. The
+[isolated Bevy 0.20.1 adapter](https://github.com/LupumLabs/lupum/blob/main/engine/components/examples/bevy-bridge/README.md)
+exercises both preludes together and verifies a WGSL texture upload against a
+headless reference image while keeping Bevy outside this SDK.
+
+## Minimal Atomic Transition
 
 ```rust
 use lupum::prelude::*;
 
 struct Gauge;
 
-impl Component for Gauge {
-    type State = ();
+impl Environment for Gauge {
+    type State = u32;
+    type Scratch = ();
+    type Action = u32;
+    type Delta = u32;
+    type Observation = u32;
+    type Certificate = ();
+    type Refusal = ();
+    type Error = lupum::Exhausted;
+
+    fn step(
+        current: &u32,
+        amount: &u32,
+        _: &mut (),
+        ctx: &mut StepContext<'_>,
+    ) -> Result<Proposal<Self>, Self::Error> {
+        ctx.work().charge(1)?;
+        Ok(match current.checked_add(*amount) {
+            Some(next) => Proposal::accept(next, next, ()),
+            None => Proposal::Refused {
+                reason: (),
+                observation: *current,
+            },
+        })
+    }
+
+    fn commit(state: &mut u32, _: &mut (), next: u32) {
+        *state = next;
+    }
+}
+
+impl Operation for Gauge {
     type Input = u32;
-    type Output = u32;
-    type Error = ();
 
     fn manifest() -> Result<Manifest, DefinitionError> {
-        Manifest::new("demo.gauge", CapabilitySet::EMPTY, Limits::new(8, 8, 64)?)
+        Manifest::new("demo.gauge", CapabilitySet::EMPTY, Limits::new(8, 16, 64)?)
     }
+}
 
-    fn compute(_: &(), event: Event<'_, u32>, _: &mut Work<'_>) -> Result<Step<(), u32>, ()> {
-        let Event::Run(&value) = event else { return Err(()) };
-        Ok(Step::new((), value))
-    }
+fn main() {
+    let limits = Gauge::manifest().unwrap().limits();
+    let mut app = EnvAppBuilder::<Gauge>::new(0, (), limits, 0).build().unwrap();
 
-    fn view(value: &u32, frame: &mut Frame<'_>) -> Result<(), ViewError> {
-        frame.metric("Samples", (*value).into())
-    }
+    let accepted = app.step(&3, CancelSignal::NEVER).unwrap();
+    assert_eq!(accepted.spent_work(), 1);
+
+    let refused = app.step(&u32::MAX, CancelSignal::NEVER).unwrap();
+    assert!(matches!(refused, StepOutcome::Refused { observation: 3, .. }));
+    assert_eq!(*app.state(), 3);
+    assert_eq!((app.steps_left(), app.work_left()), (6, 12));
 }
 ```
 
-## Cargo Features
+## Follow One Decision
 
-Default features are empty (`#![no_std]` + `alloc` with `wolves` capabilities
-only):
+1. **Separate semantic state from scratch.** Implement
+   [`Environment`](https://github.com/LupumLabs/lupum/blob/main/engine/components/lupum/src/lib.rs)
+   with durable data in `State` and reusable working buffers in `Scratch`.
+   `Scratch` may be dirty after any attempt; keep `Delta` small when a buffer
+   swap can publish the computed step.
+2. **Build a sealed application.** Start `EnvAppBuilder` from known state or
+   call `from_seed` for a metered reset and initial observation. Register
+   plugins, admission/verification hooks, and named views, then consume the
+   builder with `build()`.
+3. **Step or record an episode.** Call `step` on `EnvApp`, or wrap it in an
+   `Episode` to verify and log every decision. A domain refusal leaves `State`
+   untouched and can still earn a score; an error aborts the step. Spent
+   credits stay spent in either outcome.
+4. **Fork counterfactual lanes.** Branch from one trusted base using bounded
+   per-lane action logs. `ForkGroup::finish` replays each lane before exposing
+   an `EpisodeBatch`, reusing a single scratch buffer across lanes by default.
+5. **Render on demand.** Request frames through
+   `present(&request, &mut viewer_credits, cancel)`. Viewing draws from a
+   separate allowance and leaves solver state, revision, and transcript
+   untouched. Admit raw scenes with `ViewportScene::decode`.
 
-- `viewport`: Declarative 3D/spatial scene and interaction types (`Camera3d`,
-  `Mesh`, `Transform`, `ViewportScene`, `ViewportPolicy`, `SceneFrame`) for
-  bounded scientific and media views.
-- `host`: JSON admission, `beowulf` output masking, single-owner `Rollout`
-  execution, and `PendingSettlement` / `Receipt` / `Revision` settlement for
-  explicitly trusted native hosts.
-- `rlvr`: Enables `host` plus `lupo` exact-sum group advantage scoring over
-  committed revisions.
+In hosted mode (`host`), `prepare_checked` acquires exclusive authority to
+settle one candidate. A strict host may require a matching presentation, check
+local evidence, or both. Only `commit()` publishes the receipt and staged
+frame; dropping the pending settlement discards both cleanly.
 
-## Trust & Sandboxing Boundary
+## Reference Examples
 
-Cooperative `Work` accounting bounds well-behaved native implementations, but
-it cannot sandbox untrusted native code. Untrusted WebAssembly components
-require a separate Wasm host enforcing memory ceilings, fuel, isolation, and
-cancellation.
+Run all three examples as tests from a `LupumLabs/lupum` checkout to exercise
+zero-allocation stepping, counterfactual advantages, and hosted control
+admission:
 
-## Formal Verification
+```sh
+cargo test --locked --manifest-path engine/components/Cargo.toml -p lupum \
+  --all-features --example convection --example counterfactual --example tabular \
+  -- --nocapture --skip intuitif_operational_producer_fast_controls
+```
 
-The `LupumLabs/lupum` monorepo maintains Lean 4 proof suites backing core
-platform mathematics and accounting primitives:
-[`proofs/Lupum/`](https://github.com/LupumLabs/lupum/blob/main/proofs/Lupum/README.md),
-[`proofs/tools/gateway-core/`](https://github.com/LupumLabs/lupum/tree/main/proofs/tools/gateway-core),
-and [`proofs/tools/exact-sum/`](https://github.com/LupumLabs/lupum/tree/main/proofs/tools/exact-sum)
-(overview in [`proofs/README.md`](https://github.com/LupumLabs/lupum/blob/main/proofs/README.md)).
+- **[Convection](https://github.com/LupumLabs/lupum/blob/main/engine/components/lupum/examples/convection.rs):**
+  A periodic 3D grid solver swaps double-buffered fields with zero heap
+  allocations during headless stepping, verification, and recording (guarded by
+  a regression test), while an independent viewport extractor projects volume
+  slices, mask frames, and exact binary64 heat under a separate viewer budget.
+- **[Counterfactual reservoir plans](https://github.com/LupumLabs/lupum/blob/main/engine/components/lupum/examples/counterfactual.rs):**
+  Two forked lanes share one forecast under a stateful verifier using
+  `GateMode::LatestStep` and fixed deterministic work tariffs independent of
+  wall-clock time, completing training decisions without heap allocations and
+  producing exact, order-independent centered and leave-one-out advantages.
+- **[Tabular selection](https://github.com/LupumLabs/lupum/blob/main/engine/components/lupum/examples/tabular/main.rs):**
+  A JSON host pairs checked column counts with a screen-space `Series1D` bar
+  chart and a `Choice` control, rejecting stale revisions and out-of-range
+  selections.
 
-## Ecosystem Repositories
+## Trust Boundary, Portability, and Proofs
 
-- [`LupumLabs/lupum`](https://github.com/LupumLabs/lupum) (`MIT OR Apache-2.0`): `lupum`, `lupum-plugin`, `maximum`, `maximus`, `rhapsody`, `rhapsode` (with bundled `rhapsode/wasm`), `fora`, `wolves`, `cubical`, `minerva`, `beowulf`, `lupo`.
-- [`LupumLabs/marcellus`](https://github.com/LupumLabs/marcellus) (`AGPL-3.0-only`): `max`, `navier`, `mhd`, `fusion`, `helena`, `chiaroscuro`.
-- [`LupumLabs/wolfgang`](https://github.com/LupumLabs/wolfgang) (`AGPL-3.0-only`): `ethos`, `kalos`, `kalos-display`, `luff`, `polis`, IDE.
-- [`LupumLabs/merci`](https://github.com/LupumLabs/merci) (`AGPL-3.0-only`): `merci`, `helen`, `halina`.
+Native environments must bound their own memory and serialization, precharge
+work, poll cancellation, and avoid external side effects during `step`.
+Cooperative work accounting assumes trusted Rust code; a WebAssembly host must
+enforce memory, fuel, and isolation independently, and any renderer owns GPU
+limits, staging memory, and export permissions.
+
+`StepError`, `EpisodeError`, and `BatchError` keep full private diagnostics and
+source chains inside trusted runtimes. Across the `beowulf` boundary, surface
+only redacted `RolloutError` and `ScoreError` values; receipts and raw
+candidate payloads remain private.
+
+Sealed schedules and revision identities use `Arc` on targets with
+pointer-width atomics and fall back to `Rc` elsewhere (checked against
+`thumbv6m-none-eabi`):
+
+```sh
+cargo check --locked --manifest-path engine/components/Cargo.toml \
+  -p lupum --lib --no-default-features --target thumbv6m-none-eabi
+```
+
+The [integer kernel](https://github.com/LupumLabs/lupum/blob/main/engine/components/lupum/src/kernel/mod.rs)
+isolates accounting, decision rules, score bounds, layout, and clock arithmetic
+for Lean 4 extraction; see the
+[proof workspace](https://github.com/LupumLabs/lupum/blob/main/proofs/README.md)
+for theorem boundaries. Downstream builds wanting checked integer arithmetic in
+release mode matching the extracted kernel should set
+`[profile.release] overflow-checks = true` in their workspace root.
+
+## Upgrading from 0.1.4
+
+Version 0.1.5 replaces the 0.1.4 `Component` trait with the `Environment` /
+`Proposal` / `Delta` contract and moves view types under `lupum::viewport`.
+Read the [0.1.4 to 0.1.5 migration guide](https://github.com/LupumLabs/lupum/blob/main/engine/components/lupum/MIGRATION.md)
+before upgrading an existing 0.1.4 caller, or pin `lupum = "=0.1.4"` to stay on
+the previous API.
+
+## Companion Crates and Links
+
+- [`maximum`](https://crates.io/crates/maximum): feature-gated deterministic components built on `lupum`.
+- [`lupum-plugin`](https://crates.io/crates/lupum-plugin): in-process JSON tool adapter for an approved rollout.
+- [`maximus`](https://crates.io/crates/maximus): HTTP/SSE gateway, verification host, and `lupum` CLI.
+- [`lupi`](https://crates.io/crates/lupi): async HTTP control client and live terminal monitor.
+- API docs: [docs.rs/lupum](https://docs.rs/lupum) | Source: [LupumLabs/lupum](https://github.com/LupumLabs/lupum)
 
 ## License
 
-Dual-licensed under either MIT or Apache-2.0, at your option
-(`MIT OR Apache-2.0`).
+Dual-licensed under [MIT](https://opensource.org/licenses/MIT) or
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option.

@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
     "homepage_uri" => "https://lupum.io",
     "source_code_uri" => "https://github.com/LupumLabs/lupum",
     "documentation_uri" => "https://lupum.io/docs/",
-    "changelog_uri" => "https://github.com/LupumLabs/lupum/releases/tag/v0.1.4",
+    "changelog_uri" => "https://github.com/LupumLabs/lupum/releases/tag/v0.1.5",
     "bug_tracker_uri" => "https://github.com/LupumLabs/lupum/issues"
   }
 

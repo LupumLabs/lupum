@@ -9,6 +9,7 @@ description = "LUPUM native Python SDK for deterministic model routing, capabili
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
 keywords = ["gateway", "routing", "rlvr", "autopilot", "axum", "deterministic", "optimizer", "monitor"]
 classifiers = [
     "Development Status :: 3 - Alpha",

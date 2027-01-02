@@ -18,7 +18,7 @@ use super::code::{
 };
 use super::license::{cargo_copyleft, npm_copyleft};
 use beowulf::WolfgangInspector;
-use lupum::wolves::{MAX_SCAN_BYTES, WolfgangConfig};
+use beowulf::wolves::{MAX_SCAN_BYTES, WolfgangConfig};
 
 /// Maximum source text accepted by the CI/proof auditor (512 KiB).
 pub const MAX_CI_AUDIT_BYTES: usize = 512 * 1024;
@@ -1093,6 +1093,127 @@ mod tests {
             let found = report.findings.into_iter().map(|it| (it.rule_id, it.line));
             assert_eq!(found.collect::<Vec<_>>(), copyleft, "{name:?}");
         }
+    }
+
+    #[test]
+    fn verso_inline_terms_report_holes_at_the_opening_backtick() {
+        let source = "\
+set_option doc.verso true
+def label := (\"ok\")
+/-! See {lean}`sorry = (0 : Nat)`. -/
+/-- More examples
+    {lean}`admit = (1 : Nat)`
+    {lean}``sorry = (2 : Nat)``
+-/
+def ok := 1
+";
+        assert_eq!(
+            broken("Docs.lean", source),
+            [
+                ("lean.sorry_hole".to_owned(), Some(3)),
+                ("lean.sorry_hole".to_owned(), Some(5)),
+                ("lean.sorry_hole".to_owned(), Some(6)),
+            ]
+        );
+    }
+
+    #[test]
+    fn verso_retained_openers_do_not_capture_later_docs() {
+        let many = "/-- `".repeat(100_001);
+        for (opener, tail) in [
+            ("/-- `", ""),
+            ("/-! ``", "\ndef tail := (\"-/\")"),
+            (many.as_str(), ""),
+        ] {
+            let source = format!(
+                "set_option doc.verso true\ndef label := (\"{opener}\")\n\
+                 /-! See {{lean}}`sorry = (0 : Nat)`. -/\n\
+                 /--/ {{lean}}[``admit = (1 : Nat)``] -/\n\
+                 def foo := 1{tail}"
+            );
+            assert_eq!(
+                broken("Docs.lean", &source),
+                [
+                    ("lean.sorry_hole".to_owned(), Some(3)),
+                    ("lean.sorry_hole".to_owned(), Some(4)),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn verso_restores_quoted_names_after_nested_comment_text() {
+        let source = "\
+set_option doc.verso true
+/-- {lean}`` g \"/-- sample -/\" { value := 0 } `axiom ``
+    {lean}`admit = (0 : Nat)`. -/
+def foo := 1
+";
+        assert_eq!(
+            broken("Docs.lean", source),
+            [("lean.sorry_hole".to_owned(), Some(3))]
+        );
+    }
+
+    #[test]
+    fn verso_doc_opener_cannot_overlap_its_closing_delimiter() {
+        let source = "\
+set_option doc.verso true
+/--/ See {lean}`sorry = (0 : Nat)`. -/
+def foo := 1
+/-- See {lean}[`admit = (1 : Nat)`]. -/
+def bar := 2
+";
+        assert_eq!(
+            broken("Docs.lean", source),
+            [
+                ("lean.sorry_hole".to_owned(), Some(2)),
+                ("lean.sorry_hole".to_owned(), Some(4)),
+            ]
+        );
+    }
+
+    #[test]
+    fn verso_preserves_quoted_names_after_structures_and_checks_the_next_role() {
+        let source = "\
+set_option doc.verso true
+/-! {lean}`` f { x := 0 } `axiom `` and {lean}`sorry = (0 : Nat)`.
+    {lean}[`` f { x := 1 }`admit ``] -/
+";
+        assert_eq!(
+            broken("Docs.lean", source),
+            [("lean.sorry_hole".to_owned(), Some(2))]
+        );
+    }
+
+    #[test]
+    fn verso_checks_roles_after_literal_and_escaped_backticks() {
+        let source = "\
+set_option doc.verso true
+/-- `structure { x := 0 }` {lean}`sorry = (0 : Nat)`.
+    \\`structure {lean}`admit = (1 : Nat)`. -/
+def foo := 1
+";
+        assert_eq!(
+            broken("Docs.lean", source),
+            [
+                ("lean.sorry_hole".to_owned(), Some(2)),
+                ("lean.sorry_hole".to_owned(), Some(3)),
+            ]
+        );
+    }
+
+    #[test]
+    fn inactive_docs_and_backtick_names_are_not_proof_holes() {
+        let docs = "/-- {lean}`sorry` -/\n/-! {lean}`admit` -/\n";
+        assert_eq!(broken("Docs.lean", docs), []);
+        let names = "\
+set_option doc.verso true
+def first : Lean.Name := `sorry
+/-! See {lean}`` `admit : Lean.Name ``. -/
+def second : Lean.Name := ``admit
+";
+        assert_eq!(broken("Names.lean", names), []);
     }
 
     #[test]

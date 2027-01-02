@@ -1,0 +1,78 @@
+= Lupum integer kernel
+
+== Scope
+
+`Types.lean` and `Funs.lean` come directly from the shipped
+`engine/components/lupum` crate. The roots include every function in
+the five `kernel` submodules, even with default features disabled.
+The generated model imports Aeneas. It remains outside the Mathlib-only
+`Lupum` library.
+
+`Proofs.lean` establishes exact work accounting, sticky exhaustion,
+reservation settlement and the meet laws of effective limits. It also
+checks the seal and attempt guards, publication and evidence decisions,
+hard-gate consistency, exact work costs and sticky episode failures.
+Sealing consumes the builder in Rust. The extracted guard decides
+whether that consumption can produce a running app.
+
+The score theorems establish range preservation, strict ordering of
+passes above failures, and identity when the two groups already separate.
+Increasing one lane's work at a fixed tariff cannot raise its score, its
+exact centered GRPO numerator or its leave-one-out numerator. The proof
+recomputes the boundary and the peer scores for each cost. Floating-point
+normalization is outside this statement.
+
+The scene proofs cover charge limits, address bounds and rejection, the
+bijection between interleaved components and a packed block, disjoint
+orientation spans, lane-local channels, crop interiors and aligned pitches.
+Extents and coordinates are in storage order. Axis permutation and choice
+of staggered shapes are caller responsibilities. The clock proofs cover
+positive rational periods, strict tail exclusion and intersection of
+finalized half-open intervals.
+
+These theorems assume the Charon and Aeneas translations. They describe
+the integer transitions. Native callbacks, ownership of solver buffers,
+allocation success, renderer behavior and the validity of external
+evidence remain the responsibility of their callers.
+
+== Reproduction
+
+Use the Aeneas revision pinned in `proofs/lakefile.toml`
+(`daa85d7e89400fa978be83fedbc7e475a83f0889`) and its `charon-pin`
+(`340b1af4df92608d0911fc2ba26eef3fd3a30ab4`). Set `AENEAS_ROOT` to
+that checkout and `out` to an empty absolute scratch directory.
+Run from the repository root.
+
+[source,sh]
+----
+(
+  cd engine/components
+  RUSTUP_TOOLCHAIN=nightly-2026-06-01 CARGO_TARGET_DIR="$out/target" \
+    "$AENEAS_ROOT/charon/bin/charon" cargo --preset=aeneas \
+    --start-from 'lupum::kernel::_::_' --dest-file "$out/lupum_kernel.llbc" \
+    -- --locked -p lupum --lib --no-default-features
+)
+"$AENEAS_ROOT/bin/aeneas" -backend lean -split-files -subdir LupumKernel \
+  -warnings-as-errors -abort-on-error -dest "$out" "$out/lupum_kernel.llbc"
+model=proofs/MinervaExtract/LupumKernel
+diff "$out/LupumKernel/Types.lean" "$model/Types.lean"
+diff "$out/LupumKernel/Funs.lean" "$model/Funs.lean"
+----
+
+For an intentional kernel change, replace both generated files verbatim
+and repair the affected proofs. Rebuild every public theorem with its
+exact axiom guard. Refresh the binding only after comparing the extraction.
+
+[source,sh]
+----
+(cd proofs && nice -n 15 env LEAN_NUM_THREADS=1 lake build LupumKernel)
+shasum -a 256 engine/components/lupum/src/kernel/{mod,work_meter,step_fsm,score_gate,scene_budget,clock_grid}.rs \
+  proofs/MinervaExtract/LupumKernel/{Types,Funs}.lean \
+  > proofs/MinervaExtract/LupumKernel/extraction.sha256
+cargo test --locked --manifest-path engine/components/Cargo.toml -p lupum \
+  --no-default-features --test kernel_extraction -- --skip intuitif_operational_producer_fast_controls
+----
+
+The integration test checks the exact ordered file list and digests. It detects
+drift. Re-extraction and byte comparison establish that the generated
+files correspond to the chosen toolchain and sources.

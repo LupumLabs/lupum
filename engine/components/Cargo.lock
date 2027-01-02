@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "allocation-counter"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb9e990c0a33699f1984d85a6abead615ccc72dd8130bf3e15dcabe2ca149c9"
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -67,6 +73,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "dogfood"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1907c41a155cb76a10c4a370f96198b688f8faa2df96c3cf5f3d953997f7889"
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -124,21 +136,25 @@ dependencies = [
 
 [[package]]
 name = "lupum"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
+ "allocation-counter",
  "beowulf",
+ "dogfood",
  "lupo",
  "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "wolves",
 ]
 
 [[package]]
 name = "maximum"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "beowulf",
+ "hce",
  "libm",
  "lupum",
  "proptest",

@@ -55,10 +55,11 @@ checksum = "4b46cbb362ab8752921c97e041f5e366ee6297bd428a31275b9fcf1e380f7299"
 
 [[package]]
 name = "anna"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -305,6 +306,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "dogfood"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1907c41a155cb76a10c4a370f96198b688f8faa2df96c3cf5f3d953997f7889"
+
+[[package]]
 name = "either"
 version = "1.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -522,19 +529,22 @@ dependencies = [
 
 [[package]]
 name = "lupum"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
+ "allocation-counter",
  "beowulf",
+ "dogfood 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "lupo",
  "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "wolves",
 ]
 
 [[package]]
 name = "lupum-plugin"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "lupum",
  "proptest",
