@@ -237,3 +237,87 @@ jobs:
 
       - name: Run Node tests
         run: npm test
+
+  polisd-python:
+    name: Polisd Python Extension (Maturin & Pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: polisd/py
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: polisd/py
+
+      - name: Create virtualenv and install build/test tools
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install "maturin==1.16.0" "pytest==8.3.5"
+
+      - name: Build native extension
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/polisd/py/.venv
+        run: .venv/bin/maturin develop --locked
+
+      - name: Run pytest
+        run: .venv/bin/pytest -q
+
+  polisd-node:
+    name: Polisd Node.js / TypeScript (N-API, Typecheck, Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: polisd/ts
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: polisd/ts/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: polisd/ts
+
+      - name: Install devDependencies
+        run: npm ci
+
+      - name: Build debug N-API addon
+        run: npm run build:debug
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run Node tests
+        run: npm test
+
+  polisd-ruby:
+    name: Polisd Ruby Gem (Minitest & Gemspec Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: polisd/rb
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Run Minitest suite
+        run: ruby -Ilib -Itest test/test_polisd.rb
+
+      - name: Build gem package
+        run: gem build polisd.gemspec

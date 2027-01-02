@@ -1,0 +1,9 @@
+/dist
+/.venv
+/.smoke-venv
+/target
+/__pycache__
+*.so
+*.pyd
+*.pyc
+.pytest_cache

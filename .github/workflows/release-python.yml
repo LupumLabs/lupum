@@ -11,6 +11,7 @@ on:
           - lupum
           - wolves
           - rhapsode
+          - polisd
       publish:
         description: Upload to PyPI (requires protected pypi environment)
         required: false
@@ -21,6 +22,7 @@ on:
       - 'v*'
       - 'wolves-v*'
       - 'rhapsode-v*'
+      - 'polisd-v*'
 
 permissions:
   contents: read
@@ -51,6 +53,7 @@ jobs:
             case "$REF" in
               wolves-v*)   PKG="wolves" ;;
               rhapsode-v*) PKG="rhapsode" ;;
+              polisd-v*)   PKG="polisd" ;;
               v*)          PKG="lupum" ;;
               *)           echo "Unhandled tag: $REF" >&2; exit 1 ;;
             esac
@@ -59,6 +62,7 @@ jobs:
             lupum)    DIR="engine/py";        IMP="lupum" ;;
             wolves)   DIR="engine/wolves/py"; IMP="wolves" ;;
             rhapsode) DIR="rhapsode/py";      IMP="rhapsode" ;;
+            polisd)   DIR="polisd/py";        IMP="polisd" ;;
             *)        echo "Unknown package: $PKG" >&2; exit 1 ;;
           esac
           echo "pkg=$PKG" >> "$GITHUB_OUTPUT"

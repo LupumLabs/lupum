@@ -1,0 +1,37 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "polisd"
+dynamic = ["version", "readme"]
+description = "Python SDK for polisd, LUPUM's local-first coordination wire protocol and private Unix-socket client"
+authors = [{ name = "Will", email = "will@lupum.io" }]
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+# The source archive puts the parent crate's own licenses at the archive root.
+license-files = ["licenses/LICENSE-APACHE", "licenses/LICENSE-MIT"]
+keywords = ["agents", "coordination", "daemon", "collaboration", "polis", "lupum"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://lupum.io"
+Repository = "https://github.com/LupumLabs/lupum"
+Documentation = "https://docs.rs/polisd"
+
+[tool.maturin]
+module-name = "polisd._native"
+python-source = "python"
+compatibility = "pypi"
+locked = true
