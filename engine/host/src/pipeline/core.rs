@@ -1303,7 +1303,11 @@ impl ServicePipeline {
         };
         let mut request = request;
         if let Some(inspector) = &self.wolfgang {
-            let report = inspector.inspect_and_sanitize_messages(&mut request.messages);
+            let mut report = inspector.inspect_and_sanitize_messages(&mut request.messages);
+            crate::lupum_plugin::registry::mark_scan_truncated_blocked(
+                &mut report,
+                inspector.config(),
+            );
             if report.blocked {
                 self.record_wolfgang_ingress_block(
                     request.session,

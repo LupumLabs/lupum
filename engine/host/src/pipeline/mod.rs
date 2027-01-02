@@ -45,8 +45,8 @@ pub(crate) use self::core::{
 };
 pub(crate) use self::plugins::build_plugin_registry;
 pub use self::plugins::{
-    DEFAULT_MAX_CONCURRENT_PLUGIN_CALLS, PluginDispatchError, PluginInvokeRequest,
-    default_plugin_host_grant,
+    DEFAULT_MAX_CONCURRENT_PLUGIN_CALLS, DEFAULT_PLUGIN_EXECUTION_TIMEOUT, PluginDispatchError,
+    PluginInvokeRequest, default_plugin_host_grant,
 };
 use self::recovery::{
     POLICY_HISTORY_GENESIS_SHA256, build_policy_history_record, fence_and_reconcile_async,
@@ -506,6 +506,8 @@ pub struct ServicePipeline {
     verifiers: VerifierRegistry,
     tools: Arc<RwLock<ToolRegistry>>,
     plugins: Arc<RwLock<PluginRegistry>>,
+    host_scoped_calls: Arc<crate::lupum_plugin::registry::ScopedCallBudgetTable>,
+    plugin_generations: Arc<crate::lupum_plugin::registry::PluginGenerationMap>,
     plugin_concurrency_sem: Arc<Semaphore>,
     circuits: Arc<RwLock<RouteCircuitTracker>>,
     wolfgang: Option<WolfgangInspector>,
@@ -542,6 +544,7 @@ pub struct ServicePipeline {
     in_flight_requests: Arc<RwLock<BTreeSet<(SessionId, RequestId)>>>,
     billed_failure_receipts: Arc<RwLock<BilledFailureReceiptTable>>,
     next_subscriber_id: Arc<AtomicU64>,
+    pending_unregister_subscribers: Arc<std::sync::Mutex<Vec<SubscriberId>>>,
     total_episodes: Arc<AtomicU64>,
     total_passes: Arc<AtomicU64>,
     total_spoor_flow_denials: Arc<AtomicU64>,
@@ -1044,6 +1047,8 @@ impl ServicePipeline {
             providers,
             verifiers,
             tools: Arc::new(RwLock::new(ToolRegistry::new())),
+            host_scoped_calls: plugin_registry.host_scoped_calls(),
+            plugin_generations: plugin_registry.registration_generations(),
             plugins: Arc::new(RwLock::new(plugin_registry)),
             plugin_concurrency_sem: Arc::new(Semaphore::new(plugin_concurrency_limit)),
             circuits: Arc::new(RwLock::new(RouteCircuitTracker::new(circuit_cfg))),
@@ -1082,6 +1087,7 @@ impl ServicePipeline {
                 billing_capacity_limit,
             ))),
             next_subscriber_id: Arc::new(AtomicU64::new(1)),
+            pending_unregister_subscribers: Arc::new(std::sync::Mutex::new(Vec::new())),
             total_episodes: Arc::new(AtomicU64::new(initial_offset.get())),
             total_passes: Arc::new(AtomicU64::new(0)),
             total_spoor_flow_denials: Arc::new(AtomicU64::new(0)),
@@ -1150,6 +1156,27 @@ impl ServicePipeline {
         self.telemetry_tx.subscribe()
     }
 
+    pub(super) fn drain_pending_subscribers_locked(&self, core: &mut PartitionCore) {
+        let pending = {
+            let mut q = self
+                .pending_unregister_subscribers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if q.is_empty() {
+                return;
+            }
+            std::mem::take(&mut *q)
+        };
+        for stale in pending {
+            let _ = core.unregister_subscriber(stale);
+        }
+    }
+
+    async fn drain_pending_stream_subscribers(&self) {
+        let mut core = self.partition_lock.lock().await;
+        self.drain_pending_subscribers_locked(&mut core);
+    }
+
     /// Registers a live stream subscriber in [`PartitionCore`] at the current tail offset,
     /// returning its assigned [`SubscriberId`] and live event receiver.
     pub async fn register_stream_subscriber(
@@ -1157,6 +1184,7 @@ impl ServicePipeline {
     ) -> Result<(SubscriberId, broadcast::Receiver<PipelineEvent>), PipelineError> {
         let id = SubscriberId(self.next_subscriber_id.fetch_add(1, Ordering::Relaxed));
         let mut core = self.partition_lock.lock().await;
+        self.drain_pending_subscribers_locked(&mut core);
         let tail = core.committed_offset();
         core.register_subscriber(id, tail)?;
         Ok((id, self.telemetry_tx.subscribe()))
@@ -1165,7 +1193,29 @@ impl ServicePipeline {
     /// Unregisters a stream subscriber from [`PartitionCore`] (idempotent on disconnect).
     pub async fn unregister_stream_subscriber(&self, id: SubscriberId) {
         let mut core = self.partition_lock.lock().await;
+        self.drain_pending_subscribers_locked(&mut core);
         let _ = core.unregister_subscriber(id);
+    }
+
+    /// Synchronously unregisters `id` if the partition lock is uncontended, or records it on
+    /// this pipeline so the next admission or metrics read drains it even if dropped outside a
+    /// Tokio runtime or after its HTTP router has been discarded.
+    pub fn queue_unregister_stream_subscriber(&self, id: SubscriberId) {
+        if let Ok(mut core) = self.partition_lock.try_lock() {
+            self.drain_pending_subscribers_locked(&mut core);
+            let _ = core.unregister_subscriber(id);
+            return;
+        }
+        self.pending_unregister_subscribers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(id);
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let pipeline = self.clone();
+            handle.spawn(async move {
+                pipeline.drain_pending_stream_subscribers().await;
+            });
+        }
     }
 
     /// Records a control-lane frame delivery for `id` (exercising dual-lane credit separation).
@@ -1387,5 +1437,53 @@ impl ServicePipeline {
     /// session-aware request allocator (preventing collisions between HTTP and Rust callers).
     pub fn next_compat_request_id(&self, session: SessionId) -> Result<RequestId, PipelineError> {
         self.allocate_committed_single_request_id(session)
+    }
+}
+
+#[cfg(test)]
+mod sec1b_pipeline_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn contended_drop_outside_tokio_enqueues_and_drains_on_next_admission_and_metrics() {
+        let mut cfg = GatewayConfig::default();
+        cfg.partition.max_subscribers = 1;
+        let pipeline = ServicePipeline::with_local_defaults(cfg).unwrap();
+        let (sub_id, _rx) = pipeline.register_stream_subscriber().await.unwrap();
+
+        // Hold partition_lock so try_lock() fails and forces the pending_unregister_subscribers
+        // queue path from a thread outside any Tokio runtime.
+        let lock_guard = pipeline.partition_lock.lock().await;
+        let pipe_for_thread = pipeline.clone();
+        std::thread::spawn(move || {
+            pipe_for_thread.queue_unregister_stream_subscriber(sub_id);
+        })
+        .join()
+        .unwrap();
+        assert_eq!(
+            pipeline
+                .pending_unregister_subscribers
+                .lock()
+                .unwrap()
+                .as_slice(),
+            &[sub_id]
+        );
+        drop(lock_guard);
+
+        // Next admission drains the queued ID directly at max_subscribers=1 (no prior metrics call).
+        let (sub_id_2, _rx_2) = pipeline.register_stream_subscriber().await.unwrap();
+        assert_ne!(sub_id_2, sub_id);
+
+        // Contended drop again, then verify metrics_snapshot also drains cleanly to 0.
+        let lock_guard_2 = pipeline.partition_lock.lock().await;
+        let pipe_for_thread_2 = pipeline.clone();
+        std::thread::spawn(move || {
+            pipe_for_thread_2.queue_unregister_stream_subscriber(sub_id_2);
+        })
+        .join()
+        .unwrap();
+        drop(lock_guard_2);
+        let snap = pipeline.metrics_snapshot().await;
+        assert_eq!(snap.partition.subscriber_count, 0);
     }
 }

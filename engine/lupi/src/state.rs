@@ -7,7 +7,11 @@ use std::collections::VecDeque;
 
 use serde::Deserialize;
 
-use crate::client::SpoorTrail;
+use crate::client::{MAX_SSE_LINE_BYTES, SpoorTrail, is_secret_key_name, redact_credentials};
+
+/// Maximum character length of a formatted SSE summary line retained in [`StreamLine::summary`].
+pub const MAX_SSE_SUMMARY_CHARS: usize = 256;
+const MAX_SSE_EVENT_NAME_CHARS: usize = 64;
 
 /// Active view panel inside the `lupi` terminal dashboard.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -257,8 +261,21 @@ impl DashboardState {
     }
 }
 
-/// Formats a raw `lupum` JSON SSE payload into a concise human-readable line.
+/// Formats a raw `lupum` JSON SSE payload into a concise, sanitized, bounded human-readable line.
+///
+/// Strips ANSI/VT escape sequences and control characters, redacts credential patterns, and caps
+/// fallthrough payloads to [`MAX_SSE_SUMMARY_CHARS`] characters.
 pub fn summarize_sse_payload(event_name: &str, data: &str) -> StreamLine {
+    summarize_sse_payload_with_secret(event_name, data, None)
+}
+
+pub(crate) fn summarize_sse_payload_with_secret(
+    event_name: &str,
+    data: &str,
+    configured_secret: Option<&str>,
+) -> StreamLine {
+    let data = data.trim_start_matches('\u{feff}');
+    let clean = |raw: &str, max: usize| sanitize_sse_field_with_secret(raw, max, configured_secret);
     let summary = if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
         match v.get("kind").and_then(|k| k.as_str()) {
             Some("episode_recorded") => {
@@ -266,7 +283,7 @@ pub fn summarize_sse_payload(event_name: &str, data: &str) -> StreamLine {
                     "ep#{} off={} route={} {} bps={} tok={} cost={}u$",
                     v["episode_id"].as_u64().unwrap_or(0),
                     v["log_offset"].as_u64().unwrap_or(0),
-                    sanitize_sse_field(v["route_id"].as_str().unwrap_or("?"), 32),
+                    clean(v["route_id"].as_str().unwrap_or("?"), 32),
                     if v["verified_pass"].as_bool().unwrap_or(false) {
                         "PASS"
                     } else {
@@ -287,7 +304,7 @@ pub fn summarize_sse_payload(event_name: &str, data: &str) -> StreamLine {
                 line
             }
             Some("spoor_flow_denied") => {
-                let surface = sanitize_sse_field(v["surface"].as_str().unwrap_or("?"), 24);
+                let surface = clean(v["surface"].as_str().unwrap_or("?"), 24);
                 let sess_part = v
                     .get("session_id")
                     .and_then(|s| s.as_u64())
@@ -297,7 +314,7 @@ pub fn summarize_sse_payload(event_name: &str, data: &str) -> StreamLine {
                     .get("spoor_trail")
                     .and_then(SpoorTrail::from_json)
                     .map_or_else(|| "?".to_owned(), |t| t.stream_badge());
-                let detail = sanitize_sse_field(v["detail"].as_str().unwrap_or(""), 120);
+                let detail = clean(v["detail"].as_str().unwrap_or(""), 120);
                 if detail.is_empty() {
                     format!("SPOOR_DENIED surface={surface}{sess_part} trail={trail_part}")
                 } else {
@@ -314,33 +331,209 @@ pub fn summarize_sse_payload(event_name: &str, data: &str) -> StreamLine {
                 "autopilot session={} turns={} status={}",
                 v["session_id"].as_u64().unwrap_or(0),
                 v["turns_executed"].as_u64().unwrap_or(0),
-                sanitize_sse_field(v["status"].as_str().unwrap_or("?"), 32),
+                clean(v["status"].as_str().unwrap_or("?"), 32),
             ),
-            Some(other) => format!("{other}: {data}"),
-            None => data.to_owned(),
+            Some(other) => {
+                let kind = clean(other, 48);
+                let body = summarize_json_value(&v, configured_secret);
+                format!("{kind}: {body}")
+            }
+            None => summarize_json_value(&v, configured_secret),
         }
     } else {
-        data.to_owned()
+        let stripped = strip_ansi_and_controls(data, MAX_SSE_LINE_BYTES);
+        let trimmed = stripped.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+        if trimmed.starts_with('{') || trimmed.starts_with('[') || trimmed.starts_with('"') {
+            "[invalid json payload omitted]".to_owned()
+        } else {
+            clean(data, MAX_SSE_SUMMARY_CHARS)
+        }
     };
+    let summary = if let Some(secret) = configured_secret.filter(|s| !s.is_empty()) {
+        summary.replace(secret, "[REDACTED]")
+    } else {
+        summary
+    };
+    let summary = cap_chars(&summary, MAX_SSE_SUMMARY_CHARS);
     StreamLine {
-        event: event_name.to_owned(),
+        event: clean(event_name, MAX_SSE_EVENT_NAME_CHARS),
         summary,
     }
 }
 
-fn sanitize_sse_field(raw: &str, max_chars: usize) -> String {
-    let clean: String = raw
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    if clean.chars().count() <= max_chars {
-        clean
+fn summarize_json_value(val: &serde_json::Value, configured_secret: Option<&str>) -> String {
+    let mut out = String::new();
+    redact_json_value(
+        val,
+        configured_secret,
+        0,
+        &mut out,
+        MAX_SSE_SUMMARY_CHARS * 4,
+    );
+    out
+}
+
+fn redact_json_value(
+    val: &serde_json::Value,
+    secret: Option<&str>,
+    depth: usize,
+    out: &mut String,
+    budget: usize,
+) {
+    use serde_json::Value;
+    if out.len() >= budget || depth >= 16 {
+        if out.len() < budget {
+            out.push_str("...");
+        }
+        return;
+    }
+    match val {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(&n.to_string()),
+        Value::String(s) => {
+            out.push('"');
+            out.push_str(&sanitize_sse_field_with_secret(
+                s,
+                MAX_SSE_SUMMARY_CHARS,
+                secret,
+            ));
+            out.push('"');
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if out.len() >= budget {
+                    out.push_str("...");
+                    break;
+                }
+                if i > 0 {
+                    out.push(',');
+                }
+                redact_json_value(item, secret, depth + 1, out, budget);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            for (i, (k, v)) in map.iter().enumerate() {
+                if out.len() >= budget {
+                    out.push_str("...");
+                    break;
+                }
+                if i > 0 {
+                    out.push(',');
+                }
+                let stripped_key = strip_ansi_and_controls(k, MAX_SSE_LINE_BYTES);
+                let ck = sanitize_sse_field_with_secret(k, 48, secret);
+                out.push('"');
+                out.push_str(&ck);
+                out.push_str("\":");
+                if is_secret_key_name(stripped_key.trim())
+                    || is_secret_key_name(ck.trim())
+                    || is_secret_key_name(k.trim())
+                {
+                    out.push_str("\"[REDACTED]\"");
+                } else {
+                    redact_json_value(v, secret, depth + 1, out, budget);
+                }
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn sanitize_sse_field_with_secret(
+    raw: &str,
+    max_chars: usize,
+    configured_secret: Option<&str>,
+) -> String {
+    let clean = strip_ansi_and_controls(raw, MAX_SSE_LINE_BYTES);
+    cap_chars(&redact_credentials(&clean, configured_secret), max_chars)
+}
+
+pub(crate) fn cap_chars(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_owned()
     } else if max_chars <= 3 {
-        clean.chars().take(max_chars).collect()
+        s.chars().take(max_chars).collect()
     } else {
-        let mut out: String = clean.chars().take(max_chars - 3).collect();
+        let mut out: String = s.chars().take(max_chars - 3).collect();
         out.push_str("...");
         out
+    }
+}
+
+/// Strips ANSI/VT escape sequences (CSI, OSC, DCS/SOS/PM/APC, 2-byte ESC), bidirectional
+/// formatting controls, and replaces remaining control characters with spaces.
+pub(crate) fn strip_ansi_and_controls(raw: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_chars));
+    let mut chars = raw.chars().peekable();
+    let mut count = 0usize;
+    while let Some(ch) = chars.next() {
+        if count >= max_chars {
+            break;
+        }
+        match ch {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    skip_csi(&mut chars);
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    chars.next();
+                    skip_esc_string(&mut chars);
+                }
+                Some(c) if ('\x20'..='\x7e').contains(&c) => {
+                    chars.next();
+                    if c < '\x30' {
+                        while chars.next_if(|n| ('\x20'..='\x2f').contains(n)).is_some() {}
+                        chars.next_if(|n| ('\x30'..='\x7e').contains(n));
+                    }
+                }
+                _ => {}
+            },
+            '\u{009b}' => skip_csi(&mut chars),
+            '\u{0090}' | '\u{0098}' | '\u{009d}' | '\u{009e}' | '\u{009f}' => {
+                skip_esc_string(&mut chars);
+            }
+            '\u{061c}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}' => {}
+            c if c == '\r' || c.is_control() => {
+                if c == '\r' {
+                    chars.next_if_eq(&'\n');
+                }
+                out.push(' ');
+                count += 1;
+            }
+            c => {
+                out.push(c);
+                count += 1;
+            }
+        }
+    }
+    out
+}
+
+fn skip_csi(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while chars.next_if(|c| ('\x20'..='\x3f').contains(c)).is_some() {}
+    chars.next_if(|c| ('\x40'..='\x7e').contains(c));
+}
+
+fn skip_esc_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while let Some(c) = chars.next() {
+        if c == '\x07' || c == '\u{009c}' {
+            break;
+        }
+        if c == '\x1b' {
+            if chars.next_if_eq(&'\\').is_none() && chars.next_if_eq(&'[').is_some() {
+                skip_csi(chars);
+            }
+            break;
+        }
     }
 }
 
@@ -460,5 +653,154 @@ mod tests {
         };
         dash.apply(DashboardEvent::MetricsUpdated(metrics));
         assert!(dash.status_line.contains("spoor_denials 4"));
+    }
+
+    #[test]
+    fn summarize_sse_payload_caps_redacts_and_strips_ansi_in_fallthroughs() {
+        let sk = "sk-proj-synthetic0123456789abcdef0123";
+        let split_sk = "sk-\x1b[31mproj-synthetic0123456789abcdef0123\x1b[0m";
+        let tok = "opaque-sse-bearer-secret-998877";
+        let pad = "Z".repeat(60 * 1024);
+        let check = |l: &StreamLine, bad: &[&str], want: &str| {
+            assert!(
+                l.summary.chars().count() <= MAX_SSE_SUMMARY_CHARS
+                    && l.event.chars().count() <= MAX_SSE_EVENT_NAME_CHARS
+            );
+            assert!(
+                !l.event.chars().any(char::is_control) && !l.summary.chars().any(char::is_control)
+            );
+            assert!(
+                l.summary.contains(want) && bad.iter().all(|b| !l.summary.contains(b)),
+                "{}",
+                l.summary
+            );
+        };
+
+        let unknown = format!(
+            r#"{{"kind":"custom\u001b[2J\u001b[H","api_key":"{sk}","auth":"Bearer {tok}","pad":"{pad}"}}"#
+        );
+        let l1 = summarize_sse_payload("evt\x1b[31m\nname", &unknown);
+        assert!(l1.summary.starts_with("custom: ") && !l1.event.contains("[31m"));
+        check(&l1, &[sk, tok], "[REDACTED]");
+
+        let no_kind = format!(
+            r#"{{"\u0070assword":"foreign-pw-4455","note":"header\nBearer {tok}","ansi":"\u001b[31mBearer foreign-ansi-8899","key":"{sk}","pad":"{pad}"}}"#
+        );
+        check(
+            &summarize_sse_payload("message", &no_kind),
+            &["foreign-pw-4455", tok, "foreign-ansi-8899", sk, "[31m"],
+            "[REDACTED]",
+        );
+
+        let escaped_kind = r#"{"kind":"custom\u001b[2J","api\u005fkey":"foreign-esc-key-777","msg":"x\nBearer foreign-esc-tok-888"}"#;
+        let lk = summarize_sse_payload("pipeline", escaped_kind);
+        assert!(lk.summary.starts_with("custom: "));
+        check(
+            &lk,
+            &["foreign-esc-key-777", "foreign-esc-tok-888", "[2J"],
+            "[REDACTED]",
+        );
+
+        let raw = format!(
+            "alert \x1b[2J\x1b[H\x1b]52;c;Y2xpcA==\x07\u{009b}31m\u{202e}token={tok} {split_sk} -----BEGIN RSA PRIVATE KEY-----\nMIIEFAKE\n-----END RSA PRIVATE KEY----- {pad}"
+        );
+        check(
+            &summarize_sse_payload("status", &raw),
+            &[
+                tok,
+                "MIIEFAKE",
+                "Y2xpcA==",
+                "[2J",
+                "[31m",
+                "synthetic0123456789",
+                "\u{202e}",
+                "\u{009b}",
+            ],
+            "[REDACTED_PEM]",
+        );
+
+        let denied_json = format!(
+            r#"{{"kind":"spoor_flow_denied","surface":"msg","detail":"hit \u001b]52;c;Y2xpcA==\u0007\u001b[31mBearer {tok}"}}"#
+        );
+        check(
+            &summarize_sse_payload("spoor_flow_denied", &denied_json),
+            &[tok, "Y2xpcA==", "[31m"],
+            "[REDACTED]",
+        );
+
+        assert_eq!(
+            summarize_sse_payload("status", &"é".repeat(300))
+                .summary
+                .chars()
+                .count(),
+            MAX_SSE_SUMMARY_CHARS
+        );
+        let bnd = summarize_sse_payload("status", &format!("{} Bearer {tok}", "a".repeat(246)));
+        check(&bnd, &["opaque-sse"], "...");
+
+        let cfg = "my-custom-opaque-gateway-token-1122";
+        check(
+            &summarize_sse_payload_with_secret("status", &format!("echoed {cfg}"), Some(cfg)),
+            &[cfg],
+            "[REDACTED]",
+        );
+
+        let num_tok = "1234567890123456";
+        for payload in [
+            num_tok.to_owned(),
+            format!(r#"{{"session_id":{num_tok}}}"#),
+            format!(r#"{{"kind":"spoor_flow_denied","surface":"msg","session_id":{num_tok}}}"#),
+            format!(
+                r#"{{"kind":"autopilot_finished","session_id":{num_tok},"turns_executed":1,"status":"ok"}}"#
+            ),
+        ] {
+            check(
+                &summarize_sse_payload_with_secret("pipeline", &payload, Some(num_tok)),
+                &[num_tok],
+                "[REDACTED]",
+            );
+        }
+
+        let truncated_escaped = r#"{"api\u005fkey":"foreign-opaque-777""#;
+        let mal = summarize_sse_payload("pipeline", truncated_escaped);
+        assert_eq!(mal.summary, "[invalid json payload omitted]");
+        assert!(!mal.summary.contains("foreign-opaque-777"));
+
+        let bom_truncated = format!("\u{feff}{truncated_escaped}");
+        let mal_bom = summarize_sse_payload("pipeline", &bom_truncated);
+        assert_eq!(mal_bom.summary, "[invalid json payload omitted]");
+        assert!(!mal_bom.summary.contains("foreign-opaque-777"));
+
+        for overlap_payload in [
+            "token=foreign-opaque-777".to_owned(),
+            r#"{"kind":"spoor_flow_denied","surface":"msg","detail":"token=foreign-opaque-777"}"#
+                .to_owned(),
+            r#"{"\u001b[31mtoken\u001b[0m":"foreign-opaque-777"}"#.to_owned(),
+        ] {
+            check(
+                &summarize_sse_payload_with_secret("pipeline", &overlap_payload, Some("tok")),
+                &["tok", "foreign-opaque-777"],
+                "[REDACTED]",
+            );
+        }
+
+        for bearer_phrase in [
+            "Bearer token: foreign-opaque-777",
+            "Authorization: Bearer token: foreign-opaque-777",
+            "Authorization: Bearer token : foreign-opaque-777",
+            "Authorization: Bearer token = foreign-opaque-777",
+            r#"{"kind":"spoor_flow_denied","surface":"msg","detail":"Bearer token: foreign-opaque-777"}"#,
+        ] {
+            check(
+                &summarize_sse_payload("pipeline", bearer_phrase),
+                &["foreign-opaque-777"],
+                "[REDACTED]",
+            );
+        }
+        check(
+            &summarize_sse_payload("pipeline", "password=Password=, ok"),
+            &["Password="],
+            "[REDACTED]",
+        );
     }
 }

@@ -225,35 +225,64 @@ theorem score_admission (s : Std.I32) :
   unfold score_gate.valid InRange
   split_ifs <;> simp <;> scalar_tac
 
-/-- The disabled tariff agrees with natural division by zero. -/
-theorem adjusted_score (s : Std.I32) (work unit : Std.U64) (h : InRange s.val) :
-    ∃ y, score_gate.adjust s work unit = ok y ∧ InRange y.val ∧
-      y.val = max (-10000) (s.val - (work.val / unit.val : Nat)) := by
-  obtain ⟨lo, hi⟩ := h
+/-- `score_gate.adjust` never overflows on any `i32` input or `u64` tariff. -/
+theorem adjust_total (s : Std.I32) (work unit : Std.U64) :
+    ∃ y, score_gate.adjust s work unit = ok y ∧
+      (unit.val = 0 → y = s) ∧
+      (unit.val ≠ 0 →
+        if 20000 ≤ work.val / unit.val then y.val = -10000
+        else y.val = max (-10000) (s.val - (work.val / unit.val : Nat))) := by
   have cost := Std.U64.checked_div_bv_spec work unit
   unfold score_gate.adjust
   cases e : Std.U64.checked_div work unit with
   | none =>
     rw [e] at cost
     change unit.val = 0 at cost
-    exact ⟨s, rfl, ⟨lo, hi⟩, by simp [cost, max_eq_right lo]⟩
+    exact ⟨s, rfl, fun _ => rfl, fun h => absurd cost h⟩
   | some c =>
     rw [e] at cost
-    obtain ⟨_, amount, _⟩ := cost
+    obtain ⟨unitPos, amount, _⟩ := cost
+    have unitNe : unit.val ≠ 0 := by omega
     rw [← amount]
     simp only [lift, bind_tc_ok]
     split
-    · refine ⟨_, rfl, ?_, by scalar_tac⟩
-      unfold InRange
+    · refine ⟨_, rfl, fun h => absurd h unitNe, fun _ => ?_⟩
+      rw [if_pos (by scalar_tac)]
       scalar_tac
-    · obtain ⟨i, cast, exactCast⟩ := WP.spec_imp_exists
-        (UScalar.hcast_inBounds_spec .I32 c (by scalar_tac))
+    · have sw : (IScalar.cast .I64 s).val = s.val :=
+        IScalar.cast_inBounds_spec .I64 s (by scalar_tac)
+      have cw : (UScalar.hcast .I64 c).val = c.val :=
+        UScalar.hcast_inBounds_spec .I64 c (by scalar_tac)
       obtain ⟨net, sub, value⟩ := WP.spec_imp_exists
-        (IScalar.sub_spec (x := s) (y := i) (by scalar_tac) (by scalar_tac))
-      simp only [lift, Result.ok.injEq] at cast
-      subst i
+        (IScalar.sub_spec (x := IScalar.cast .I64 s) (y := UScalar.hcast .I64 c)
+          (by scalar_tac) (by scalar_tac))
       rw [sub, bind_tc_ok]
-      split <;> refine ⟨_, rfl, ?_, by scalar_tac⟩ <;> unfold InRange <;> scalar_tac
+      split
+      · refine ⟨_, rfl, fun h => absurd h unitNe, fun _ => ?_⟩
+        rw [if_neg (by scalar_tac)]
+        scalar_tac
+      · have nw : (IScalar.cast .I32 net).val = net.val :=
+          IScalar.cast_inBounds_spec .I32 net (by scalar_tac)
+        refine ⟨_, rfl, fun h => absurd h unitNe, fun _ => ?_⟩
+        rw [if_neg (by scalar_tac)]
+        scalar_tac
+
+/-- The disabled tariff agrees with natural division by zero. -/
+theorem adjusted_score (s : Std.I32) (work unit : Std.U64) (h : InRange s.val) :
+    ∃ y, score_gate.adjust s work unit = ok y ∧ InRange y.val ∧
+      y.val = max (-10000) (s.val - (work.val / unit.val : Nat)) := by
+  obtain ⟨lo, hi⟩ := h
+  obtain ⟨y, hy, hzero, hpos⟩ := adjust_total s work unit
+  refine ⟨y, hy, ?_⟩
+  by_cases hu : unit.val = 0
+  · have hys := hzero hu
+    subst hys
+    exact ⟨⟨lo, hi⟩, by simp [hu, max_eq_right lo]⟩
+  · have hv := hpos hu
+    have hnn : (0 : Int) ≤ (work.val / unit.val : Nat) := Int.natCast_nonneg _
+    split_ifs at hv with hbig
+    · exact ⟨by unfold InRange; omega, by omega⟩
+    · exact ⟨by unfold InRange; rw [hv]; exact ⟨le_max_left _ _, max_le (by omega) (by omega)⟩, hv⟩
 
 /-- In a disjoint group, any boundary in the gap gives the identity. -/
 def boundary (best worst : Int) : Int :=
@@ -266,24 +295,116 @@ theorem disjoint_group_unchanged (best worst : Std.I32) (h : best.val < worst.va
     score_gate.floor best worst = ok none := by
   simp [score_gate.floor, h]
 
+/-- `score_gate.floor` never overflows on any `i32` extrema and clamps overlapping midpoints. -/
+theorem floor_total (best worst : Std.I32) :
+    ∃ r, score_gate.floor best worst = ok r ∧
+      (best.val < worst.val ↔ r = none) ∧
+      ∀ k, r = some k → -9999 ≤ k.val ∧ k.val ≤ 10000 := by
+  unfold score_gate.floor
+  split
+  · exact ⟨none, rfl, ⟨fun _ => rfl, fun _ => by scalar_tac⟩, fun _ h => by cases h⟩
+  · have ww : (IScalar.cast .I64 worst).val = worst.val :=
+      IScalar.cast_inBounds_spec .I64 worst (by scalar_tac)
+    have bw : (IScalar.cast .I64 best).val = best.val :=
+      IScalar.cast_inBounds_spec .I64 best (by scalar_tac)
+    obtain ⟨total, add, ht⟩ := WP.spec_imp_exists
+      (IScalar.add_spec (x := IScalar.cast .I64 worst) (y := IScalar.cast .I64 best)
+        (by scalar_tac) (by scalar_tac))
+    obtain ⟨shift, offset, hs⟩ := WP.spec_imp_exists
+      (IScalar.add_spec (x := total) (y := 20001#i64) (by scalar_tac) (by scalar_tac))
+    obtain ⟨half, div, hh⟩ := IScalar.div_spec
+      (x := shift) (y := 2#i64) (by scalar_tac) (by scalar_tac)
+    have hhalf : -2 ^ 32 ≤ half.val ∧ half.val ≤ 2 ^ 32 := by
+      have h2 : (2#i64).val = 2 := rfl
+      rw [h2] at hh
+      rcases le_or_gt 0 shift.val with hpos | hneg
+      · rw [Int.tdiv_eq_ediv_of_nonneg hpos] at hh
+        scalar_tac
+      · have hneg' : 0 ≤ -shift.val := by omega
+        have htdiv : shift.val.tdiv 2 = -((-shift.val) / 2) := by
+          rw [← Int.tdiv_eq_ediv_of_nonneg hneg', Int.neg_tdiv, neg_neg]
+        rw [htdiv] at hh
+        scalar_tac
+    obtain ⟨mid, sub, hm⟩ := WP.spec_imp_exists
+      (IScalar.sub_spec (x := half) (y := 10000#i64) (by scalar_tac) (by scalar_tac))
+    simp only [lift, add, offset, div, sub, bind_tc_ok]
+    split
+    · refine ⟨some (-9999)#i32, rfl, ⟨fun h => by scalar_tac, fun h => by cases h⟩, ?_⟩
+      rintro k ⟨rfl⟩
+      scalar_tac
+    · split
+      · refine ⟨some 10000#i32, rfl, ⟨fun h => by scalar_tac, fun h => by cases h⟩, ?_⟩
+        rintro k ⟨rfl⟩
+        scalar_tac
+      · have mw : (IScalar.cast .I32 mid).val = mid.val :=
+          IScalar.cast_inBounds_spec .I32 mid (by scalar_tac)
+        refine ⟨some (IScalar.cast .I32 mid), rfl,
+          ⟨fun h => by scalar_tac, fun h => by cases h⟩, ?_⟩
+        rintro k ⟨rfl⟩
+        scalar_tac
+
 private theorem overlap (b w : Std.I32)
     (lo : -10000 ≤ w.val) (hi : b.val ≤ 10000) (h : w.val ≤ b.val) :
     ∃ k, score_gate.floor b w = ok (some k) ∧ k.val = boundary b.val w.val ∧
       -9999 ≤ k.val ∧ k.val ≤ 10000 := by
+  have ww : (IScalar.cast .I64 w).val = w.val :=
+    IScalar.cast_inBounds_spec .I64 w (by scalar_tac)
+  have bw : (IScalar.cast .I64 b).val = b.val :=
+    IScalar.cast_inBounds_spec .I64 b (by scalar_tac)
   obtain ⟨total, add, ht⟩ := WP.spec_imp_exists
-    (IScalar.add_spec (x := w) (y := b) (by scalar_tac) (by scalar_tac))
+    (IScalar.add_spec (x := IScalar.cast .I64 w) (y := IScalar.cast .I64 b)
+      (by scalar_tac) (by scalar_tac))
   obtain ⟨shift, offset, hs⟩ := WP.spec_imp_exists
-    (IScalar.add_spec (x := total) (y := 20001#i32) (by scalar_tac) (by scalar_tac))
+    (IScalar.add_spec (x := total) (y := 20001#i64) (by scalar_tac) (by scalar_tac))
   obtain ⟨half, div, hh⟩ := IScalar.div_spec
-    (x := shift) (y := 2#i32) (by scalar_tac) (by scalar_tac)
+    (x := shift) (y := 2#i64) (by scalar_tac) (by scalar_tac)
   have positive : 0 ≤ shift.val := by scalar_tac
   rw [Int.tdiv_eq_ediv_of_nonneg positive] at hh
   obtain ⟨mid, sub, hm⟩ := WP.spec_imp_exists
-    (IScalar.sub_spec (x := half) (y := 10000#i32) (by scalar_tac) (by scalar_tac))
+    (IScalar.sub_spec (x := half) (y := 10000#i64) (by scalar_tac) (by scalar_tac))
   have gap : ¬ b.val < w.val := by omega
-  simp only [score_gate.floor, IScalar.lt_equiv, gap, ↓reduceIte, add, offset,
+  simp only [score_gate.floor, IScalar.lt_equiv, gap, ↓reduceIte, lift, add, offset,
     div, sub, bind_tc_ok, boundary]
-  split <;> exact ⟨_, rfl, by scalar_tac, by scalar_tac, by scalar_tac⟩
+  split
+  · exact ⟨_, rfl, by scalar_tac, by scalar_tac, by scalar_tac⟩
+  · split
+    · exfalso; scalar_tac
+    · have mw : (IScalar.cast .I32 mid).val = mid.val :=
+        IScalar.cast_inBounds_spec .I32 mid (by scalar_tac)
+      exact ⟨_, rfl, by scalar_tac, by scalar_tac, by scalar_tac⟩
+
+/-- `score_gate.clip` never overflows on any `i32` score or boundary, saturating `i32::MIN - 1`. -/
+theorem clip_total (passed : Bool) (score cut : Std.I32) :
+    ∃ y, score_gate.clip passed score cut = ok y ∧
+      y.val = if passed then max score.val cut.val
+              else min score.val (max Std.I32.min (cut.val - 1)) := by
+  have min32 : core.num.I32.MIN.val = Std.I32.min := by
+    rw [Std.I32.min_eq]
+    rfl
+  cases passed
+  · simp only [score_gate.clip, Bool.false_eq_true, ↓reduceIte]
+    split
+    · split
+      · next _ heq =>
+        refine ⟨core.num.I32.MIN, rfl, ?_⟩
+        rw [heq, min32]
+        scalar_tac
+      · next _ hne =>
+        have hgt : Std.I32.min < cut.val := by
+          have : cut.val ≠ core.num.I32.MIN.val := fun hv => hne (by
+            cases cut; cases hmin : core.num.I32.MIN
+            simp only [IScalar.val, hmin] at hv
+            congr 1
+            exact BitVec.eq_of_toInt_eq hv)
+          scalar_tac
+        obtain ⟨f, sub, hf⟩ := WP.spec_imp_exists
+          (IScalar.sub_spec (x := cut) (y := 1#i32) (by scalar_tac) (by scalar_tac))
+        refine ⟨f, sub, by scalar_tac⟩
+    · exact ⟨score, rfl, by scalar_tac⟩
+  · simp only [score_gate.clip, ↓reduceIte]
+    split
+    · exact ⟨cut, rfl, by scalar_tac⟩
+    · exact ⟨score, rfl, by scalar_tac⟩
 
 /-- Compose the two extracted operations at the optional second pass. -/
 def applyGate (b w : Std.I32) (passed : Bool) (s : Std.I32) : Result Std.I32 := do
@@ -303,20 +424,12 @@ theorem shaped_score_in_range (b w : Std.I32) (passed : Bool) (s : Std.I32)
     · simp only [applyGate, disjoint_group_unchanged b w gap, bind_tc_ok]
     · cases passed <;> simp [boundary, gap, shaped] at member ⊢ <;> omega
   obtain ⟨k, hk, val, lower, upper⟩ := overlap b w lo hi crossed
-  simp only [applyGate, hk, bind_tc_ok, ← val]
-  cases passed
-  · simp only [score_gate.clip, shaped, Bool.false_eq_true, ↓reduceIte]
-    split
-    · obtain ⟨f, sub, hf⟩ := WP.spec_imp_exists
-        (IScalar.sub_spec (x := k) (y := 1#i32) (by scalar_tac) (by scalar_tac))
-      refine ⟨f, sub, ?_, by scalar_tac⟩
-      unfold InRange
-      scalar_tac
-    · exact ⟨s, rfl, ⟨low, high⟩, by scalar_tac⟩
-  · simp only [score_gate.clip, shaped, ↓reduceIte]
-    split
-    · exact ⟨k, rfl, ⟨by omega, upper⟩, by scalar_tac⟩
-    · exact ⟨s, rfl, ⟨low, high⟩, by scalar_tac⟩
+  obtain ⟨y, hy, yv⟩ := clip_total passed s k
+  refine ⟨y, ?_, ?_, ?_⟩
+  · simp only [applyGate, hk, bind_tc_ok, hy]
+  · unfold InRange
+    cases passed <;> simp only [Bool.false_eq_true, ↓reduceIte] at yv <;> scalar_tac
+  · cases passed <;> simp only [shaped, Bool.false_eq_true, ↓reduceIte] at yv ⊢ <;> scalar_tac
 
 theorem pass_strictly_beats_fail (b w p f : Std.I32)
     (lo : -10000 ≤ w.val) (hi : b.val ≤ 10000) (hp : InRange p.val) (hf : InRange f.val)
@@ -1009,6 +1122,10 @@ end LupumKernel.Proofs
 #guard_msgs in
 #print axioms LupumKernel.Proofs.score_admission
 
+/-- info: 'LupumKernel.Proofs.adjust_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms LupumKernel.Proofs.adjust_total
+
 /-- info: 'LupumKernel.Proofs.adjusted_score' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms LupumKernel.Proofs.adjusted_score
@@ -1016,6 +1133,14 @@ end LupumKernel.Proofs
 /-- info: 'LupumKernel.Proofs.disjoint_group_unchanged' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms LupumKernel.Proofs.disjoint_group_unchanged
+
+/-- info: 'LupumKernel.Proofs.floor_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms LupumKernel.Proofs.floor_total
+
+/-- info: 'LupumKernel.Proofs.clip_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms LupumKernel.Proofs.clip_total
 
 /-- info: 'LupumKernel.Proofs.shaped_score_in_range' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

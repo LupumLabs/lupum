@@ -7,9 +7,10 @@ and pending autopilot billing right from your terminal or async Rust service.
 a typed control client with a live TUI dashboard in `#![forbid(unsafe_code)]`
 Rust.
 
-Every error payload, header, and query parameter passes through automatic
-secret redaction before reaching logs or terminal output. `lupi` 0.1.5 requires
-Rust 1.98 or later and is dual-licensed under `MIT OR Apache-2.0`.
+HTTP error payloads, headers, query parameters, and transport diagnostics pass
+through automatic secret redaction before reaching logs or terminal output.
+`lupi` 0.1.5 requires Rust 1.98 or later and is dual-licensed under
+`MIT OR Apache-2.0`.
 
 ## Install
 
@@ -30,11 +31,13 @@ lupi = "0.1.5"
 
 - **Typed gateway client (`LupumClient` / `LuposClient`):** Validates URLs and
   `PluginId` values strictly, enforces bounded response reads, supports bearer
-  authentication, and redacts credentials across structured errors, headers,
-  query strings, and raw bodies (`ClientError`).
+  authentication, and redacts credentials across HTTP error responses,
+  transport diagnostics, headers, and query strings (`ClientError`).
 - **Plugin discovery and verbatim JSON invocation:** Exposes `list_plugins`,
-  `invoke_plugin`, and `invoke_plugin_raw`, preserving exact RFC 8259 numeric
-  tokens and duplicate-key rejection on `/v1/plugins/{plugin_id}/invoke`.
+  `invoke_plugin` (a `serde_json::Value` convenience method), and
+  `invoke_plugin_raw` (which sends the original JSON text verbatim so exact
+  RFC 8259 numeric tokens and gateway duplicate-key rejection are preserved on
+  `/v1/plugins/{plugin_id}/invoke`).
 - **Autopilot billing reconciliation:** Exposes `list_pending_autopilots`,
   `reconcile_autopilot` (with lossless `u128` `measured_tokens_str`), and
   `resume_autopilot`.

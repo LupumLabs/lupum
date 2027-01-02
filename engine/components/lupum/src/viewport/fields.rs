@@ -463,13 +463,13 @@ fn require(valid: bool) -> Result<(), SceneError> {
 }
 
 // Vertex samples already include the seam. Only cell centers need a wrap interval.
-fn dual_intervals<const D: usize>(grid: &super::CubicalLattice<D>) -> [u64; D] {
+pub(super) fn dual_intervals<const D: usize>(grid: &super::CubicalLattice<D>) -> [u64; D] {
     core::array::from_fn(|i| {
         u64::from(grid.extents[i]) - u64::from(grid.boundary[i] == super::BoundaryMode::Bounded)
     })
 }
 
-fn slice_axes(axis: SliceAxis, [x, y, z]: [u64; 3]) -> (u64, [u64; 2]) {
+pub(super) fn slice_axes(axis: SliceAxis, [x, y, z]: [u64; 3]) -> (u64, [u64; 2]) {
     match axis {
         SliceAxis::X => (x, [y, z]),
         SliceAxis::Y => (y, [x, z]),

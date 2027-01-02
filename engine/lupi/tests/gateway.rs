@@ -308,7 +308,8 @@ async fn lupi_client_validates_urls_supports_https_bearer_auth_and_multiline_sse
     client.stream_events(tx).await.unwrap();
     let line = rx.recv().await.expect("multiline SSE event");
     assert_eq!(line.event, "status");
-    assert_eq!(line.summary, "line-one\nline-two");
+    // Multiline SSE fallthrough lines are joined and control-sanitized into a single display line.
+    assert_eq!(line.summary, "line-one line-two");
     server.abort();
 
     // Oversized and control-character-containing structured error responses are bounded and sanitized.

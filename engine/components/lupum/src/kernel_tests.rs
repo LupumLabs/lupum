@@ -278,6 +278,15 @@ fn costs_truncate_by_complete_units_and_never_wrap() {
     assert_eq!(score_gate::adjust(10_000, 19_999, 1), -9_999);
     assert_eq!(score_gate::adjust(10_000, 20_000, 1), -10_000);
     assert_eq!(score_gate::adjust(300, u64::MAX, 1), -10_000);
+    // Extreme i32 inputs stay total and panic-free across adjust, floor, and clip.
+    assert_eq!(score_gate::adjust(i32::MIN, 0, 0), i32::MIN);
+    assert_eq!(score_gate::adjust(i32::MIN, 1, 1), -10_000);
+    assert_eq!(score_gate::adjust(i32::MAX, 0, 1), i32::MAX);
+    assert_eq!(score_gate::floor(i32::MAX, i32::MAX), Some(10_000));
+    assert_eq!(score_gate::floor(i32::MIN, i32::MIN), Some(-9_999));
+    assert_eq!(score_gate::floor(i32::MAX, i32::MIN), Some(0));
+    assert_eq!(score_gate::clip(false, i32::MIN, i32::MIN), i32::MIN);
+    assert_eq!(score_gate::clip(true, i32::MIN, i32::MAX), i32::MAX);
 }
 
 #[test]

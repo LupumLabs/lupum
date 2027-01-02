@@ -540,6 +540,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "wolves",
+ "zmij",
 ]
 
 [[package]]

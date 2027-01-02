@@ -6,7 +6,7 @@
 use std::fmt::Write;
 
 use crate::client::{SpoorConfidentiality, SpoorIntegrity};
-use crate::state::{DashboardState, DashboardTab, RouteView};
+use crate::state::{DashboardState, DashboardTab, RouteView, cap_chars, strip_ansi_and_controls};
 
 const ANSI_RESET: &str = "\x1b[0m";
 const ANSI_BOLD: &str = "\x1b[1m";
@@ -236,19 +236,8 @@ fn render_route_row(out: &mut String, rt: &RouteView, total_weight: u64, color: 
 }
 
 fn truncate(s: &str, max_chars: usize) -> String {
-    let clean: String = s
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    if clean.chars().count() <= max_chars {
-        clean
-    } else if max_chars <= 3 {
-        clean.chars().take(max_chars).collect()
-    } else {
-        let mut out: String = clean.chars().take(max_chars - 3).collect();
-        out.push_str("...");
-        out
-    }
+    let clean = strip_ansi_and_controls(s, max_chars.saturating_add(1));
+    cap_chars(&clean, max_chars)
 }
 
 #[cfg(test)]

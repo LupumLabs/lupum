@@ -1,5 +1,7 @@
 use alloc::{boxed::Box, string::String, vec::Vec};
-use core::{fmt, mem};
+use core::fmt;
+#[cfg(feature = "viewport")]
+use core::mem;
 
 use beowulf::PolicyEnforcer;
 use serde::{Serialize, de::DeserializeOwned};
@@ -450,7 +452,11 @@ where
         cancel: CancelSignal<'a>,
         request: Request<'_>,
     ) -> Result<PendingSettlement<'a, C>, RolloutError<C::Error>> {
-        let prior = self.manifest.limits.steps - self.app.steps_left();
+        let prior = self
+            .manifest
+            .limits
+            .steps
+            .saturating_sub(self.app.steps_left());
         let attempt = self.app.begin_action().map_err(RolloutError::from)?;
         let action = match request {
             Request::Json(json, accepts) => {
@@ -464,8 +470,9 @@ where
             }
             #[cfg(feature = "viewport")]
             Request::Control(revision, control, action) => {
-                let json = finite_json::to_finite_json(&(control, action))
-                    .map_err(|_| RolloutError::Control)?;
+                let json =
+                    finite_json::to_finite_json(&(control, action), self.manifest.limits.bytes)
+                        .map_err(map_control_json_error)?;
                 let checked = admit(self.manifest, &self.policy, &json, prior)?;
                 self.current.check(revision, &json, &checked)?;
                 let grant = self.display.as_ref().ok_or(RolloutError::Control)?;
@@ -481,11 +488,14 @@ where
             .prepare(&action, cancel)
             .map_err(RolloutError::from)?;
         // Every commit consumes a distinct attempt, including this one.
-        let number = self
-            .current
-            .receipt
-            .as_ref()
-            .map_or(1, |last| last.revision().number() + 1);
+        let number = match self.current.receipt.as_ref() {
+            None => 1,
+            Some(last) => last
+                .revision()
+                .number()
+                .checked_add(1)
+                .ok_or(RolloutError::Budget)?,
+        };
         let receipt = Receipt::prepare(
             Revision::issue(&self.owner, number),
             &self.policy,
@@ -697,16 +707,14 @@ impl<'a, C: Operation> PendingSettlement<'a, C> {
         let slot = self.slot;
         let outcome = self.step.commit();
         // Publish the view before retiring any solver-owned evidence.
-        let old = mem::replace(
-            slot,
-            Settled {
-                #[cfg(feature = "viewport")]
-                displayed: self.staged,
-                receipt: Some(self.receipt),
-            },
-        );
-        drop((outcome, old));
-        Ok(slot.receipt.as_ref().expect("just installed a receipt"))
+        #[cfg(feature = "viewport")]
+        let old_displayed = mem::replace(&mut slot.displayed, self.staged);
+        let old_receipt = slot.receipt.take();
+        let installed = slot.receipt.insert(self.receipt);
+        #[cfg(feature = "viewport")]
+        drop(old_displayed);
+        drop((outcome, old_receipt));
+        Ok(installed)
     }
 }
 
@@ -747,6 +755,15 @@ impl fmt::Display for BindError {
 }
 
 impl core::error::Error for BindError {}
+
+#[cfg(feature = "viewport")]
+fn map_control_json_error<E>(error: finite_json::FiniteJsonError) -> RolloutError<E> {
+    match error {
+        finite_json::FiniteJsonError::Size => RolloutError::Size,
+        finite_json::FiniteJsonError::Storage => RolloutError::Output,
+        finite_json::FiniteJsonError::Output => RolloutError::Control,
+    }
+}
 
 /// A failed attempt. Published state, receipt and scene are unchanged.
 /// Host diagnostics and source chains never expose the private component error.

@@ -312,6 +312,10 @@ impl ViewportPolicy {
 
     /// Grant a framebuffer area per mask layer. Zero disables masks.
     /// Charge one item per uploaded temporal texel plus the full pixel grant.
+    ///
+    /// Mask verification is opt-in via [`Self::verify_mask`] and
+    /// [`Self::require_verified_mask`]; hosts admitting untrusted frames should
+    /// enable both so unverified masks fail closed.
     #[must_use]
     pub fn allow_shader_mask(mut self, pixels: u32) -> Self {
         self.mask_pixels = NonZeroU32::new(pixels);
@@ -350,7 +354,9 @@ impl ViewportPolicy {
     }
 
     /// Require at least one mask and positive evidence for every mask,
-    /// including hidden layers and shared overlays.
+    /// including hidden layers and shared overlays. Defaults to `false` to keep
+    /// trusted self-contained callers non-breaking; untrusted hosts should set
+    /// this to `true` alongside [`Self::verify_mask`].
     #[must_use]
     pub fn require_verified_mask(mut self, required: bool) -> Self {
         self.require_verified_mask = required;
@@ -414,12 +420,11 @@ impl ViewportScene {
         let bytes = charge(&frame, policy.max_bytes)?;
         frame.spatial.validate()?;
         frame.layout.validate(&frame)?;
+        preflight_work(&frame, policy)?;
         let shape = mesh::validate(&frame.mesh, policy.max_cells)?;
         fields::validate(&frame, &shape, policy.extensions)?;
-        let mut items = frame.telemetry.len() as u64;
-        if items > policy.max_items {
-            return Err(SceneError::Work);
-        }
+        let mut items = scene_budget::charge(0, frame.telemetry.len() as u64, 1, policy.max_items)
+            .ok_or(SceneError::Work)?;
         let mut volume_pixels = None;
         let mut mask_pixels = None;
         for (index, layer) in frame.layers.iter().enumerate() {
@@ -549,7 +554,8 @@ impl ViewportScene {
             .chain(self.frame.controls.iter().flat_map(ViewportControl::labels))
     }
 
-    /// Logical payload charge, including descriptors and all array contents.
+    /// Logical payload charge, including descriptors, array contents, and
+    /// bounded incidence scratch for explicit simplicial meshes.
     pub fn payload_bytes(&self) -> u64 {
         self.bytes
     }
@@ -559,6 +565,159 @@ impl ViewportScene {
     pub fn display_items(&self) -> u64 {
         self.items
     }
+}
+
+fn preflight_work(frame: &SceneFrame, policy: &ViewportPolicy) -> Result<(), SceneError> {
+    let cells = match &frame.mesh {
+        MeshSource::Screen => 0,
+        MeshSource::Cubical(g) => lattice_cells(&g.extents, &g.spacing, policy.max_cells)?,
+        MeshSource::Sheet(g) => lattice_cells(&g.extents, &g.spacing, policy.max_cells)?,
+        MeshSource::Mesh(mesh) => {
+            let v = mesh.positions.len();
+            let count = match &mesh.indices {
+                Some(Indices::U16(ids)) => ids.len(),
+                Some(Indices::U32(ids)) => ids.len(),
+                None => v,
+            };
+            let w = match mesh.primitive_topology {
+                PrimitiveTopology::PointList => 1,
+                PrimitiveTopology::LineList => 2,
+                PrimitiveTopology::TriangleList => 3,
+            };
+            if !(1..=MAX_VERTICES).contains(&v)
+                || count == 0
+                || count > MAX_EXPLICIT_SIMPLICES * w
+                || !count.is_multiple_of(w)
+            {
+                return Err(SceneError::MeshLimit);
+            }
+            count / w
+        }
+        MeshSource::Simplicial(mesh) => {
+            let v = mesh.vertices.len();
+            let cells = match &mesh.elements {
+                Simplices::Triangles(t) => t.len(),
+                Simplices::Tetrahedra(t) => t.len(),
+            };
+            if !(1..=MAX_VERTICES).contains(&v) || !(1..=MAX_EXPLICIT_SIMPLICES).contains(&cells) {
+                return Err(SceneError::MeshLimit);
+            }
+            cells
+        }
+    };
+    let mut items = scene_budget::charge(0, frame.telemetry.len() as u64, 1, policy.max_items)
+        .ok_or(SceneError::Work)?;
+    for layer in &frame.layers {
+        let lower = preflight_layer_work(frame, cells, layer, policy);
+        items = scene_budget::charge(items, lower, 1, policy.max_items).ok_or(SceneError::Work)?;
+    }
+    Ok(())
+}
+
+/// Pure descriptor-only work lower bound evaluated before `mesh::validate` allocates
+/// simplicial incidence scratch or `fields::validate` traverses dense sample buffers.
+/// Shares `fields::{plane_size, dual_intervals, slice_axes}` with `fields::cost`,
+/// never compares unvalidated strings, and preserves compatibility error precedence.
+fn preflight_layer_work(
+    frame: &SceneFrame,
+    cells: usize,
+    layer: &RenderLayer,
+    policy: &ViewportPolicy,
+) -> u64 {
+    use RenderLayer::*;
+    let plane_dims = |slice: FieldSlice| -> Option<[u64; 2]> {
+        let site = frame.channels.get(usize::from(slice.channel))?.site;
+        fields::plane_size(&frame.mesh, slice, site).ok()
+    };
+    match *layer {
+        Mesh => {
+            if matches!(frame.mesh, MeshSource::Mesh(_)) {
+                cells as u64
+            } else {
+                0
+            }
+        }
+        DivergingSlice(slice) => plane_dims(slice).map_or(0, |[u, v]| u.saturating_mul(v)),
+        Isolines { slice, ref levels } => {
+            if !policy.extensions.isolines {
+                return 0;
+            }
+            let Some(site) = frame
+                .channels
+                .get(usize::from(slice.channel))
+                .map(|c| c.site)
+            else {
+                return 0;
+            };
+            let Ok([u, v]) = fields::plane_size(&frame.mesh, slice, site) else {
+                return 0;
+            };
+            let [x, y] = match (&frame.mesh, site) {
+                (MeshSource::Sheet(grid), FieldSite::Cell) => fields::dual_intervals(grid),
+                (MeshSource::Cubical(grid), FieldSite::Cell) => {
+                    fields::slice_axes(slice.axis, fields::dual_intervals(grid)).1
+                }
+                _ => [u.saturating_sub(1), v.saturating_sub(1)],
+            };
+            2u64.saturating_mul(x)
+                .saturating_mul(y)
+                .saturating_mul(levels.len() as u64)
+        }
+        WhitneyLic { slice, steps } => plane_dims(slice).map_or(0, |[u, v]| {
+            u.saturating_mul(v).saturating_mul(u64::from(steps))
+        }),
+        MarchingTetrahedra { channel, .. } => {
+            if let MeshSource::Simplicial(mesh) = &frame.mesh
+                && matches!(mesh.elements, Simplices::Tetrahedra(_))
+            {
+                return 2u64.saturating_mul(cells as u64);
+            }
+            let site = frame.channels.get(usize::from(channel)).map(|c| c.site);
+            let tets = match (&frame.mesh, site) {
+                (MeshSource::Cubical(_), Some(FieldSite::Vertex)) => {
+                    6u64.saturating_mul(cells as u64)
+                }
+                (MeshSource::Cubical(grid), Some(FieldSite::Cell))
+                    if policy.extensions.cell_shells =>
+                {
+                    let [x, y, z] = fields::dual_intervals(grid);
+                    6u64.saturating_mul(x).saturating_mul(y).saturating_mul(z)
+                }
+                _ => 0,
+            };
+            2u64.saturating_mul(tets)
+        }
+        Volume { steps, .. } => policy.volume_pixels.map_or(0, |pixels| {
+            u64::from(pixels.get()).saturating_mul(u64::from(steps))
+        }),
+        FieldlineRibbons { seeds, steps, .. } => u64::from(seeds).saturating_mul(u64::from(steps)),
+        DualCompare { left, .. } => frame
+            .channels
+            .get(usize::from(left))
+            .map_or(0, |ch| 2u64.saturating_mul(ch.samples.len() as u64)),
+        Series1D(ref series) => series.points() as u64,
+        ShaderMask(ref mask) => policy.mask_pixels.map_or(0, |pixels| {
+            mask.texels().saturating_add(u64::from(pixels.get()))
+        }),
+    }
+}
+
+fn lattice_cells<const D: usize>(
+    extents: &[u32; D],
+    spacing: &[f32; D],
+    max_cells: usize,
+) -> Result<usize, SceneError> {
+    let mut cells = 1usize;
+    for (&count, &step) in extents.iter().zip(spacing.iter()) {
+        if count == 0 || step <= 0.0 || !(step * count as f32).is_finite() {
+            return Err(SceneError::Axis);
+        }
+        cells = cells
+            .checked_mul(count as usize)
+            .filter(|&n| n <= max_cells)
+            .ok_or(SceneError::MeshLimit)?;
+    }
+    Ok(cells)
 }
 
 fn charge(frame: &SceneFrame, limit: u32) -> Result<u64, SceneError> {
@@ -648,11 +807,20 @@ fn charge(frame: &SceneFrame, limit: u32) -> Result<u64, SceneError> {
             }
         }
         MeshSource::Simplicial(mesh) => {
-            add(mesh.vertices.len(), 12)?;
-            match &mesh.elements {
-                Simplices::Triangles(items) => add(items.len(), 12)?,
-                Simplices::Tetrahedra(items) => add(items.len(), 16)?,
+            let v = mesh.vertices.len();
+            add(v, 12)?;
+            let (elems, width, scratch_per_elem) = match &mesh.elements {
+                Simplices::Triangles(items) => (items.len(), 12u64, 48u64),
+                Simplices::Tetrahedra(items) => (items.len(), 16u64, 112u64),
+            };
+            add(elems, width)?;
+            if !(1..=MAX_VERTICES).contains(&v) || !(1..=MAX_EXPLICIT_SIMPLICES).contains(&elems) {
+                return Err(SceneError::MeshLimit);
             }
+            // Account for peak transient vertex/incidence scratch allocated by mesh::validate.
+            let vertex_scratch = (v as u64).saturating_mul(12);
+            let elem_scratch = (elems as u64).saturating_mul(scratch_per_elem);
+            add(1, vertex_scratch.max(elem_scratch))?;
         }
     }
     Ok(bytes)

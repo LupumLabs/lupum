@@ -14,6 +14,9 @@ pub trait Canonical {
     fn encode(&self, out: &mut Encoder<'_, '_>);
 }
 
+/// Maximum nesting depth permitted by [`Encoder::field`].
+const MAX_FIELD_DEPTH: u8 = 64;
+
 /// A bounded SHA-256 input. Each scalar has a type tag and a little-endian
 /// byte count. Nested values have explicit opening and closing tags.
 pub struct Encoder<'a, 'work> {
@@ -23,13 +26,20 @@ pub struct Encoder<'a, 'work> {
     prepaid: usize,
     block: [u8; 64],
     used: usize,
+    depth: u8,
 }
 
 impl Encoder<'_, '_> {
     /// Encode one nested value, including its boundaries.
     pub fn field<T: Canonical + ?Sized>(&mut self, value: &T) {
+        if self.depth >= MAX_FIELD_DEPTH {
+            self.remaining = None;
+            return;
+        }
         if self.write(&[0xfe]) {
+            self.depth += 1;
             value.encode(self);
+            self.depth -= 1;
             self.write(&[0xff]);
         }
     }
@@ -81,6 +91,10 @@ impl Encoder<'_, '_> {
         encode: impl Fn(T) -> [u8; N],
     ) {
         self.scalar(16, &(values.len() as u64).to_le_bytes());
+        if !values.is_empty() && self.depth >= MAX_FIELD_DEPTH {
+            self.remaining = None;
+            return;
+        }
         // A v1 field has two delimiters, a tag and a little-endian u32 length.
         let width = N + 7;
         let mut field = [0; 15];
@@ -289,6 +303,7 @@ impl Transcript {
             prepaid: 0,
             block: [0; 64],
             used: 0,
+            depth: 0,
         };
         out.field(action);
         match outcome {
@@ -480,6 +495,76 @@ mod tests {
         }
         cancel(&Packet);
         cancel(&[(); 500_000_000]);
+    }
+
+    #[test]
+    fn encoder_caps_field_nesting_depth_at_64() {
+        struct Deep(usize);
+        impl Canonical for Deep {
+            fn encode(&self, out: &mut Encoder<'_, '_>) {
+                if self.0 > 1 {
+                    out.field(&Deep(self.0 - 1));
+                } else {
+                    out.bytes(b"ok");
+                }
+            }
+        }
+        struct Wrap<'a, T: ?Sized>(usize, &'a T);
+        impl<T: Canonical + ?Sized> Canonical for Wrap<'_, T> {
+            fn encode(&self, out: &mut Encoder<'_, '_>) {
+                if self.0 > 0 {
+                    out.field(&Wrap(self.0 - 1, self.1));
+                } else {
+                    self.1.encode(out);
+                }
+            }
+        }
+        struct Bulk<'a>(&'a [u64]);
+        impl Canonical for Bulk<'_> {
+            fn encode(&self, out: &mut Encoder<'_, '_>) {
+                out.u64_slice(self.0);
+            }
+        }
+
+        assert!(record(&Deep(64), &mut 16, CancelSignal::NEVER).is_ok());
+        assert_eq!(
+            record(&Deep(65), &mut 16, CancelSignal::NEVER),
+            Err(StepError::Environment(()))
+        );
+        struct Dyn<'a>(&'a dyn Canonical);
+        impl Canonical for Dyn<'_> {
+            fn encode(&self, out: &mut Encoder<'_, '_>) {
+                self.0.encode(out);
+            }
+        }
+        // At depth 63, bulk and scalar slice encoding produce identical digests and work; at 64, both fail.
+        let observe_digest = |action: &dyn Canonical, credits: &mut u64| {
+            let start = Transcript::start(&ValidatedName::new("record").unwrap(), 0);
+            let outcome: StepOutcome<(), (), ()> = StepOutcome::Refused {
+                reason: (),
+                observation: (),
+                spent_work: 0,
+            };
+            let (rec, spent) = StepContext::run(credits, CancelSignal::NEVER, |ctx| {
+                Ok(start.observe(&Dyn(action), &outcome, NonZeroU32::MAX, ctx))
+            })?;
+            Ok::<_, StepError<()>>((spent, rec.ok_or(StepError::Environment(()))?.digest()))
+        };
+        let (mut bulk_w, mut scalar_w) = (16, 16);
+        let (bulk_spent, bulk_digest) =
+            observe_digest(&Wrap(62, &Bulk(&[1, 2])), &mut bulk_w).unwrap();
+        let (scalar_spent, scalar_digest) =
+            observe_digest(&Wrap(62, &[1u64, 2][..]), &mut scalar_w).unwrap();
+        assert_eq!((bulk_spent, bulk_digest), (scalar_spent, scalar_digest));
+        assert_eq!(bulk_w, scalar_w);
+        assert_eq!(
+            record(&Wrap(63, &Bulk(&[1, 2])), &mut 16, CancelSignal::NEVER),
+            Err(StepError::Environment(()))
+        );
+        assert_eq!(
+            record(&Wrap(63, &[1u64, 2][..]), &mut 16, CancelSignal::NEVER),
+            Err(StepError::Environment(()))
+        );
     }
 }
 

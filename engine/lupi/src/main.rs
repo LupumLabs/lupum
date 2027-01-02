@@ -351,7 +351,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let mut state = DashboardState::new(&url, 32, 32);
+    let mut state = DashboardState::new(client.base_url(), 32, 32);
     if let Some(tab_raw) = opts.tab {
         let tab = match tab_raw.to_ascii_lowercase().as_str() {
             "overview" => lupi::DashboardTab::Overview,
@@ -375,36 +375,103 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let _ = sse_client.stream_events(tx).await;
     });
 
-    let mut poll = tokio::time::interval(Duration::from_secs(1));
-    let mut sse_open = true;
-    loop {
-        redraw(&state, color);
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {
-                break;
-            }
-            maybe_line = rx.recv(), if sse_open => {
-                match maybe_line {
-                    Some(line) => {
-                        state.apply(DashboardEvent::StreamEvent(line));
-                        refresh_snapshot(&client, &mut state).await;
-                    }
-                    None => {
-                        sse_open = false;
-                        state.apply(DashboardEvent::StatusNotice(
-                            "SSE stream closed; continuing HTTP polling".to_owned(),
-                        ));
-                    }
-                }
-            }
-            _ = poll.tick() => {
-                refresh_snapshot(&client, &mut state).await;
-            }
-        }
-    }
+    run_tui_loop(
+        &mut state,
+        &mut rx,
+        SSE_REFRESH_DEBOUNCE,
+        POLL_INTERVAL,
+        async {
+            let _ = tokio::signal::ctrl_c().await;
+        },
+        |s| redraw(s, color),
+        &mut ClientRefresher(&client),
+    )
+    .await;
 
     sse_task.abort();
     Ok(())
+}
+
+const SSE_REFRESH_DEBOUNCE: Duration = Duration::from_millis(250);
+const POLL_INTERVAL: Duration = Duration::from_secs(1);
+const MAX_SSE_DRAIN_PER_TICK: usize = 64;
+
+struct RefreshCoalescer(Duration, Option<tokio::time::Instant>);
+
+impl RefreshCoalescer {
+    fn mark(&mut self, now: tokio::time::Instant) {
+        self.1.get_or_insert(now + self.0);
+    }
+}
+
+trait SnapshotRefresher {
+    async fn refresh(&mut self, state: &mut DashboardState);
+}
+
+struct ClientRefresher<'c>(&'c LupumClient);
+
+impl SnapshotRefresher for ClientRefresher<'_> {
+    async fn refresh(&mut self, state: &mut DashboardState) {
+        refresh_snapshot(self.0, state).await;
+    }
+}
+
+async fn run_tui_loop<S: std::future::Future<Output = ()>, R: FnMut(&DashboardState)>(
+    state: &mut DashboardState,
+    rx: &mut mpsc::Receiver<lupi::StreamLine>,
+    debounce: Duration,
+    poll_interval: Duration,
+    shutdown: S,
+    mut on_redraw: R,
+    refresher: &mut impl SnapshotRefresher,
+) {
+    tokio::pin!(shutdown);
+    let mut coalescer = RefreshCoalescer(debounce, None);
+    let mut poll =
+        tokio::time::interval_at(tokio::time::Instant::now() + poll_interval, poll_interval);
+    poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut sse_open = true;
+
+    loop {
+        on_redraw(state);
+        let (has_debounce, deadline) = coalescer
+            .1
+            .map_or((false, tokio::time::Instant::now()), |d| (true, d));
+        tokio::select! {
+            _ = &mut shutdown => break,
+            maybe_line = rx.recv(), if sse_open => {
+                let mut closed = maybe_line.is_none();
+                if let Some(first) = maybe_line {
+                    state.apply(DashboardEvent::StreamEvent(first));
+                    for _ in 1..MAX_SSE_DRAIN_PER_TICK {
+                        match rx.try_recv() {
+                            Ok(line) => state.apply(DashboardEvent::StreamEvent(line)),
+                            Err(mpsc::error::TryRecvError::Empty) => break,
+                            Err(mpsc::error::TryRecvError::Disconnected) => { closed = true; break; }
+                        }
+                    }
+                    coalescer.mark(tokio::time::Instant::now());
+                }
+                if closed {
+                    sse_open = false;
+                    if coalescer.1.take().is_some() {
+                        refresher.refresh(state).await;
+                    }
+                    state.apply(DashboardEvent::StatusNotice(
+                        "SSE stream closed; continuing HTTP polling".to_owned(),
+                    ));
+                }
+            }
+            _ = tokio::time::sleep_until(deadline), if has_debounce => {
+                coalescer.1 = None;
+                refresher.refresh(state).await;
+            }
+            _ = poll.tick() => {
+                coalescer.1 = None;
+                refresher.refresh(state).await;
+            }
+        }
+    }
 }
 
 async fn refresh_snapshot(client: &LupumClient, state: &mut DashboardState) {
@@ -425,4 +492,93 @@ fn redraw(state: &DashboardState, color: bool) {
         render_dashboard(state, 100, color)
     );
     let _ = stdout.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use super::*;
+    use lupi::StreamLine;
+    use tokio::sync::Notify;
+
+    struct CountingRefresher(Arc<AtomicUsize>, Arc<Notify>);
+
+    impl SnapshotRefresher for CountingRefresher {
+        async fn refresh(&mut self, _state: &mut DashboardState) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            self.1.notify_one();
+        }
+    }
+
+    #[tokio::test]
+    async fn tui_loop_coalesces_sse_burst_and_flushes_on_stream_close() {
+        let sl = |s: String| StreamLine {
+            event: "pipeline".into(),
+            summary: s,
+        };
+        let t0 = tokio::time::Instant::now();
+        let mut c = RefreshCoalescer(Duration::from_millis(250), None);
+        c.mark(t0 + Duration::from_millis(20));
+        let d1 = c.1.unwrap();
+        c.mark(t0 + Duration::from_millis(100));
+        assert_eq!(c.1, Some(d1));
+
+        let mut state = DashboardState::new("http://127.0.0.1:8080", 32, 32);
+        let (tx, mut rx) = mpsc::channel(64);
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+        let (count, refreshed, closed) = (
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(Notify::new()),
+            Arc::new(Notify::new()),
+        );
+        let mut refresher = CountingRefresher(Arc::clone(&count), Arc::clone(&refreshed));
+        let (cp, rp, dp) = (
+            Arc::clone(&count),
+            Arc::clone(&refreshed),
+            Arc::clone(&closed),
+        );
+        let producer = tokio::spawn(async move {
+            for i in 0..30usize {
+                tx.send(sl(format!("b-{i}"))).await.unwrap();
+            }
+            tokio::time::timeout(Duration::from_secs(3), rp.notified())
+                .await
+                .unwrap();
+            assert_eq!(cp.load(Ordering::SeqCst), 1);
+            tx.send(sl("final".into())).await.unwrap();
+            drop(tx);
+            tokio::time::timeout(Duration::from_secs(3), dp.notified())
+                .await
+                .unwrap();
+            let _ = stop_tx.send(());
+        });
+
+        let stop = async move {
+            let _ = stop_rx.await;
+        };
+        run_tui_loop(
+            &mut state,
+            &mut rx,
+            Duration::from_millis(120),
+            Duration::from_secs(60),
+            stop,
+            |s| {
+                if s.status_line.contains("SSE stream closed") {
+                    closed.notify_one();
+                }
+            },
+            &mut refresher,
+        )
+        .await;
+        producer.await.unwrap();
+        assert_eq!(
+            (state.stream_tail.len(), count.load(Ordering::SeqCst)),
+            (31, 2)
+        );
+        assert!(state.status_line.contains("SSE stream closed"));
+    }
 }

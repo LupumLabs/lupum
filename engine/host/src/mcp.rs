@@ -31,6 +31,7 @@ use crate::ethos::{
     MisalignmentSeverity, RecordEthosDeedRequest, VirtueRow,
 };
 use crate::helena::NotificationEventKind;
+use crate::lupum_plugin::registry::wolfgang_blocks_truncated_scans;
 use crate::pipeline::ServicePipeline;
 use crate::tools::{
     AgentSpoorSnapshot, MAX_TOOL_OUTPUT_BYTES, ToolSpoorProfile, builtin_tool_definitions,
@@ -192,6 +193,25 @@ fn parse_meta_spoor_floor(meta: Option<&Value>) -> Result<Spoor, String> {
     }
 }
 
+fn parse_meta_call_context(meta: Option<&Value>) -> Result<(Spoor, Option<String>), String> {
+    let floor = parse_meta_spoor_floor(meta)?;
+    let sid = match meta {
+        Some(Value::Object(obj)) => match obj.get("session_id") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(s))
+                if !s.is_empty()
+                    && s.len() <= 128
+                    && !s.chars().any(|c| c.is_control() || c.is_whitespace()) =>
+            {
+                Some(s.clone())
+            }
+            Some(_) => return Err("invalid _meta.session_id".to_owned()),
+        },
+        _ => None,
+    };
+    Ok((floor, sid))
+}
+
 fn record_mcp_block_audit(pipeline: &ServicePipeline, safe_tool_name: &str, summary: &str) {
     let _ = pipeline.emit_acoustic_notification(
         NotificationEventKind::SecurityWolfgangBlock,
@@ -216,6 +236,39 @@ fn record_mcp_block_audit(pipeline: &ServicePipeline, safe_tool_name: &str, summ
             detail: format!("Wolfgang blocked MCP tool call `{safe_tool_name}`: {summary}"),
         }],
     });
+}
+
+/// Disposes of an arbitrarily nested or wide `serde_json::Value` iteratively in O(depth)
+/// auxiliary memory (draining owning iterators one child at a time without duplicating sibling
+/// arrays or maps) so neither deep nor wide trees can overflow the stack or exhaust memory.
+pub(crate) fn drop_json_value_iteratively(root: Value) {
+    enum DropFrame {
+        Array(std::vec::IntoIter<Value>),
+        Object(serde_json::map::IntoIter),
+    }
+
+    fn push_container(val: Value, stack: &mut Vec<DropFrame>) {
+        match val {
+            Value::Array(items) => stack.push(DropFrame::Array(items.into_iter())),
+            Value::Object(map) => stack.push(DropFrame::Object(map.into_iter())),
+            _ => {}
+        }
+    }
+
+    let mut stack = Vec::new();
+    push_container(root, &mut stack);
+    while let Some(top) = stack.last_mut() {
+        let next = match top {
+            DropFrame::Array(it) => it.next(),
+            DropFrame::Object(it) => it.next().map(|(_, v)| v),
+        };
+        match next {
+            Some(child) => push_container(child, &mut stack),
+            None => {
+                stack.pop();
+            }
+        }
+    }
 }
 
 /// Dispatches one JSON-RPC 2.0 MCP request encoded as a JSON string, preserving raw `arguments`
@@ -314,8 +367,8 @@ pub(crate) async fn handle_mcp_wire_request(
                     }
                 }
             };
-            let caller_floor = match parse_meta_spoor_floor(parsed_params.meta.as_ref()) {
-                Ok(floor) => floor,
+            let call_ctx = match parse_meta_call_context(parsed_params.meta.as_ref()) {
+                Ok(ctx) => ctx,
                 Err(msg) => return McpResponse::err(id, -32602, msg, None),
             };
             let arguments: Value = match serde_json::from_str(&raw_args_json) {
@@ -329,7 +382,7 @@ pub(crate) async fn handle_mcp_wire_request(
                     );
                 }
             };
-            execute_mcp_tool_call(pipeline, id, name, arguments, raw_args_json, caller_floor).await
+            execute_mcp_tool_call(pipeline, id, name, arguments, raw_args_json, call_ctx).await
         }
         other => McpResponse::err(
             id,
@@ -385,8 +438,8 @@ pub async fn handle_mcp_request(pipeline: &ServicePipeline, req: McpRequest) -> 
                     );
                 }
             };
-            let caller_floor = match parse_meta_spoor_floor(params.get("_meta")) {
-                Ok(floor) => floor,
+            let call_ctx = match parse_meta_call_context(params.get("_meta")) {
+                Ok(ctx) => ctx,
                 Err(msg) => return McpResponse::err(id, -32602, msg, None),
             };
             let raw_args_json = match serde_json::to_string(&arguments) {
@@ -400,7 +453,7 @@ pub async fn handle_mcp_request(pipeline: &ServicePipeline, req: McpRequest) -> 
                     );
                 }
             };
-            execute_mcp_tool_call(pipeline, id, name, arguments, raw_args_json, caller_floor).await
+            execute_mcp_tool_call(pipeline, id, name, arguments, raw_args_json, call_ctx).await
         }
         other => McpResponse::err(
             id,
@@ -451,7 +504,7 @@ async fn execute_mcp_tool_call(
     name: &str,
     arguments: Value,
     raw_args_json: String,
-    caller_floor: Spoor,
+    (caller_floor, session_scope): (Spoor, Option<String>),
 ) -> McpResponse {
     let safe_name = bound_redacted_diagnostic(name, 80);
 
@@ -523,8 +576,18 @@ async fn execute_mcp_tool_call(
         .wolfgang_inspector()
         .map(|inspector| inspector.config().clone())
         .unwrap_or_default();
+    let blocking_truncated = wolfgang_blocks_truncated_scans(&policy_cfg);
+    let max_output_scan_bytes = policy_cfg.max_scan_bytes;
+    let effective_max_arg_bytes = if blocking_truncated {
+        host_grant
+            .tool_policy
+            .max_arg_bytes
+            .min(max_output_scan_bytes)
+    } else {
+        host_grant.tool_policy.max_arg_bytes
+    };
 
-    let enforcer_res = ToolPolicy::allow_only([name], host_grant.tool_policy.max_arg_bytes)
+    let enforcer_res = ToolPolicy::allow_only([name], effective_max_arg_bytes)
         .map_err(|err| format!("invalid tool policy: {err}"))
         .and_then(|tool_policy| {
             let request_grant = PolicyGrant {
@@ -541,26 +604,56 @@ async fn execute_mcp_tool_call(
                 .map_err(|err| format!("invalid tool enforcer: {err}"))
         });
 
+    let block_mcp = |id: Value, msg: &str, summary: &str| {
+        record_mcp_block_audit(pipeline, &safe_name, summary);
+        McpResponse::err(
+            id,
+            -32003,
+            msg,
+            Some(json!({ "tool": safe_name, "summary": summary })),
+        )
+    };
+    let host_call_limit = host_grant.budget.max_tool_calls;
+    let prior_calls = if host_call_limit.is_some() {
+        u16::try_from(pipeline.peek_host_tool_calls(session_scope.as_deref())).unwrap_or(u16::MAX)
+    } else {
+        0
+    };
+
     let admitted_args: Value = match enforcer_res {
         Ok(enforcer) => match enforcer.enforce_tool_call(
             name,
             &raw_args_json,
             call_spoor.confidentiality(),
             is_external_egress,
-            0,
+            prior_calls,
         ) {
             Ok(permit) => {
+                if blocking_truncated && permit.security_report().scan_truncated {
+                    return block_mcp(
+                        id,
+                        "wolfgang security policy blocked MCP tool call",
+                        "tool arguments exceeded wolfgang scan ceiling under blocking policy",
+                    );
+                }
+                if let Some(limit_val) = enforcer.grant().budget.max_tool_calls
+                    && let Err((requested, limit)) = pipeline
+                        .try_reserve_host_tool_call(session_scope.as_deref(), Some(limit_val))
+                {
+                    return block_mcp(
+                        id,
+                        "wolfgang security policy blocked MCP tool call",
+                        &format!("tool call count {requested} exceeds limit {limit}"),
+                    );
+                }
                 let (admitted, _, _) = permit.into_parts();
                 match serde_json::from_str::<Value>(admitted.arguments_json()) {
                     Ok(parsed) => parsed,
                     Err(_) => {
-                        let summary = "sanitized tool arguments failed JSON decode";
-                        record_mcp_block_audit(pipeline, &safe_name, summary);
-                        return McpResponse::err(
+                        return block_mcp(
                             id,
-                            -32003,
                             "wolfgang security policy blocked MCP tool call",
-                            Some(json!({ "tool": safe_name, "summary": summary })),
+                            "sanitized tool arguments failed JSON decode",
                         );
                     }
                 }
@@ -606,29 +699,62 @@ async fn execute_mcp_tool_call(
     let mut sanitization_failed = false;
     let (succeeded, mut serialized, decoded_output_label) = match raw_result {
         Ok(val) => {
-            let decoded_label = label_json_value_for_spoor(&val, &spoor_inspector);
-            let clean_val = if let Some(inspector) = pipeline.wolfgang_inspector()
-                && inspector.config().mask_sensitive
+            if blocking_truncated
+                && !crate::lupum_plugin::registry::json_value_within_scan_budget(
+                    &val,
+                    max_output_scan_bytes,
+                    64,
+                )
             {
-                match sanitize_json_value_for_tool_output(val, inspector) {
-                    Ok((sanitized, count)) => {
-                        wolfgang_redactions = count;
-                        sanitized
-                    }
-                    Err(()) => {
-                        sanitization_failed = true;
-                        json!({
-                            "error": "tool output failed structural sanitization"
-                        })
-                    }
-                }
+                drop_json_value_iteratively(val);
+                return block_mcp(
+                    id,
+                    "wolfgang security policy blocked MCP tool output",
+                    "tool output exceeded wolfgang scan ceiling under blocking policy",
+                );
+            }
+            if !crate::lupum_plugin::registry::json_value_within_depth(&val, 64) {
+                let decoded_label = label_json_value_for_spoor(&val, &spoor_inspector);
+                drop_json_value_iteratively(val);
+                sanitization_failed = true;
+                (
+                    true,
+                    json!({ "error": "tool output exceeded maximum JSON nesting depth" })
+                        .to_string(),
+                    decoded_label,
+                )
             } else {
-                val
-            };
-            let text = serde_json::to_string(&clean_val).unwrap_or_else(|_| "{}".to_owned());
-            (true, text, decoded_label)
+                let decoded_label = label_json_value_for_spoor(&val, &spoor_inspector);
+                let clean_val = if let Some(inspector) = pipeline.wolfgang_inspector()
+                    && inspector.config().mask_sensitive
+                {
+                    match sanitize_json_value_for_tool_output(val, inspector) {
+                        Ok((sanitized, count)) => {
+                            wolfgang_redactions = count;
+                            sanitized
+                        }
+                        Err(()) => {
+                            sanitization_failed = true;
+                            json!({
+                                "error": "tool output failed structural sanitization"
+                            })
+                        }
+                    }
+                } else {
+                    val
+                };
+                let text = serde_json::to_string(&clean_val).unwrap_or_else(|_| "{}".to_owned());
+                (true, text, decoded_label)
+            }
         }
         Err(mut err) => {
+            if blocking_truncated && err.len() > max_output_scan_bytes {
+                return block_mcp(
+                    id,
+                    "wolfgang security policy blocked MCP tool output",
+                    "tool error exceeded wolfgang scan ceiling under blocking policy",
+                );
+            }
             let err_label = label_text_for_spoor(&err, &spoor_inspector);
             if let Some(inspector) = pipeline.wolfgang_inspector()
                 && inspector.config().mask_sensitive
@@ -658,6 +784,14 @@ async fn execute_mcp_tool_call(
             wolfgang_redactions = wolfgang_redactions.saturating_add(mask.redactions.len());
             serialized = mask.redacted_text;
         }
+    }
+
+    if blocking_truncated && serialized.len() > max_output_scan_bytes {
+        return block_mcp(
+            id,
+            "wolfgang security policy blocked MCP tool output",
+            "tool output exceeded wolfgang scan ceiling under blocking policy",
+        );
     }
 
     let (bounded, output_truncated) = truncate_utf8_bytes(&serialized, MAX_TOOL_OUTPUT_BYTES);

@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::Json;
@@ -18,8 +20,8 @@ use loup::{
 };
 use lupo::evaluate_episode_groups;
 use serde::{Deserialize, Serialize};
-use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 
 use super::{
     ApiError, BilledAttemptDetail, DetailedGroupAdvantageDto, EpisodeDto, GateFindingCounts,
@@ -183,17 +185,77 @@ fn assemble_messages(
     Ok(messages)
 }
 
+const MAX_GATEWAY_KEY_BYTES: usize = 256;
+const ANONYMOUS_OPENAI_SESSION_ID: SessionId = SessionId(0x4F41_4900_0000_0001);
+
+fn validate_optional_raw_key<'a>(
+    field: &str,
+    raw: Option<&'a str>,
+) -> Result<Option<&'a str>, ApiError> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    if raw.len() > MAX_GATEWAY_KEY_BYTES {
+        return Err(ApiError::bad_request(format!(
+            "{field} must be <= {MAX_GATEWAY_KEY_BYTES} bytes"
+        )));
+    }
+    if raw.chars().any(char::is_control) {
+        return Err(ApiError::bad_request(format!(
+            "{field} must not contain control characters"
+        )));
+    }
+    if raw != raw.trim() {
+        return Err(ApiError::bad_request(format!(
+            "{field} must not have leading or trailing whitespace"
+        )));
+    }
+    Ok(Some(raw))
+}
+
+fn single_header_raw_key<'a>(
+    headers: &'a HeaderMap,
+    name: &str,
+) -> Result<Option<&'a str>, ApiError> {
+    let mut vals = headers.get_all(name).iter();
+    let Some(first) = vals.next() else {
+        return Ok(None);
+    };
+    if vals.next().is_some() {
+        return Err(ApiError::bad_request(format!(
+            "duplicate {name} header is not permitted"
+        )));
+    }
+    let raw = first
+        .to_str()
+        .map_err(|_| ApiError::bad_request(format!("{name} header must be visible ASCII")))?;
+    validate_optional_raw_key(name, Some(raw))
+}
+
+fn fnv1a_u64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
 fn resolve_session_id(
     pipeline: &ServicePipeline,
     session_id: Option<u64>,
     session_label: Option<&str>,
-) -> SessionId {
+) -> Result<SessionId, ApiError> {
+    let validated_label = validate_optional_raw_key("session", session_label)?;
     if let Some(id) = session_id {
-        SessionId(id)
-    } else if let Some(label) = session_label.map(str::trim).filter(|s| !s.is_empty()) {
-        SessionId(fnv1a_u64(label.as_bytes()))
+        Ok(SessionId(id))
+    } else if let Some(label) = validated_label {
+        Ok(SessionId(fnv1a_u64(label.as_bytes())))
     } else {
-        pipeline.allocate_session_id()
+        Ok(pipeline.allocate_session_id())
     }
 }
 
@@ -204,21 +266,19 @@ fn resolve_request_id(
     body_idempotency_key: Option<&str>,
     headers: &HeaderMap,
 ) -> Result<(RequestId, Option<AllocatedRequestId>), ApiError> {
+    let body_key = validate_optional_raw_key("idempotency_key", body_idempotency_key)?;
+    let header_key = single_header_raw_key(headers, "idempotency-key")?;
+    if let (Some(b), Some(h)) = (body_key, header_key)
+        && b != h
+    {
+        return Err(ApiError::bad_request(
+            "conflicting idempotency_key in body and idempotency-key header",
+        ));
+    }
     if let Some(id) = request_id {
         return Ok((RequestId(id), None));
     }
-    if let Some(key) = body_idempotency_key
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return Ok((RequestId(fnv1a_u64(key.as_bytes())), None));
-    }
-    if let Some(key) = headers
-        .get("idempotency-key")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
+    if let Some(key) = body_key.or(header_key) {
         return Ok((RequestId(fnv1a_u64(key.as_bytes())), None));
     }
     let lease = pipeline.allocate_single_lease(session)?;
@@ -396,7 +456,7 @@ pub(super) async fn post_messages(
         response_format: body.response_format,
     };
     options.validate().map_err(ApiError::bad_request)?;
-    let session = resolve_session_id(&pipeline, body.session_id, body.session.as_deref());
+    let session = resolve_session_id(&pipeline, body.session_id, body.session.as_deref())?;
     let (request_id, req_lease) = resolve_request_id(
         &pipeline,
         session,
@@ -531,7 +591,7 @@ pub(super) async fn post_rollouts(
             &pipeline,
             body.session_id,
             body.session.as_deref(),
-        ))
+        )?)
     } else {
         None
     };
@@ -842,15 +902,6 @@ struct OpenAiChatCompletionChunk {
     lupum: Option<OpenAiLupumMetadata>,
 }
 
-fn fnv1a_u64(bytes: &[u8]) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for &b in bytes {
-        hash ^= u64::from(b);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
-}
-
 pub(super) async fn post_chat_completions(
     State(pipeline): State<ServicePipeline>,
     headers: HeaderMap,
@@ -876,27 +927,27 @@ pub(super) async fn post_chat_completions(
     let opts = body.lupum.unwrap_or_default();
     let spoor_floor = resolve_spoor_floor(&headers, opts.spoor_floor.as_ref())?;
 
-    let session_id = match headers
-        .get("x-lupum-session")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+    let header_session = single_header_raw_key(&headers, "x-lupum-session")?;
+    let header_session_id = match header_session {
+        Some(raw) => Some(
+            raw.parse::<u64>()
+                .map_err(|_| ApiError::bad_request("x-lupum-session must be a u64"))?,
+        ),
+        None => None,
+    };
+    if let (Some(h), Some(b)) = (header_session_id, opts.session_id)
+        && h != b
     {
-        Some(raw) => raw
-            .parse::<u64>()
-            .map(SessionId)
-            .map_err(|_| ApiError::bad_request("x-lupum-session must be a u64"))?,
-        None => match opts.session_id {
-            Some(id) => SessionId(id),
-            None => match body
-                .user
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                Some(user) => SessionId(fnv1a_u64(user.as_bytes())),
-                None => SessionId(0x4F41_4900_0000_0001),
-            },
+        return Err(ApiError::bad_request(
+            "conflicting x-lupum-session header and lupum.session_id",
+        ));
+    }
+    let validated_user = validate_optional_raw_key("user", body.user.as_deref())?;
+    let session_id = match header_session_id.or(opts.session_id) {
+        Some(id) => SessionId(id),
+        None => match validated_user {
+            Some(user) => SessionId(fnv1a_u64(user.as_bytes())),
+            None => ANONYMOUS_OPENAI_SESSION_ID,
         },
     };
     let task_group = parse_optional_name(
@@ -956,12 +1007,7 @@ pub(super) async fn post_chat_completions(
         response_format: body.response_format,
     };
     options.validate().map_err(ApiError::bad_request)?;
-    let (request_id, req_lease) = match headers
-        .get("idempotency-key")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
+    let (request_id, req_lease) = match single_header_raw_key(&headers, "idempotency-key")? {
         Some(idem) => (RequestId(fnv1a_u64(idem.as_bytes())), None),
         None => {
             let lease = pipeline.allocate_single_lease(session_id)?;
@@ -2039,7 +2085,7 @@ pub(super) async fn post_autopilot_run(
         }
         cfg.max_output_tokens_per_turn = max_out;
     }
-    let session = resolve_session_id(&pipeline, body.session_id, body.session.as_deref());
+    let session = resolve_session_id(&pipeline, body.session_id, body.session.as_deref())?;
     let first_request_id = body.first_request_id.map(RequestId);
     let route_hint = match body.route_hint.as_deref() {
         Some(hint) => ServicePipeline::normalize_route_hint(hint)?,
@@ -2817,7 +2863,7 @@ pub(super) async fn post_agents_run(
         &pipeline,
         body.session_id,
         body.session.as_deref(),
-    ));
+    )?);
     let hint_raw = body.route_hint.as_deref().or(body.model.as_deref());
     let route_hint = match hint_raw {
         Some(hint) => ServicePipeline::normalize_route_hint(hint)?,
@@ -2942,6 +2988,12 @@ pub(super) async fn get_metrics(State(pipeline): State<ServicePipeline>) -> Json
     })
 }
 
+const MAX_STREAM_FILTER_KINDS: usize = 16;
+const MAX_STREAM_FILTER_QUERY_BYTES: usize = 512;
+const MAX_STREAM_KIND_LEN: usize = 64;
+const MAX_CONSECUTIVE_SSE_LAGS: u32 = 3;
+const MAX_TOTAL_SSE_LAGS: u32 = 16;
+
 pub(super) struct SubscriberCleanupGuard {
     pipeline: ServicePipeline,
     id: SubscriberId,
@@ -2949,13 +3001,7 @@ pub(super) struct SubscriberCleanupGuard {
 
 impl Drop for SubscriberCleanupGuard {
     fn drop(&mut self) {
-        let pipeline = self.pipeline.clone();
-        let id = self.id;
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                pipeline.unregister_stream_subscriber(id).await;
-            });
-        }
+        self.pipeline.queue_unregister_stream_subscriber(self.id);
     }
 }
 
@@ -2967,6 +3013,41 @@ pub(super) struct StreamFilterQuery {
     session_id: Option<u64>,
     #[serde(default)]
     typed_events: bool,
+}
+
+fn parse_stream_kinds(raw: Option<&str>) -> Result<BTreeSet<String>, ApiError> {
+    let Some(raw) = raw else {
+        return Ok(BTreeSet::new());
+    };
+    if raw.len() > MAX_STREAM_FILTER_QUERY_BYTES {
+        return Err(ApiError::bad_request(format!(
+            "kinds filter must be <= {MAX_STREAM_FILTER_QUERY_BYTES} bytes"
+        )));
+    }
+    if raw.trim().is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let mut allowed = BTreeSet::new();
+    for (idx, part) in raw.split(',').enumerate() {
+        if idx >= MAX_STREAM_FILTER_KINDS {
+            return Err(ApiError::bad_request(format!(
+                "kinds filter supports at most {MAX_STREAM_FILTER_KINDS} entries"
+            )));
+        }
+        let trimmed = part.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.len() > MAX_STREAM_KIND_LEN
+            || !trimmed
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return Err(ApiError::bad_request("invalid kinds filter entry"));
+        }
+        allowed.insert(trimmed.to_ascii_lowercase());
+    }
+    Ok(allowed)
 }
 
 fn pipeline_event_kind(event: &PipelineEvent) -> &'static str {
@@ -2990,18 +3071,91 @@ fn pipeline_event_session(event: &PipelineEvent) -> Option<u64> {
 
 static NEXT_SSE_EVENT_ID: AtomicU64 = AtomicU64::new(1);
 
+struct BoundedPipelineSseStream {
+    rx: BroadcastStream<PipelineEvent>,
+    allowed_kinds: BTreeSet<String>,
+    session_filter: Option<u64>,
+    typed_events: bool,
+    sent_connected: bool,
+    consecutive_lags: u32,
+    total_lags: u32,
+    terminated: bool,
+    guard: Option<SubscriberCleanupGuard>,
+}
+
+impl tokio_stream::Stream for BoundedPipelineSseStream {
+    type Item = Result<Event, Infallible>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.as_mut().get_mut();
+        if this.terminated {
+            this.guard.take();
+            return Poll::Ready(None);
+        }
+        if !this.sent_connected {
+            this.sent_connected = true;
+            let sub_id = this.guard.as_ref().map_or(0, |g| g.id.get());
+            return Poll::Ready(Some(Ok(
+                Event::default().comment(format!("connected subscriber={sub_id}"))
+            )));
+        }
+        loop {
+            match Pin::new(&mut this.rx).poll_next(cx) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(None) => {
+                    this.terminated = true;
+                    this.guard.take();
+                    return Poll::Ready(None);
+                }
+                Poll::Ready(Some(Ok(event))) => {
+                    this.consecutive_lags = 0;
+                    let kind = pipeline_event_kind(&event);
+                    if !this.allowed_kinds.is_empty() && !this.allowed_kinds.contains(kind) {
+                        continue;
+                    }
+                    if let Some(target_session) = this.session_filter
+                        && pipeline_event_session(&event) != Some(target_session)
+                    {
+                        continue;
+                    }
+                    let seq = NEXT_SSE_EVENT_ID.fetch_add(1, Ordering::Relaxed);
+                    let payload = serde_json::to_string(&event).unwrap_or_else(|_| "{}".to_owned());
+                    let event_name = if this.typed_events { kind } else { "pipeline" };
+                    return Poll::Ready(Some(Ok(Event::default()
+                        .id(seq.to_string())
+                        .event(event_name)
+                        .data(payload))));
+                }
+                Poll::Ready(Some(Err(BroadcastStreamRecvError::Lagged(skipped)))) => {
+                    this.consecutive_lags = this.consecutive_lags.saturating_add(1);
+                    this.total_lags = this.total_lags.saturating_add(1);
+                    let disconnect = this.consecutive_lags >= MAX_CONSECUTIVE_SSE_LAGS
+                        || this.total_lags >= MAX_TOTAL_SSE_LAGS;
+                    let seq = NEXT_SSE_EVENT_ID.fetch_add(1, Ordering::Relaxed);
+                    let payload = if disconnect {
+                        this.terminated = true;
+                        this.guard.take();
+                        format!(
+                            "{{\"kind\":\"lagged\",\"skipped\":{skipped},\"disconnecting\":true}}"
+                        )
+                    } else {
+                        format!("{{\"kind\":\"lagged\",\"skipped\":{skipped}}}")
+                    };
+                    return Poll::Ready(Some(Ok(Event::default()
+                        .id(seq.to_string())
+                        .event("lagged")
+                        .data(payload))));
+                }
+            }
+        }
+    }
+}
+
 pub(super) async fn get_stream(
     State(pipeline): State<ServicePipeline>,
     LupumQuery(filter): LupumQuery<StreamFilterQuery>,
 ) -> Result<Sse<impl tokio_stream::Stream<Item = Result<Event, Infallible>>>, ApiError> {
-    let allowed_kinds: BTreeSet<String> = filter
-        .kinds
-        .as_deref()
-        .unwrap_or("")
-        .split(',')
-        .map(|s| s.trim().to_ascii_lowercase())
-        .filter(|s| !s.is_empty())
-        .collect();
+    let allowed_kinds = parse_stream_kinds(filter.kinds.as_deref())?;
     let session_filter = filter.session_id;
     let typed_events = filter.typed_events;
 
@@ -3010,38 +3164,16 @@ pub(super) async fn get_stream(
         pipeline: pipeline.clone(),
         id: sub_id,
     };
-    let initial = tokio_stream::once(Ok(
-        Event::default().comment(format!("connected subscriber={}", sub_id.get()))
-    ));
-    let stream = initial.chain(BroadcastStream::new(rx).filter_map(move |item| {
-        let _keep_alive = &guard;
-        match item {
-            Ok(event) => {
-                let kind = pipeline_event_kind(&event);
-                if !allowed_kinds.is_empty() && !allowed_kinds.contains(kind) {
-                    return None;
-                }
-                if let Some(target_session) = session_filter
-                    && pipeline_event_session(&event) != Some(target_session)
-                {
-                    return None;
-                }
-                let seq = NEXT_SSE_EVENT_ID.fetch_add(1, Ordering::Relaxed);
-                let payload = serde_json::to_string(&event).unwrap_or_else(|_| "{}".to_owned());
-                let event_name = if typed_events { kind } else { "pipeline" };
-                Some(Ok(Event::default()
-                    .id(seq.to_string())
-                    .event(event_name)
-                    .data(payload)))
-            }
-            Err(_) => {
-                let seq = NEXT_SSE_EVENT_ID.fetch_add(1, Ordering::Relaxed);
-                Some(Ok(Event::default()
-                    .id(seq.to_string())
-                    .event("lagged")
-                    .data("{\"kind\":\"lagged\"}")))
-            }
-        }
-    }));
+    let stream = BoundedPipelineSseStream {
+        rx: BroadcastStream::new(rx),
+        allowed_kinds,
+        session_filter,
+        typed_events,
+        sent_connected: false,
+        consecutive_lags: 0,
+        total_lags: 0,
+        terminated: false,
+        guard: Some(guard),
+    };
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
 }

@@ -465,7 +465,7 @@ async fn http_plugins_preserve_raw_json_duplicate_key_rejection_and_numeric_prec
     let invocations = Arc::new(AtomicUsize::new(0));
     let inv_clone = Arc::clone(&invocations);
 
-    let m = manifest(
+    let mut m = manifest(
         "acme.echo",
         PluginLicense::MitOrApache2,
         &["echo_op"],
@@ -476,6 +476,8 @@ async fn http_plugins_preserve_raw_json_duplicate_key_rejection_and_numeric_prec
         ],
         4_096,
     );
+    // Test exercises 4 valid HTTP calls plus subsequent policy checks on the same plugin.
+    m.budget.max_tool_calls = Some(8);
 
     // Default host grant has NO DataEgress and defaults to strict Wolfgang masking/blocking.
     let pipeline = ServicePipeline::builder()

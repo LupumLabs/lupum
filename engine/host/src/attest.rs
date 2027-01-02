@@ -90,6 +90,35 @@ pub struct SbomRequest {
     pub content: String,
 }
 
+const ATTESTATION_SCHEMA_V1: &str = "lupum.slsa.provenance@1";
+const ATTESTATION_CANONICAL_DOMAIN_V2: &[u8] = b"lupum.slsa.canonical.v2";
+
+fn is_valid_label(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && s.trim() == s && !s.chars().any(char::is_control)
+}
+
+fn is_valid_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn validate_attestation_envelope(env: &AttestationEnvelope) -> Result<(), &'static str> {
+    if env.schema != ATTESTATION_SCHEMA_V1 {
+        Err("unsupported attestation schema")
+    } else if !is_valid_label(&env.subject_name, 160) {
+        Err("invalid subject_name")
+    } else if !is_valid_label(&env.builder_id, 256) {
+        Err("invalid builder_id")
+    } else if !is_valid_sha256_hex(&env.subject_sha256) {
+        Err("invalid subject_sha256")
+    } else if !is_valid_sha256_hex(&env.materials_merkle_root) {
+        Err("invalid materials_merkle_root")
+    } else if env.leaf_count == 0 {
+        Err("invalid leaf_count")
+    } else {
+        Ok(())
+    }
+}
+
 /// Signs a canonical SLSA-style provenance attestation envelope using `signing_key`.
 ///
 /// # Errors
@@ -100,6 +129,11 @@ pub fn sign_attestation(
 ) -> Result<AttestationEnvelope, String> {
     if signing_key.is_empty() {
         return Err("attestation signing key must not be empty".into());
+    }
+    if req.subject_name.chars().any(char::is_control)
+        || req.builder_id.chars().any(char::is_control)
+    {
+        return Err("attestation metadata must not contain control characters".into());
     }
     let name = req.subject_name.trim();
     if name.is_empty() || name.len() > 160 {
@@ -112,6 +146,9 @@ pub fn sign_attestation(
         leaf_count,
     } = Provenance::new(&req.subject_payload, &req.materials).map_err(|err| err.to_string())?;
     let builder_id = req.builder_id.trim().to_owned();
+    if !is_valid_label(&builder_id, 256) || leaf_count == 0 {
+        return Err("invalid builder_id or empty provenance".into());
+    }
     let canonical = canonical_envelope_bytes(name, &subject_sha256, &builder_id, &root, leaf_count);
     let sig = hex_encode(&hmac_sha256(signing_key, &canonical));
 
@@ -134,8 +171,8 @@ pub fn sign_attestation(
 pub fn verify_attestation(req: &AttestVerifyRequest, signing_key: &[u8]) -> AttestVerifyReport {
     let env = &req.envelope;
     let computed_subject = sha256_hex(req.subject_payload.as_bytes());
-    let subject_digest_match =
-        constant_time_eq(computed_subject.as_bytes(), env.subject_sha256.as_bytes());
+    let subject_digest_match = is_valid_sha256_hex(&env.subject_sha256)
+        && constant_time_eq(computed_subject.as_bytes(), env.subject_sha256.as_bytes());
 
     let merkle_proof_valid = verify_subject_proof(
         &env.subject_sha256,
@@ -150,6 +187,16 @@ pub fn verify_attestation(req: &AttestVerifyRequest, signing_key: &[u8]) -> Atte
             merkle_proof_valid,
             signature_valid: false,
             detail: "attestation refused: signing key is not configured".into(),
+        };
+    }
+
+    if let Err(reason) = validate_attestation_envelope(env) {
+        return AttestVerifyReport {
+            valid: false,
+            subject_digest_match,
+            merkle_proof_valid,
+            signature_valid: false,
+            detail: format!("attestation refused: {reason}"),
         };
     }
 
@@ -315,10 +362,21 @@ fn canonical_envelope_bytes(
     merkle_root: &str,
     leaf_count: usize,
 ) -> Vec<u8> {
-    format!(
-        "lupum.slsa.provenance@1\n{subject_name}\n{subject_sha256}\n{builder_id}\n{merkle_root}\n{leaf_count}"
-    )
-    .into_bytes()
+    let fields = [
+        ATTESTATION_CANONICAL_DOMAIN_V2,
+        ATTESTATION_SCHEMA_V1.as_bytes(),
+        subject_name.as_bytes(),
+        subject_sha256.as_bytes(),
+        builder_id.as_bytes(),
+        merkle_root.as_bytes(),
+    ];
+    let mut out = Vec::with_capacity(8 * 7 + fields.iter().map(|f| f.len()).sum::<usize>());
+    for f in fields {
+        out.extend_from_slice(&(f.len() as u64).to_be_bytes());
+        out.extend_from_slice(f);
+    }
+    out.extend_from_slice(&(leaf_count as u64).to_be_bytes());
+    out
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -475,5 +533,73 @@ mod tests {
         assert_eq!(sbom.bom_format, "CycloneDX");
         assert_eq!(sbom.components.len(), 2);
         assert_eq!(sbom.root_license.as_deref(), Some("MIT OR Apache-2.0"));
+    }
+
+    #[test]
+    fn v2_framing_rejects_control_chars_schema_legacy_v1_and_forgery() {
+        let k = b"sec1a-signing-key";
+        let mk = |sub: &str, bld: &str| AttestSignRequest {
+            subject_name: sub.into(),
+            subject_payload: "bytes".into(),
+            builder_id: bld.into(),
+            materials: vec!["git:1".into()],
+            archive_to_plethos: false,
+        };
+        let chk = |envelope| {
+            let r = AttestVerifyRequest {
+                subject_payload: "bytes".into(),
+                envelope,
+            };
+            verify_attestation(&r, k)
+        };
+        let s = sign_attestation(&mk("lupum.tar.gz", &default_builder_id()), k).unwrap();
+        assert!(chk(s.clone()).valid);
+
+        let fs = [
+            s.schema.as_str(),
+            &s.subject_name,
+            &s.subject_sha256,
+            &s.builder_id,
+            &s.materials_merkle_root,
+        ];
+        let mut v2 = Vec::new();
+        for p in [ATTESTATION_CANONICAL_DOMAIN_V2]
+            .into_iter()
+            .chain(fs.map(str::as_bytes))
+        {
+            v2.extend_from_slice(&(p.len() as u64).to_be_bytes());
+            v2.extend_from_slice(p);
+        }
+        v2.extend_from_slice(&(s.leaf_count as u64).to_be_bytes());
+        assert_eq!(s.signature_hmac_sha256, hex_encode(&hmac_sha256(k, &v2)));
+        let v1 = format!("{}\n{}", fs.join("\n"), s.leaf_count);
+        let mut leg = s.clone();
+        leg.signature_hmac_sha256 = hex_encode(&hmac_sha256(k, v1.as_bytes()));
+        assert!(!chk(leg).valid);
+
+        for bad in ["a\nb", "a\rb", "a\0b", "a\u{007f}b", "ok\n", "\nok"] {
+            assert!(sign_attestation(&mk(bad, "b"), k).is_err());
+            assert!(sign_attestation(&mk("a", bad), k).is_err());
+        }
+        assert!(sign_attestation(&mk("a", "   "), k).is_err());
+        assert!(sign_attestation(&mk("a", &"b".repeat(257)), k).is_err());
+
+        let mut envs = vec![s.clone(); 6];
+        envs[0].schema = "lupum.slsa.provenance@2".into();
+        envs[1].subject_name = format!(" {} ", s.subject_name);
+        envs[2].builder_id = format!("{}\nforged", s.builder_id);
+        envs[3].builder_id = "x".repeat(257);
+        envs[4].builder_id.clear();
+        envs[5].leaf_count = 0;
+        assert!(envs.into_iter().all(|e| {
+            let r = chk(e);
+            !r.valid && !r.signature_valid
+        }));
+
+        let ea = sign_attestation(&mk("ab", "cd"), k).unwrap();
+        let mut eb = sign_attestation(&mk("a", "bcd"), k).unwrap();
+        assert_ne!(ea.signature_hmac_sha256, eb.signature_hmac_sha256);
+        eb.signature_hmac_sha256 = ea.signature_hmac_sha256;
+        assert!(!chk(eb).valid);
     }
 }

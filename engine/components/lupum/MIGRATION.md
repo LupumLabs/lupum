@@ -211,13 +211,19 @@ match mask frame counts and the representative positions of declared clocks.
 Enable `host` for JSON admission. Implement `Operation` with a manifest and
 an input convertible into a solver action. Observations and refusal reasons
 need only `Serialize` for output. Use `NoRefusal` for an uninhabited reason.
-Validate native values before returning a proposal. The host rejects
+Validate native values before returning a proposal. The host streams JSON
+directly into a fallibly reserved buffer bounded by the remaining byte ceiling,
+a 64-level JSON container nesting cap, and a separate 64-level recursion guard
+for transparent `Option::Some` and newtype wrappers (failing closed with
+`RolloutError::Size` or `RolloutError::Output` before allocating oversized
+buffers) and rejects
 non-finite `f32` and `f64` values with `RolloutError::Output` rather than
 emitting JSON `null` (if you convert measurements into `serde_json::Value`
 first, validate them before conversion because `serde_json::Value` maps
 non-finite floats to `null` before serialization). The host checks the
-serialized bytes and rejects masking that changes object keys or value types. Never export raw receipts or native error chains. Use the
-redacted host diagnostics at the boundary.
+serialized bytes and rejects masking that changes object keys or value types.
+Never export raw receipts or native error chains. Use the redacted host
+diagnostics at the boundary.
 
 * `trusted_native` starts with unit scratch. Use `trusted_native_app` for a
   configured app.
@@ -246,6 +252,7 @@ If presentation is mandatory while the restriction is active, no subsequent
 settlement can commit. Start a new rollout under an appropriate grant.
 Every committed decision advances the revision. With `rlvr`,
 `Group::score` scores the current receipt once. Verifier errors allow retry.
+`rlvr::Encoder::field` and bulk slice encoders enforce a 64-level nesting cap.
 
 Read-only `present` never grants control or capture permission. Call
 `stage_presentation` to select an admitted view for publication. Inspect

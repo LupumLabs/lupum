@@ -485,9 +485,13 @@ where
     }
 }
 
+/// Hard upper bound for media analysis payloads on `POST /v1/kalos/analyze/media`.
+const MAX_MEDIA_ANALYSIS_BODY_BYTES: usize = 12 * 1024 * 1024;
+
 /// Builds the complete `axum::Router` for the `lupum` gateway.
 pub fn build_router(pipeline: ServicePipeline) -> Router {
     let body_limit = pipeline.max_http_body_bytes();
+    let media_body_limit = body_limit.min(MAX_MEDIA_ANALYSIS_BODY_BYTES);
     Router::new()
         .route("/healthz", get(healthz))
         .route("/v1/openapi.json", get(get_openapi_spec))
@@ -619,7 +623,7 @@ pub fn build_router(pipeline: ServicePipeline) -> Router {
         )
         .route(
             "/v1/kalos/analyze/media",
-            post(post_kalos_analyze_media).layer(DefaultBodyLimit::max(12 * 1024 * 1024)),
+            post(post_kalos_analyze_media).layer(DefaultBodyLimit::max(media_body_limit)),
         )
         .route("/v1/atlantic/stations", get(get_atlantic_stations))
         .route("/v1/atlantic/stations/actuate", post(post_atlantic_actuate))

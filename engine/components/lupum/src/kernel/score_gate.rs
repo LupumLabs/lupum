@@ -13,8 +13,8 @@ pub(crate) fn adjust(score: i32, work: u64, unit: u64) -> i32 {
     if cost >= 20_000 {
         return -10_000;
     }
-    let net = score - cost as i32;
-    if net < -10_000 { -10_000 } else { net }
+    let net = score as i64 - cost as i64;
+    if net < -10_000 { -10_000 } else { net as i32 }
 }
 
 /// Extrema use MIN for an absent failure and MAX for an absent pass.
@@ -22,20 +22,27 @@ pub(crate) fn floor(best_fail: i32, worst_pass: i32) -> Option<i32> {
     if best_fail < worst_pass {
         return None;
     }
-    // Shift into the nonnegative range so division rounds down on both sides of zero.
-    let midpoint = (worst_pass + best_fail + 20_001) / 2 - 10_000;
-    Some(if midpoint == -10_000 {
-        -9_999
+    // Widen to i64 so arbitrary i32 inputs never overflow; shift into the
+    // nonnegative range so division rounds down on both sides of zero.
+    let midpoint = (worst_pass as i64 + best_fail as i64 + 20_001) / 2 - 10_000;
+    if midpoint <= -10_000 {
+        Some(-9_999)
+    } else if midpoint > 10_000 {
+        Some(10_000)
     } else {
-        midpoint
-    })
+        Some(midpoint as i32)
+    }
 }
 
 pub(crate) fn clip(passed: bool, score: i32, boundary: i32) -> i32 {
     if passed && score < boundary {
         boundary
     } else if !passed && score >= boundary {
-        boundary - 1
+        if boundary == i32::MIN {
+            i32::MIN
+        } else {
+            boundary - 1
+        }
     } else {
         score
     }

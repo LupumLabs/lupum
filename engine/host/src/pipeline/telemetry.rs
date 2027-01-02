@@ -527,7 +527,8 @@ impl ServicePipeline {
     /// Captures a live monitoring snapshot of partition state, routes, and episode counters.
     pub async fn metrics_snapshot(&self) -> GatewayMetricsSnapshot {
         let partition = {
-            let core = self.partition_lock.lock().await;
+            let mut core = self.partition_lock.lock().await;
+            self.drain_pending_subscribers_locked(&mut core);
             core.metrics()
         };
         let (policy_version, routes) = {

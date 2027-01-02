@@ -122,6 +122,16 @@ struct Output<'a> {
     redacted: bool,
 }
 
+pub(super) fn map_receipt_json_error<E>(
+    error: super::finite_json::FiniteJsonError,
+) -> RolloutError<E> {
+    match error {
+        super::finite_json::FiniteJsonError::Size => RolloutError::Size,
+        super::finite_json::FiniteJsonError::Storage
+        | super::finite_json::FiniteJsonError::Output => RolloutError::Output,
+    }
+}
+
 impl<'a> Output<'a> {
     fn new(policy: &'a PolicyEnforcer, cap: usize) -> Self {
         Self {
@@ -136,7 +146,8 @@ impl<'a> Output<'a> {
 
     // Neither shrinking nor expanding masks can buy space in the other budget.
     fn checked<E>(&mut self, value: &impl Serialize) -> Result<String, RolloutError<E>> {
-        let raw = super::finite_json::to_finite_json(value).map_err(|_| RolloutError::Output)?;
+        let raw = super::finite_json::to_finite_json(value, self.raw_left)
+            .map_err(map_receipt_json_error)?;
         self.raw_left = self
             .raw_left
             .checked_sub(raw.len())

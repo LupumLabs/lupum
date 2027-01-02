@@ -36,33 +36,43 @@ impl core::error::Error for AdvantageError {
 
 pub(crate) fn advantages(
     task: &ValidatedName,
-    signals: impl ExactSizeIterator<Item = (EpisodeId, Verdict)> + Clone,
+    signals: impl ExactSizeIterator<Item = (EpisodeId, Verdict)>,
     work_per_bp: Option<NonZeroU64>,
 ) -> Result<GroupAdvantageReport, AdvantageError> {
+    let count = signals.len();
     let mut rewards = Vec::new();
     rewards
-        .try_reserve_exact(signals.len())
+        .try_reserve_exact(count)
+        .map_err(|_| AdvantageError::Storage)?;
+    let mut passed = Vec::new();
+    passed
+        .try_reserve_exact(count)
         .map_err(|_| AdvantageError::Storage)?;
     let unit = work_per_bp.map_or(0, NonZeroU64::get);
     let mut best_fail = i32::MIN;
     let mut worst_pass = i32::MAX;
-    for (episode_id, verdict) in signals.clone() {
+    for (episode_id, verdict) in signals {
         let score_bps = score_gate::adjust(verdict.score_bps, verdict.cost_work, unit);
         if verdict.passed {
             worst_pass = worst_pass.min(score_bps);
         } else {
             best_fail = best_fail.max(score_bps);
         }
+        rewards
+            .try_reserve(1)
+            .map_err(|_| AdvantageError::Storage)?;
+        passed.try_reserve(1).map_err(|_| AdvantageError::Storage)?;
         rewards.push(RolloutReward {
             episode_id,
             score_bps,
         });
+        passed.push(verdict.passed);
     }
 
-    // Ordered disjoint ranges preserve the exact charged scores in one pass.
+    // Ordered disjoint ranges preserve the exact charged scores without re-iterating.
     if let Some(boundary) = score_gate::floor(best_fail, worst_pass) {
-        for (reward, (_, verdict)) in rewards.iter_mut().zip(signals) {
-            reward.score_bps = score_gate::clip(verdict.passed, reward.score_bps, boundary);
+        for (reward, ok) in rewards.iter_mut().zip(passed) {
+            reward.score_bps = score_gate::clip(ok, reward.score_bps, boundary);
         }
     }
     lupo::compute_group_advantages(task.clone(), &rewards).map_err(AdvantageError::Optimizer)
@@ -110,6 +120,33 @@ mod tests {
         assert_eq!(before.advantages[0].rloo_advantage, -0.0049);
         assert_eq!(after.advantages[0].rloo_advantage, -0.00495);
         assert!(after.advantages[0].centered_advantage < before.advantages[0].centered_advantage);
+    }
+
+    #[test]
+    fn single_pass_accepts_non_clone_exact_size_iterator() {
+        struct OnceIter(alloc::vec::IntoIter<(EpisodeId, Verdict)>);
+        impl Iterator for OnceIter {
+            type Item = (EpisodeId, Verdict);
+            fn next(&mut self) -> Option<Self::Item> {
+                self.0.next()
+            }
+            fn size_hint(&self) -> (usize, Option<usize>) {
+                self.0.size_hint()
+            }
+        }
+        impl ExactSizeIterator for OnceIter {}
+
+        let items = alloc::vec![
+            (EpisodeId(0), Verdict::new(true, 10, 0).unwrap()),
+            (EpisodeId(1), Verdict::new(false, 500, 0).unwrap()),
+        ];
+        let out = advantages(
+            &ValidatedName::new("single").unwrap(),
+            OnceIter(items.into_iter()),
+            None,
+        )
+        .unwrap();
+        assert!(out.advantages[0].reward > out.advantages[1].reward);
     }
 
     proptest! {

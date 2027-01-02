@@ -62,18 +62,21 @@ until restart. Evaluate a running gateway with `lupum eval --url` rather than
 ### Guard a Release with `lupum ci-audit`
 
 `lupum ci-audit` scans Rust sources, Lean proofs, `Cargo.toml`, and
-`package.json` manifests (and `*.md` / `*.adoc` when `--forbid-em-dashes` is
-enabled) for `unsafe`, secrets, copyleft mismatches, injection markers, and
-unreadable files without executing build scripts. With `--fail-on-error`, it
-exits `3` on blockers and `1` if nothing could be inspected:
+`package.json` manifests for `unsafe`, secrets, copyleft mismatches, injection
+markers, and unreadable files without executing build scripts. When
+`--forbid-em-dashes` is enabled, folder traversal additionally scans `*.md` and
+`*.adoc` files in text-only mode for Unicode em dashes only. With
+`--fail-on-error`, it exits `3` on blockers and `1` if nothing could be
+inspected:
 
 ```sh
 lupum ci-audit . --fail-on-error --format summary
 lupum ci-audit . --fail-on-error --forbid-em-dashes
 
-# Fail only on findings introduced after a trusted base revision
-lupum ci-audit . > /path/to/trusted/known.json
-lupum ci-audit . --fail-on-error --baseline /path/to/trusted/known.json
+# 1. From the trusted base checkout, record the known baseline outside the candidate tree
+(cd /path/to/trusted-base && lupum ci-audit .) > /path/to/trusted/known.json
+# 2. From the candidate checkout, fail only on findings introduced after the trusted base
+(cd /path/to/candidate && lupum ci-audit . --fail-on-error --baseline /path/to/trusted/known.json)
 ```
 
 Folder scans automatically skip `.git`, `.lake`, `node_modules`, and tagged

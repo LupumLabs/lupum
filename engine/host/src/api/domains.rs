@@ -2,7 +2,10 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG};
+use axum::http::header::{
+    ACCEPT, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, ETAG,
+    X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -552,6 +555,11 @@ async fn s3_object(
     })
 }
 
+fn attach_s3_download_safety_headers(headers: &mut HeaderMap) {
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
+}
+
 pub(super) async fn get_s3_object(
     State(pipeline): State<ServicePipeline>,
     LupumPath((bucket, key)): LupumPath<(String, String)>,
@@ -560,6 +568,7 @@ pub(super) async fn get_s3_object(
     let mut resp = (StatusCode::OK, obj.bytes).into_response();
     attach_s3_headers(resp.headers_mut(), &obj.meta, &synopsis_sha256);
     attach_cache_headers(resp.headers_mut(), &obj.meta, outcome, ttl_secs);
+    attach_s3_download_safety_headers(resp.headers_mut());
     Ok(resp)
 }
 
@@ -571,6 +580,7 @@ pub(super) async fn head_s3_object(
     let mut resp = StatusCode::OK.into_response();
     attach_s3_headers(resp.headers_mut(), &obj.meta, &synopsis_sha256);
     attach_cache_headers(resp.headers_mut(), &obj.meta, outcome, ttl_secs);
+    attach_s3_download_safety_headers(resp.headers_mut());
     if let Ok(v) = HeaderValue::from_str(&obj.meta.size_bytes.to_string()) {
         resp.headers_mut().insert(CONTENT_LENGTH, v);
     }

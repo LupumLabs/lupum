@@ -14,7 +14,7 @@ use crate::lupum_plugin::{
 };
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use wolves::{BoundedSecurityReport, DataClassification};
@@ -92,11 +92,34 @@ pub(super) async fn get_plugins(
     })
 }
 
+fn extract_plugin_session_scope(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+    let bad = |m: &str| ApiError::new(StatusCode::BAD_REQUEST, "invalid_session_header", m);
+    let mut vals = headers.get_all("x-lupum-session").iter();
+    let Some(first) = vals.next() else {
+        return Ok(None);
+    };
+    if vals.next().is_some() {
+        return Err(bad("duplicate x-lupum-session headers are not permitted"));
+    }
+    let raw = first
+        .to_str()
+        .map_err(|_| bad("x-lupum-session must be valid UTF-8"))?;
+    if raw.is_empty() || raw.len() > 128 || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(bad(
+            "x-lupum-session must be 1..=128 non-whitespace, non-control characters",
+        ));
+    }
+    Ok(Some(raw.to_owned()))
+}
+
 pub(super) async fn post_plugin_invoke(
     State(pipeline): State<ServicePipeline>,
+    headers: HeaderMap,
     LupumPath(raw_plugin_id): LupumPath<String>,
     LupumJson(req): LupumJson<PostPluginInvokeRequest>,
 ) -> Result<Json<PluginInvokeResponse>, ApiError> {
+    let session_scope = extract_plugin_session_scope(&headers)?;
     let plugin_id = PluginId::new(&raw_plugin_id).map_err(|err| {
         ApiError::new(
             StatusCode::BAD_REQUEST,
@@ -121,7 +144,7 @@ pub(super) async fn post_plugin_invoke(
         prior_calls: 0,
     };
     let output = pipeline
-        .invoke_plugin_async(invoke_req)
+        .invoke_plugin_http_async(invoke_req, session_scope.as_deref())
         .await
         .map_err(plugin_dispatch_error_to_api_error)?;
     let raw_payload = RawValue::from_string(output.payload_json).map_err(|_| {

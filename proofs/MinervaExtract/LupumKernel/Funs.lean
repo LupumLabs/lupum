@@ -265,38 +265,49 @@ def kernel.score_gate.adjust
     if cost >= 20000#u64
     then ok (-10000)#i32
     else
-      let i ← lift (UScalar.hcast .I32 cost)
-      let net ← score - i
-      if net < (-10000)#i32
+      let i ← lift (IScalar.cast .I64 score)
+      let i1 ← lift (UScalar.hcast .I64 cost)
+      let net ← i - i1
+      if net < (-10000)#i64
       then ok (-10000)#i32
-      else ok net
+      else ok (IScalar.cast .I32 net)
 
 /-- [lupum::kernel::score_gate::floor]:
-    Source: 'lupum/src/kernel/score_gate.rs', lines 21:0-32:1 -/
+    Source: 'lupum/src/kernel/score_gate.rs', lines 21:0-35:1 -/
 def kernel.score_gate.floor
   (best_fail : Std.I32) (worst_pass : Std.I32) : Result (Option Std.I32) := do
   if best_fail < worst_pass
   then ok none
   else
-    let i ← worst_pass + best_fail
-    let i1 ← i + 20001#i32
-    let i2 ← i1 / 2#i32
-    let midpoint ← i2 - 10000#i32
-    if midpoint = (-10000)#i32
+    let i ← lift (IScalar.cast .I64 worst_pass)
+    let i1 ← lift (IScalar.cast .I64 best_fail)
+    let i2 ← i + i1
+    let i3 ← i2 + 20001#i64
+    let i4 ← i3 / 2#i64
+    let midpoint ← i4 - 10000#i64
+    if midpoint <= (-10000)#i64
     then ok (some (-9999)#i32)
-    else ok (some midpoint)
+    else
+      if midpoint > 10000#i64
+      then ok (some 10000#i32)
+      else let i5 ← lift (IScalar.cast .I32 midpoint)
+           ok (some i5)
 
 /-- [lupum::kernel::score_gate::clip]:
-    Source: 'lupum/src/kernel/score_gate.rs', lines 34:0-42:1 -/
+    Source: 'lupum/src/kernel/score_gate.rs', lines 37:0-49:1 -/
 def kernel.score_gate.clip
   (passed : Bool) (score : Std.I32) (boundary : Std.I32) : Result Std.I32 := do
   if passed
   then if score < boundary
        then ok boundary
        else ok score
-  else if score >= boundary
-       then boundary - 1#i32
-       else ok score
+  else
+    if score >= boundary
+    then
+      if boundary = core.num.I32.MIN
+      then ok core.num.I32.MIN
+      else boundary - 1#i32
+    else ok score
 
 /-- [lupum::kernel::step_fsm::can_seal]:
     Source: 'lupum/src/kernel/step_fsm.rs', lines 4:0-6:1 -/

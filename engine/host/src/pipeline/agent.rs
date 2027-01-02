@@ -514,6 +514,27 @@ impl ServicePipeline {
                         prior_calls_u16,
                     ) {
                         Ok(permit) => {
+                            if crate::lupum_plugin::registry::wolfgang_blocks_truncated_scans(
+                                enforcer.inspector().config(),
+                            ) && permit.security_report().scan_truncated
+                            {
+                                invocations.push(AgentToolInvocationRecord {
+                                    call_id: safe_call_id,
+                                    tool_name: call.name.clone(),
+                                    arguments: json!({ "redacted": true }),
+                                    succeeded: false,
+                                    output: format!(
+                                        "error: policy denied `{}`: tool arguments exceeded wolfgang scan ceiling under blocking policy",
+                                        call.name
+                                    ),
+                                    output_truncated: false,
+                                    wolfgang_redactions: 0,
+                                    elapsed_us: 0,
+                                    spoor_violations: vec!["tool_args_scan_truncated".to_owned()],
+                                });
+                                step_halt = Some(AgentHaltReason::SpoorFlowDenied);
+                                break;
+                            }
                             let (admitted, _, _) = permit.into_parts();
                             match serde_json::from_str::<Value>(admitted.arguments_json()) {
                                 Ok(parsed) => parsed,

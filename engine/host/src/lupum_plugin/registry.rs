@@ -1,11 +1,14 @@
 //! Capability-gated [`CapabilityPlugin`] trait and fail-closed [`PluginRegistry`].
 
 use core::fmt;
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::{
     boxed::Box,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     string::String,
-    sync::Arc,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+    vec,
     vec::Vec,
 };
 
@@ -14,11 +17,46 @@ use beowulf::{
     JsonOutputError, PolicyEnforcer,
 };
 use serde::Serialize;
-use wolves::{BoundedSecurityReport, Capability, CapabilitySet, DataClassification};
+use tokio::sync::Semaphore;
+use wolves::{
+    BoundedSecurityReport, Capability, CapabilitySet, DataClassification, FindingCategory,
+    PolicyDecision, PolicyViolation, SecurityAction, SecurityFinding, SecurityReport, Severity,
+    WolfgangConfig,
+};
 
 use crate::lupum_plugin::manifest::{
     ManifestError, OperationName, PluginId, PluginLicense, PluginManifest,
 };
+
+pub(crate) const fn wolfgang_blocks_truncated_scans(cfg: &WolfgangConfig) -> bool {
+    matches!(cfg.prompt_injection, SecurityAction::Block)
+        || matches!(cfg.exploit_scan, SecurityAction::Block)
+}
+
+pub(crate) fn mark_scan_truncated_blocked(report: &mut SecurityReport, cfg: &WolfgangConfig) {
+    if !report.scan_truncated || !wolfgang_blocks_truncated_scans(cfg) {
+        return;
+    }
+    report.blocked = true;
+    if !report
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "sec.scan_truncated")
+    {
+        let category = if matches!(cfg.exploit_scan, SecurityAction::Block) {
+            FindingCategory::Exploit
+        } else {
+            FindingCategory::PromptInjection
+        };
+        report.findings.push(SecurityFinding {
+            category,
+            rule_id: "sec.scan_truncated",
+            severity: Severity::High,
+            message_index: None,
+            summary: "payload exceeded wolfgang max_scan_bytes under blocking policy",
+        });
+    }
+}
 
 /// License boundary enforced by [`PluginRegistry`] when registering plugins.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -342,7 +380,379 @@ impl From<EnforcementRejection> for PluginError {
     }
 }
 
+pub(crate) fn json_value_within_shape_budget(
+    val: &serde_json::Value,
+    max_bytes: usize,
+    max_depth: usize,
+) -> bool {
+    enum Frame<'a> {
+        Arr(core::slice::Iter<'a, serde_json::Value>, bool),
+        Obj(serde_json::map::Iter<'a>, bool),
+    }
+
+    fn push_node<'a>(
+        node: &'a serde_json::Value,
+        stack: &mut Vec<Frame<'a>>,
+        min_bytes: &mut usize,
+        max_bytes: usize,
+        max_depth: usize,
+    ) -> bool {
+        match node {
+            serde_json::Value::Null => *min_bytes = min_bytes.saturating_add(4),
+            serde_json::Value::Bool(b) => {
+                *min_bytes = min_bytes.saturating_add(if *b { 4 } else { 5 });
+            }
+            serde_json::Value::Number(_) => *min_bytes = min_bytes.saturating_add(1),
+            serde_json::Value::String(s) => {
+                *min_bytes = min_bytes.saturating_add(s.len().saturating_add(2));
+            }
+            serde_json::Value::Array(items) => {
+                if stack.len() >= max_depth {
+                    return false;
+                }
+                // Minimum serialized bytes for N elements: `[]` (2) + N*1 + max(N-1,0) commas.
+                let min_arr = items
+                    .len()
+                    .saturating_mul(2)
+                    .saturating_add(usize::from(items.is_empty()).saturating_add(1));
+                if min_bytes.saturating_add(min_arr) > max_bytes {
+                    return false;
+                }
+                *min_bytes = min_bytes.saturating_add(2);
+                stack.push(Frame::Arr(items.iter(), true));
+            }
+            serde_json::Value::Object(map) => {
+                if stack.len() >= max_depth {
+                    return false;
+                }
+                // Minimum serialized bytes for N entries: `{}` (2) + N*4 (`"":x`) + max(N-1,0).
+                let min_obj = map.len().saturating_mul(5).saturating_add(1);
+                if min_bytes.saturating_add(min_obj) > max_bytes {
+                    return false;
+                }
+                *min_bytes = min_bytes.saturating_add(2);
+                stack.push(Frame::Obj(map.iter(), true));
+            }
+        }
+        *min_bytes <= max_bytes
+    }
+
+    let mut stack: Vec<Frame<'_>> = Vec::new();
+    let mut min_bytes: usize = 0;
+
+    if !push_node(val, &mut stack, &mut min_bytes, max_bytes, max_depth) {
+        return false;
+    }
+
+    while let Some(top) = stack.last_mut() {
+        let next_child = match top {
+            Frame::Arr(iter, first) => {
+                if let Some(item) = iter.next() {
+                    if *first {
+                        *first = false;
+                    } else {
+                        min_bytes = min_bytes.saturating_add(1);
+                    }
+                    Some(item)
+                } else {
+                    None
+                }
+            }
+            Frame::Obj(iter, first) => {
+                if let Some((k, v)) = iter.next() {
+                    if *first {
+                        *first = false;
+                    } else {
+                        min_bytes = min_bytes.saturating_add(1);
+                    }
+                    min_bytes = min_bytes.saturating_add(k.len().saturating_add(3));
+                    Some(v)
+                } else {
+                    None
+                }
+            }
+        };
+        match next_child {
+            Some(child) => {
+                if min_bytes > max_bytes
+                    || !push_node(child, &mut stack, &mut min_bytes, max_bytes, max_depth)
+                {
+                    return false;
+                }
+            }
+            None => {
+                stack.pop();
+            }
+        }
+    }
+    min_bytes <= max_bytes
+}
+
+pub(crate) fn json_value_within_depth(val: &serde_json::Value, max_depth: usize) -> bool {
+    json_value_within_shape_budget(val, usize::MAX, max_depth)
+}
+
+pub(crate) fn json_value_within_scan_budget(
+    val: &serde_json::Value,
+    max_bytes: usize,
+    max_depth: usize,
+) -> bool {
+    if !json_value_within_shape_budget(val, max_bytes, max_depth) {
+        return false;
+    }
+    struct BoundedCounter {
+        written: usize,
+        limit: usize,
+    }
+    impl std::io::Write for BoundedCounter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let next = self.written.saturating_add(buf.len());
+            if next > self.limit {
+                return Err(std::io::Error::other("exceeded"));
+            }
+            self.written = next;
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut counter = BoundedCounter {
+        written: 0,
+        limit: max_bytes,
+    };
+    serde_json::to_writer(&mut counter, val).is_ok()
+}
+
+pub(crate) const ANONYMOUS_ROLLING_WINDOW: Duration = Duration::from_secs(60);
+const MAX_TRACKED_BUDGET_SCOPES: usize = 4_096;
+
+pub(crate) struct DispatchCancelGate {
+    state: AtomicU8,
+    deadline: Instant,
+}
+
+impl DispatchCancelGate {
+    const PENDING: u8 = 0;
+    const DISPATCHED: u8 = 1;
+    const CANCELLED: u8 = 2;
+
+    pub(crate) fn new(deadline: Instant) -> Self {
+        Self {
+            state: AtomicU8::new(Self::PENDING),
+            deadline,
+        }
+    }
+
+    pub(crate) fn cancel(&self) {
+        let _ = self.state.compare_exchange(
+            Self::PENDING,
+            Self::CANCELLED,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+    }
+
+    pub(crate) fn is_cancelled_or_expired(&self) -> bool {
+        self.state.load(Ordering::Acquire) == Self::CANCELLED || Instant::now() >= self.deadline
+    }
+
+    pub(crate) fn try_commit_dispatch(&self) -> bool {
+        if Instant::now() >= self.deadline {
+            self.cancel();
+            return false;
+        }
+        self.state
+            .compare_exchange(
+                Self::PENDING,
+                Self::DISPATCHED,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok()
+    }
+}
+
+struct BudgetTableState {
+    anonymous_timestamps: VecDeque<Instant>,
+    sessions: HashMap<String, u64>,
+    session_order: VecDeque<String>,
+}
+
+impl BudgetTableState {
+    fn new() -> Self {
+        Self {
+            anonymous_timestamps: VecDeque::new(),
+            sessions: HashMap::new(),
+            session_order: VecDeque::new(),
+        }
+    }
+
+    fn prune_anonymous(&mut self, now: Instant) {
+        while self
+            .anonymous_timestamps
+            .front()
+            .is_some_and(|&ts| now.saturating_duration_since(ts) >= ANONYMOUS_ROLLING_WINDOW)
+        {
+            self.anonymous_timestamps.pop_front();
+        }
+    }
+
+    fn current_count(&mut self, scope: Option<&str>, now: Instant) -> u64 {
+        match scope {
+            None => {
+                self.prune_anonymous(now);
+                self.anonymous_timestamps.len() as u64
+            }
+            Some(s) => self.sessions.get(s).copied().unwrap_or(0),
+        }
+    }
+
+    fn check_limit(
+        &mut self,
+        scope: Option<&str>,
+        prior_calls: u16,
+        limit: Option<u16>,
+        now: Instant,
+    ) -> Result<(), (u32, u16)> {
+        let cur = self.current_count(scope, now);
+        let eff = u64::from(prior_calls).max(cur);
+        if let Some(lim) = limit
+            && eff >= u64::from(lim)
+        {
+            let requested = u32::try_from(eff.saturating_add(1)).unwrap_or(u32::MAX);
+            return Err((requested, lim));
+        }
+        Ok(())
+    }
+
+    fn commit_one(&mut self, scope: Option<&str>, now: Instant) {
+        match scope {
+            None => {
+                self.prune_anonymous(now);
+                if self.anonymous_timestamps.len() < usize::from(u16::MAX) {
+                    self.anonymous_timestamps.push_back(now);
+                }
+            }
+            Some(s) => {
+                if let Some(count) = self.sessions.get_mut(s) {
+                    *count = count.saturating_add(1);
+                    return;
+                }
+                if self.sessions.len() >= MAX_TRACKED_BUDGET_SCOPES
+                    && let Some(oldest) = self.session_order.pop_front()
+                {
+                    self.sessions.remove(&oldest);
+                }
+                self.sessions.insert(s.to_owned(), 1);
+                self.session_order.push_back(s.to_owned());
+            }
+        }
+    }
+}
+
+pub(crate) struct ScopedCallBudgetTable {
+    state: Mutex<BudgetTableState>,
+}
+
+pub(crate) enum ReserveError {
+    Exceeded(u32, u16),
+    Cancelled,
+}
+
+impl ScopedCallBudgetTable {
+    pub(crate) fn new() -> Self {
+        Self {
+            state: Mutex::new(BudgetTableState::new()),
+        }
+    }
+
+    pub(crate) fn peek_prior(&self, scope: Option<&str>) -> u64 {
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        st.current_count(scope, now)
+    }
+
+    pub(crate) fn try_reserve(
+        &self,
+        scope: Option<&str>,
+        prior_calls: u16,
+        limit: Option<u16>,
+    ) -> Result<(), (u32, u16)> {
+        if limit.is_none() {
+            return Ok(());
+        }
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        st.check_limit(scope, prior_calls, limit, now)?;
+        st.commit_one(scope, now);
+        Ok(())
+    }
+
+    pub(crate) fn try_reserve_with_secondary(
+        &self,
+        host_limit: Option<u16>,
+        secondary: &Self,
+        plugin_limit: Option<u16>,
+        scope: Option<&str>,
+        prior_calls: u16,
+        cancel_gate: Option<&DispatchCancelGate>,
+    ) -> Result<(), ReserveError> {
+        if host_limit.is_none() && plugin_limit.is_none() {
+            if let Some(gate) = cancel_gate
+                && !gate.try_commit_dispatch()
+            {
+                return Err(ReserveError::Cancelled);
+            }
+            return Ok(());
+        }
+        let mut host_st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut plugin_st = secondary.state.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        host_st
+            .check_limit(scope, prior_calls, host_limit, now)
+            .map_err(|(req, lim)| ReserveError::Exceeded(req, lim))?;
+        plugin_st
+            .check_limit(scope, prior_calls, plugin_limit, now)
+            .map_err(|(req, lim)| ReserveError::Exceeded(req, lim))?;
+        if let Some(gate) = cancel_gate
+            && !gate.try_commit_dispatch()
+        {
+            return Err(ReserveError::Cancelled);
+        }
+        if host_limit.is_some() {
+            host_st.commit_one(scope, now);
+        }
+        if plugin_limit.is_some() {
+            plugin_st.commit_one(scope, now);
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn peek_prior_at(&self, scope: Option<&str>, now: Instant) -> u64 {
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        st.current_count(scope, now)
+    }
+
+    #[cfg(test)]
+    fn try_reserve_at(
+        &self,
+        scope: Option<&str>,
+        prior_calls: u16,
+        limit: Option<u16>,
+        now: Instant,
+    ) -> Result<(), (u32, u16)> {
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        st.check_limit(scope, prior_calls, limit, now)?;
+        st.commit_one(scope, now);
+        Ok(())
+    }
+}
+
 struct RegisteredPlugin {
+    /// Monotonic per-registration identity binding async semaphore lookup to dispatch.
+    registration_id: u64,
     /// Unique heap-backed identity matching the [`RegistrationHandle`] held by `plugin`.
     stamp: Arc<RegistrationStamp>,
     /// Immutable manifest validated at registration time.
@@ -350,6 +760,11 @@ struct RegisteredPlugin {
     plugin: Arc<dyn CapabilityPlugin>,
     enforcer: PolicyEnforcer,
     max_output_bytes: usize,
+    /// Host-owned per-session / rolling-window atomic invocation counters.
+    scoped_calls: ScopedCallBudgetTable,
+    /// Per-plugin concurrency ceiling preventing one slow plugin from starving healthy peers.
+    concurrency_sem: Arc<Semaphore>,
+    concurrency_limit: usize,
 }
 
 /// Validated, attenuated registration staged by [`PluginRegistry::prepare_registration`].
@@ -360,10 +775,12 @@ struct RegisteredPlugin {
 #[must_use = "call build(factory) and commit_registration(built) to complete registration"]
 pub struct PreparedPluginRegistration {
     registry_stamp: Arc<RegistrationStamp>,
+    registration_id: u64,
     stamp: Arc<RegistrationStamp>,
     manifest: PluginManifest,
     enforcer: PolicyEnforcer,
     max_output_bytes: usize,
+    concurrency_limit: usize,
 }
 
 impl PreparedPluginRegistration {
@@ -380,11 +797,15 @@ impl PreparedPluginRegistration {
         BuiltPluginRegistration {
             registry_stamp: self.registry_stamp,
             entry: RegisteredPlugin {
+                registration_id: self.registration_id,
                 stamp: self.stamp,
                 manifest: self.manifest,
                 plugin,
                 enforcer: self.enforcer,
                 max_output_bytes: self.max_output_bytes,
+                scoped_calls: ScopedCallBudgetTable::new(),
+                concurrency_sem: Arc::new(Semaphore::new(self.concurrency_limit)),
+                concurrency_limit: self.concurrency_limit,
             },
         }
     }
@@ -422,13 +843,27 @@ impl fmt::Debug for BuiltPluginRegistration {
 /// from poisoning the registry lock).
 #[must_use = "drop outside any registry write lock"]
 pub struct RemovedPlugin {
-    _entry: RegisteredPlugin,
+    entry: Option<RegisteredPlugin>,
+    generations: Arc<PluginGenerationMap>,
+}
+
+impl Drop for RemovedPlugin {
+    fn drop(&mut self) {
+        if let Some(entry) = self.entry.take() {
+            let id = entry.manifest.plugin_id.clone();
+            drop(entry);
+            self.generations.prune(&id);
+        }
+    }
 }
 
 impl fmt::Debug for RemovedPlugin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RemovedPlugin")
-            .field("plugin_id", &self._entry.manifest.plugin_id)
+            .field(
+                "plugin_id",
+                &self.entry.as_ref().map(|e| &e.manifest.plugin_id),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -478,6 +913,14 @@ impl PreparedPluginDispatch {
                 }
                 JsonOutputError::MaskingRequired => PluginError::OutputMaskingRequired,
             })?;
+        let out_cfg = self.enforcer.inspector().config();
+        if wolfgang_blocks_truncated_scans(out_cfg) && out_report.scan_truncated {
+            let mut blocked_report = out_report;
+            mark_scan_truncated_blocked(&mut blocked_report, out_cfg);
+            return Err(PluginError::OutputSecurityBlocked(
+                BoundedSecurityReport::from_report(&blocked_report),
+            ));
+        }
         let output_security = BoundedSecurityReport::from_report(&out_report);
         let output_redactions = output_security.total_redactions;
 
@@ -501,12 +944,107 @@ impl fmt::Debug for PreparedPluginDispatch {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct DispatchGuards<'a> {
+    pub(crate) force_output_masking: bool,
+    pub(crate) expected_registration_id: Option<u64>,
+    pub(crate) budget_scope: Option<Option<&'a str>>,
+    pub(crate) cancel_gate: Option<&'a DispatchCancelGate>,
+}
+
+struct PluginSlot {
+    active: Option<(u64, Arc<Semaphore>, usize)>,
+    live_sem: std::sync::Weak<Semaphore>,
+    live_limit: usize,
+}
+
+pub(crate) struct PluginGenerationMap(std::sync::Mutex<BTreeMap<PluginId, PluginSlot>>);
+
+impl PluginGenerationMap {
+    pub(crate) fn new() -> Self {
+        Self(std::sync::Mutex::new(BTreeMap::new()))
+    }
+
+    pub(crate) fn get(&self, plugin_id: &PluginId) -> Option<(u64, Arc<Semaphore>, usize)> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(plugin_id)
+            .and_then(|slot| slot.active.clone())
+    }
+
+    /// Reuses a prior registration's per-plugin semaphore whenever timed-out callbacks still hold
+    /// permits on it so unregister+register churn cannot bypass per-plugin concurrency isolation.
+    fn acquire_or_reuse_semaphore(&self, plugin_id: &PluginId, limit: usize) -> Arc<Semaphore> {
+        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(slot) = map.get(plugin_id)
+            && slot.live_limit == limit
+            && let Some(sem) = slot.live_sem.upgrade()
+        {
+            return sem;
+        }
+        Arc::new(Semaphore::new(limit))
+    }
+
+    fn activate(
+        &self,
+        plugin_id: PluginId,
+        registration_id: u64,
+        sem: Arc<Semaphore>,
+        limit: usize,
+    ) {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let weak = Arc::downgrade(&sem);
+        map.insert(
+            plugin_id,
+            PluginSlot {
+                active: Some((registration_id, sem, limit)),
+                live_sem: weak,
+                live_limit: limit,
+            },
+        );
+        map.retain(|_, slot| slot.active.is_some() || slot.live_sem.strong_count() > 0);
+    }
+
+    fn deactivate(&self, plugin_id: &PluginId) {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(slot) = map.get_mut(plugin_id) {
+            slot.active = None;
+            if slot.live_sem.strong_count() == 0 {
+                map.remove(plugin_id);
+            }
+        }
+    }
+
+    fn clear_all(&self) {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for slot in map.values_mut() {
+            slot.active = None;
+        }
+        map.retain(|_, slot| slot.live_sem.strong_count() > 0);
+    }
+
+    fn prune(&self, plugin_id: &PluginId) {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if map
+            .get(plugin_id)
+            .is_some_and(|slot| slot.active.is_none() && slot.live_sem.strong_count() == 0)
+        {
+            map.remove(plugin_id);
+        }
+    }
+}
+
 /// Fail-closed, capability-attenuating registry of [`CapabilityPlugin`] implementations.
 pub struct PluginRegistry {
     registry_stamp: Arc<RegistrationStamp>,
+    next_registration_id: AtomicU64,
     host_enforcer: PolicyEnforcer,
     license_policy: LicensePolicy,
     plugins: BTreeMap<PluginId, RegisteredPlugin>,
+    max_concurrent_per_plugin: usize,
+    host_scoped_calls: Arc<ScopedCallBudgetTable>,
+    registration_generations: Arc<PluginGenerationMap>,
 }
 
 impl PluginRegistry {
@@ -514,10 +1052,39 @@ impl PluginRegistry {
     pub fn new(host_enforcer: PolicyEnforcer, license_policy: LicensePolicy) -> Self {
         Self {
             registry_stamp: Arc::new(RegistrationStamp(0)),
+            next_registration_id: AtomicU64::new(1),
             host_enforcer,
             license_policy,
             plugins: BTreeMap::new(),
+            max_concurrent_per_plugin: crate::pipeline::DEFAULT_MAX_CONCURRENT_PLUGIN_CALLS,
+            host_scoped_calls: Arc::new(ScopedCallBudgetTable::new()),
+            registration_generations: Arc::new(PluginGenerationMap::new()),
         }
+    }
+
+    pub(crate) fn set_max_concurrent_per_plugin(&mut self, limit: usize) {
+        self.max_concurrent_per_plugin = limit.clamp(1, Semaphore::MAX_PERMITS);
+    }
+
+    pub(crate) fn host_scoped_calls(&self) -> Arc<ScopedCallBudgetTable> {
+        Arc::clone(&self.host_scoped_calls)
+    }
+
+    pub(crate) fn registration_generations(&self) -> Arc<PluginGenerationMap> {
+        Arc::clone(&self.registration_generations)
+    }
+
+    pub(crate) fn plugin_concurrency_semaphore(
+        &self,
+        plugin_id: &PluginId,
+    ) -> Option<(u64, Arc<Semaphore>, usize)> {
+        self.plugins.get(plugin_id).map(|e| {
+            (
+                e.registration_id,
+                Arc::clone(&e.concurrency_sem),
+                e.concurrency_limit,
+            )
+        })
     }
 
     /// Returns the host-level [`PolicyEnforcer`].
@@ -546,7 +1113,12 @@ impl PluginRegistry {
         if self.plugins.contains_key(&manifest.plugin_id) {
             return Err(PluginError::DuplicatePlugin);
         }
-        let plugin_grant = manifest.to_policy_grant()?;
+        let mut plugin_grant = manifest.to_policy_grant()?;
+        let host_cfg = self.host_enforcer.inspector().config();
+        if wolfgang_blocks_truncated_scans(host_cfg) {
+            let cap = &mut plugin_grant.tool_policy.max_arg_bytes;
+            *cap = (*cap).min(host_cfg.max_scan_bytes);
+        }
         let effective_enforcer = self.host_enforcer.attenuate(&plugin_grant, None)?;
         let mandatory =
             CapabilitySet::from_slice(&[Capability::DomainPlugin, Capability::ToolInvoke]);
@@ -557,13 +1129,19 @@ impl PluginRegistry {
         if !missing.is_empty() {
             return Err(PluginError::MissingMandatoryCapabilities { missing });
         }
-        let max_output_bytes = effective_enforcer.grant().tool_policy.max_arg_bytes;
+        let mut max_output_bytes = effective_enforcer.grant().tool_policy.max_arg_bytes;
+        let eff_cfg = effective_enforcer.inspector().config();
+        if wolfgang_blocks_truncated_scans(eff_cfg) {
+            max_output_bytes = max_output_bytes.min(eff_cfg.max_scan_bytes);
+        }
         Ok(PreparedPluginRegistration {
             registry_stamp: Arc::clone(&self.registry_stamp),
+            registration_id: self.next_registration_id.fetch_add(1, Ordering::Relaxed),
             stamp: Arc::new(RegistrationStamp(0)),
             manifest,
             enforcer: effective_enforcer,
             max_output_bytes,
+            concurrency_limit: self.max_concurrent_per_plugin,
         })
     }
 
@@ -576,7 +1154,7 @@ impl PluginRegistry {
     /// the registry lock).
     pub fn commit_registration(
         &mut self,
-        built: BuiltPluginRegistration,
+        mut built: BuiltPluginRegistration,
     ) -> Result<(), Box<(PluginError, BuiltPluginRegistration)>> {
         if !Arc::ptr_eq(&self.registry_stamp, &built.registry_stamp) {
             return Err(Box::new((PluginError::RegistryMismatch, built)));
@@ -585,7 +1163,15 @@ impl PluginRegistry {
         if self.plugins.contains_key(&id) {
             return Err(Box::new((PluginError::DuplicatePlugin, built)));
         }
-        self.plugins.insert(id, built.entry);
+        let reg_id = built.entry.registration_id;
+        let limit = built.entry.concurrency_limit;
+        let sem = self
+            .registration_generations
+            .acquire_or_reuse_semaphore(&id, limit);
+        built.entry.concurrency_sem = Arc::clone(&sem);
+        self.plugins.insert(id.clone(), built.entry);
+        self.registration_generations
+            .activate(id, reg_id, sem, limit);
         Ok(())
     }
 
@@ -611,18 +1197,26 @@ impl PluginRegistry {
     /// Removes `plugin_id` from the registry and returns an opaque [`RemovedPlugin`] wrapper so
     /// callers holding a registry lock can drop the plugin instance outside the lock.
     pub fn unregister(&mut self, plugin_id: &PluginId) -> Option<RemovedPlugin> {
-        self.plugins
-            .remove(plugin_id)
-            .map(|entry| RemovedPlugin { _entry: entry })
+        self.registration_generations.deactivate(plugin_id);
+        let generations = Arc::clone(&self.registration_generations);
+        self.plugins.remove(plugin_id).map(|entry| RemovedPlugin {
+            entry: Some(entry),
+            generations,
+        })
     }
 
     /// Removes every registered plugin and returns opaque [`RemovedPlugin`] handles so callers
     /// holding a registry lock can drop them outside the lock (e.g. to break FFI callback cycles).
     pub fn clear(&mut self) -> Vec<RemovedPlugin> {
+        self.registration_generations.clear_all();
+        let generations = Arc::clone(&self.registration_generations);
         let drained = core::mem::take(&mut self.plugins);
         drained
             .into_values()
-            .map(|entry| RemovedPlugin { _entry: entry })
+            .map(|entry| RemovedPlugin {
+                entry: Some(entry),
+                generations: Arc::clone(&generations),
+            })
             .collect()
     }
 
@@ -649,10 +1243,51 @@ impl PluginRegistry {
         is_external_egress: bool,
         prior_calls: u16,
     ) -> Result<PreparedPluginDispatch, PluginError> {
+        self.prepare_dispatch_checked(
+            plugin_id,
+            operation,
+            payload_json,
+            classification,
+            is_external_egress,
+            prior_calls,
+            DispatchGuards::default(),
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal dispatch helper adds DispatchGuards alongside prepare_dispatch parameters"
+    )]
+    pub(crate) fn prepare_dispatch_checked(
+        &self,
+        plugin_id: &PluginId,
+        operation: &OperationName,
+        payload_json: &str,
+        classification: DataClassification,
+        is_external_egress: bool,
+        prior_calls: u16,
+        guards: DispatchGuards<'_>,
+    ) -> Result<PreparedPluginDispatch, PluginError> {
+        let deny = |v: PolicyViolation, security: BoundedSecurityReport| {
+            Err(PluginError::PolicyDenied(EnforcementRejection {
+                decision: PolicyDecision::Deny {
+                    violations: vec![v],
+                },
+                security,
+            }))
+        };
         let entry = self
             .plugins
             .get(plugin_id)
             .ok_or(PluginError::UnknownPlugin)?;
+        if let Some(expected_id) = guards.expected_registration_id
+            && entry.registration_id != expected_id
+        {
+            return deny(
+                PolicyViolation::ToolDenied,
+                BoundedSecurityReport::default(),
+            );
+        }
         if !entry.manifest.operations.contains(operation) {
             return Err(PluginError::UndeclaredOperation);
         }
@@ -663,17 +1298,57 @@ impl PluginRegistry {
             return Err(PluginError::MissingMandatoryCapabilities { missing });
         }
 
-        // Fail closed BEFORE invoking the plugin if Confidential external output masking
-        // cannot be satisfied on the active enforcer config.
-        let require_output_masking =
-            is_external_egress && classification == DataClassification::Confidential;
-        if require_output_masking
-            && !(entry.enforcer.inspector().config().mask_sensitive
-                && entry.enforcer.inspector().config().mask_responses)
-        {
+        // Fail closed BEFORE invoking the plugin if Confidential/Restricted external output
+        // masking or HTTP response masking cannot be satisfied on the active enforcer config.
+        let require_output_masking = guards.force_output_masking
+            || (is_external_egress && classification >= DataClassification::Confidential);
+        let cfg = entry.enforcer.inspector().config();
+        if require_output_masking && !(cfg.mask_sensitive && cfg.mask_responses) {
             return Err(PluginError::OutputMaskingRequired);
         }
 
+        if guards
+            .cancel_gate
+            .is_some_and(DispatchCancelGate::is_cancelled_or_expired)
+        {
+            return Err(PluginError::ExecutionFailed(
+                PluginExecutionError::ResourceExhausted,
+            ));
+        }
+
+        let host_limit = self.host_enforcer.grant().budget.max_tool_calls;
+        let plugin_limit = entry.manifest.budget.max_tool_calls;
+        if let Some(scope) = guards.budget_scope {
+            if let Some(lim) = host_limit {
+                let host_eff = u64::from(prior_calls).max(self.host_scoped_calls.peek_prior(scope));
+                if host_eff >= u64::from(lim) {
+                    let requested = u32::try_from(host_eff.saturating_add(1)).unwrap_or(u32::MAX);
+                    return deny(
+                        PolicyViolation::ToolCallLimitExceeded {
+                            requested,
+                            limit: lim,
+                        },
+                        BoundedSecurityReport::default(),
+                    );
+                }
+            }
+            if let Some(lim) = plugin_limit {
+                let plugin_eff = u64::from(prior_calls).max(entry.scoped_calls.peek_prior(scope));
+                if plugin_eff >= u64::from(lim) {
+                    let requested = u32::try_from(plugin_eff.saturating_add(1)).unwrap_or(u32::MAX);
+                    return deny(
+                        PolicyViolation::ToolCallLimitExceeded {
+                            requested,
+                            limit: lim,
+                        },
+                        BoundedSecurityReport::default(),
+                    );
+                }
+            }
+        }
+        // Keep accumulated scoped host/plugin counts solely in the independent host/plugin
+        // checks above and in `try_reserve_with_secondary` below, passing only the caller's
+        // explicit `prior_calls` to the attenuated `entry.enforcer`.
         let permit = entry.enforcer.enforce_tool_call(
             operation.as_str(),
             payload_json,
@@ -681,6 +1356,50 @@ impl PluginRegistry {
             is_external_egress,
             prior_calls,
         )?;
+        if wolfgang_blocks_truncated_scans(cfg) && permit.security_report().scan_truncated {
+            let mut blocked_report = permit.security_report().clone();
+            mark_scan_truncated_blocked(&mut blocked_report, cfg);
+            return deny(
+                PolicyViolation::SecurityFindingsBlocked {
+                    finding_count: blocked_report.findings.len(),
+                },
+                BoundedSecurityReport::from_report(&blocked_report),
+            );
+        }
+
+        // Acquire budget locks and check both ceilings BEFORE transitioning PENDING -> DISPATCHED
+        // so cancellation or timeout during lock acquisition never consumes budget or runs the
+        // plugin callback.
+        if let Some(scope) = guards.budget_scope {
+            match self.host_scoped_calls.try_reserve_with_secondary(
+                host_limit,
+                &entry.scoped_calls,
+                plugin_limit,
+                scope,
+                prior_calls,
+                guards.cancel_gate,
+            ) {
+                Ok(()) => {}
+                Err(ReserveError::Cancelled) => {
+                    return Err(PluginError::ExecutionFailed(
+                        PluginExecutionError::ResourceExhausted,
+                    ));
+                }
+                Err(ReserveError::Exceeded(requested, limit)) => {
+                    return deny(
+                        PolicyViolation::ToolCallLimitExceeded { requested, limit },
+                        BoundedSecurityReport::from_report(permit.security_report()),
+                    );
+                }
+            }
+        } else if let Some(gate) = guards.cancel_gate
+            && !gate.try_commit_dispatch()
+        {
+            return Err(PluginError::ExecutionFailed(
+                PluginExecutionError::ResourceExhausted,
+            ));
+        }
+
         let input_security = BoundedSecurityReport::from_report(permit.security_report());
         let input_redactions = input_security.total_redactions;
         let invocation_permit = PluginInvocationPermit {
@@ -1446,6 +2165,142 @@ mod tests {
         })
         .unwrap();
         assert_eq!(reg.len(), 1);
+    }
+
+    #[test]
+    fn scoped_call_budget_evicts_fifo_enforces_rolling_window_and_ignores_reads() {
+        let tbl = ScopedCallBudgetTable::new();
+        let t0 = Instant::now();
+        // Anonymous rolling 60s window blocks double-dipping across a fixed minute boundary.
+        let t59 = t0 + Duration::from_secs(59);
+        let t61 = t0 + Duration::from_secs(61);
+        let t120 = t0 + Duration::from_secs(120);
+        assert!(tbl.try_reserve_at(None, 0, Some(2), t59).is_ok());
+        assert!(tbl.try_reserve_at(None, 0, Some(2), t59).is_ok());
+        assert!(tbl.try_reserve_at(None, 0, Some(2), t61).is_err());
+        assert_eq!(tbl.peek_prior_at(None, t61), 2);
+        assert!(tbl.try_reserve_at(None, 0, Some(2), t120).is_ok());
+
+        // Read-only peeks for thousands of rejected session IDs never evict exhausted sessions.
+        assert!(tbl.try_reserve_at(Some("z_old"), 0, Some(2), t0).is_ok());
+        assert!(tbl.try_reserve_at(Some("a_new"), 0, Some(2), t0).is_ok());
+        for i in 0..5_000 {
+            assert_eq!(tbl.peek_prior_at(Some(&format!("rej-{i}")), t0), 0);
+        }
+        assert_eq!(tbl.peek_prior_at(Some("z_old"), t0), 1);
+        assert_eq!(tbl.peek_prior_at(Some("a_new"), t0), 1);
+
+        // Actual post-admission reservations evict FIFO once capacity (4096) is reached.
+        for i in 0..4_095 {
+            assert!(
+                tbl.try_reserve_at(Some(&format!("m{i}")), 0, Some(2), t0)
+                    .is_ok()
+            );
+        }
+        assert_eq!(tbl.peek_prior_at(Some("a_new"), t0), 1);
+        assert_eq!(tbl.peek_prior_at(Some("z_old"), t0), 0);
+
+        // Cancel gate prevents budget spend or dispatch after cancellation.
+        let gate = DispatchCancelGate::new(Instant::now() + Duration::from_secs(30));
+        gate.cancel();
+        assert!(!gate.try_commit_dispatch());
+        let expired = DispatchCancelGate::new(Instant::now());
+        assert!(!expired.try_commit_dispatch());
+
+        // Wide containers reject in O(1) without materializing child entries on the stack.
+        let wide_arr = serde_json::Value::Array(vec![serde_json::Value::Null; 200_000]);
+        assert!(!json_value_within_scan_budget(&wide_arr, 256, 64));
+        let wide_obj = serde_json::Value::Object(
+            (0..2_000)
+                .map(|i| (format!("k{i}"), serde_json::Value::Null))
+                .collect(),
+        );
+        assert!(!json_value_within_scan_budget(&wide_obj, 256, 64));
+
+        // Independent scoped host/plugin budgets survive host-only FIFO eviction when
+        // host_limit (1) < plugin_limit (10).
+        let hg = PolicyGrant {
+            principal: PrincipalId::new("host").unwrap(),
+            capabilities: CapabilitySet::from_slice(&[
+                Capability::DomainPlugin,
+                Capability::ToolInvoke,
+            ]),
+            max_egress_classification: DataClassification::Confidential,
+            tool_policy: ToolPolicy::allow_only(["run"], 1024).unwrap(),
+            budget: BudgetCeiling {
+                max_tool_calls: Some(1),
+                ..Default::default()
+            },
+        };
+        let enf = PolicyEnforcer::new(hg.clone(), WolfgangConfig::strict_preset()).unwrap();
+        let mut reg = PluginRegistry::new(enf, LicensePolicy::AllowAll);
+        let mut mf = sample_manifest("evict.p", PluginLicense::MitOrApache2, &["run"]);
+        mf.budget.max_tool_calls = Some(10);
+        reg.register(mf, |registration| {
+            Box::new(EchoPlugin {
+                registration,
+                override_output: Some(r#"{"ok":true}"#.to_owned()),
+            })
+        })
+        .unwrap();
+        let pid = PluginId::new("evict.p").unwrap();
+        let op = OperationName::new("run").unwrap();
+        let g_s = || DispatchGuards {
+            budget_scope: Some(Some("orig")),
+            ..Default::default()
+        };
+        assert!(
+            reg.prepare_dispatch_checked(
+                &pid,
+                &op,
+                "{}",
+                DataClassification::Internal,
+                false,
+                0,
+                g_s()
+            )
+            .is_ok()
+        );
+        // Immediate second call on "orig" hits host_limit=1.
+        assert!(matches!(
+            reg.prepare_dispatch_checked(
+                &pid,
+                &op,
+                "{}",
+                DataClassification::Internal,
+                false,
+                0,
+                g_s()
+            ),
+            Err(PluginError::PolicyDenied(_))
+        ));
+        // 4,096 distinct MCP sessions evict "orig" from the host FIFO while plugin FIFO keeps 1.
+        let host_tbl = reg.host_scoped_calls();
+        for i in 0..MAX_TRACKED_BUDGET_SCOPES {
+            assert!(
+                host_tbl
+                    .try_reserve(Some(&format!("mcp-{i}")), 0, hg.budget.max_tool_calls)
+                    .is_ok()
+            );
+        }
+        // Host count for "orig" is now 0 (< 1) and plugin count is 1 (< 10), so dispatch succeeds.
+        assert!(
+            reg.prepare_dispatch_checked(
+                &pid,
+                &op,
+                "{}",
+                DataClassification::Internal,
+                false,
+                0,
+                g_s()
+            )
+            .is_ok()
+        );
+        // Unscoped explicit prior_calls=1 is still enforced against the attenuated min(1, 10)=1.
+        assert!(matches!(
+            reg.dispatch(&pid, &op, "{}", DataClassification::Internal, false, 1),
+            Err(PluginError::PolicyDenied(_))
+        ));
     }
 
     mod prop_tests {
